@@ -6,7 +6,7 @@ Salesforce metadata visualizer implementations library. This package provides vi
 
 This library contains implementations of metadata visualizers that teams develop and maintain independently. Each visualizer is responsible for parsing and rendering a specific type of Salesforce metadata.
 
-## Supported Metadata Types
+## Supported Metadata Types example:
 
 | Visualizer | Metadata Type | File Pattern | Owner Team |
 |------------|---------------|--------------|------------|

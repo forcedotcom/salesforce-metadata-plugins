@@ -1,0 +1,95 @@
+/**
+ * Object Visualizer Plugin
+ * Handles .object-meta.xml files and displays ERD/Class diagrams
+ *
+ * Owned by: Object Team
+ * Migrated from existing implementation
+ */
+
+import * as vscode from 'vscode';
+import {
+  BaseVisualizer,
+  PluginMetadata,
+  IMetadataParser,
+  IVisualizationRenderer,
+  WebviewMessage,
+  VisualizerAction
+} from 'salesforce-metadata-visualizer/sdk';
+import { SalesforceObject } from './types/SalesforceObjectMetadata';
+import { ObjectParser } from './ObjectParser';
+import { ObjectRenderer } from './ObjectRenderer';
+
+/**
+ * Object Visualizer Plugin
+ * Handles .object-meta.xml files and displays/edits them
+ *
+ * Owned by: Object Team
+ * Migrated from existing implementation
+ */
+export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
+  readonly metadata: PluginMetadata = {
+    id: 'salesforce.object',
+    name: 'Salesforce Object Visualizer',
+    version: '1.0.0',
+    description: 'Visualize Salesforce Objects with ERD and Class diagrams',
+    author: 'Object Team',
+    filePatterns: ['.object-meta.xml'],
+    priority: 100,
+    icon: 'symbol-class',
+    tags: ['object', 'erd', 'datamodel', 'fields', 'relationships']
+  };
+
+  readonly parser: IMetadataParser<SalesforceObject>;
+  readonly renderer: IVisualizationRenderer<SalesforceObject>;
+
+  constructor() {
+    super();
+    this.parser = new ObjectParser();
+    this.renderer = new ObjectRenderer(this.parser as ObjectParser);
+  }
+
+  async initialize(context: vscode.ExtensionContext): Promise<void> {
+    await super.initialize(context);
+    this.logger.info('Object visualizer initialized');
+  }
+
+  async handleMessage(message: WebviewMessage): Promise<any> {
+    switch (message.command) {
+      case 'getObjectDetails':
+        this.logger.debug('Getting object details:', message.payload);
+        // This would return the parsed data for the webview
+        return { success: true, details: {} };
+      
+      case 'refreshERD':
+        this.logger.info('Refreshing ERD diagram');
+        // This would trigger a re-parse and re-render
+        return { success: true };
+      
+      default:
+        return super.handleMessage(message);
+    }
+  }
+
+  getActions(): VisualizerAction[] {
+    return [
+      {
+        id: 'showERD',
+        label: 'Show ERD',
+        icon: 'graph',
+        tooltip: 'Show Entity Relationship Diagram for this object',
+        handler: async () => {
+          vscode.window.showInformationMessage('Showing ERD (already visible!)');
+        }
+      },
+      {
+        id: 'showClassDiagram',
+        label: 'Show Class Diagram',
+        icon: 'symbol-class',
+        tooltip: 'Show Class Diagram for this object',
+        handler: async () => {
+          vscode.window.showInformationMessage('Showing Class Diagram (switch using toggle!)');
+        }
+      }
+    ];
+  }
+}

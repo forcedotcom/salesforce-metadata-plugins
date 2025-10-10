@@ -1,0 +1,93 @@
+/**
+ * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
+ */
+
+import * as vscode from 'vscode';
+import * as path from 'path';
+import {
+  IVisualizationRenderer,
+  BaseRenderer,
+  VisualizationContext,
+  RenderOptions
+} from 'salesforce-metadata-visualizer/sdk';
+import { SalesforceObject } from './types/SalesforceObjectMetadata';
+import { ERDPanelHelper } from './ERDPanelHelper';
+import { ObjectParser } from './ObjectParser';
+
+export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IVisualizationRenderer<SalesforceObject> {
+  private erdPanel: ERDPanelHelper;
+  private parser: ObjectParser;
+
+  constructor(parser: ObjectParser) {
+    super('ObjectRenderer');
+    this.erdPanel = new ERDPanelHelper();
+    this.parser = parser;
+  }
+
+  /**
+   * Find all .object-meta.xml files in the workspace
+   */
+  private async findAllObjectFiles(workspaceUri?: vscode.Uri): Promise<string[]> {
+    if (!workspaceUri) {
+      this.logger.warn('No workspace URI provided, cannot find all objects');
+      return [];
+    }
+
+    try {
+      // Search for all .object-meta.xml files in the workspace
+      const pattern = new vscode.RelativePattern(workspaceUri, '**/*.object-meta.xml');
+      const files = await vscode.workspace.findFiles(pattern);
+      
+      const filePaths = files.map(uri => uri.fsPath);
+      this.logger.info(`Found ${filePaths.length} object files in workspace`);
+      
+      return filePaths;
+    } catch (error) {
+      this.logger.error('Error finding object files:', error);
+      return [];
+    }
+  }
+
+  async render(data: SalesforceObject, context: VisualizationContext, options?: RenderOptions): Promise<string> {
+    this.logger.info(`Rendering object: ${data.name}`);
+    
+    // Find all object files in the workspace
+    const allObjectFiles = await this.findAllObjectFiles(context.workspaceUri);
+    
+    let allObjects: SalesforceObject[];
+    
+    if (allObjectFiles.length === 0) {
+      // Fallback: if we can't find all objects, just show the current one
+      this.logger.warn('No object files found in workspace, showing only current object');
+      allObjects = [data];
+    } else {
+      // Parse all object files
+      this.logger.info(`Parsing ${allObjectFiles.length} object files from workspace`);
+      allObjects = await this.parser.parseMultiple(allObjectFiles);
+      
+      // Ensure the current object is in the list (in case parsing failed for it)
+      if (!allObjects.find(obj => obj.name === data.name)) {
+        allObjects.push(data);
+      }
+      
+      this.logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
+    }
+    
+    const highlightedObject = data.name;
+    
+    // Generate the complete HTML with ERD and Class diagram views showing ALL objects
+    const html = this.erdPanel.generateERDView(allObjects, highlightedObject);
+    
+    // Note: We don't wrap in HTML here since ERDPanelHelper already generates the full HTML document
+    return html;
+  }
+
+  /**
+   * Custom render method for multiple objects (for full ERD visualization)
+   * This is called when visualizing relationships across multiple object files
+   */
+  async renderMultiple(objects: SalesforceObject[], highlightedObject?: string): Promise<string> {
+    this.logger.info(`Rendering ERD with ${objects.length} objects`);
+    return this.erdPanel.generateERDView(objects, highlightedObject);
+  }
+}

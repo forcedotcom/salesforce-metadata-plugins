@@ -1,0 +1,115 @@
+# sf-metadata-viz-plugin
+
+Salesforce metadata visualizer implementations library. This package provides visualizer plugins for different Salesforce metadata types to be used with the `@salesforce/metadata-visualizer` framework.
+
+## Overview
+
+This library contains implementations of metadata visualizers that teams develop and maintain independently. Each visualizer is responsible for parsing and rendering a specific type of Salesforce metadata.
+
+## Supported Metadata Types
+
+| Visualizer | Metadata Type | File Pattern | Owner Team |
+|------------|---------------|--------------|------------|
+| **ObjectVisualizer** | Custom Objects | `.object-meta.xml` | Object Team |
+| **FlowVisualizer** | Flows | `.flow-meta.xml` | Flow Team |
+| **FlexipageVisualizer** | FlexiPages | `.flexipage-meta.xml` | FlexiPage Team |
+| **PermissionSetVisualizer** | Permission Sets | `.permissionset-meta.xml` | PermissionSet Team |
+
+## Installation
+
+```bash
+npm install sf-metadata-viz-plugin
+```
+
+## Usage
+
+### As a Library Consumer (Extension)
+
+```typescript
+import { getAllVisualizers } from 'sf-metadata-viz-plugin';
+
+// Get all available visualizer instances
+const visualizers = getAllVisualizers();
+
+// Register them with the framework
+for (const visualizer of visualizers) {
+  await pluginManager.register(visualizer);
+}
+```
+
+### Individual Visualizers
+
+```typescript
+import { 
+  ObjectVisualizer,
+  FlowVisualizer,
+  FlexipageVisualizer,
+  PermissionSetVisualizer 
+} from 'sf-metadata-viz-plugin';
+
+// Use specific visualizers
+const objectViz = new ObjectVisualizer();
+await pluginManager.register(objectViz);
+```
+
+## Development
+
+### Setup
+
+```bash
+# Install dependencies
+npm install
+
+# Build the library
+npm run build
+
+# Watch mode for development
+npm run watch
+```
+
+### Testing Locally
+
+```bash
+# Link the library
+npm link
+
+# In the extension repository
+cd ../salesforce-metadata-visualizer
+npm link sf-metadata-viz-plugin
+```
+
+### Project Structure
+
+```
+src/
+├── visualizers/
+│   ├── object/           # Object Team
+│   ├── flow/             # Flow Team
+│   ├── flexipage/        # FlexiPage Team
+│   └── permissionset/    # PermissionSet Team
+└── index.ts              # Main exports
+```
+
+## Team Ownership
+
+Each visualizer is owned by a specific team. See [CODEOWNERS](.github/CODEOWNERS) for details.
+
+### Adding a New Visualizer
+
+1. Create a new folder in `src/visualizers/<type>/`
+2. Implement:
+   - `<Type>Visualizer.ts` - Main visualizer class
+   - `<Type>Parser.ts` - Parser implementation
+   - `<Type>Renderer.ts` - Renderer implementation
+   - `types/<Type>Metadata.ts` - Type definitions
+3. Export in `src/index.ts`
+4. Update README with new metadata type
+
+## Contributing
+
+Each team maintains their own visualizer folder.
+
+## License
+
+MIT
+

@@ -1,9 +1,11 @@
 /**
  * FlexiPage Visualizer Plugin
- * Handles .flexipage-meta.xml files and displays responsive previews
- *
- * Owned by: FlexiPage Team
- * Migrated from existing implementation
+ * 
+ * Handles .flexipage-meta.xml files and displays responsive layout previews.
+ * Provides visualization of Salesforce Lightning Page layouts including
+ * regions, components, and responsive breakpoints.
+ * 
+ * @author FlexiPage Team
  */
 
 import * as vscode from 'vscode';
@@ -20,11 +22,7 @@ import { FlexipageParser } from './FlexipageParser';
 import { FlexipageRenderer } from './FlexipageRenderer';
 
 /**
- * FlexiPage Visualizer Plugin
- * Handles .flexipage-meta.xml files and displays responsive layout previews
- *
- * Owned by: FlexiPage Team
- * Migrated from existing implementation
+ * FlexipageVisualizer implementation for Salesforce Lightning Page metadata
  */
 export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
   readonly metadata: PluginMetadata = {
@@ -34,7 +32,6 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
     description: 'Visualize Salesforce FlexiPages with responsive layout preview',
     author: 'FlexiPage Team',
     filePatterns: ['.flexipage-meta.xml'],
-    priority: 125,
     icon: 'layout',
     tags: ['flexipage', 'layout', 'lightning', 'responsive', 'ui']
   };

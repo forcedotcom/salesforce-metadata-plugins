@@ -1,9 +1,11 @@
 /**
  * Object Visualizer Plugin
- * Handles .object-meta.xml files and displays ERD/Class diagrams
- *
- * Owned by: Object Team
- * Migrated from existing implementation
+ * 
+ * Handles .object-meta.xml files and displays ERD and Class diagrams.
+ * Provides interactive visualization of Salesforce object metadata including
+ * fields, relationships, and validation rules.
+ * 
+ * @author Object Team
  */
 
 import * as vscode from 'vscode';
@@ -20,11 +22,7 @@ import { ObjectParser } from './ObjectParser';
 import { ObjectRenderer } from './ObjectRenderer';
 
 /**
- * Object Visualizer Plugin
- * Handles .object-meta.xml files and displays/edits them
- *
- * Owned by: Object Team
- * Migrated from existing implementation
+ * ObjectVisualizer implementation for Salesforce object metadata
  */
 export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
   readonly metadata: PluginMetadata = {
@@ -34,7 +32,6 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
     description: 'Visualize Salesforce Objects with ERD and Class diagrams',
     author: 'Object Team',
     filePatterns: ['.object-meta.xml'],
-    priority: 100,
     icon: 'symbol-class',
     tags: ['object', 'erd', 'datamodel', 'fields', 'relationships']
   };

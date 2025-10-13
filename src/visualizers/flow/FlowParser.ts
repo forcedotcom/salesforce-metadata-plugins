@@ -1,6 +1,7 @@
 /**
- * Flow Parser - Parses Salesforce .flow-meta.xml files
- * Migrated from salesforce-metadata-visualizer/src/parser/FlowParser.ts
+ * Flow Parser
+ * 
+ * Parses Salesforce .flow-meta.xml files into structured metadata.
  */
 
 import {

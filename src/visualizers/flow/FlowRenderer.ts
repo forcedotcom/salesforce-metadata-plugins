@@ -1,6 +1,7 @@
 /**
- * Flow Renderer - Renders Salesforce Flows as Mermaid flowcharts
- * Migrated from salesforce-metadata-visualizer
+ * Flow Renderer
+ * 
+ * Renders Salesforce Flows as interactive Mermaid flowcharts.
  */
 
 import {

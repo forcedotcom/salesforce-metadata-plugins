@@ -7,12 +7,12 @@ import {
 import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, UserPermission } from './types/PermissionSetMetadata';
 
 /**
- * Permission Set Editor - Enables editing of permission sets
+ * PermissionSet Editor
  * 
- * Owned by: PermissionSet Team
- * Migrated from existing implementation with SDK compliance
+ * Enables interactive editing of Salesforce permission sets.
+ * Implements the IMetadataEditor contract to provide editing capabilities.
  * 
- * This implements the IMetadataEditor contract to provide editing capabilities
+ * @author PermissionSet Team
  */
 export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadata> {
   

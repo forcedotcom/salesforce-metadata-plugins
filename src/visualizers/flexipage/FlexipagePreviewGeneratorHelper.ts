@@ -1,6 +1,7 @@
 /**
- * FlexiPage Preview Generator Helper - Generates HTML preview for Salesforce FlexiPages
- * Migrated from salesforce-metadata-visualizer/src/preview/FlexipagePreviewGenerator.ts
+ * FlexiPage Preview Generator Helper
+ * 
+ * Generates HTML preview for Salesforce FlexiPages with responsive layout support.
  */
 
 import { SalesforceFlexipage } from './types/FlexipageMetadata';

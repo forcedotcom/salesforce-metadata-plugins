@@ -1,6 +1,7 @@
 /**
- * Object Parser - Parses Salesforce .object-meta.xml files
- * Migrated from salesforce-metadata-visualizer/src/parser/ObjectParser.ts
+ * Object Parser
+ * 
+ * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
 import {

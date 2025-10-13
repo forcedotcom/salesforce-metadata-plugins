@@ -1,6 +1,7 @@
 /**
- * FlexiPage Parser - Parses Salesforce .flexipage-meta.xml files
- * Migrated from salesforce-metadata-visualizer/src/parser/FlexipageParser.ts
+ * FlexiPage Parser
+ * 
+ * Parses Salesforce .flexipage-meta.xml files into structured metadata.
  */
 
 import {

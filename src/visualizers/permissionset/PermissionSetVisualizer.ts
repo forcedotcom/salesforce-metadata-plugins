@@ -14,14 +14,15 @@ import { PermissionSetEditor } from './PermissionSetEditor';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
 /**
- * PermissionSet Visualizer Implementation
+ * PermissionSet Visualizer Plugin
  * 
- * Owned by: PermissionSet Team
- * Handles: .permissionset-meta.xml files
- * Displays: Permission set details and access levels
- * Features: ✅ Visualization + ✅ Editing capability!
+ * Handles .permissionset-meta.xml files with visualization and editing capabilities.
+ * Provides interactive management of Salesforce permission sets including
+ * object permissions, field permissions, user permissions, and access settings.
  * 
- * Migrated from existing implementation with full feature parity
+ * Features: ✅ Visualization + ✅ Editing
+ * 
+ * @author PermissionSet Team
  */
 export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadata> {
   readonly metadata: PluginMetadata = {
@@ -31,7 +32,6 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
     description: 'Visualize and edit permission sets and access levels',
     author: 'PermissionSet Team',
     filePatterns: ['.permissionset-meta.xml'],
-    priority: 100,
     icon: 'shield',
     tags: ['permissionset', 'security', 'access']
   };
@@ -102,8 +102,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
         icon: 'check',
         tooltip: 'Validate permission set configuration',
         handler: async () => {
-          // TODO: Add validation logic
-          vscode.window.showInformationMessage('Validation coming soon!');
+          vscode.window.showInformationMessage('Permission set validation is not yet implemented.');
         }
       }
     ];

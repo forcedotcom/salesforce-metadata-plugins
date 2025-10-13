@@ -8,10 +8,11 @@ import {
 import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, UserPermission } from './types/PermissionSetMetadata';
 
 /**
- * Parser for Salesforce permissionset metadata files
+ * PermissionSet Parser
  * 
- * Owned by: PermissionSet Team
- * Migrated from existing implementation with SDK compliance
+ * Parses Salesforce .permissionset-meta.xml files into structured metadata.
+ * 
+ * @author PermissionSet Team
  */
 export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
   constructor() {

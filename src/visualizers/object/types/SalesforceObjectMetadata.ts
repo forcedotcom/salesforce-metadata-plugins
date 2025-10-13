@@ -1,6 +1,5 @@
 /**
  * Type definitions for Salesforce Object metadata
- * Migrated from salesforce-metadata-visualizer/src/parser/ObjectParser.ts
  */
 
 export interface SalesforceField {

@@ -1,6 +1,7 @@
 /**
- * Flow Diagram Generator Helper - Generates Mermaid flowcharts and complete HTML for Flow visualization
- * Migrated from salesforce-metadata-visualizer/src/preview/FlowDiagramGenerator.ts
+ * Flow Diagram Generator Helper
+ * 
+ * Generates Mermaid flowcharts and complete HTML for Flow visualization.
  */
 
 import { SalesforceFlow, FlowElement, FlowRule } from './types/FlowMetadata';

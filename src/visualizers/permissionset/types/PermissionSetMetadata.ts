@@ -1,8 +1,7 @@
 /**
- * Represents a Salesforce Permission Set
+ * Type definitions for Salesforce PermissionSet metadata
  * 
- * Owned by: PermissionSet Team
- * Migrated from existing implementation
+ * @author PermissionSet Team
  */
 
 export interface FlowAccess {

@@ -19,7 +19,8 @@
     "object",
     "flow",
     "flexipage",
-    "permissionset"
+    "permissionset",
+    "salesforce-metadata-visualizer-plugin"
   ],
   "author": "Salesforce",
   "license": "MIT",
@@ -28,7 +29,8 @@
     "url": "https://github.com/salesforce/metadata-viz"
   },
   "peerDependencies": {
-    "salesforce-metadata-visualizer": "^2.0.0"
+    "salesforce-metadata-visualizer": "^2.0.0",
+    "vscode": "*"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",

@@ -1,6 +1,7 @@
 /**
- * FlexiPage Renderer - Renders Salesforce FlexiPages as HTML preview
- * Migrated from salesforce-metadata-visualizer
+ * FlexiPage Renderer
+ * 
+ * Renders Salesforce FlexiPages as responsive HTML layout previews.
  */
 
 import {

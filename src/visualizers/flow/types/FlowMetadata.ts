@@ -1,6 +1,5 @@
 /**
  * Type definitions for Salesforce Flow metadata
- * Migrated from salesforce-metadata-visualizer/src/parser/FlowParser.ts
  */
 
 export interface FlowElement {

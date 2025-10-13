@@ -1,9 +1,11 @@
 /**
  * Flow Visualizer Plugin
- * Handles .flow-meta.xml files and displays Mermaid flowcharts
- *
- * Owned by: Flow Team
- * Migrated from existing implementation
+ * 
+ * Handles .flow-meta.xml files and displays interactive Mermaid flowcharts.
+ * Provides visualization of Salesforce Flow automation logic including
+ * elements, connectors, decisions, and assignments.
+ * 
+ * @author Flow Team
  */
 
 import * as vscode from 'vscode';
@@ -20,11 +22,7 @@ import { FlowParser } from './FlowParser';
 import { FlowRenderer } from './FlowRenderer';
 
 /**
- * Flow Visualizer Plugin
- * Handles .flow-meta.xml files and displays interactive flowcharts
- *
- * Owned by: Flow Team
- * Migrated from existing implementation
+ * FlowVisualizer implementation for Salesforce flow metadata
  */
 export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
   readonly metadata: PluginMetadata = {
@@ -34,7 +32,6 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
     description: 'Visualize Salesforce Flows with interactive Mermaid diagrams',
     author: 'Flow Team',
     filePatterns: ['.flow-meta.xml'],
-    priority: 150,
     icon: 'symbol-event',
     tags: ['flow', 'automation', 'workflow', 'process']
   };

@@ -1,6 +1,5 @@
 /**
  * Type definitions for Salesforce FlexiPage metadata
- * Migrated from salesforce-metadata-visualizer/src/parser/FlexipageParser.ts
  */
 
 export interface FlexipageComponent {

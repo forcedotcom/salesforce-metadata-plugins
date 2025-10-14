@@ -5,7 +5,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import {
-  IVisualizationRenderer,
+  IMetadataRenderer,
   BaseRenderer,
   VisualizationContext,
   RenderOptions
@@ -14,7 +14,7 @@ import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
 
-export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IVisualizationRenderer<SalesforceObject> {
+export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IMetadataRenderer<SalesforceObject> {
   private erdPanel: ERDPanelHelper;
   private parser: ObjectParser;
 

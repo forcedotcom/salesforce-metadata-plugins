@@ -1458,9 +1458,11 @@ export class PermissionSetPanel {
             function saveChanges() {
               // Send updated permission set to extension
               vscode.postMessage({
-                type: 'savePermissionSet',
-                data: permissionSetData,
-                filePath: '${filePath || ''}'
+                command: 'savePermissionSet',
+                payload: {
+                  data: permissionSetData,
+                  filePath: '${filePath || ''}'
+                }
               });
               
               // Show modern save notification in center
@@ -1489,7 +1491,7 @@ export class PermissionSetPanel {
             // Listen for messages from extension
             window.addEventListener('message', event => {
               const message = event.data;
-              switch (message.type) {
+              switch (message.command) {
                 case 'saveDone':
                   console.log('Save completed successfully');
                   break;

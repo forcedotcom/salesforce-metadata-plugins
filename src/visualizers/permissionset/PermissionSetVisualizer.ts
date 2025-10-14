@@ -3,7 +3,7 @@ import {
   BaseVisualizer,
   PluginMetadata,
   IMetadataParser,
-  IVisualizationRenderer,
+  IMetadataRenderer,
   IMetadataEditor,
   WebviewMessage,
   VisualizerAction
@@ -37,7 +37,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
   };
 
   readonly parser: IMetadataParser<PermissionSetMetadata>;
-  readonly renderer: IVisualizationRenderer<PermissionSetMetadata>;
+  readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
   readonly editor: IMetadataEditor<PermissionSetMetadata>;
 
   constructor() {

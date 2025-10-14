@@ -5,7 +5,7 @@
  */
 
 import {
-  IVisualizationRenderer,
+  IMetadataRenderer,
   BaseRenderer,
   VisualizationContext,
   RenderOptions
@@ -14,7 +14,7 @@ import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowDiagramGeneratorHelper } from './FlowDiagramGeneratorHelper';
 import * as path from 'path';
 
-export class FlowRenderer extends BaseRenderer<SalesforceFlow> implements IVisualizationRenderer<SalesforceFlow> {
+export class FlowRenderer extends BaseRenderer<SalesforceFlow> implements IMetadataRenderer<SalesforceFlow> {
   private diagramGenerator: FlowDiagramGeneratorHelper;
 
   constructor() {

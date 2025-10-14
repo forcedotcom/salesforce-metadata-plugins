@@ -1,5 +1,5 @@
 {
-  "name": "sf-metadata-viz-plugin",
+  "name": "salesforce-metadata-visualizer-plugins",
   "version": "1.0.0",
   "description": "Salesforce metadata visualizer implementations library",
   "main": "./dist/index.js",

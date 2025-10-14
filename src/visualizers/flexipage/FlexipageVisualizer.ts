@@ -13,7 +13,7 @@ import {
   BaseVisualizer,
   PluginMetadata,
   IMetadataParser,
-  IVisualizationRenderer,
+  IMetadataRenderer,
   WebviewMessage,
   VisualizerAction
 } from 'salesforce-metadata-visualizer/sdk';
@@ -37,7 +37,7 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
   };
 
   readonly parser: IMetadataParser<SalesforceFlexipage>;
-  readonly renderer: IVisualizationRenderer<SalesforceFlexipage>;
+  readonly renderer: IMetadataRenderer<SalesforceFlexipage>;
 
   constructor() {
     super();

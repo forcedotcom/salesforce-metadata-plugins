@@ -5,7 +5,7 @@
  */
 
 import {
-  IVisualizationRenderer,
+  IMetadataRenderer,
   BaseRenderer,
   VisualizationContext,
   RenderOptions
@@ -14,7 +14,7 @@ import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipagePreviewGeneratorHelper } from './FlexipagePreviewGeneratorHelper';
 import * as path from 'path';
 
-export class FlexipageRenderer extends BaseRenderer<SalesforceFlexipage> implements IVisualizationRenderer<SalesforceFlexipage> {
+export class FlexipageRenderer extends BaseRenderer<SalesforceFlexipage> implements IMetadataRenderer<SalesforceFlexipage> {
   private previewGenerator: FlexipagePreviewGeneratorHelper;
 
   constructor() {

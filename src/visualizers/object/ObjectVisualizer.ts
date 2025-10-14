@@ -13,7 +13,7 @@ import {
   BaseVisualizer,
   PluginMetadata,
   IMetadataParser,
-  IVisualizationRenderer,
+  IMetadataRenderer,
   WebviewMessage,
   VisualizerAction
 } from 'salesforce-metadata-visualizer/sdk';
@@ -37,7 +37,7 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
   };
 
   readonly parser: IMetadataParser<SalesforceObject>;
-  readonly renderer: IVisualizationRenderer<SalesforceObject>;
+  readonly renderer: IMetadataRenderer<SalesforceObject>;
 
   constructor() {
     super();

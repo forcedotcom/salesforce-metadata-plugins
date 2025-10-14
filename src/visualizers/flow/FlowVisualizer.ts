@@ -13,7 +13,7 @@ import {
   BaseVisualizer,
   PluginMetadata,
   IMetadataParser,
-  IVisualizationRenderer,
+  IMetadataRenderer,
   WebviewMessage,
   VisualizerAction
 } from 'salesforce-metadata-visualizer/sdk';
@@ -37,7 +37,7 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
   };
 
   readonly parser: IMetadataParser<SalesforceFlow>;
-  readonly renderer: IVisualizationRenderer<SalesforceFlow>;
+  readonly renderer: IMetadataRenderer<SalesforceFlow>;
 
   constructor() {
     super();

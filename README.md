@@ -1,6 +1,6 @@
-# sf-metadata-viz-plugin
+# salesforce-metadata-visualizer-plugins
 
-Salesforce metadata visualizer implementations library. This package provides visualizer plugins for different Salesforce metadata types to be used with the `@salesforce/metadata-visualizer` framework.
+Salesforce metadata visualizer implementations library. This package provides visualizer plugins for different Salesforce metadata types to be used with the `@salesforce/salesforce-metadata-visualizer` framework.
 
 ## Overview
 
@@ -18,7 +18,7 @@ This library contains implementations of metadata visualizers that teams develop
 ## Installation
 
 ```bash
-npm install sf-metadata-viz-plugin
+npm install salesforce-metadata-visualizer-plugins
 ```
 
 ## Usage
@@ -26,7 +26,7 @@ npm install sf-metadata-viz-plugin
 ### As a Library Consumer (Extension)
 
 ```typescript
-import { getAllVisualizers } from 'sf-metadata-viz-plugin';
+import { getAllVisualizers } from 'salesforce-metadata-visualizer-plugins';
 
 // Get all available visualizer instances
 const visualizers = getAllVisualizers();
@@ -45,7 +45,7 @@ import {
   FlowVisualizer,
   FlexipageVisualizer,
   PermissionSetVisualizer 
-} from 'sf-metadata-viz-plugin';
+} from 'salesforce-metadata-visualizer-plugins';
 
 // Use specific visualizers
 const objectViz = new ObjectVisualizer();
@@ -75,7 +75,7 @@ npm link
 
 # In the extension repository
 cd ../salesforce-metadata-visualizer
-npm link sf-metadata-viz-plugin
+npm link salesforce-metadata-visualizer-plugins
 ```
 
 ### Project Structure

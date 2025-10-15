@@ -45,8 +45,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     const permset = await this.parser.parse(document.uri.fsPath);
 
     if (!permset) {
-      // webviewPanel.webview.html = this.getErrorHtml('Failed to parse Flow metadata file');
-      return;
+      throw new Error('Failed to parse Flow metadata file');
     }
 
     // Set initial HTML content

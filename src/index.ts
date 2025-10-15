@@ -4,10 +4,12 @@
  */
 
 import { IMetadataVisualizer } from 'salesforce-metadata-visualizer/sdk';
+import type { MetadataEditorPlugin } from 'salesforce-metadata-visualizer';
 import { ObjectVisualizer } from './visualizers/object/ObjectVisualizer';
 import { FlowVisualizer } from './visualizers/flow/FlowVisualizer';
 import { FlexipageVisualizer } from './visualizers/flexipage/FlexipageVisualizer';
 import { PermissionSetVisualizer } from './visualizers/permissionset/PermissionSetVisualizer';
+import { FlowEditorPlugin } from './editors/flow';
 
 /**
  * Returns an array of all available metadata visualizer plugins.
@@ -25,8 +27,24 @@ export function getAllVisualizers(): IMetadataVisualizer[] {
   ];
 }
 
+/**
+ * Returns an array of all available metadata editor plugins.
+ * This function is used by the `salesforce-metadata-visualizer` ecosystem
+ * to discover and register custom editors.
+ * 
+ * @returns Array of editor plugin instances
+ */
+export function getAllEditors(): MetadataEditorPlugin[] {
+  return [
+    new FlowEditorPlugin()            // Flow Metadata Editor (*.flow-meta.xml)
+  ];
+}
+
 // Re-export individual visualizers for direct access if needed
 export { ObjectVisualizer } from './visualizers/object/ObjectVisualizer';
 export { FlowVisualizer } from './visualizers/flow/FlowVisualizer';
 export { FlexipageVisualizer } from './visualizers/flexipage/FlexipageVisualizer';
 export { PermissionSetVisualizer } from './visualizers/permissionset/PermissionSetVisualizer';
+
+// Re-export editors (barrel exports plugin, editor, parser, writer, and types)
+export * from './editors/flow';

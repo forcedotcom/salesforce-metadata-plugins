@@ -2,9 +2,16 @@ import * as fs from 'fs';
 import {
   IMetadataEditor,
   EditorContext,
-  ValidationResult
+  ValidationResult,
+  EditHistoryEntry,
+  IMetadataParser,
+  IMetadataRenderer,
+  VisualizationContext
 } from 'salesforce-metadata-visualizer/sdk';
 import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, UserPermission } from './types/PermissionSetMetadata';
+import { TextDocument, WebviewPanel, CancellationToken } from 'vscode';
+import { PermissionSetParser } from './PermissionSetParser';
+import { PermissionSetRenderer } from './PermissionSetRenderer';
 
 /**
  * PermissionSet Editor
@@ -15,6 +22,36 @@ import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, U
  * @author PermissionSet Team
  */
 export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadata> {
+
+  readonly parser: IMetadataParser<PermissionSetMetadata>;
+  readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
+
+  constructor() {
+    this.parser = new PermissionSetParser();
+    this.renderer = new PermissionSetRenderer();
+  }
+
+  getEditHistory?(filePath: string): Promise<EditHistoryEntry[]> {
+    throw new Error('Method not implemented.');
+  }
+
+  async resolveCustomTextEditor(document: TextDocument, webviewPanel: WebviewPanel, _token: CancellationToken): Promise<void> {
+    // Setup webview options
+    webviewPanel.webview.options = {
+      enableScripts: true,
+    };
+
+    // Parse the flow metadata file
+    const permset = await this.parser.parse(document.uri.fsPath);
+
+    if (!permset) {
+      // webviewPanel.webview.html = this.getErrorHtml('Failed to parse Flow metadata file');
+      return;
+    }
+
+    // Set initial HTML content
+    webviewPanel.webview.html = await this.renderer.render(permset, {} as VisualizationContext);
+  }
   
   /**
    * Check if permission set can be edited

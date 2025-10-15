@@ -31,10 +31,6 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     this.renderer = new PermissionSetRenderer();
   }
 
-  getEditHistory?(filePath: string): Promise<EditHistoryEntry[]> {
-    throw new Error('Method not implemented.');
-  }
-
   async resolveCustomTextEditor(document: TextDocument, webviewPanel: WebviewPanel, _token: CancellationToken): Promise<void> {
     // Setup webview options
     webviewPanel.webview.options = {

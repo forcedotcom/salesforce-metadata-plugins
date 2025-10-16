@@ -13,6 +13,7 @@ import { PermissionSetPanel } from './PermissionSetPanelHelper';
  */
 export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
   private panel: PermissionSetPanel;
+  private currentData?: PermissionSetMetadata;
 
   constructor() {
     super('PermissionSetRenderer');
@@ -26,24 +27,29 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
   ): Promise<string> {
     this.logger.info(`Rendering permission set: ${data.name}`);
     
-    // Generate the permission set view HTML
-    const html = this.panel.generatePermissionSetView(data, data.filePath);
+    // Store for use by getScripts()
+    this.currentData = data;
     
-    // Wrap in the standard HTML template
-    return this.wrapInHtml(html);
+    // Generate only content (for mode-based rendering)
+    const content = this.panel.generateContent(data, data.filePath);
+    
+    return content;
   }
 
   /**
-   * Get custom styles (not needed - styles are embedded in the panel)
+   * Get CSS styles for the visualization
    */
   getStyles(): string {
-    return '';
+    return this.panel.getStyles();
   }
 
   /**
-   * Get custom scripts (not needed - scripts are embedded in the panel)
+   * Get JavaScript for interactivity
    */
   getScripts(): string {
-    return '';
+    if (!this.currentData) {
+      return '';
+    }
+    return this.panel.getScripts(this.currentData);
   }
 }

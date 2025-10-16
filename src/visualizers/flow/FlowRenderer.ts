@@ -16,6 +16,8 @@ import * as path from 'path';
 
 export class FlowRenderer extends BaseRenderer<SalesforceFlow> implements IMetadataRenderer<SalesforceFlow> {
   private diagramGenerator: FlowDiagramGeneratorHelper;
+  private currentFlow?: SalesforceFlow;
+  private currentFileName?: string;
 
   constructor() {
     super('FlowRenderer');
@@ -28,11 +30,30 @@ export class FlowRenderer extends BaseRenderer<SalesforceFlow> implements IMetad
     // Extract flow file name from context
     const fileName = path.basename(context.filePath);
     
-    // Generate complete HTML with Mermaid diagram
-    // Note: FlowDiagramGeneratorHelper already generates a complete HTML document
-    // so we don't use wrapInHtml here
-    const html = this.diagramGenerator.generateHTML(data, fileName);
+    // Store for use by getStyles() and getScripts()
+    this.currentFlow = data;
+    this.currentFileName = fileName;
     
-    return html;
+    // Generate only content (for mode-based rendering)
+    const content = this.diagramGenerator.generateContent(data, fileName);
+    
+    return content;
+  }
+
+  /**
+   * Get CSS styles for the visualization
+   */
+  getStyles(): string {
+    return this.diagramGenerator.getStyles();
+  }
+
+  /**
+   * Get JavaScript for interactivity
+   */
+  getScripts(): string {
+    if (!this.currentFlow) {
+      return '';
+    }
+    return this.diagramGenerator.getScripts(this.currentFlow);
   }
 }

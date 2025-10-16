@@ -75,11 +75,29 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
     
     const highlightedObject = data.name;
     
-    // Generate the complete HTML with ERD and Class diagram views showing ALL objects
-    const html = this.erdPanel.generateERDView(allObjects, highlightedObject);
+    // Store the data for use by getStyles() and getScripts()
+    this.currentObjects = allObjects;
+    this.currentHighlightedObject = highlightedObject;
     
-    // Note: We don't wrap in HTML here since ERDPanelHelper already generates the full HTML document
-    return html;
+    // Generate only the content (no full HTML document)
+    const content = this.erdPanel.generateContent(allObjects, highlightedObject);
+    
+    return content;
+  }
+
+  /**
+   * Get CSS styles for the visualization
+   */
+  getStyles(): string {
+    return this.erdPanel.getStyles();
+  }
+
+  /**
+   * Get JavaScript for interactivity
+   */
+  getScripts(): string {
+    // Use stored data from render()
+    return this.erdPanel.getScripts(this.currentObjects || [], this.currentHighlightedObject);
   }
 
   /**
@@ -90,4 +108,8 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
     this.logger.info(`Rendering ERD with ${objects.length} objects`);
     return this.erdPanel.generateERDView(objects, highlightedObject);
   }
+
+  // Store current render data for use by getStyles() and getScripts()
+  private currentObjects?: SalesforceObject[];
+  private currentHighlightedObject?: string;
 }

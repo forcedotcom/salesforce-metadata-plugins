@@ -37,15 +37,48 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
       enableScripts: true,
     };
 
-    // Parse the flow metadata file
+    // Parse the permission set metadata file
     const permset = await this.parser.parse(document.uri.fsPath);
 
     if (!permset) {
-      throw new Error('Failed to parse Flow metadata file');
+      throw new Error('Failed to parse Permission Set metadata file');
     }
 
+    // Create a minimal visualization context
+    const context = {
+      mode: 'proCode', // Custom editor uses a simple mode
+      theme: 'dark',
+      filePath: document.uri.fsPath
+    } as VisualizationContext;
+
+    // Generate complete HTML for custom editor
+    const content = await this.renderer.render(permset, context);
+    const styles = this.renderer.getStyles ? this.renderer.getStyles() : '';
+    const scripts = this.renderer.getScripts ? this.renderer.getScripts() : '';
+
+    // Build complete HTML document
+    const completeHTML = `
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+          <title>Permission Set Editor - ${permset.name}</title>
+          <style>${styles}</style>
+        </head>
+        <body>
+          ${content}
+          <script>
+            const vscode = acquireVsCodeApi();
+            ${scripts}
+          </script>
+        </body>
+      </html>
+    `;
+
     // Set initial HTML content
-    webviewPanel.webview.html = await this.renderer.render(permset, {} as VisualizationContext);
+    webviewPanel.webview.html = completeHTML;
   }
   
   /**

@@ -171,71 +171,13 @@ export class DiagramGeneratorHelper {
   /**
    * Generate HTML with Mermaid diagram and styling for highlighted object
    */
+  /**
+   * Generate complete HTML (for backward compatibility)
+   */
   public generateHTML(mermaidCode: string, objects: SalesforceObject[], highlightedObject?: string): string {
-    const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
-    
-    // Generate both diagram types
-    const erdDiagram = this.generateMermaidERD(objects, highlightedObject);
-    const classDiagram = this.generateMermaidClassDiagram(objects, highlightedObject);
-    
-    // Create a map of sanitized names to full object data for click handling
-    const objectDataMap: { [key: string]: SalesforceObject } = {};
-    
-    // Add all objects with metadata
-    objects.forEach(obj => {
-      const sanitized = this.sanitizeForMermaid(obj.name);
-      
-      // Store with sanitized name (primary key)
-      objectDataMap[sanitized] = obj;
-      
-      // Also store with original name if different
-      if (sanitized !== obj.name) {
-        objectDataMap[obj.name] = obj;
-      }
-      
-      // Store without __c suffix for standard objects or alternate matching
-      const withoutSuffix = obj.name.replace(/__c$/, '');
-      if (withoutSuffix !== sanitized && withoutSuffix !== obj.name) {
-        objectDataMap[withoutSuffix] = obj;
-      }
-      
-      // Store lowercase variants for case-insensitive matching
-      objectDataMap[sanitized.toLowerCase()] = obj;
-      objectDataMap[obj.name.toLowerCase()] = obj;
-    });
-    
-    // Add referenced objects that don't have metadata files (like standard objects)
-    const relationships = this.getAllRelationships(objects);
-    const referencedObjects = new Set<string>();
-    relationships.forEach(rel => {
-      referencedObjects.add(rel.toObject);
-    });
-    
-    referencedObjects.forEach(refObjName => {
-      // Only add if not already in the map
-      const sanitized = this.sanitizeForMermaid(refObjName);
-      if (!objectDataMap[sanitized] && !objectDataMap[refObjName]) {
-        // Create a minimal object entry for referenced objects without metadata
-        const minimalObj: SalesforceObject = {
-          name: refObjName,
-          label: refObjName.replace(/__c$/, '').replace(/_/g, ' '),
-          filePath: '',
-          fields: [],
-          relationships: []
-        };
-        
-        objectDataMap[sanitized] = minimalObj;
-        objectDataMap[refObjName] = minimalObj;
-        objectDataMap[sanitized.toLowerCase()] = minimalObj;
-        objectDataMap[refObjName.toLowerCase()] = minimalObj;
-        
-        // Also store without __c suffix
-        const withoutSuffix = refObjName.replace(/__c$/, '');
-        if (withoutSuffix !== sanitized && withoutSuffix !== refObjName) {
-          objectDataMap[withoutSuffix] = minimalObj;
-        }
-      }
-    });
+    const content = this.generateContent(mermaidCode, objects, highlightedObject);
+    const styles = this.getStyles();
+    const scripts = this.getScripts(objects, highlightedObject);
     
     return `
       <!DOCTYPE html>
@@ -245,7 +187,116 @@ export class DiagramGeneratorHelper {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Salesforce Metadata Visualizer</title>
         <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-        <style>
+        <style>${styles}</style>
+      </head>
+      <body>
+        ${content}
+        <script>${scripts}</script>
+      </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Generate HTML content only (no styles, scripts, or document structure)
+   */
+  public generateContent(mermaidCode: string, objects: SalesforceObject[], highlightedObject?: string): string {
+    const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
+    
+    // Generate both diagram types
+    const erdDiagram = this.generateMermaidERD(objects, highlightedObject);
+    const classDiagram = this.generateMermaidClassDiagram(objects, highlightedObject);
+    
+    return `
+        <div id="main-container">
+          <!-- Diagram Type Toggle -->
+          <div id="diagram-toggle">
+            <button class="toggle-btn active" data-diagram="class" onclick="switchDiagram('class')">
+              📦 Class Diagram (Simple View)
+            </button>
+            <button class="toggle-btn" data-diagram="erd" onclick="switchDiagram('erd')">
+              📊 Entity Relationship Diagram
+            </button>
+        </div>
+        
+        <div id="diagram-container">
+            <!-- Class Diagram (Now Default) -->
+            <div id="class-diagram" class="mermaid diagram-view active">
+${classDiagram}
+            </div>
+            
+            <!-- ERD Diagram -->
+            <div id="erd-diagram" class="mermaid diagram-view">
+${erdDiagram}
+            </div>
+          </div>
+
+          <div id="field-details-panel">
+            <button class="close-button" onclick="closeFieldDetails()">✕ Close</button>
+            <div class="panel-content"></div>
+          </div>
+        </div>
+
+        <div id="legend">
+          <!-- Class Diagram Legend (Now Default) -->
+          <div id="class-legend" class="legend-content active">
+            <div class="legend-item">
+              <div class="legend-line"></div>
+              <span>Relationship (1:many)</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-box"></div>
+              <span>Class (Click to view fields)</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-box selected"></div>
+              <span>Selected Class</span>
+            </div>
+            ${highlightedObject ? `
+            <div class="legend-item">
+              <div class="legend-box highlighted"></div>
+              <span>Current File</span>
+            </div>
+            ` : ''}
+            <div class="legend-item">
+              <span style="margin-left: 0;"><strong>+ </strong>Required field</span>
+            </div>
+            <div class="legend-item">
+              <span style="margin-left: 0;"><strong>- </strong>Optional field</span>
+            </div>
+          </div>
+          
+          <!-- ERD Legend -->
+          <div id="erd-legend" class="legend-content">
+            <div class="legend-item">
+              <div class="legend-line"></div>
+              <span>Relationship</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-box"></div>
+              <span>Object (Click to view fields)</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-box selected"></div>
+              <span>Selected Object</span>
+            </div>
+            ${highlightedObject ? `
+            <div class="legend-item">
+              <div class="legend-box highlighted"></div>
+              <span>Current File</span>
+            </div>
+            ` : ''}
+          </div>
+        </div>
+    `;
+  }
+
+  /**
+   * Get CSS styles for the visualization
+   */
+  public getStyles(): string {
+    return `
+<style>
           * {
             box-sizing: border-box;
           }
@@ -906,91 +957,75 @@ export class DiagramGeneratorHelper {
             background: #2d3748;
             box-shadow: 0 0 6px rgba(168, 85, 247, 0.4), 0 0 12px rgba(168, 85, 247, 0.2);
           }
-        </style>
-      </head>
-      <body>
-        <div id="main-container">
-          <!-- Diagram Type Toggle -->
-          <div id="diagram-toggle">
-            <button class="toggle-btn active" data-diagram="class" onclick="switchDiagram('class')">
-              📦 Class Diagram (Simple View)
-            </button>
-            <button class="toggle-btn" data-diagram="erd" onclick="switchDiagram('erd')">
-              📊 Entity Relationship Diagram
-            </button>
-        </div>
+    `;
+  }
+
+  /**
+   * Get JavaScript for interactivity
+   */
+  public getScripts(objects: SalesforceObject[], highlightedObject?: string): string {
+    const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
+    
+    // Create a map of sanitized names to full object data for click handling
+    const objectDataMap: { [key: string]: SalesforceObject } = {};
+    
+    // Add all objects with metadata
+    objects.forEach(obj => {
+      const sanitized = this.sanitizeForMermaid(obj.name);
+      
+      // Store with sanitized name (primary key)
+      objectDataMap[sanitized] = obj;
+      
+      // Also store with original name if different
+      if (sanitized !== obj.name) {
+        objectDataMap[obj.name] = obj;
+      }
+      
+      // Store without __c suffix for standard objects or alternate matching
+      const withoutSuffix = obj.name.replace(/__c$/, '');
+      if (withoutSuffix !== sanitized && withoutSuffix !== obj.name) {
+        objectDataMap[withoutSuffix] = obj;
+      }
+      
+      // Store lowercase variants for case-insensitive matching
+      objectDataMap[sanitized.toLowerCase()] = obj;
+      objectDataMap[obj.name.toLowerCase()] = obj;
+    });
+    
+    // Add referenced objects that don't have metadata files (like standard objects)
+    const relationships = this.getAllRelationships(objects);
+    const referencedObjects = new Set<string>();
+    relationships.forEach(rel => {
+      referencedObjects.add(rel.toObject);
+    });
+    
+    referencedObjects.forEach(refObjName => {
+      // Only add if not already in the map
+      const sanitized = this.sanitizeForMermaid(refObjName);
+      if (!objectDataMap[sanitized] && !objectDataMap[refObjName]) {
+        // Create a minimal object entry for referenced objects without metadata
+        const minimalObj: SalesforceObject = {
+          name: refObjName,
+          label: refObjName.replace(/__c$/, '').replace(/_/g, ' '),
+          filePath: '',
+          fields: [],
+          relationships: []
+        };
         
-        <div id="diagram-container">
-            <!-- Class Diagram (Now Default) -->
-            <div id="class-diagram" class="mermaid diagram-view active">
-${classDiagram}
-            </div>
-            
-            <!-- ERD Diagram -->
-            <div id="erd-diagram" class="mermaid diagram-view">
-${erdDiagram}
-            </div>
-          </div>
-
-          <div id="field-details-panel">
-            <button class="close-button" onclick="closeFieldDetails()">✕ Close</button>
-            <div class="panel-content"></div>
-          </div>
-        </div>
-
-        <div id="legend">
-          <!-- Class Diagram Legend (Now Default) -->
-          <div id="class-legend" class="legend-content active">
-            <div class="legend-item">
-              <div class="legend-line"></div>
-              <span>Relationship (1:many)</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-box"></div>
-              <span>Class (Click to view fields)</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-box selected"></div>
-              <span>Selected Class</span>
-            </div>
-            ${highlightedObject ? `
-            <div class="legend-item">
-              <div class="legend-box highlighted"></div>
-              <span>Current File</span>
-            </div>
-            ` : ''}
-            <div class="legend-item">
-              <span style="margin-left: 0;"><strong>+ </strong>Required field</span>
-            </div>
-            <div class="legend-item">
-              <span style="margin-left: 0;"><strong>- </strong>Optional field</span>
-            </div>
-          </div>
-          
-          <!-- ERD Legend -->
-          <div id="erd-legend" class="legend-content">
-            <div class="legend-item">
-              <div class="legend-line"></div>
-              <span>Relationship</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-box"></div>
-              <span>Object (Click to view fields)</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-box selected"></div>
-              <span>Selected Object</span>
-            </div>
-            ${highlightedObject ? `
-            <div class="legend-item">
-              <div class="legend-box highlighted"></div>
-              <span>Current File</span>
-            </div>
-            ` : ''}
-          </div>
-        </div>
-
-        <script>
+        objectDataMap[sanitized] = minimalObj;
+        objectDataMap[refObjName] = minimalObj;
+        objectDataMap[sanitized.toLowerCase()] = minimalObj;
+        objectDataMap[refObjName.toLowerCase()] = minimalObj;
+        
+        // Also store without __c suffix
+        const withoutSuffix = refObjName.replace(/__c$/, '');
+        if (withoutSuffix !== sanitized && withoutSuffix !== refObjName) {
+          objectDataMap[withoutSuffix] = minimalObj;
+        }
+      }
+    });
+    
+    return `
           const highlightedObject = '${sanitizedHighlight}';
           const objectDataMap = ${JSON.stringify(objectDataMap)};
           let selectedEntityBox = null;  // Track the currently selected entity box
@@ -1768,10 +1803,6 @@ ${erdDiagram}
             
             console.log('✅ Finished processing all class diagram boxes');
           }, 1500);
-        </script>
-      </body>
-      </html>
     `;
   }
 }
-

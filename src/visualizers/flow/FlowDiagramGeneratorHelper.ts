@@ -1435,5 +1435,69 @@ ${mermaidDiagram}
             e.type === 'recordLookup'
         ).length;
     }
+
+    /**
+     * Generate only content HTML (for mode-based rendering)
+     * This extracts content from the full HTML for use with mode chrome
+     */
+    generateContent(flow: SalesforceFlow, flowFileName: string): string {
+        // For now, use the full HTML and extract body content
+        // This is a simpler approach that avoids code duplication
+        const fullHTML = this.generateHTML(flow, flowFileName);
+        
+        // Extract body content
+        const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        if (bodyMatch && bodyMatch[1]) {
+            return bodyMatch[1];
+        }
+        
+        // Fallback: return full HTML if extraction fails
+        return fullHTML;
+    }
+
+    /**
+     * Get CSS styles (for mode-based rendering)
+     */
+    getStyles(): string {
+        // Extract from a generated HTML
+        // Generate a minimal flow to get the styles
+        const minimalFlow: SalesforceFlow = {
+            metadata: { label: '', status: '', processType: '', apiVersion: '' },
+            elements: [],
+            variables: [],
+            choices: []
+        };
+        const fullHTML = this.generateHTML(minimalFlow, '');
+        
+        // Extract styles
+        const styleMatches = fullHTML.match(/<style[^>]*>([\s\S]*?)<\/style>/gi) || [];
+        const styles = styleMatches
+            .map(tag => {
+                const match = tag.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+                return match ? match[1] : '';
+            })
+            .join('\n');
+        
+        return styles;
+    }
+
+    /**
+     * Get JavaScript (for mode-based rendering)
+     */
+    getScripts(flow: SalesforceFlow): string {
+        const fullHTML = this.generateHTML(flow, '');
+        
+        // Extract scripts (but skip CDN scripts like Mermaid)
+        const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];
+        const scripts = scriptMatches
+            .filter(tag => !tag.includes('src=') && !tag.includes('mermaid'))
+            .map(tag => {
+                const match = tag.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
+                return match ? match[1] : '';
+            })
+            .join('\n');
+        
+        return scripts;
+    }
 }
 

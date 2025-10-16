@@ -1639,5 +1639,72 @@ export class PermissionSetPanel {
       </html>
     `;
   }
+
+  /**
+   * Generate only content HTML (for mode-based rendering)
+   */
+  public generateContent(permSet: PermissionSet, filePath?: string): string {
+    const fullHTML = this.generateHTML(permSet, filePath);
+    
+    // Extract body content
+    const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    if (bodyMatch && bodyMatch[1]) {
+      return bodyMatch[1];
+    }
+    
+    // Fallback: return full HTML if extraction fails
+    return fullHTML;
+  }
+
+  /**
+   * Get CSS styles (for mode-based rendering)
+   */
+  public getStyles(): string {
+    // Generate minimal permission set to extract styles
+    const minimalPermSet: PermissionSet = {
+      name: '',
+      label: '',
+      filePath: '',
+      objectPermissions: [],
+      fieldPermissions: [],
+      flowAccesses: [],
+      userPermissions: [],
+      hasFlowPermissions: false,
+      hasObjectPermissions: false,
+      hasFieldPermissions: false,
+      hasUserPermissions: false
+    };
+    const fullHTML = this.generateHTML(minimalPermSet);
+    
+    // Extract styles
+    const styleMatches = fullHTML.match(/<style[^>]*>([\s\S]*?)<\/style>/gi) || [];
+    const styles = styleMatches
+      .map(tag => {
+        const match = tag.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+        return match ? match[1] : '';
+      })
+      .join('\n');
+    
+    return styles;
+  }
+
+  /**
+   * Get JavaScript (for mode-based rendering)
+   */
+  public getScripts(permSet: PermissionSet): string {
+    const fullHTML = this.generateHTML(permSet);
+    
+    // Extract scripts
+    const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];
+    const scripts = scriptMatches
+      .filter(tag => !tag.includes('src='))
+      .map(tag => {
+        const match = tag.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
+        return match ? match[1] : '';
+      })
+      .join('\n');
+    
+    return scripts;
+  }
 }
 

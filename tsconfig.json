@@ -4,7 +4,6 @@
     "module": "Node16",
     "lib": ["ES2020"],
     "outDir": "./dist",
-    "rootDir": "./src",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -14,9 +13,14 @@
     "sourceMap": true,
     "moduleResolution": "node16",
     "resolveJsonModule": true,
-    "types": ["node", "vscode"]
+    "types": ["node", "vscode"],
+    "baseUrl": ".",
+    "paths": {
+      "salesforce-metadata-visualizer/sdk": ["../salesforce-metadata-visualizer/src/sdk"],
+      "salesforce-metadata-visualizer/core": ["../salesforce-metadata-visualizer/src/core"]
+    }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "../salesforce-metadata-visualizer"]
 }
 

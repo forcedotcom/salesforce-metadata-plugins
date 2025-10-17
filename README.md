@@ -54,10 +54,12 @@ await pluginManager.register(objectViz);
 
 ## Development
 
+> **Note:** This repository uses **npm**.
+
 ### Setup
 
 ```bash
-# Install dependencies
+# Install dependencies (npm only)
 npm install
 
 # Build the library
@@ -92,7 +94,7 @@ src/
 
 ## Team Ownership
 
-Each visualizer is owned by a specific team. See [CODEOWNERS](.github/CODEOWNERS) for details.
+Each visualizer is owned by a specific team.
 
 ### Adding a New Visualizer
 

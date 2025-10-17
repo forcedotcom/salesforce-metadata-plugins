@@ -5,8 +5,7 @@
  */
 
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
-import * as fs from 'fs';
-import * as path from 'path';
+import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 
 interface TemplateConfigV2 {
   templates: Array<{
@@ -41,11 +40,8 @@ export class FlexipagePreviewGeneratorHelper {
    */
   private loadTemplateConfig(): void {
     try {
-      // Note: Template config will be loaded from the extension's assets
-      // For now, we'll gracefully handle missing config
-      const configPath = path.join(__dirname, 'assets', 'flexipage-templates-config-v2.json');
-      const configContent = fs.readFileSync(configPath, 'utf-8');
-      this.templateConfig = JSON.parse(configContent);
+      // Import JSON directly for webpack bundling
+      this.templateConfig = templateConfigData as TemplateConfigV2;
     } catch (error) {
       console.error('Failed to load template config:', error);
       this.templateConfig = null;

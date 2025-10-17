@@ -1,6 +1,8 @@
 /**
- * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 import * as vscode from 'vscode';
 import * as path from 'path';
@@ -8,13 +10,16 @@ import {
   IMetadataRenderer,
   BaseRenderer,
   VisualizationContext,
-  RenderOptions
+  RenderOptions,
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
 
-export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IMetadataRenderer<SalesforceObject> {
+export class ObjectRenderer
+  extends BaseRenderer<SalesforceObject>
+  implements IMetadataRenderer<SalesforceObject>
+{
   private erdPanel: ERDPanelHelper;
   private parser: ObjectParser;
 
@@ -35,12 +40,12 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
 
     try {
       // Search for all .object-meta.xml files in the workspace
-      const pattern = new vscode.RelativePattern(workspaceUri, '**/*.object-meta.xml');
+      const pattern = new vscode.RelativePattern(workspaceUri.fsPath, '**/*.object-meta.xml');
       const files = await vscode.workspace.findFiles(pattern);
-      
-      const filePaths = files.map(uri => uri.fsPath);
+
+      const filePaths = files.map((uri) => uri.fsPath);
       this.logger.info(`Found ${filePaths.length} object files in workspace`);
-      
+
       return filePaths;
     } catch (error) {
       this.logger.error('Error finding object files:', error);
@@ -48,14 +53,18 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
     }
   }
 
-  async render(data: SalesforceObject, context: VisualizationContext, options?: RenderOptions): Promise<string> {
+  async render(
+    data: SalesforceObject,
+    context: VisualizationContext,
+    options?: RenderOptions
+  ): Promise<string> {
     this.logger.info(`Rendering object: ${data.name}`);
-    
+
     // Find all object files in the workspace
     const allObjectFiles = await this.findAllObjectFiles(context.workspaceUri);
-    
+
     let allObjects: SalesforceObject[];
-    
+
     if (allObjectFiles.length === 0) {
       // Fallback: if we can't find all objects, just show the current one
       this.logger.warn('No object files found in workspace, showing only current object');
@@ -64,24 +73,24 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
       // Parse all object files
       this.logger.info(`Parsing ${allObjectFiles.length} object files from workspace`);
       allObjects = await this.parser.parseMultiple(allObjectFiles);
-      
+
       // Ensure the current object is in the list (in case parsing failed for it)
-      if (!allObjects.find(obj => obj.name === data.name)) {
+      if (!allObjects.find((obj) => obj.name === data.name)) {
         allObjects.push(data);
       }
-      
+
       this.logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
     }
-    
+
     const highlightedObject = data.name;
-    
+
     // Store the data for use by getStyles() and getScripts()
     this.currentObjects = allObjects;
     this.currentHighlightedObject = highlightedObject;
-    
+
     // Generate only the content (no full HTML document)
     const content = this.erdPanel.generateContent(allObjects, highlightedObject);
-    
+
     return content;
   }
 

@@ -1,12 +1,11 @@
 /**
- * FlexiPage Preview Generator Helper
- * 
- * Generates HTML preview for Salesforce FlexiPages with responsive layout support.
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
-import * as fs from 'fs';
-import * as path from 'path';
+import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 
 interface TemplateConfigV2 {
   templates: Array<{
@@ -41,11 +40,8 @@ export class FlexipagePreviewGeneratorHelper {
    */
   private loadTemplateConfig(): void {
     try {
-      // Note: Template config will be loaded from the extension's assets
-      // For now, we'll gracefully handle missing config
-      const configPath = path.join(__dirname, 'assets', 'flexipage-templates-config-v2.json');
-      const configContent = fs.readFileSync(configPath, 'utf-8');
-      this.templateConfig = JSON.parse(configContent);
+      // Import JSON directly for webpack bundling
+      this.templateConfig = templateConfigData as TemplateConfigV2;
     } catch (error) {
       console.error('Failed to load template config:', error);
       this.templateConfig = null;
@@ -59,7 +55,7 @@ export class FlexipagePreviewGeneratorHelper {
     if (!this.templateConfig || !this.templateConfig.templates) {
       return null;
     }
-    return this.templateConfig.templates.find(t => t.templateName === templateName) || null;
+    return this.templateConfig.templates.find((t) => t.templateName === templateName) || null;
   }
 
   /**
@@ -109,14 +105,14 @@ export class FlexipagePreviewGeneratorHelper {
     }
 
     // Get valid region names from template
-    const validRegionNames = templateInfo.regions.map(r => r.name);
-    
+    const validRegionNames = templateInfo.regions.map((r) => r.name);
+
     // Check each region in the FlexiPage
-    flexi.regions.forEach(region => {
+    flexi.regions.forEach((region) => {
       if (!validRegionNames.includes(region.name)) {
         warnings.push(
           `Region "${region.name}" is not defined in template "${templateInfo.templateName}". ` +
-          `Valid regions: ${validRegionNames.join(', ')}`
+            `Valid regions: ${validRegionNames.join(', ')}`
         );
       }
     });
@@ -139,21 +135,29 @@ export class FlexipagePreviewGeneratorHelper {
     // Get template configuration
     const templateName = (flexi.metadata as any).template?.name || '';
     const templateInfo = this.getTemplateInfo(templateName);
-    
+
     // Determine supported form factors based on template config
     let supportedFormFactors = templateInfo?.supportedFormFactors || ['Large'];
-    
+
     // Add additional form factors if the template has cssGrid for them
     if (templateInfo?.cssGrid) {
       const allFormFactors: FormFactor[] = [];
       const gridFormFactors = Object.keys(templateInfo.cssGrid);
-      
+
       // Maintain order: Large, MediumLandscape, Medium, Small
-      if (gridFormFactors.includes('Large')) allFormFactors.push('Large');
-      if (gridFormFactors.includes('MediumLandscape')) allFormFactors.push('MediumLandscape');
-      if (gridFormFactors.includes('Medium')) allFormFactors.push('Medium');
-      if (gridFormFactors.includes('Small')) allFormFactors.push('Small');
-      
+      if (gridFormFactors.includes('Large')) {
+        allFormFactors.push('Large');
+      }
+      if (gridFormFactors.includes('MediumLandscape')) {
+        allFormFactors.push('MediumLandscape');
+      }
+      if (gridFormFactors.includes('Medium')) {
+        allFormFactors.push('Medium');
+      }
+      if (gridFormFactors.includes('Small')) {
+        allFormFactors.push('Small');
+      }
+
       if (allFormFactors.length > 0) {
         supportedFormFactors = allFormFactors;
       }
@@ -165,63 +169,72 @@ export class FlexipagePreviewGeneratorHelper {
     // Generate regions HTML with dynamic rendering based on form factor
     const regionsHTML = this.generateRegionsHTML(flexi, templateInfo);
 
-    const objectBadge = (flexi.metadata as any).sobjectType ? `
+    const objectBadge = (flexi.metadata as any).sobjectType
+      ? `
       <div class="meta-item"><span class="label">Object</span><span class="value">${this.escapeHtml((flexi.metadata as any).sobjectType)}</span></div>
-    ` : '';
+    `
+      : '';
 
-    const templateBadge = templateName ? `
+    const templateBadge = templateName
+      ? `
       <div class="meta-item"><span class="label">Template</span><span class="value">${this.escapeHtml(templateName)}</span></div>
-    ` : '';
+    `
+      : '';
 
     // Generate validation warnings HTML
-    const validationHTML = validationWarnings.length > 0 ? `
+    const validationHTML =
+      validationWarnings.length > 0
+        ? `
       <div class="validation-warnings">
         <div class="warning-header">⚠️ Template Validation Warnings</div>
-        ${validationWarnings.map(w => `<div class="warning-item">${this.escapeHtml(w)}</div>`).join('')}
+        ${validationWarnings.map((w) => `<div class="warning-item">${this.escapeHtml(w)}</div>`).join('')}
       </div>
-    ` : '';
+    `
+        : '';
 
     // SVG icons for each device type
     const deviceIcons: { [key: string]: string } = {
-      'Large': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      Large: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="2" y="3" width="20" height="14" rx="2"/>
         <line x1="8" y1="21" x2="16" y2="21"/>
         <line x1="12" y1="17" x2="12" y2="21"/>
       </svg>`,
-      'MediumLandscape': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      MediumLandscape: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="2" y="5" width="20" height="14" rx="2"/>
       </svg>`,
-      'Medium': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      Medium: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="5" y="2" width="14" height="20" rx="2"/>
         <line x1="9" y1="18" x2="15" y2="18"/>
       </svg>`,
-      'Small': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      Small: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="7" y="2" width="10" height="20" rx="2"/>
         <line x1="10" y1="18" x2="14" y2="18"/>
-      </svg>`
+      </svg>`,
     };
 
     // Generate form factor buttons with updated icons and labels
-    const formFactorButtons = supportedFormFactors.map(ff => {
-      let label = 'Desktop';
-      
-      if (ff === 'Large') {
-        label = 'Desktop';
-      } else if (ff === 'MediumLandscape') {
-        label = 'Tablet Landscape';
-      } else if (ff === 'Medium') {
-        label = 'Tablet';
-      } else if (ff === 'Small') {
-        label = 'Mobile';
-      }
-      
-      return `
+    const formFactorButtons = supportedFormFactors
+      .map((ff) => {
+        let label = 'Desktop';
+
+        if (ff === 'Large') {
+          label = 'Desktop';
+        } else if (ff === 'MediumLandscape') {
+          label = 'Tablet Landscape';
+        } else if (ff === 'Medium') {
+          label = 'Tablet';
+        } else if (ff === 'Small') {
+          label = 'Mobile';
+        }
+
+        return `
         <button class="form-factor-btn" data-form-factor="${ff}" title="${label}">
           <span class="icon">${deviceIcons[ff]}</span>
           <span class="label">${label}</span>
         </button>
       `;
-    }).join('');
+      })
+      .join('');
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -247,7 +260,7 @@ export class FlexipagePreviewGeneratorHelper {
         ${templateBadge}
         <div class="meta-item"><span class="label">API</span><span class="value">${this.escapeHtml(flexi.metadata.apiVersion)}</span></div>
         <div class="meta-item"><span class="label">Regions</span><span class="value">${flexi.regions.length}</span></div>
-        <div class="meta-item"><span class="label">Components</span><span class="value">${flexi.regions.reduce((n, r) => n + (r.componentInstances ? r.componentInstances.length : 0) + (r.itemInstances ? r.itemInstances.filter(i => (i as any).componentInstance).length : 0), 0)}</span></div>
+        <div class="meta-item"><span class="label">Components</span><span class="value">${flexi.regions.reduce((n, r) => n + (r.componentInstances ? r.componentInstances.length : 0) + (r.itemInstances ? r.itemInstances.filter((i) => (i as any).componentInstance).length : 0), 0)}</span></div>
         <div class="meta-item" id="scale-info"><span class="label">Scale</span><span class="value" id="scale-value">100%</span></div>
       </div>
     </div>
@@ -277,14 +290,19 @@ export class FlexipagePreviewGeneratorHelper {
     flexi: SalesforceFlexipage,
     templateInfo: TemplateConfigV2['templates'][number] | null
   ): string {
-    return flexi.regions.map(region => {
-      const comps = (region.componentInstances || []).map(comp => this.generateComponentHTML(comp)).join('');
-      const itemInst = (region.itemInstances || []).map(ii => this.generateItemInstanceHTML(ii)).join('');
+    return flexi.regions
+      .map((region) => {
+        const comps = (region.componentInstances || [])
+          .map((comp) => this.generateComponentHTML(comp))
+          .join('');
+        const itemInst = (region.itemInstances || [])
+          .map((ii) => this.generateItemInstanceHTML(ii))
+          .join('');
 
-      // Get grid area for this region
-      const gridArea = this.getGridArea(region.name);
+        // Get grid area for this region
+        const gridArea = this.getGridArea(region.name);
 
-      return `
+        return `
         <section class="region" data-region-name="${this.escapeHtml(region.name)}" data-grid-area="${gridArea}" style="grid-area: ${gridArea};">
           <div class="region-title">
             ${this.escapeHtml(region.name)}
@@ -295,25 +313,33 @@ export class FlexipagePreviewGeneratorHelper {
           ${itemInst}
         </section>
       `;
-    }).join('');
+      })
+      .join('');
   }
 
   /**
    * Generate HTML for a single component
    */
   private generateComponentHTML(comp: any): string {
-    const props = (comp.componentInstanceProperties || []).map((p: any) => `
+    const props = (comp.componentInstanceProperties || [])
+      .map(
+        (p: any) => `
         <div class="prop"><span class="k">${this.escapeHtml(p.name)}${p.type ? ` <span class="type">(${this.escapeHtml(p.type)})</span>` : ''}</span><span class="v">${this.escapeHtml(p.value)}</span></div>
-    `).join('');
-    
-    const vis = comp.visibility && comp.visibility.conditions && comp.visibility.conditions.length > 0 ? `
+    `
+      )
+      .join('');
+
+    const vis =
+      comp.visibility && comp.visibility.conditions && comp.visibility.conditions.length > 0
+        ? `
         <div class="visibility">
           <div class="vis-title">Visibility</div>
           ${comp.visibility.conditionLogic ? `<div class="logic">${this.escapeHtml(comp.visibility.conditionLogic)}</div>` : ''}
           ${comp.visibility.conditions.map((c: any) => `<div class="cond">${this.escapeHtml(c.leftValue || '')} <span class="op">${this.escapeHtml(c.operator || '')}</span> ${this.escapeHtml(c.rightValue || '')}</div>`).join('')}
         </div>
-    ` : '';
-    
+    `
+        : '';
+
     return `
       <div class="component">
         <div class="component-header">
@@ -332,22 +358,34 @@ export class FlexipagePreviewGeneratorHelper {
   private generateItemInstanceHTML(ii: any): string {
     const field = ii.fieldInstance;
     const comp = ii.componentInstance;
-    const fieldProps = (field?.fieldInstanceProperties || []).map((p: any) => `
+    const fieldProps = (field?.fieldInstanceProperties || [])
+      .map(
+        (p: any) => `
         <div class="prop"><span class="k">${this.escapeHtml(p.name)}</span><span class="v">${this.escapeHtml(p.value)}</span></div>
-    `).join('');
-    
-    const compHtml = comp ? `
+    `
+      )
+      .join('');
+
+    const compHtml = comp
+      ? `
       <div class="component">
         <div class="component-header">
           <div class="component-name">${this.escapeHtml(comp.componentName || comp.identifier)}</div>
           ${comp.identifier ? `<div class="component-type">${this.escapeHtml(comp.identifier)}</div>` : ''}
         </div>
-        <div class="properties">${(comp.componentInstanceProperties || []).map((p: any) => `
+        <div class="properties">${
+          (comp.componentInstanceProperties || [])
+            .map(
+              (p: any) => `
             <div class="prop"><span class="k">${this.escapeHtml(p.name)}${p.type ? ` <span class="type">(${this.escapeHtml(p.type)})</span>` : ''}</span><span class="v">${this.escapeHtml(p.value)}</span></div>
-        `).join('') || '<div class="prop empty">No properties</div>'}</div>
+        `
+            )
+            .join('') || '<div class="prop empty">No properties</div>'
+        }</div>
       </div>
-    ` : '';
-    
+    `
+      : '';
+
     return `
       <div class="item-instance">
         <div class="item-title">Item Instance</div>
@@ -537,7 +575,10 @@ export class FlexipagePreviewGeneratorHelper {
   /**
    * Generate JavaScript for form factor switching
    */
-  private generateScript(supportedFormFactors: string[], templateInfo: TemplateConfigV2['templates'][number] | null): string {
+  private generateScript(
+    supportedFormFactors: string[],
+    templateInfo: TemplateConfigV2['templates'][number] | null
+  ): string {
     // Serialize grid config for JavaScript
     const gridConfig = templateInfo?.cssGrid || {};
     const gridConfigJson = JSON.stringify(gridConfig);
@@ -660,5 +701,3 @@ export class FlexipagePreviewGeneratorHelper {
       .replace(/'/g, '&#039;');
   }
 }
-
-

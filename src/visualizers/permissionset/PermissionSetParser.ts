@@ -1,17 +1,28 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 import * as path from 'path';
 import {
   BaseParser,
   ValidationResult,
   ValidationError,
-  ValidationWarning
+  ValidationWarning,
 } from 'salesforce-metadata-visualizer/sdk';
-import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, UserPermission } from './types/PermissionSetMetadata';
+import {
+  PermissionSetMetadata,
+  FlowAccess,
+  ObjectPermission,
+  FieldPermission,
+  UserPermission,
+} from './types/PermissionSetMetadata';
 
 /**
  * PermissionSet Parser
- * 
+ *
  * Parses Salesforce .permissionset-meta.xml files into structured metadata.
- * 
+ *
  * @author PermissionSet Team
  */
 export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
@@ -21,7 +32,7 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
 
   async parse(filePath: string): Promise<PermissionSetMetadata> {
     this.logger.info(`Parsing permissionset file: ${filePath}`);
-    
+
     try {
       const content = this.readFile(filePath);
       const parsed = this.xmlParser.parse(content);
@@ -37,14 +48,14 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
       // Parse Flow Accesses
       const flowAccesses: FlowAccess[] = [];
       if (permSet.flowAccesses) {
-        const flowArray = Array.isArray(permSet.flowAccesses) 
-          ? permSet.flowAccesses 
+        const flowArray = Array.isArray(permSet.flowAccesses)
+          ? permSet.flowAccesses
           : [permSet.flowAccesses];
-        
+
         flowArray.forEach((flow: any) => {
           flowAccesses.push({
             enabled: this.parseBoolean(flow.enabled),
-            flow: flow.flow || ''
+            flow: flow.flow || '',
           });
         });
       }
@@ -55,7 +66,7 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
         const objArray = Array.isArray(permSet.objectPermissions)
           ? permSet.objectPermissions
           : [permSet.objectPermissions];
-        
+
         objArray.forEach((obj: any) => {
           objectPermissions.push({
             object: obj.object || '',
@@ -64,7 +75,7 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
             allowEdit: this.parseBoolean(obj.allowEdit),
             allowRead: this.parseBoolean(obj.allowRead),
             modifyAllRecords: this.parseBoolean(obj.modifyAllRecords),
-            viewAllRecords: this.parseBoolean(obj.viewAllRecords)
+            viewAllRecords: this.parseBoolean(obj.viewAllRecords),
           });
         });
       }
@@ -75,17 +86,17 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
         const fieldArray = Array.isArray(permSet.fieldPermissions)
           ? permSet.fieldPermissions
           : [permSet.fieldPermissions];
-        
+
         fieldArray.forEach((field: any) => {
           const fullFieldName = field.field || '';
           const parts = fullFieldName.split('.');
-          
+
           fieldPermissions.push({
             field: fullFieldName,
             editable: this.parseBoolean(field.editable),
             readable: this.parseBoolean(field.readable),
             objectName: parts.length > 1 ? parts[0] : undefined,
-            fieldName: parts.length > 1 ? parts[1] : fullFieldName
+            fieldName: parts.length > 1 ? parts[1] : fullFieldName,
           });
         });
       }
@@ -96,11 +107,11 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
         const userArray = Array.isArray(permSet.userPermissions)
           ? permSet.userPermissions
           : [permSet.userPermissions];
-        
+
         userArray.forEach((user: any) => {
           userPermissions.push({
             name: user.name || '',
-            enabled: this.parseBoolean(user.enabled)
+            enabled: this.parseBoolean(user.enabled),
           });
         });
       }
@@ -118,7 +129,7 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
         hasFlowPermissions: flowAccesses.length > 0,
         hasObjectPermissions: objectPermissions.length > 0,
         hasFieldPermissions: fieldPermissions.length > 0,
-        hasUserPermissions: userPermissions.length > 0
+        hasUserPermissions: userPermissions.length > 0,
       };
     } catch (error) {
       this.logger.error(`Error parsing ${filePath}:`, error);
@@ -160,7 +171,7 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
       errors.push({
         field: 'name',
         message: 'Permission set name is required',
-        severity: 'error'
+        severity: 'error',
       });
     }
 
@@ -169,36 +180,40 @@ export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
       warnings.push({
         field: 'label',
         message: 'Permission set label is missing',
-        severity: 'warning'
+        severity: 'warning',
       });
     }
 
     // Warn if permission set is completely empty
-    if (!data.hasFlowPermissions && 
-        !data.hasObjectPermissions && 
-        !data.hasFieldPermissions && 
-        !data.hasUserPermissions) {
+    if (
+      !data.hasFlowPermissions &&
+      !data.hasObjectPermissions &&
+      !data.hasFieldPermissions &&
+      !data.hasUserPermissions
+    ) {
       warnings.push({
         field: 'permissions',
         message: `Permission set ${data.name} has no permissions defined`,
-        severity: 'warning'
+        severity: 'warning',
       });
     }
 
     return {
       valid: errors.length === 0,
       errors: errors.length > 0 ? errors : undefined,
-      warnings: warnings.length > 0 ? warnings : undefined
+      warnings: warnings.length > 0 ? warnings : undefined,
     };
   }
 
   /**
    * Group field permissions by object
    */
-  public groupFieldPermissionsByObject(permSet: PermissionSetMetadata): Map<string, FieldPermission[]> {
+  public groupFieldPermissionsByObject(
+    permSet: PermissionSetMetadata
+  ): Map<string, FieldPermission[]> {
     const grouped = new Map<string, FieldPermission[]>();
-    
-    permSet.fieldPermissions.forEach(field => {
+
+    permSet.fieldPermissions.forEach((field) => {
       const objectName = field.objectName || 'Unknown';
       if (!grouped.has(objectName)) {
         grouped.set(objectName, []);

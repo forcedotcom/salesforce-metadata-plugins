@@ -1,8 +1,8 @@
 /**
- * Type definitions for Salesforce PermissionSet metadata
- * 
- * @author PermissionSet Team
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 export interface FlowAccess {
   enabled: boolean;
@@ -23,8 +23,8 @@ export interface FieldPermission {
   field: string;
   editable: boolean;
   readable: boolean;
-  objectName?: string;  // Extracted from field name (e.g., "Candidate__c" from "Candidate__c.First_Name__c")
-  fieldName?: string;   // Extracted field name (e.g., "First_Name__c")
+  objectName?: string; // Extracted from field name (e.g., "Candidate__c" from "Candidate__c.First_Name__c")
+  fieldName?: string; // Extracted field name (e.g., "First_Name__c")
 }
 
 export interface UserPermission {
@@ -47,4 +47,3 @@ export interface PermissionSetMetadata {
   hasFieldPermissions: boolean;
   hasUserPermissions: boolean;
 }
-

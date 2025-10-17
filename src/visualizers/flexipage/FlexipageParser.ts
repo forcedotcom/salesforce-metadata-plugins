@@ -1,13 +1,10 @@
 /**
- * FlexiPage Parser
- * 
- * Parses Salesforce .flexipage-meta.xml files into structured metadata.
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
-import {
-  IMetadataParser,
-  BaseParser
-} from 'salesforce-metadata-visualizer/sdk';
+import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer/sdk';
 import * as fs from 'fs';
 import * as xml2js from 'xml2js';
 import {
@@ -21,10 +18,13 @@ import {
   FlexiPageTemplate,
   SalesforceFlexipage,
   FlexipageVisibilityCondition,
-  FlexipageVisibility
+  FlexipageVisibility,
 } from './types/FlexipageMetadata';
 
-export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements IMetadataParser<SalesforceFlexipage> {
+export class FlexipageParser
+  extends BaseParser<SalesforceFlexipage>
+  implements IMetadataParser<SalesforceFlexipage>
+{
   constructor() {
     super('FlexipageParser');
   }
@@ -50,7 +50,7 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
         normalize: true,
         attrkey: 'attr',
         charkey: 'value',
-        explicitCharkey: false
+        explicitCharkey: false,
       });
 
       const result = await parser.parseStringPromise(xmlContent);
@@ -66,7 +66,7 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
         apiVersion: flexi.apiVersion || '61.0',
         template: this.parseTemplate(flexi.template || flexi.templateName || {}),
         sobjectType: flexi.sobjectType,
-        flexiPageRegions: []
+        flexiPageRegions: [],
       };
 
       const regions: FlexipageRegion[] = this.parseRegions(flexi);
@@ -93,7 +93,7 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
     const candidateContainers = [
       flexi.flexiPageRegions?.flexiPageRegion || flexi.flexiPageRegions,
       flexi.regions?.region || flexi.regions,
-      flexi.region
+      flexi.region,
     ].filter(Boolean);
 
     if (candidateContainers.length > 0) {
@@ -114,7 +114,7 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
         mode,
         type,
         itemInstances,
-        componentInstances
+        componentInstances,
       });
     });
 
@@ -130,7 +130,7 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
     const containers = [
       region.componentInstances?.componentInstance || region.componentInstances,
       region.components?.component || region.components,
-      region.items?.item || region.items
+      region.items?.item || region.items,
     ].filter(Boolean);
 
     if (containers.length > 0) {
@@ -157,21 +157,30 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
     // - componentInstanceProperties.componentInstanceProperty[] with name/value
     // - properties.nameValuePair[] with name/value
     // - properties.property[] or properties[] with key/value
-    const pairs = comp.componentInstanceProperties?.componentInstanceProperty
-      || comp.componentInstanceProperties
-      || comp.properties?.nameValuePair
-      || comp.properties?.property
-      || comp.properties
-      || [];
+    const pairs =
+      comp.componentInstanceProperties?.componentInstanceProperty ||
+      comp.componentInstanceProperties ||
+      comp.properties?.nameValuePair ||
+      comp.properties?.property ||
+      comp.properties ||
+      [];
 
     const arr = Array.isArray(pairs) ? pairs : [pairs];
     arr.forEach((p: any) => {
-      if (!p) return;
+      if (!p) {
+        return;
+      }
       const name = p.name || p.key || p.propertyName || '';
       const type = p.type || p.valueType || undefined;
-      const value = this.extractTextValue(p.value?.stringValue || p.value?.value || p.value || p.propertyValue || p.defaultValue || '');
+      const value = this.extractTextValue(
+        p.value?.stringValue || p.value?.value || p.value || p.propertyValue || p.defaultValue || ''
+      );
       if (name || value) {
-        props.push({ name: String(name), type: type ? String(type) : undefined, value: String(value) });
+        props.push({
+          name: String(name),
+          type: type ? String(type) : undefined,
+          value: String(value),
+        });
       }
     });
 
@@ -179,11 +188,19 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
   }
 
   private extractTextValue(value: any): string {
-    if (!value) return '';
-    if (typeof value === 'string') return value;
+    if (!value) {
+      return '';
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
     if (typeof value === 'object') {
-      if (value.value) return String(value.value);
-      if (value._) return String(value._);
+      if (value.value) {
+        return String(value.value);
+      }
+      if (value._) {
+        return String(value._);
+      }
     }
     return String(value);
   }
@@ -192,15 +209,26 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
     if (!templateData) {
       return { name: '', properties: [] };
     }
-    const name = typeof templateData === 'string' ? templateData : (templateData.name || templateData.templateName || '');
-    const properties = this.parseComponentProperties(templateData.properties || templateData.templateProperties || []);
+    const name =
+      typeof templateData === 'string'
+        ? templateData
+        : templateData.name || templateData.templateName || '';
+    const properties = this.parseComponentProperties(
+      templateData.properties || templateData.templateProperties || []
+    );
     return { name, properties };
   }
 
   private parseRegionItemInstances(region: any): ItemInstance[] {
     const items: ItemInstance[] = [];
-    const container = region.itemInstances?.itemInstance || region.itemInstances || region.items?.item || region.items;
-    if (!container) return items;
+    const container =
+      region.itemInstances?.itemInstance ||
+      region.itemInstances ||
+      region.items?.item ||
+      region.items;
+    if (!container) {
+      return items;
+    }
     const arr = Array.isArray(container) ? container : [container];
     arr.forEach((it: any) => {
       let componentInstance: FlexipageComponent | undefined = undefined;
@@ -210,25 +238,27 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
         const comp = it.componentInstance;
         componentInstance = {
           componentName: comp.componentName || comp.name || comp.component || '',
-          identifier: comp.identifier || comp.id || comp.componentId || (comp.componentName || ''),
+          identifier: comp.identifier || comp.id || comp.componentId || comp.componentName || '',
           componentInstanceProperties: this.parseComponentProperties(comp),
-          visibility: this.parseComponentVisibility(comp)
+          visibility: this.parseComponentVisibility(comp),
         };
       }
 
       if (it.fieldInstance) {
         const fi = it.fieldInstance;
-        const fieldInstanceProperties = this.parseFieldInstanceProperties(fi.fieldInstanceProperties || fi.properties || []);
+        const fieldInstanceProperties = this.parseFieldInstanceProperties(
+          fi.fieldInstanceProperties || fi.properties || []
+        );
         fieldInstance = {
           fieldInstanceProperties,
           fieldItem: fi.fieldItem || fi.field || '',
-          identifier: fi.identifier || fi.id || ''
+          identifier: fi.identifier || fi.id || '',
         };
       }
 
       items.push({
         componentInstance: componentInstance as any,
-        fieldInstance: fieldInstance as any
+        fieldInstance: fieldInstance as any,
       });
     });
     return items;
@@ -239,9 +269,13 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
     const pairs = data?.fieldInstanceProperty || data || [];
     const arr = Array.isArray(pairs) ? pairs : [pairs];
     arr.forEach((p: any) => {
-      if (!p) return;
+      if (!p) {
+        return;
+      }
       const name = p.name || p.key || '';
-      const value = this.extractTextValue(p.value?.stringValue || p.value?.value || p.value || p.defaultValue || '');
+      const value = this.extractTextValue(
+        p.value?.stringValue || p.value?.value || p.value || p.defaultValue || ''
+      );
       if (name || value) {
         props.push({ name: String(name), value: String(value) });
       }
@@ -251,19 +285,25 @@ export class FlexipageParser extends BaseParser<SalesforceFlexipage> implements 
 
   private parseComponentVisibility(comp: any): FlexipageVisibility | undefined {
     const vr = comp.visibilityRule || comp.componentVisibility || comp.componentVisibilityRule;
-    if (!vr) return undefined;
+    if (!vr) {
+      return undefined;
+    }
 
     const conditionsContainer = vr.conditions?.condition || vr.conditions || vr.condition || [];
-    const conditionsArr = Array.isArray(conditionsContainer) ? conditionsContainer : [conditionsContainer];
-    const conditions: FlexipageVisibilityCondition[] = conditionsArr.filter(Boolean).map((c: any) => ({
-      leftValue: this.extractTextValue(c.leftValue || c.leftValueReference || c.left || c.field || ''),
-      operator: c.operator || '',
-      rightValue: this.extractTextValue(c.rightValue || c.value?.stringValue || c.value || '')
-    }));
+    const conditionsArr = Array.isArray(conditionsContainer)
+      ? conditionsContainer
+      : [conditionsContainer];
+    const conditions: FlexipageVisibilityCondition[] = conditionsArr
+      .filter(Boolean)
+      .map((c: any) => ({
+        leftValue: this.extractTextValue(
+          c.leftValue || c.leftValueReference || c.left || c.field || ''
+        ),
+        operator: c.operator || '',
+        rightValue: this.extractTextValue(c.rightValue || c.value?.stringValue || c.value || ''),
+      }));
 
     const logic = vr.conditionLogic || vr.booleanFilter || vr.logic;
     return { conditionLogic: logic, conditions };
   }
 }
-
-

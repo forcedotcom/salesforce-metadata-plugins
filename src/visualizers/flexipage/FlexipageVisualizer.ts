@@ -1,12 +1,8 @@
 /**
- * FlexiPage Visualizer Plugin
- * 
- * Handles .flexipage-meta.xml files and displays responsive layout previews.
- * Provides visualization of Salesforce Lightning Page layouts including
- * regions, components, and responsive breakpoints.
- * 
- * @author FlexiPage Team
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 import * as vscode from 'vscode';
 import {
@@ -15,7 +11,7 @@ import {
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-  VisualizerAction
+  VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipageParser } from './FlexipageParser';
@@ -33,7 +29,7 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
     author: 'FlexiPage Team',
     filePatterns: ['.flexipage-meta.xml'],
     icon: 'layout',
-    tags: ['flexipage', 'layout', 'lightning', 'responsive', 'ui']
+    tags: ['flexipage', 'layout', 'lightning', 'responsive', 'ui'],
   };
 
   readonly parser: IMetadataParser<SalesforceFlexipage>;
@@ -55,11 +51,11 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
       case 'getFlexipageDetails':
         this.logger.debug('Getting flexipage details:', message.payload);
         return { success: true, details: {} };
-      
+
       case 'refreshFlexipage':
         this.logger.info('Refreshing flexipage preview');
         return { success: true };
-      
+
       default:
         return super.handleMessage(message);
     }
@@ -74,8 +70,8 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
         tooltip: 'Switch between Desktop, Tablet, and Mobile views',
         handler: async () => {
           vscode.window.showInformationMessage('Use form factor buttons in the preview!');
-        }
-      }
+        },
+      },
     ];
   }
 }

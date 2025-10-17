@@ -1,12 +1,8 @@
 /**
- * Object Visualizer Plugin
- * 
- * Handles .object-meta.xml files and displays ERD and Class diagrams.
- * Provides interactive visualization of Salesforce object metadata including
- * fields, relationships, and validation rules.
- * 
- * @author Object Team
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 import * as vscode from 'vscode';
 import {
@@ -15,7 +11,7 @@ import {
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-  VisualizerAction
+  VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
@@ -33,7 +29,7 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
     author: 'Object Team',
     filePatterns: ['.object-meta.xml'],
     icon: 'symbol-class',
-    tags: ['object', 'erd', 'datamodel', 'fields', 'relationships']
+    tags: ['object', 'erd', 'datamodel', 'fields', 'relationships'],
   };
 
   readonly parser: IMetadataParser<SalesforceObject>;
@@ -56,12 +52,12 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
         this.logger.debug('Getting object details:', message.payload);
         // This would return the parsed data for the webview
         return { success: true, details: {} };
-      
+
       case 'refreshERD':
         this.logger.info('Refreshing ERD diagram');
         // This would trigger a re-parse and re-render
         return { success: true };
-      
+
       default:
         return super.handleMessage(message);
     }
@@ -76,7 +72,7 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
         tooltip: 'Show Entity Relationship Diagram for this object',
         handler: async () => {
           vscode.window.showInformationMessage('Showing ERD (already visible!)');
-        }
+        },
       },
       {
         id: 'showClassDiagram',
@@ -85,8 +81,8 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
         tooltip: 'Show Class Diagram for this object',
         handler: async () => {
           vscode.window.showInformationMessage('Showing Class Diagram (switch using toggle!)');
-        }
-      }
+        },
+      },
     ];
   }
 }

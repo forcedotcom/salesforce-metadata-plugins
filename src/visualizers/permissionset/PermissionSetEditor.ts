@@ -1,3 +1,8 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 import * as fs from 'fs';
 import {
   IMetadataEditor,
@@ -6,23 +11,28 @@ import {
   EditHistoryEntry,
   IMetadataParser,
   IMetadataRenderer,
-  VisualizationContext
+  VisualizationContext,
 } from 'salesforce-metadata-visualizer/sdk';
-import { PermissionSetMetadata, FlowAccess, ObjectPermission, FieldPermission, UserPermission } from './types/PermissionSetMetadata';
+import {
+  PermissionSetMetadata,
+  FlowAccess,
+  ObjectPermission,
+  FieldPermission,
+  UserPermission,
+} from './types/PermissionSetMetadata';
 import { TextDocument, WebviewPanel, CancellationToken } from 'vscode';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
 
 /**
  * PermissionSet Editor
- * 
+ *
  * Enables interactive editing of Salesforce permission sets.
  * Implements the IMetadataEditor contract to provide editing capabilities.
- * 
+ *
  * @author PermissionSet Team
  */
 export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadata> {
-
   readonly parser: IMetadataParser<PermissionSetMetadata>;
   readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
 
@@ -31,7 +41,11 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     this.renderer = new PermissionSetRenderer();
   }
 
-  async resolveCustomTextEditor(document: TextDocument, webviewPanel: WebviewPanel, _token: CancellationToken): Promise<void> {
+  async resolveCustomTextEditor(
+    document: TextDocument,
+    webviewPanel: WebviewPanel,
+    _token: CancellationToken
+  ): Promise<void> {
     // Setup webview options
     webviewPanel.webview.options = {
       enableScripts: true,
@@ -48,7 +62,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     const context = {
       mode: 'proCode', // Custom editor uses a simple mode
       theme: 'dark',
-      filePath: document.uri.fsPath
+      filePath: document.uri.fsPath,
     } as VisualizationContext;
 
     // Generate complete HTML for custom editor
@@ -80,7 +94,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     // Set initial HTML content
     webviewPanel.webview.html = completeHTML;
   }
-  
+
   /**
    * Check if permission set can be edited
    */
@@ -107,7 +121,10 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
   /**
    * Validate changes before applying
    */
-  async validateChanges(original: PermissionSetMetadata, modified: PermissionSetMetadata): Promise<ValidationResult> {
+  async validateChanges(
+    original: PermissionSetMetadata,
+    modified: PermissionSetMetadata
+  ): Promise<ValidationResult> {
     const errors: any[] = [];
     const warnings: any[] = [];
 
@@ -116,7 +133,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
       errors.push({
         field: 'label',
         message: 'Permission set label cannot be empty',
-        severity: 'error'
+        severity: 'error',
       });
     }
 
@@ -126,7 +143,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
         errors.push({
           field: `objectPermissions[${index}].object`,
           message: 'Object name cannot be empty',
-          severity: 'error'
+          severity: 'error',
         });
       }
     });
@@ -137,7 +154,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
         errors.push({
           field: `fieldPermissions[${index}].field`,
           message: 'Field name cannot be empty',
-          severity: 'error'
+          severity: 'error',
         });
       }
       // Check field format (should be ObjectName.FieldName)
@@ -145,7 +162,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
         warnings.push({
           field: `fieldPermissions[${index}].field`,
           message: `Field "${perm.field}" should be in format "ObjectName.FieldName"`,
-          severity: 'warning'
+          severity: 'warning',
         });
       }
     });
@@ -153,7 +170,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     return {
       valid: errors.length === 0,
       errors: errors.length > 0 ? errors : undefined,
-      warnings: warnings.length > 0 ? warnings : undefined
+      warnings: warnings.length > 0 ? warnings : undefined,
     };
   }
 
@@ -162,7 +179,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
    */
   async applyChanges(filePath: string, changes: any): Promise<void> {
     const xmlContent = this.generateXML(changes);
-    
+
     try {
       fs.writeFileSync(filePath, xmlContent, 'utf-8');
     } catch (error) {
@@ -193,7 +210,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
 
     // Add flow accesses (sorted alphabetically)
     const sortedFlows = [...permSet.flowAccesses].sort((a, b) => a.flow.localeCompare(b.flow));
-    sortedFlows.forEach(flow => {
+    sortedFlows.forEach((flow) => {
       xml += '    <flowAccesses>\n';
       xml += `        <enabled>${flow.enabled}</enabled>\n`;
       xml += `        <flow>${this.escapeXml(flow.flow)}</flow>\n`;
@@ -201,8 +218,10 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     });
 
     // Add object permissions (sorted alphabetically)
-    const sortedObjectPerms = [...permSet.objectPermissions].sort((a, b) => a.object.localeCompare(b.object));
-    sortedObjectPerms.forEach(objPerm => {
+    const sortedObjectPerms = [...permSet.objectPermissions].sort((a, b) =>
+      a.object.localeCompare(b.object)
+    );
+    sortedObjectPerms.forEach((objPerm) => {
       xml += '    <objectPermissions>\n';
       xml += `        <allowCreate>${objPerm.allowCreate}</allowCreate>\n`;
       xml += `        <allowDelete>${objPerm.allowDelete}</allowDelete>\n`;
@@ -215,8 +234,10 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     });
 
     // Add field permissions (sorted alphabetically)
-    const sortedFieldPerms = [...permSet.fieldPermissions].sort((a, b) => a.field.localeCompare(b.field));
-    sortedFieldPerms.forEach(fieldPerm => {
+    const sortedFieldPerms = [...permSet.fieldPermissions].sort((a, b) =>
+      a.field.localeCompare(b.field)
+    );
+    sortedFieldPerms.forEach((fieldPerm) => {
       xml += '    <fieldPermissions>\n';
       xml += `        <editable>${fieldPerm.editable}</editable>\n`;
       xml += `        <field>${this.escapeXml(fieldPerm.field)}</field>\n`;
@@ -225,8 +246,10 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     });
 
     // Add user permissions (sorted alphabetically)
-    const sortedUserPerms = [...permSet.userPermissions].sort((a, b) => a.name.localeCompare(b.name));
-    sortedUserPerms.forEach(userPerm => {
+    const sortedUserPerms = [...permSet.userPermissions].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    sortedUserPerms.forEach((userPerm) => {
       xml += '    <userPermissions>\n';
       xml += `        <enabled>${userPerm.enabled}</enabled>\n`;
       xml += `        <name>${this.escapeXml(userPerm.name)}</name>\n`;
@@ -249,4 +272,3 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
       .replace(/'/g, '&apos;');
   }
 }
-

@@ -1,6 +1,8 @@
 /**
- * Type definitions for Salesforce FlexiPage metadata
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 export interface FlexipageComponent {
   componentName: string;

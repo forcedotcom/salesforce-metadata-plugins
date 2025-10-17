@@ -1,3 +1,8 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 import * as vscode from 'vscode';
 import {
   BaseVisualizer,
@@ -6,7 +11,7 @@ import {
   IMetadataRenderer,
   IMetadataEditor,
   WebviewMessage,
-  VisualizerAction
+  VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
@@ -15,13 +20,13 @@ import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
 /**
  * PermissionSet Visualizer Plugin
- * 
+ *
  * Handles .permissionset-meta.xml files with visualization and editing capabilities.
  * Provides interactive management of Salesforce permission sets including
  * object permissions, field permissions, user permissions, and access settings.
- * 
+ *
  * Features: ✅ Visualization + ✅ Editing
- * 
+ *
  * @author PermissionSet Team
  */
 export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadata> {
@@ -33,7 +38,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
     author: 'PermissionSet Team',
     filePatterns: ['.permissionset-meta.xml'],
     icon: 'shield',
-    tags: ['permissionset', 'security', 'access']
+    tags: ['permissionset', 'security', 'access'],
   };
 
   readonly parser: IMetadataParser<PermissionSetMetadata>;
@@ -56,10 +61,10 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
     switch (message.command) {
       case 'savePermissionSet':
         return this.handleSave(message.payload);
-      
+
       case 'getPermissionSetDetails':
         return this.handleGetDetails(message.payload);
-      
+
       default:
         return super.handleMessage(message);
     }
@@ -67,7 +72,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
 
   private async handleSave(payload: any): Promise<any> {
     this.logger.info('Saving permission set:', payload.filePath);
-    
+
     try {
       await this.editor.applyChanges(payload.filePath, payload.data);
       vscode.window.showInformationMessage('✅ Permission set saved successfully');
@@ -94,7 +99,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
         handler: async () => {
           // Editing is handled by the webview panel
           vscode.window.showInformationMessage('Edit mode active - make changes in the panel');
-        }
+        },
       },
       {
         id: 'validate',
@@ -103,8 +108,8 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
         tooltip: 'Validate permission set configuration',
         handler: async () => {
           vscode.window.showInformationMessage('Permission set validation is not yet implemented.');
-        }
-      }
+        },
+      },
     ];
   }
 }

@@ -1,9 +1,8 @@
 /**
- * Placeholder tests for PermissionSetParser
- *
- * These are basic infrastructure tests to verify the test setup works.
- * Comprehensive tests should be added by the team as part of development.
- */
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 
 describe('PermissionSetParser', () => {
   it('should have placeholder test for file pattern validation', () => {
@@ -29,4 +28,3 @@ describe('PermissionSetParser', () => {
   // - Test error handling for invalid XML
   // - Test edge cases
 });
-

@@ -78,10 +78,20 @@ export default tseslint.config(
   // Test files with Jest rules
   {
     files: ['**/__tests__/**/*.ts', '**/*.test.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: null, // Disable type-aware linting for test files
+        ecmaVersion: 2020,
+        sourceType: 'module',
+      },
+    },
     plugins: {
       jest,
     },
     rules: {
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
       'jest/padding-around-after-all-blocks': 'error',
       'jest/padding-around-after-each-blocks': 'error',
       'jest/padding-around-before-all-blocks': 'error',

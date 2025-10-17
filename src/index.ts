@@ -16,7 +16,7 @@ import { PermissionSetVisualizer } from './visualizers/permissionset/PermissionS
  * 
  * @returns Array of visualizer instances
  */
-export function getAllVisualizers(): IMetadataVisualizer[] {
+export function getAllPlugins(): IMetadataVisualizer[] {
   return [
     new ObjectVisualizer(),           // Priority: 100 - Data Model / ERD
     new FlexipageVisualizer(),        // Priority: 125 - Lightning Pages

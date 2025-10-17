@@ -2,8 +2,8 @@
   "name": "salesforce-metadata-visualizer-plugins",
   "version": "1.0.0",
   "description": "Salesforce metadata visualizer implementations library",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/salesforce-metadata-visualizer-plugins/src/index.js",
+  "types": "./dist/salesforce-metadata-visualizer-plugins/src/index.d.ts",
   "engines": {
     "npm": ">=7.0.0",
     "node": ">=18.0.0"

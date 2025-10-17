@@ -20,7 +20,7 @@ describe('PermissionSetParser', () => {
     expect(true).toBe(true);
   });
 
-  // TODO: Add comprehensive tests by team members:
+  // TODO: Add comprehensive tests (Current tests are placeholder):
   // - Test parsing object permissions
   // - Test parsing field permissions
   // - Test parsing user permissions

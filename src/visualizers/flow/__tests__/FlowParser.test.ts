@@ -20,7 +20,7 @@ describe('FlowParser', () => {
     expect(true).toBe(true);
   });
 
-  // TODO: Add comprehensive tests by team members:
+  // TODO: Add comprehensive tests
   // - Test parsing flow with different element types
   // - Test parsing screen flows vs autolaunched flows
   // - Test parsing flow decisions and loops

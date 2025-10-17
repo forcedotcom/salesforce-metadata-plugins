@@ -4,6 +4,11 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Main Entry Point for Metadata Visualizer Library
+ * This library provides visualizer implementations for Salesforce metadata types
+ */
+
 import { IMetadataVisualizer } from 'salesforce-metadata-visualizer/sdk';
 import { ObjectVisualizer } from './visualizers/object/ObjectVisualizer';
 import { FlowVisualizer } from './visualizers/flow/FlowVisualizer';

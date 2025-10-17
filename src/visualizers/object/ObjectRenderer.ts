@@ -4,6 +4,10 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
+ */
+
 import * as vscode from 'vscode';
 import * as path from 'path';
 import {

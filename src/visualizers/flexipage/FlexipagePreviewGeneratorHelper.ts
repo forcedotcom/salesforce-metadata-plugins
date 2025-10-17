@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * FlexiPage Preview Generator Helper
+ *
+ * Generates HTML preview for Salesforce FlexiPages with responsive layout support.
+ */
+
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 

@@ -4,6 +4,16 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Object Visualizer Plugin
+ *
+ * Handles .object-meta.xml files and displays ERD and Class diagrams.
+ * Provides interactive visualization of Salesforce object metadata including
+ * fields, relationships, and validation rules.
+ *
+ * @author Object Team
+ */
+
 import * as vscode from 'vscode';
 import {
   BaseVisualizer,

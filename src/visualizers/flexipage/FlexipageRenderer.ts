@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * FlexiPage Renderer
+ *
+ * Renders Salesforce FlexiPages as responsive HTML layout previews.
+ */
+
 import {
   IMetadataRenderer,
   BaseRenderer,

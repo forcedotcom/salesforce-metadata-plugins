@@ -4,6 +4,16 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * FlexiPage Visualizer Plugin
+ *
+ * Handles .flexipage-meta.xml files and displays responsive layout previews.
+ * Provides visualization of Salesforce Lightning Page layouts including
+ * regions, components, and responsive breakpoints.
+ *
+ * @author FlexiPage Team
+ */
+
 import * as vscode from 'vscode';
 import {
   BaseVisualizer,

@@ -4,6 +4,10 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Type definitions for Salesforce FlexiPage metadata
+ */
+
 export interface FlexipageComponent {
   componentName: string;
   identifier: string;

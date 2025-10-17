@@ -3,6 +3,11 @@
  * All rights reserved.
  * Licensed under the MIT License.
  **/
+
+/**
+ * Represents a Salesforce custom object
+ */
+
 export interface SalesforceObject {
   name: string;
   label: string;

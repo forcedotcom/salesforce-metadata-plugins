@@ -20,7 +20,7 @@ describe('ObjectParser', () => {
     expect(true).toBe(true);
   });
 
-  // TODO: Add comprehensive tests by team members:
+  // TODO: Add comprehensive tests (Current tests are placeholder):
   // - Test parsing valid object XML with fields
   // - Test parsing objects with relationships (Master-Detail, Lookup)
   // - Test parsing objects with validation rules

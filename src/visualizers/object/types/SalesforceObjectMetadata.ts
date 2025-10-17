@@ -4,6 +4,10 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Type definitions for Salesforce Object metadata
+ */
+
 export interface SalesforceField {
   fullName: string;
   label?: string;

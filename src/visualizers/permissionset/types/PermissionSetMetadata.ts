@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Type definitions for Salesforce PermissionSet metadata
+ *
+ * @author PermissionSet Team
+ */
+
 export interface FlowAccess {
   enabled: boolean;
   flow: string;

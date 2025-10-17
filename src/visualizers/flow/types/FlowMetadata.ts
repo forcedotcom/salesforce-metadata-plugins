@@ -4,6 +4,10 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Type definitions for Salesforce Flow metadata
+ */
+
 export interface FlowElement {
   name: string;
   label: string;

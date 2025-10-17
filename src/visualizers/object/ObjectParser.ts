@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Object Parser
+ *
+ * Parses Salesforce .object-meta.xml files into structured metadata.
+ */
+
 import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer/sdk';
 import * as fs from 'fs';
 import * as path from 'path';

@@ -20,10 +20,10 @@ describe('FlexipageParser', () => {
     expect(true).toBe(true);
   });
 
-  // TODO: Add comprehensive tests by team members:
+  // TODO: Add comprehensive tests (Current tests are placeholder):
   // - Test parsing different flexipage types (App, Record, Home)
   // - Test parsing component instances and configurations
   // - Test parsing regions and layouts
   // - Test error handling for invalid XML
-  // - Test edge cases
+  // - Etc
 });

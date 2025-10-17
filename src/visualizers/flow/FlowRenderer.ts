@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Flow Renderer
+ *
+ * Renders Salesforce Flows as interactive Mermaid flowcharts.
+ */
+
 import {
   IMetadataRenderer,
   BaseRenderer,

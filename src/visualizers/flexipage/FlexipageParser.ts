@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * FlexiPage Parser
+ *
+ * Parses Salesforce .flexipage-meta.xml files into structured metadata.
+ */
+
 import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer/sdk';
 import * as fs from 'fs';
 import * as xml2js from 'xml2js';

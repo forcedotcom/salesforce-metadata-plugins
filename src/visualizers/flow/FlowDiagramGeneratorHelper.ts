@@ -4,6 +4,12 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Flow Diagram Generator Helper
+ *
+ * Generates Mermaid flowcharts and complete HTML for Flow visualization.
+ */
+
 import { SalesforceFlow, FlowElement, FlowRule } from './types/FlowMetadata';
 
 export class FlowDiagramGeneratorHelper {

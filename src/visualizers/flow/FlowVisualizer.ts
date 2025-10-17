@@ -4,6 +4,16 @@
  * Licensed under the MIT License.
  **/
 
+/**
+ * Flow Visualizer Plugin
+ *
+ * Handles .flow-meta.xml files and displays interactive Mermaid flowcharts.
+ * Provides visualization of Salesforce Flow automation logic including
+ * elements, connectors, decisions, and assignments.
+ *
+ * @author Flow Team
+ */
+
 import * as vscode from 'vscode';
 import {
   BaseVisualizer,

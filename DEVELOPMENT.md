@@ -2,26 +2,6 @@
 
 This document provides guidance on development workflows, automation tools, and best practices for the Salesforce Metadata Visualizer Plugins library.
 
-## Table of Contents
-
-- [Getting Started](#getting-started)
-- [Development Automation](#development-automation)
-- [Running Tests](#running-tests)
-- [Code Quality](#code-quality)
-- [Current Status: POC Phase](#current-status-poc-phase)
-- [Moving to Production](#moving-to-production)
-- [Best Practices](#best-practices)
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18.x or higher
-- npm 8.x or higher
-- salesforce-metadata-visualizer framework (peer dependency)
-
 ### Installation
 
 ```bash
@@ -73,29 +53,14 @@ npm run prepublishOnly # Runs lint + test + build before publishing
 
 ### Linting (ESLint)
 
-The project uses **ESLint 9** with flat config system, TypeScript support, and Prettier integration.
-
 **Configuration:** `eslint.config.mjs` (ESLint 9 flat config format)
 
 **Run linting:**
+
 ```bash
 npm run lint          # Check for issues
 npm run lint:fix      # Auto-fix issues
 ```
-
-**Key features:**
-- **ESLint 9 Flat Config:** Modern configuration system for better performance
-- **Copyright Header Enforcement:** Automatically checks for required copyright headers in all files
-- **Jest Padding Rules:** Enforces spacing around test blocks for better readability
-- **TypeScript Integration:** Full TypeScript support via typescript-eslint
-
-**Common rules:**
-- `no-console`: Allowed (useful for debugging)
-- `no-debugger`: Error (remove before committing)
-- `@typescript-eslint/no-explicit-any`: Warning (try to avoid)
-- `@typescript-eslint/no-unused-vars`: Warning (unused parameters prefixed with _ are allowed)
-- `prefer-const`: Error (use const when possible)
-- `header/header`: Error (enforces copyright headers on all files)
 
 ### Code Formatting (Prettier)
 
@@ -104,27 +69,23 @@ Prettier is configured to automatically format code consistently.
 **Configuration:** `.prettierrc.json`
 
 **Run formatting:**
+
 ```bash
 npm run format        # Format all files
 npm run format:check  # Check if files are formatted
 ```
-
-**Settings:**
-- Print width: 100 characters
-- Single quotes for strings
-- 2 spaces for indentation
-- Semicolons required
-- Trailing commas in ES5 style
 
 ### Pre-commit Hooks (lint-staged)
 
 **Configuration:** `lint-staged.config.js`
 
 Automatically runs before each commit:
+
 1. ESLint with auto-fix on TypeScript files
 2. Prettier formatting on TypeScript, JSON, and Markdown files
 
 **Manual execution:**
+
 ```bash
 npx lint-staged
 ```
@@ -133,10 +94,8 @@ npx lint-staged
 
 **Configuration:** `.husky/pre-push`
 
-Automatically runs before each push:
-1. Unit tests with `--bail` flag (stops on first failure)
-
 This ensures code quality before pushing to remote. To skip (use sparingly):
+
 ```bash
 git push --no-verify
 ```
@@ -152,43 +111,18 @@ Unit tests use Jest and run in a Node.js environment with VSCode API mocked.
 **Configuration:** `jest.config.js`
 
 **Run tests:**
+
 ```bash
 npm test                      # Run tests with coverage
 npm run test:watch            # Watch mode
 npm test -- --verbose         # Verbose output
 ```
 
-**Important:** The `pretest` script automatically builds the parent `salesforce-metadata-visualizer` SDK before running tests. This ensures:
-- Proper module resolution for `salesforce-metadata-visualizer/sdk` imports
-- Accurate coverage collection for all plugin files
-- Fresh SDK build if parent files have changed
-
-**Test location:**
-- `src/visualizers/**/__tests__/**/*.test.ts` - Test files
-- `src/__mocks__/vscode.ts` - VSCode API mock
-
 **Coverage reports:**
+
 - Terminal: Summary after test run
 - HTML: `coverage/index.html`
 - LCOV: `coverage/lcov.info`
-
-**Test structure:**
-```
-src/
-├── visualizers/
-│   ├── object/
-│   │   ├── __tests__/
-│   │   │   └── ObjectParser.test.ts
-│   │   ├── ObjectParser.ts
-│   │   ├── ObjectRenderer.ts
-│   │   └── ObjectVisualizer.ts
-│   ├── flow/
-│   │   ├── __tests__/
-│   │   │   └── FlowParser.test.ts
-│   │   └── ...
-```
-
----
 
 ## Code Quality
 
@@ -202,14 +136,24 @@ npm run typecheck
 
 **Configuration:** `tsconfig.json`
 
-**Key settings:**
-- `strict: true` - All strict type checking options enabled
-- `types: ["node", "vscode", "jest"]` - Available type definitions
-- `module: "Node16"` - Modern Node.js module resolution
+## Automated Pre-commit Checks
 
-### Before Committing
+This repository uses Husky and lint-staged to automatically run checks on every commit:
 
-Ensure all checks pass:
+- **Linter** (`eslint --fix`)
+- **Prettier** (`prettier --write`)
+
+These checks run automatically when you commit. If they fail, the commit will be blocked.
+
+**To bypass pre-commit hooks** (use sparingly, e.g., for WIP commits):
+
+```bash
+git commit --no-verify -m "Your commit message"
+```
+
+**Manual verification:**
+
+To manually run all checks before committing:
 
 ```bash
 npm run lint && npm run typecheck && npm test
@@ -231,33 +175,28 @@ This codebase is currently in **Proof of Concept (POC) phase**. The automation s
 
 ### POC Linter Settings
 
-**Relaxed Rules (currently WARN, not ERROR):**
+**Relaxed Rules (currently WARN/OFF, not ERROR):**
+
 - `@typescript-eslint/no-explicit-any` - Using `any` type
 - `@typescript-eslint/no-unused-vars` - Unused variables (warnings only)
 - `@typescript-eslint/no-floating-promises` - Unhandled promises
 - `@typescript-eslint/ban-types` - Problematic types
 
 **Disabled Safety Checks:**
+
 - `@typescript-eslint/no-unsafe-assignment`
 - `@typescript-eslint/no-unsafe-member-access`
 - `@typescript-eslint/no-unsafe-call`
 - `@typescript-eslint/require-await`
 
+**Note**: These would be enabled/made stricter as we move towards production
+
 ### POC Test Coverage
 
 **Current state:**
-- ✅ Test infrastructure is set up
+
 - ⚠️ Tests are placeholder stubs (always pass)
 - ⚠️ Coverage thresholds are commented out
-- ⚠️ No meaningful test assertions yet
-
-**Example placeholder test:**
-```typescript
-it('should have placeholder test for file pattern validation', () => {
-  // TODO: Test that parser correctly identifies .object-meta.xml files
-  expect(true).toBe(true);  // Always passes!
-});
-```
 
 ---
 
@@ -277,7 +216,7 @@ Update `.eslintrc.json`:
     "@typescript-eslint/no-unused-vars": "error",
     "@typescript-eslint/no-floating-promises": "error",
     "@typescript-eslint/ban-types": "error",
-    
+
     // Re-enable safety checks
     "@typescript-eslint/no-unsafe-assignment": "warn",
     "@typescript-eslint/no-unsafe-member-access": "warn",
@@ -291,73 +230,9 @@ Update `.eslintrc.json`:
 
 For each visualizer, add comprehensive tests:
 
-**Example - ObjectParser.test.ts (Production-ready):**
-
-```typescript
-import { ObjectParser } from '../ObjectParser';
-
-describe('ObjectParser', () => {
-  let parser: ObjectParser;
-
-  beforeEach(() => {
-    parser = new ObjectParser();
-  });
-
-  describe('canHandle', () => {
-    it('should accept .object-meta.xml files', () => {
-      expect(parser.canHandle('Account.object-meta.xml')).toBe(true);
-      expect(parser.canHandle('CustomObject__c.object-meta.xml')).toBe(true);
-    });
-
-    it('should reject non-object files', () => {
-      expect(parser.canHandle('Account.flow-meta.xml')).toBe(false);
-      expect(parser.canHandle('test.txt')).toBe(false);
-    });
-  });
-
-  describe('parse', () => {
-    it('should parse valid object XML', async () => {
-      const xml = `<?xml version="1.0"?>
-        <CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
-          <label>Test Object</label>
-          <pluralLabel>Test Objects</pluralLabel>
-        </CustomObject>`;
-      
-      const result = await parser.parse(xml);
-      
-      expect(result.label).toBe('Test Object');
-      expect(result.pluralLabel).toBe('Test Objects');
-    });
-
-    it('should throw error for invalid XML', async () => {
-      const invalidXml = '<invalid>xml';
-      
-      await expect(parser.parse(invalidXml)).rejects.toThrow();
-    });
-
-    it('should parse fields correctly', async () => {
-      const xml = `<?xml version="1.0"?>
-        <CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
-          <fields>
-            <fullName>TestField__c</fullName>
-            <type>Text</type>
-            <length>100</length>
-          </fields>
-        </CustomObject>`;
-      
-      const result = await parser.parse(xml);
-      
-      expect(result.fields).toHaveLength(1);
-      expect(result.fields[0].fullName).toBe('TestField__c');
-      expect(result.fields[0].type).toBe('Text');
-    });
-  });
-});
-```
-
 ### 3. Enable Coverage Thresholds
 
-Update `jest.config.js`:
+Update `jest.config.js` (Example):
 
 ```javascript
 coverageThreshold: {
@@ -370,29 +245,7 @@ coverageThreshold: {
 },
 ```
 
-### 4. Add Test Cases for All Visualizers
-
-Each visualizer should have tests for:
-
-**Parser Tests:**
-- File pattern matching
-- Valid XML parsing
-- Invalid XML error handling
-- Edge cases (empty fields, special characters, etc.)
-- Different metadata variations
-
-**Renderer Tests:**
-- HTML generation
-- Data transformation
-- Error states
-- Empty state handling
-
-**Visualizer Tests:**
-- Integration between parser and renderer
-- Plugin registration
-- Configuration handling
-
-### 5. Fix Type Safety Issues
+### 4. Fix Type Safety Issues
 
 - Replace all `any` types with proper types
 - Add explicit return types to functions
@@ -403,52 +256,7 @@ Each visualizer should have tests for:
 
 ## Best Practices
 
-### 1. Parent SDK Dependency
-
-The plugins depend on the parent `salesforce-metadata-visualizer` SDK for core types and utilities:
-
-**Development Setup:**
-- Linked via `"salesforce-metadata-visualizer": "file:../salesforce-metadata-visualizer"` in `package.json`
-- The `pretest` script automatically builds the parent SDK before running tests
-- TypeScript `paths` mapping in `tsconfig.json` resolves SDK types during compilation and coverage
-
-**When SDK Changes:**
-- If you modify the parent SDK, run `npm test` in plugins repo to use the updated version
-- The `pretest` hook ensures the SDK is always up-to-date before testing
-- Watch mode (`test:watch`) will not rebuild parent automatically
-
-### 2. Plugin Architecture
-
-Each visualizer should follow this structure:
-
-```typescript
-// Parser: Handles XML parsing
-export class ObjectParser extends BaseParser<ObjectMetadata> {
-  canHandle(fileName: string): boolean {
-    return fileName.endsWith('.object-meta.xml');
-  }
-
-  async parse(xmlContent: string): Promise<ObjectMetadata> {
-    // Parse XML and return structured data
-  }
-}
-
-// Renderer: Generates visualization HTML
-export class ObjectRenderer extends BaseRenderer<ObjectMetadata> {
-  render(data: ObjectMetadata): string {
-    // Generate HTML visualization
-  }
-}
-
-// Visualizer: Ties parser and renderer together
-export class ObjectVisualizer extends BaseVisualizer<ObjectMetadata> {
-  constructor() {
-    super(new ObjectParser(), new ObjectRenderer());
-  }
-}
-```
-
-### 2. TypeScript Best Practices
+### 1. TypeScript Best Practices
 
 ```typescript
 // ✅ Good: Clear types
@@ -474,7 +282,7 @@ function parseField(fieldXml: any): any {
 }
 ```
 
-### 3. Error Handling
+### 2. Error Handling
 
 ```typescript
 // ✅ Good
@@ -497,22 +305,10 @@ async parse(xmlContent: string): Promise<ObjectMetadata> {
 }
 ```
 
-### 4. Testing Strategy
-
-**What to Test:**
-- ✅ Public APIs and interfaces
-- ✅ Business logic and transformations
-- ✅ Error handling and edge cases
-- ✅ Integration between components
-
-**What NOT to Test:**
-- ❌ Private implementation details
-- ❌ Third-party library internals
-- ❌ Simple getters/setters
-
-### 5. Adding a New Visualizer
+### 3. Adding a New Visualizer
 
 1. Create directory structure:
+
 ```bash
 src/visualizers/mytype/
 ├── __tests__/
@@ -525,17 +321,9 @@ src/visualizers/mytype/
 ```
 
 2. Implement BaseParser, BaseRenderer, BaseVisualizer
-3. Add tests with placeholder TODOs
+3. Add tests
 4. Register in `src/index.ts`
 5. Update documentation
-
-### 6. Peer Dependencies
-
-This library has peer dependencies on:
-- `salesforce-metadata-visualizer` - Framework
-- `vscode` - VSCode API
-
-Always test changes with the parent extension to ensure compatibility.
 
 ---
 
@@ -544,21 +332,15 @@ Always test changes with the parent extension to ensure compatibility.
 ### Common Issues
 
 **1. Build errors:**
+
 ```bash
 npm run clean
 npm install
 npm run build
 ```
 
-**2. Type errors from framework:**
-```bash
-# Ensure framework is up to date
-cd ../salesforce-metadata-visualizer
-npm install
-npm run build
-```
+**2. Test failures:**
 
-**3. Test failures:**
 ```bash
 # Run in watch mode for debugging
 npm run test:watch
@@ -567,55 +349,9 @@ npm run test:watch
 npm test -- ObjectParser.test.ts
 ```
 
-**4. VSCode mock issues:**
+**3. VSCode mock issues:**
+
 ```bash
 # Check that vscode mock is properly configured
 cat src/__mocks__/vscode.ts
 ```
-
----
-
-## Resources
-
-- [TypeScript Handbook](https://www.typescriptlang.org/docs/)
-- [Jest Documentation](https://jestjs.io/docs/getting-started)
-- [ESLint Rules](https://eslint.org/docs/rules/)
-- [Prettier Options](https://prettier.io/docs/en/options.html)
-- [Salesforce Metadata API](https://developer.salesforce.com/docs/atlas.en-us.api_meta.meta/api_meta/)
-
----
-
-## Contributing
-
-1. Follow the plugin architecture pattern
-2. Write tests for new visualizers
-3. Update type definitions
-4. Run quality checks before committing:
-   ```bash
-   npm run lint && npm run typecheck && npm test
-   ```
-5. Create meaningful commit messages
-
-### Commit Message Convention
-
-Follow conventional commits:
-
-```
-feat(object): add support for record types
-fix(flow): handle missing decision elements
-docs: update development guide
-test(permissionset): add comprehensive parser tests
-refactor(flexipage): simplify component rendering
-```
-
----
-
-## Getting Help
-
-- Review existing visualizer implementations for patterns
-- Check test files for usage examples
-- Consult framework documentation
-- Ask questions in team chat
-
-Remember: We're moving from POC to production. Every commit should improve code quality! 🚀
-

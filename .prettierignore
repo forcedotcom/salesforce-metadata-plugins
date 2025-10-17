@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.map
+package-lock.json
+.husky/
+

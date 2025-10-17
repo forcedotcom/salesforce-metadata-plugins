@@ -4,8 +4,13 @@
   "description": "Salesforce metadata visualizer implementations library",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "engines": {
+    "npm": ">=7.0.0",
+    "node": ">=18.0.0"
+  },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && npm run copy-assets",
+    "copy-assets": "cp -r src/visualizers/flexipage/assets dist/visualizers/flexipage/ 2>/dev/null || true",
     "watch": "tsc --watch",
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run clean && npm run build",
@@ -30,13 +35,7 @@
     "url": "https://github.com/salesforce/metadata-viz"
   },
   "peerDependencies": {
-    "salesforce-metadata-visualizer": "^1.0.0",
-    "vscode": "*"
-  },
-  "peerDependenciesMeta": {
-    "salesforce-metadata-visualizer": {
-      "optional": true
-    }
+    "salesforce-metadata-visualizer": "^1.0.0"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",

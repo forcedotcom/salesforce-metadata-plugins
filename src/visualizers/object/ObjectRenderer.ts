@@ -35,7 +35,7 @@ export class ObjectRenderer extends BaseRenderer<SalesforceObject> implements IM
 
     try {
       // Search for all .object-meta.xml files in the workspace
-      const pattern = new vscode.RelativePattern(workspaceUri, '**/*.object-meta.xml');
+      const pattern = new vscode.RelativePattern(workspaceUri.fsPath, '**/*.object-meta.xml');
       const files = await vscode.workspace.findFiles(pattern);
       
       const filePaths = files.map(uri => uri.fsPath);

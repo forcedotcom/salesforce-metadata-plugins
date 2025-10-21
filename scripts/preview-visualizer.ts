@@ -72,6 +72,29 @@ for (const plugin of plugins) {
 type VisualizerType = keyof typeof VISUALIZERS;
 
 /**
+ * Extract external dependencies (CDN scripts, stylesheets) from content HTML
+ * Many visualizers include external dependencies in their full HTML that aren't
+ * returned by getScripts() (which only returns inline scripts)
+ */
+function extractExternalDependencies(content: string): string {
+  const externalDeps: string[] = [];
+
+  // Extract external script tags (those with src attribute)
+  const scriptMatches = content.match(/<script[^>]+src=["'][^"']+["'][^>]*><\/script>/gi) || [];
+  externalDeps.push(...scriptMatches);
+
+  // Extract stylesheet links
+  const linkMatches = content.match(/<link[^>]+rel=["']stylesheet["'][^>]*>/gi) || [];
+  externalDeps.push(...linkMatches);
+
+  // Extract preconnect links (for fonts, etc.)
+  const preconnectMatches = content.match(/<link[^>]+rel=["']preconnect["'][^>]*>/gi) || [];
+  externalDeps.push(...preconnectMatches);
+
+  return externalDeps.join('\n  ');
+}
+
+/**
  * Find the first sample file in the visualizer's sample directory
  */
 function findSampleFile(sampleDir: string, extension: string): string | undefined {
@@ -146,6 +169,21 @@ async function generatePreview(type: VisualizerType, filePath?: string): Promise
     const styles = visualizer.renderer.getStyles ? visualizer.renderer.getStyles() : '';
     const scripts = visualizer.renderer.getScripts ? visualizer.renderer.getScripts() : '';
 
+    // Extract external dependencies by checking if the renderer has a helper with generateHTML()
+    // This gets us the full HTML which includes external script/stylesheet dependencies
+    let externalDeps = '';
+    const renderer = visualizer.renderer as any;
+    if (renderer.diagramGenerator?.generateHTML) {
+      // Flow/Object visualizers with diagram generators
+      const fullHTML = renderer.diagramGenerator.generateHTML(metadata, context.fileName || '');
+      externalDeps = extractExternalDependencies(fullHTML);
+    } else if (renderer.erdPanel?.generateHTML) {
+      // Object visualizer with ERD panel
+      const fullHTML = renderer.erdPanel.generateHTML('', [], undefined);
+      externalDeps = extractExternalDependencies(fullHTML);
+    }
+    // Otherwise, no external dependencies needed
+
     // Generate complete HTML with browser-compatible vscode API mock
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -153,6 +191,7 @@ async function generatePreview(type: VisualizerType, filePath?: string): Promise
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${visualizer.metadata.name} - Preview</title>
+  ${externalDeps}
   <style>${styles}</style>
 </head>
 <body>

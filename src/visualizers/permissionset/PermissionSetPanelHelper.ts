@@ -1,4 +1,13 @@
-import { PermissionSetMetadata, ObjectPermission, FieldPermission } from './types/PermissionSetMetadata';
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+import {
+  PermissionSetMetadata,
+  ObjectPermission,
+  FieldPermission,
+} from './types/PermissionSetMetadata';
 
 // Type alias for compatibility
 type PermissionSet = PermissionSetMetadata;
@@ -25,8 +34,8 @@ export class PermissionSetPanel {
    * Generate permission icon based on access level
    */
   private getPermissionIcon(hasPermission: boolean): string {
-    return hasPermission 
-      ? '<span class="icon-check">✓</span>' 
+    return hasPermission
+      ? '<span class="icon-check">✓</span>'
       : '<span class="icon-cross">✗</span>';
   }
 
@@ -55,7 +64,9 @@ export class PermissionSetPanel {
       `;
     }
 
-    const permissionsHTML = permissions.map(perm => `
+    const permissionsHTML = permissions
+      .map(
+        (perm) => `
       <div class="permission-card object-permission">
         <div class="card-header">
           <h3 class="object-name">${perm.object}</h3>
@@ -89,7 +100,9 @@ export class PermissionSetPanel {
           </div>
         </div>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
     return `
       <div class="section object-section">
@@ -124,7 +137,7 @@ export class PermissionSetPanel {
 
     // Group by object
     const grouped = new Map<string, FieldPermission[]>();
-    permSet.fieldPermissions.forEach(field => {
+    permSet.fieldPermissions.forEach((field) => {
       const objectName = field.objectName || 'Unknown';
       if (!grouped.has(objectName)) {
         grouped.set(objectName, []);
@@ -134,7 +147,9 @@ export class PermissionSetPanel {
 
     let fieldsHTML = '';
     grouped.forEach((fields, objectName) => {
-      const fieldItems = fields.map(field => `
+      const fieldItems = fields
+        .map(
+          (field) => `
         <div class="field-permission-row">
           <div class="field-name-col">
             <span class="field-name">${field.fieldName || field.field}</span>
@@ -144,7 +159,9 @@ export class PermissionSetPanel {
             ${this.getAccessBadge('Edit', field.editable)}
           </div>
         </div>
-      `).join('');
+      `
+        )
+        .join('');
 
       fieldsHTML += `
         <div class="permission-card field-permission">
@@ -183,7 +200,9 @@ export class PermissionSetPanel {
       return '';
     }
 
-    const flowsHTML = flows.map(flow => `
+    const flowsHTML = flows
+      .map(
+        (flow) => `
       <div class="permission-card flow-access">
         <div class="card-body">
           <div class="flow-info">
@@ -193,7 +212,9 @@ export class PermissionSetPanel {
           </div>
         </div>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
     return `
       <div class="section flow-section">
@@ -217,7 +238,9 @@ export class PermissionSetPanel {
       return '';
     }
 
-    const userPermsHTML = userPerms.map(perm => `
+    const userPermsHTML = userPerms
+      .map(
+        (perm) => `
       <div class="permission-card user-permission">
         <div class="card-body">
           <div class="user-perm-info">
@@ -227,7 +250,9 @@ export class PermissionSetPanel {
           </div>
         </div>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
     return `
       <div class="section user-section">
@@ -247,12 +272,12 @@ export class PermissionSetPanel {
    * Generate complete HTML with modern styling and edit controls
    */
   private generateHTML(permSet: PermissionSet, filePath?: string): string {
-    const totalPermissions = 
-      permSet.objectPermissions.length + 
-      permSet.fieldPermissions.length + 
+    const totalPermissions =
+      permSet.objectPermissions.length +
+      permSet.fieldPermissions.length +
       permSet.flowAccesses.length +
       permSet.userPermissions.length;
-    
+
     // Serialize permission set data for JavaScript
     const permSetData = JSON.stringify(permSet).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
@@ -1089,12 +1114,16 @@ export class PermissionSetPanel {
               <div class="editable-description" id="permSetDescription" contenteditable="false">${permSet.description || 'No description'}</div>
             </div>
             <div class="header-meta">
-              ${permSet.license ? `
+              ${
+                permSet.license
+                  ? `
               <div class="meta-item">
                 <span class="meta-item-label">License:</span>
                 <span class="meta-item-value">${permSet.license}</span>
               </div>
-              ` : ''}
+              `
+                  : ''
+              }
               <div class="meta-item">
                 <span class="meta-item-label">Total Permissions:</span>
                 <span class="meta-item-value">${totalPermissions}</span>
@@ -1645,13 +1674,13 @@ export class PermissionSetPanel {
    */
   public generateContent(permSet: PermissionSet, filePath?: string): string {
     const fullHTML = this.generateHTML(permSet, filePath);
-    
+
     // Extract body content
     const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
     if (bodyMatch && bodyMatch[1]) {
       return bodyMatch[1];
     }
-    
+
     // Fallback: return full HTML if extraction fails
     return fullHTML;
   }
@@ -1672,19 +1701,19 @@ export class PermissionSetPanel {
       hasFlowPermissions: false,
       hasObjectPermissions: false,
       hasFieldPermissions: false,
-      hasUserPermissions: false
+      hasUserPermissions: false,
     };
     const fullHTML = this.generateHTML(minimalPermSet);
-    
+
     // Extract styles
     const styleMatches = fullHTML.match(/<style[^>]*>([\s\S]*?)<\/style>/gi) || [];
     const styles = styleMatches
-      .map(tag => {
+      .map((tag) => {
         const match = tag.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
         return match ? match[1] : '';
       })
       .join('\n');
-    
+
     return styles;
   }
 
@@ -1693,18 +1722,17 @@ export class PermissionSetPanel {
    */
   public getScripts(permSet: PermissionSet): string {
     const fullHTML = this.generateHTML(permSet);
-    
+
     // Extract scripts
     const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];
     const scripts = scriptMatches
-      .filter(tag => !tag.includes('src='))
-      .map(tag => {
+      .filter((tag) => !tag.includes('src='))
+      .map((tag) => {
         const match = tag.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
         return match ? match[1] : '';
       })
       .join('\n');
-    
+
     return scripts;
   }
 }
-

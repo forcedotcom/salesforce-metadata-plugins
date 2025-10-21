@@ -1,3 +1,8 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 import { SalesforceObject, SalesforceRelationship } from './types/SalesforceObjectMetadata';
 
 export class DiagramGeneratorHelper {
@@ -6,41 +11,44 @@ export class DiagramGeneratorHelper {
    * @param objects All parsed Salesforce objects
    * @param highlightedObject The object currently being viewed (to highlight)
    */
-  public generateMermaidClassDiagram(objects: SalesforceObject[], highlightedObject?: string): string {
+  public generateMermaidClassDiagram(
+    objects: SalesforceObject[],
+    highlightedObject?: string
+  ): string {
     let mermaid = 'classDiagram\n';
-    
+
     // Add each object as a class with its fields
-    objects.forEach(obj => {
+    objects.forEach((obj) => {
       const className = this.sanitizeForMermaid(obj.name);
       mermaid += `    class ${className} {\n`;
-      
+
       // Add fields with types
       if (obj.fields && obj.fields.length > 0) {
         const fieldsToShow = obj.fields.slice(0, 8); // Limit to 8 fields for readability
-        fieldsToShow.forEach(field => {
+        fieldsToShow.forEach((field) => {
           const fieldType = this.getSimplifiedType(field.type);
           const fieldName = field.fullName.replace(/__c$/, ''); // Remove __c for readability
           const required = field.required ? '+' : '-'; // + for required, - for optional
           mermaid += `        ${required}${fieldName} ${fieldType}\n`;
         });
-        
+
         if (obj.fields.length > 8) {
           mermaid += `        +more_fields (${obj.fields.length - 8})\n`;
         }
       } else {
         mermaid += `        +id String\n`;
       }
-      
+
       mermaid += `    }\n`;
     });
-    
+
     // Add relationships
     const relationships = this.getAllRelationships(objects);
-    relationships.forEach(rel => {
+    relationships.forEach((rel) => {
       const fromObj = this.sanitizeForMermaid(rel.fromObject);
       const toObj = this.sanitizeForMermaid(rel.toObject);
       const fieldName = rel.fieldName.replace(/__c$/, '');
-      
+
       // Determine relationship type
       if (rel.type === 'MasterDetail') {
         mermaid += `    ${toObj} "1" *-- "many" ${fromObj} : ${fieldName}\n`;
@@ -48,30 +56,30 @@ export class DiagramGeneratorHelper {
         mermaid += `    ${toObj} "1" o-- "0..many" ${fromObj} : ${fieldName}\n`;
       }
     });
-    
+
     return mermaid;
   }
-  
+
   /**
    * Simplify field types for better readability
    */
   private getSimplifiedType(type: string): string {
     const typeMap: { [key: string]: string } = {
-      'MasterDetail': 'Relationship',
-      'Lookup': 'Relationship',
-      'Text': 'Text',
-      'LongTextArea': 'Long Text',
-      'Number': 'Number',
-      'Currency': 'Currency',
-      'Date': 'Date',
-      'DateTime': 'Date/Time',
-      'Checkbox': 'Boolean',
-      'Picklist': 'Picklist',
-      'Email': 'Email',
-      'Phone': 'Phone',
-      'Url': 'URL'
+      MasterDetail: 'Relationship',
+      Lookup: 'Relationship',
+      Text: 'Text',
+      LongTextArea: 'Long Text',
+      Number: 'Number',
+      Currency: 'Currency',
+      Date: 'Date',
+      DateTime: 'Date/Time',
+      Checkbox: 'Boolean',
+      Picklist: 'Picklist',
+      Email: 'Email',
+      Phone: 'Phone',
+      Url: 'URL',
     };
-    
+
     return typeMap[type] || type;
   }
 
@@ -82,14 +90,14 @@ export class DiagramGeneratorHelper {
    */
   public generateMermaidERD(objects: SalesforceObject[], highlightedObject?: string): string {
     const relationships = this.getAllRelationships(objects);
-    const objectNames = objects.map(obj => obj.name);
+    const objectNames = objects.map((obj) => obj.name);
 
     let mermaid = 'erDiagram\n';
 
     // Add relationships
     if (relationships.length === 0) {
       // If no relationships, just list the objects
-      objectNames.forEach(objName => {
+      objectNames.forEach((objName) => {
         const displayName = this.sanitizeForMermaid(objName);
         mermaid += `    ${displayName} {\n`;
         mermaid += `        string name\n`;
@@ -99,7 +107,7 @@ export class DiagramGeneratorHelper {
       // Add relationships with cardinality
       const addedRelationships = new Set<string>();
 
-      relationships.forEach(rel => {
+      relationships.forEach((rel) => {
         const fromObj = this.sanitizeForMermaid(rel.fromObject);
         const toObj = this.sanitizeForMermaid(rel.toObject);
         const relKey = `${fromObj}-${toObj}-${rel.fieldName}`;
@@ -128,12 +136,12 @@ export class DiagramGeneratorHelper {
 
       // Add standalone objects (no relationships)
       const objectsInRelationships = new Set<string>();
-      relationships.forEach(rel => {
+      relationships.forEach((rel) => {
         objectsInRelationships.add(rel.fromObject);
         objectsInRelationships.add(rel.toObject);
       });
 
-      objectNames.forEach(objName => {
+      objectNames.forEach((objName) => {
         if (!objectsInRelationships.has(objName)) {
           const displayName = this.sanitizeForMermaid(objName);
           mermaid += `    ${displayName} {\n`;
@@ -152,7 +160,7 @@ export class DiagramGeneratorHelper {
   public getAllRelationships(objects: SalesforceObject[]): SalesforceRelationship[] {
     const allRelationships: SalesforceRelationship[] = [];
 
-    objects.forEach(obj => {
+    objects.forEach((obj) => {
       allRelationships.push(...obj.relationships);
     });
 
@@ -174,11 +182,15 @@ export class DiagramGeneratorHelper {
   /**
    * Generate complete HTML (for backward compatibility)
    */
-  public generateHTML(mermaidCode: string, objects: SalesforceObject[], highlightedObject?: string): string {
+  public generateHTML(
+    mermaidCode: string,
+    objects: SalesforceObject[],
+    highlightedObject?: string
+  ): string {
     const content = this.generateContent(mermaidCode, objects, highlightedObject);
     const styles = this.getStyles();
     const scripts = this.getScripts(objects, highlightedObject);
-    
+
     return `
       <!DOCTYPE html>
       <html lang="en">
@@ -200,13 +212,17 @@ export class DiagramGeneratorHelper {
   /**
    * Generate HTML content only (no styles, scripts, or document structure)
    */
-  public generateContent(mermaidCode: string, objects: SalesforceObject[], highlightedObject?: string): string {
+  public generateContent(
+    mermaidCode: string,
+    objects: SalesforceObject[],
+    highlightedObject?: string
+  ): string {
     const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
-    
+
     // Generate both diagram types
     const erdDiagram = this.generateMermaidERD(objects, highlightedObject);
     const classDiagram = this.generateMermaidClassDiagram(objects, highlightedObject);
-    
+
     return `
         <div id="main-container">
           <!-- Diagram Type Toggle -->
@@ -252,12 +268,16 @@ ${erdDiagram}
               <div class="legend-box selected"></div>
               <span>Selected Class</span>
             </div>
-            ${highlightedObject ? `
+            ${
+              highlightedObject
+                ? `
             <div class="legend-item">
               <div class="legend-box highlighted"></div>
               <span>Current File</span>
             </div>
-            ` : ''}
+            `
+                : ''
+            }
             <div class="legend-item">
               <span style="margin-left: 0;"><strong>+ </strong>Required field</span>
             </div>
@@ -280,12 +300,16 @@ ${erdDiagram}
               <div class="legend-box selected"></div>
               <span>Selected Object</span>
             </div>
-            ${highlightedObject ? `
+            ${
+              highlightedObject
+                ? `
             <div class="legend-item">
               <div class="legend-box highlighted"></div>
               <span>Current File</span>
             </div>
-            ` : ''}
+            `
+                : ''
+            }
           </div>
         </div>
     `;
@@ -965,41 +989,41 @@ ${erdDiagram}
    */
   public getScripts(objects: SalesforceObject[], highlightedObject?: string): string {
     const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
-    
+
     // Create a map of sanitized names to full object data for click handling
     const objectDataMap: { [key: string]: SalesforceObject } = {};
-    
+
     // Add all objects with metadata
-    objects.forEach(obj => {
+    objects.forEach((obj) => {
       const sanitized = this.sanitizeForMermaid(obj.name);
-      
+
       // Store with sanitized name (primary key)
       objectDataMap[sanitized] = obj;
-      
+
       // Also store with original name if different
       if (sanitized !== obj.name) {
         objectDataMap[obj.name] = obj;
       }
-      
+
       // Store without __c suffix for standard objects or alternate matching
       const withoutSuffix = obj.name.replace(/__c$/, '');
       if (withoutSuffix !== sanitized && withoutSuffix !== obj.name) {
         objectDataMap[withoutSuffix] = obj;
       }
-      
+
       // Store lowercase variants for case-insensitive matching
       objectDataMap[sanitized.toLowerCase()] = obj;
       objectDataMap[obj.name.toLowerCase()] = obj;
     });
-    
+
     // Add referenced objects that don't have metadata files (like standard objects)
     const relationships = this.getAllRelationships(objects);
     const referencedObjects = new Set<string>();
-    relationships.forEach(rel => {
+    relationships.forEach((rel) => {
       referencedObjects.add(rel.toObject);
     });
-    
-    referencedObjects.forEach(refObjName => {
+
+    referencedObjects.forEach((refObjName) => {
       // Only add if not already in the map
       const sanitized = this.sanitizeForMermaid(refObjName);
       if (!objectDataMap[sanitized] && !objectDataMap[refObjName]) {
@@ -1009,14 +1033,14 @@ ${erdDiagram}
           label: refObjName.replace(/__c$/, '').replace(/_/g, ' '),
           filePath: '',
           fields: [],
-          relationships: []
+          relationships: [],
         };
-        
+
         objectDataMap[sanitized] = minimalObj;
         objectDataMap[refObjName] = minimalObj;
         objectDataMap[sanitized.toLowerCase()] = minimalObj;
         objectDataMap[refObjName.toLowerCase()] = minimalObj;
-        
+
         // Also store without __c suffix
         const withoutSuffix = refObjName.replace(/__c$/, '');
         if (withoutSuffix !== sanitized && withoutSuffix !== refObjName) {
@@ -1024,7 +1048,7 @@ ${erdDiagram}
         }
       }
     });
-    
+
     return `
           const highlightedObject = '${sanitizedHighlight}';
           const objectDataMap = ${JSON.stringify(objectDataMap)};

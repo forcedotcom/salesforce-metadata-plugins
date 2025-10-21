@@ -1,14 +1,19 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
 import {
   BaseRenderer,
   VisualizationContext,
-  RenderOptions
+  RenderOptions,
 } from 'salesforce-metadata-visualizer/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 import { PermissionSetPanel } from './PermissionSetPanelHelper';
 
 /**
  * Renderer for Salesforce permission sets
- * 
+ *
  * Owned by: PermissionSet Team
  */
 export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
@@ -26,13 +31,13 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
     options?: RenderOptions
   ): Promise<string> {
     this.logger.info(`Rendering permission set: ${data.name}`);
-    
+
     // Store for use by getScripts()
     this.currentData = data;
-    
+
     // Generate only content (for mode-based rendering)
     const content = this.panel.generateContent(data, data.filePath);
-    
+
     return content;
   }
 

@@ -1,0 +1,104 @@
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import prettier from 'eslint-plugin-prettier';
+import header from '@tony.ganchev/eslint-plugin-header';
+import jest from 'eslint-plugin-jest';
+
+export default tseslint.config(
+  // Base configs
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+
+  // Global settings
+  {
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**'],
+  },
+
+  // TypeScript files
+  {
+    files: ['**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './tsconfig.json',
+        ecmaVersion: 2020,
+        sourceType: 'module',
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          args: 'after-used',
+        },
+      ],
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-floating-promises': 'warn',
+      '@typescript-eslint/no-misused-promises': 'warn',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/require-await': 'off',
+      '@typescript-eslint/restrict-template-expressions': 'off',
+      'no-console': 'off',
+      'no-debugger': 'error',
+      'prefer-const': 'error',
+      'no-var': 'error',
+      eqeqeq: ['error', 'always'],
+      curly: ['error', 'all'],
+      complexity: 'off',
+      'max-lines-per-function': 'off',
+      'max-depth': 'off',
+      'header/header': [
+        'error',
+        'block',
+        [
+          '*',
+          ' * Copyright (c) 2025, Salesforce, Inc.',
+          ' * All rights reserved.',
+          ' * Licensed under the MIT License.',
+          ' *',
+        ],
+      ],
+    },
+  },
+
+  // Test files with Jest rules
+  {
+    files: ['**/__tests__/**/*.ts', '**/*.test.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: null, // Disable type-aware linting for test files
+        ecmaVersion: 2020,
+        sourceType: 'module',
+      },
+    },
+    plugins: {
+      jest,
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
+      'jest/padding-around-after-all-blocks': 'error',
+      'jest/padding-around-after-each-blocks': 'error',
+      'jest/padding-around-before-all-blocks': 'error',
+      'jest/padding-around-before-each-blocks': 'error',
+      'jest/padding-around-describe-blocks': 'error',
+      'jest/padding-around-test-blocks': 'error',
+    },
+  }
+);
+

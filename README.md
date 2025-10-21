@@ -8,11 +8,11 @@ This library contains implementations of metadata visualizers that teams develop
 
 ## Supported Metadata Types example:
 
-| Visualizer | Metadata Type | File Pattern | Owner Team |
-|------------|---------------|--------------|------------|
-| **ObjectVisualizer** | Custom Objects | `.object-meta.xml` | Object Team |
-| **FlowVisualizer** | Flows | `.flow-meta.xml` | Flow Team |
-| **FlexipageVisualizer** | FlexiPages | `.flexipage-meta.xml` | FlexiPage Team |
+| Visualizer                  | Metadata Type   | File Pattern              | Owner Team         |
+| --------------------------- | --------------- | ------------------------- | ------------------ |
+| **ObjectVisualizer**        | Custom Objects  | `.object-meta.xml`        | Object Team        |
+| **FlowVisualizer**          | Flows           | `.flow-meta.xml`          | Flow Team          |
+| **FlexipageVisualizer**     | FlexiPages      | `.flexipage-meta.xml`     | FlexiPage Team     |
 | **PermissionSetVisualizer** | Permission Sets | `.permissionset-meta.xml` | PermissionSet Team |
 
 ## Installation
@@ -40,11 +40,11 @@ for (const visualizer of visualizers) {
 ### Individual Visualizers
 
 ```typescript
-import { 
+import {
   ObjectVisualizer,
   FlowVisualizer,
   FlexipageVisualizer,
-  PermissionSetVisualizer 
+  PermissionSetVisualizer,
 } from 'salesforce-metadata-visualizer-plugins';
 
 // Use specific visualizers
@@ -114,4 +114,3 @@ Each team maintains their own visualizer folder.
 ## License
 
 MIT
-

@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+
+/**
  * Type definitions for Salesforce Object metadata
  */
 
@@ -34,4 +40,3 @@ export interface SalesforceObject {
   fields: SalesforceField[];
   relationships: SalesforceRelationship[];
 }
-

@@ -1,6 +1,13 @@
 /**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+
+/**
  * Represents a Salesforce custom object
  */
+
 export interface SalesforceObject {
   name: string;
   label: string;
@@ -46,4 +53,3 @@ export interface SalesforceRelationship {
   deleteConstraint?: string;
   cascadeDelete?: boolean;
 }
-

@@ -1,10 +1,16 @@
 /**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+
+/**
  * Flow Visualizer Plugin
- * 
+ *
  * Handles .flow-meta.xml files and displays interactive Mermaid flowcharts.
  * Provides visualization of Salesforce Flow automation logic including
  * elements, connectors, decisions, and assignments.
- * 
+ *
  * @author Flow Team
  */
 
@@ -15,7 +21,7 @@ import {
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-  VisualizerAction
+  VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
@@ -33,7 +39,7 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
     author: 'Flow Team',
     filePatterns: ['.flow-meta.xml'],
     icon: 'symbol-event',
-    tags: ['flow', 'automation', 'workflow', 'process']
+    tags: ['flow', 'automation', 'workflow', 'process'],
   };
 
   readonly parser: IMetadataParser<SalesforceFlow>;
@@ -55,11 +61,11 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
       case 'getFlowDetails':
         this.logger.debug('Getting flow details:', message.payload);
         return { success: true, details: {} };
-      
+
       case 'refreshFlow':
         this.logger.info('Refreshing flow diagram');
         return { success: true };
-      
+
       default:
         return super.handleMessage(message);
     }
@@ -74,7 +80,7 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
         tooltip: 'Zoom in on the flow diagram',
         handler: async () => {
           vscode.window.showInformationMessage('Use zoom controls in the diagram!');
-        }
+        },
       },
       {
         id: 'zoomOutFlow',
@@ -83,8 +89,8 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
         tooltip: 'Zoom out on the flow diagram',
         handler: async () => {
           vscode.window.showInformationMessage('Use zoom controls in the diagram!');
-        }
-      }
+        },
+      },
     ];
   }
 }

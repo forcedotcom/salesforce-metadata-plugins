@@ -1,126 +1,137 @@
 /**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+
+/**
  * Flow Diagram Generator Helper
- * 
+ *
  * Generates Mermaid flowcharts and complete HTML for Flow visualization.
  */
 
 import { SalesforceFlow, FlowElement, FlowRule } from './types/FlowMetadata';
 
 export class FlowDiagramGeneratorHelper {
-    /**
-     * Generate Mermaid flowchart diagram
-     */
-    generateMermaidDiagram(flow: SalesforceFlow): string {
-        let diagram = 'flowchart TD\n';
-        
-        // Generate nodes for all elements
-        flow.elements.forEach(element => {
-            const nodeId = this.sanitizeId(element.name);
-            const nodeLabel = this.escapeLabel(element.label);
-            
-            // Different shapes for different element types
-            switch (element.type) {
-                case 'start':
-                    diagram += `    ${nodeId}([${nodeLabel}])\n`;
-                    break;
-                case 'screen':
-                    diagram += `    ${nodeId}["  ${nodeLabel}  "]\n`; // Rectangular box with padding
-                    break;
-                case 'decision':
-                    diagram += `    ${nodeId}{${nodeLabel}}\n`;
-                    break;
-                case 'recordCreate':
-                    diagram += `    ${nodeId}["📝 Create: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
-                    break;
-                case 'recordUpdate':
-                    diagram += `    ${nodeId}["✏️ Update: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
-                    break;
-                case 'recordLookup':
-                    diagram += `    ${nodeId}["🔍 Lookup: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
-                    break;
-                case 'assignment':
-                    diagram += `    ${nodeId}[==${nodeLabel}==]\n`;
-                    break;
-                default:
-                    diagram += `    ${nodeId}[${nodeLabel}]\n`;
-            }
-        });
-        
-        diagram += '\n';
-        
-        // Generate connections
-        flow.elements.forEach(element => {
-            const fromId = this.sanitizeId(element.name);
-            
-            if (element.type === 'decision' && element.rules) {
-                // Decision with multiple paths
-                element.rules.forEach(rule => {
-                    if (rule.connector) {
-                        const toId = this.sanitizeId(rule.connector);
-                        const ruleLabel = this.escapeLabel(rule.label);
-                        diagram += `    ${fromId} -->|${ruleLabel}| ${toId}\n`;
-                    }
-                });
-                
-                // Default connector
-                if (element.defaultConnector) {
-                    const toId = this.sanitizeId(element.defaultConnector);
-                    diagram += `    ${fromId} -.->|Default| ${toId}\n`;
-                }
-            } else if (element.connector) {
-                // Simple connector
-                const toId = this.sanitizeId(element.connector);
-                diagram += `    ${fromId} --> ${toId}\n`;
-            }
-        });
-        
-        // Professional styling - colors will be applied by JavaScript for borders
-        diagram += '\n';
-        diagram += '    classDef startClass fill:#2d3748,stroke:#10b981,color:#fff,font-weight:600,font-size:15px\n';
-        diagram += '    classDef screenClass fill:#2d3748,stroke:#3b82f6,color:#fff,font-weight:600,font-size:15px\n';
-        diagram += '    classDef decisionClass fill:#2d3748,stroke:#f59e0b,color:#fff,font-weight:600,font-size:12px\n';
-        diagram += '    classDef recordClass fill:#2d3748,stroke:#8b5cf6,color:#fff,font-weight:600,font-size:14px\n';
-        diagram += '    classDef assignmentClass fill:#2d3748,stroke:#06b6d4,color:#fff,font-weight:600,font-size:14px\n';
-        
-        diagram += '\n';
-        diagram += '    linkStyle default stroke:#64748b,fill:none\n';
-        
-        diagram += '\n';
-        
-        // Apply classes
-        flow.elements.forEach(element => {
-            const nodeId = this.sanitizeId(element.name);
-            switch (element.type) {
-                case 'start':
-                    diagram += `    class ${nodeId} startClass\n`;
-                    break;
-                case 'screen':
-                    diagram += `    class ${nodeId} screenClass\n`;
-                    break;
-                case 'decision':
-                    diagram += `    class ${nodeId} decisionClass\n`;
-                    break;
-                case 'recordCreate':
-                case 'recordUpdate':
-                case 'recordLookup':
-                    diagram += `    class ${nodeId} recordClass\n`;
-                    break;
-                case 'assignment':
-                    diagram += `    class ${nodeId} assignmentClass\n`;
-                    break;
-            }
-        });
-        
-        return diagram;
-    }
+  /**
+   * Generate Mermaid flowchart diagram
+   */
+  generateMermaidDiagram(flow: SalesforceFlow): string {
+    let diagram = 'flowchart TD\n';
 
-    /**
-     * Generate complete HTML for flow visualization
-     */
-    generateHTML(flow: SalesforceFlow, flowFileName: string): string {
-        const mermaidDiagram = this.generateMermaidDiagram(flow);
-        
-        return `<!DOCTYPE html>
+    // Generate nodes for all elements
+    flow.elements.forEach((element) => {
+      const nodeId = this.sanitizeId(element.name);
+      const nodeLabel = this.escapeLabel(element.label);
+
+      // Different shapes for different element types
+      switch (element.type) {
+        case 'start':
+          diagram += `    ${nodeId}([${nodeLabel}])\n`;
+          break;
+        case 'screen':
+          diagram += `    ${nodeId}["  ${nodeLabel}  "]\n`; // Rectangular box with padding
+          break;
+        case 'decision':
+          diagram += `    ${nodeId}{${nodeLabel}}\n`;
+          break;
+        case 'recordCreate':
+          diagram += `    ${nodeId}["📝 Create: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
+          break;
+        case 'recordUpdate':
+          diagram += `    ${nodeId}["✏️ Update: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
+          break;
+        case 'recordLookup':
+          diagram += `    ${nodeId}["🔍 Lookup: ${nodeLabel}"]\n`; // Changed from cylinder to rectangle with icon
+          break;
+        case 'assignment':
+          diagram += `    ${nodeId}[==${nodeLabel}==]\n`;
+          break;
+        default:
+          diagram += `    ${nodeId}[${nodeLabel}]\n`;
+      }
+    });
+
+    diagram += '\n';
+
+    // Generate connections
+    flow.elements.forEach((element) => {
+      const fromId = this.sanitizeId(element.name);
+
+      if (element.type === 'decision' && element.rules) {
+        // Decision with multiple paths
+        element.rules.forEach((rule) => {
+          if (rule.connector) {
+            const toId = this.sanitizeId(rule.connector);
+            const ruleLabel = this.escapeLabel(rule.label);
+            diagram += `    ${fromId} -->|${ruleLabel}| ${toId}\n`;
+          }
+        });
+
+        // Default connector
+        if (element.defaultConnector) {
+          const toId = this.sanitizeId(element.defaultConnector);
+          diagram += `    ${fromId} -.->|Default| ${toId}\n`;
+        }
+      } else if (element.connector) {
+        // Simple connector
+        const toId = this.sanitizeId(element.connector);
+        diagram += `    ${fromId} --> ${toId}\n`;
+      }
+    });
+
+    // Professional styling - colors will be applied by JavaScript for borders
+    diagram += '\n';
+    diagram +=
+      '    classDef startClass fill:#2d3748,stroke:#10b981,color:#fff,font-weight:600,font-size:15px\n';
+    diagram +=
+      '    classDef screenClass fill:#2d3748,stroke:#3b82f6,color:#fff,font-weight:600,font-size:15px\n';
+    diagram +=
+      '    classDef decisionClass fill:#2d3748,stroke:#f59e0b,color:#fff,font-weight:600,font-size:12px\n';
+    diagram +=
+      '    classDef recordClass fill:#2d3748,stroke:#8b5cf6,color:#fff,font-weight:600,font-size:14px\n';
+    diagram +=
+      '    classDef assignmentClass fill:#2d3748,stroke:#06b6d4,color:#fff,font-weight:600,font-size:14px\n';
+
+    diagram += '\n';
+    diagram += '    linkStyle default stroke:#64748b,fill:none\n';
+
+    diagram += '\n';
+
+    // Apply classes
+    flow.elements.forEach((element) => {
+      const nodeId = this.sanitizeId(element.name);
+      switch (element.type) {
+        case 'start':
+          diagram += `    class ${nodeId} startClass\n`;
+          break;
+        case 'screen':
+          diagram += `    class ${nodeId} screenClass\n`;
+          break;
+        case 'decision':
+          diagram += `    class ${nodeId} decisionClass\n`;
+          break;
+        case 'recordCreate':
+        case 'recordUpdate':
+        case 'recordLookup':
+          diagram += `    class ${nodeId} recordClass\n`;
+          break;
+        case 'assignment':
+          diagram += `    class ${nodeId} assignmentClass\n`;
+          break;
+      }
+    });
+
+    return diagram;
+  }
+
+  /**
+   * Generate complete HTML for flow visualization
+   */
+  generateHTML(flow: SalesforceFlow, flowFileName: string): string {
+    const mermaidDiagram = this.generateMermaidDiagram(flow);
+
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -893,11 +904,15 @@ export class FlowDiagramGeneratorHelper {
                 ${this.escapeHtml(flow.metadata.label)}
             </h1>
             
-            ${flow.metadata.description ? `
+            ${
+              flow.metadata.description
+                ? `
             <div class="description">
                 <p>${this.escapeHtml(flow.metadata.description)}</p>
             </div>
-            ` : ''}
+            `
+                : ''
+            }
             
             <div class="metadata">
                 <div class="metadata-item">
@@ -1390,114 +1405,111 @@ ${mermaidDiagram}
     </script>
 </body>
 </html>`;
+  }
+
+  /**
+   * Sanitize node IDs for Mermaid
+   */
+  private sanitizeId(id: string): string {
+    return id.replace(/[^a-zA-Z0-9_]/g, '_');
+  }
+
+  /**
+   * Escape labels for Mermaid
+   */
+  private escapeLabel(label: string): string {
+    return label.replace(/"/g, '&quot;');
+  }
+
+  /**
+   * Escape HTML
+   */
+  private escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  /**
+   * Count elements by type
+   */
+  private countElementsByType(flow: SalesforceFlow, type: string): number {
+    return flow.elements.filter((e) => e.type === type).length;
+  }
+
+  /**
+   * Count record operations
+   */
+  private countRecordOperations(flow: SalesforceFlow): number {
+    return flow.elements.filter(
+      (e) => e.type === 'recordCreate' || e.type === 'recordUpdate' || e.type === 'recordLookup'
+    ).length;
+  }
+
+  /**
+   * Generate only content HTML (for mode-based rendering)
+   * This extracts content from the full HTML for use with mode chrome
+   */
+  generateContent(flow: SalesforceFlow, flowFileName: string): string {
+    // For now, use the full HTML and extract body content
+    // This is a simpler approach that avoids code duplication
+    const fullHTML = this.generateHTML(flow, flowFileName);
+
+    // Extract body content
+    const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    if (bodyMatch && bodyMatch[1]) {
+      return bodyMatch[1];
     }
 
-    /**
-     * Sanitize node IDs for Mermaid
-     */
-    private sanitizeId(id: string): string {
-        return id.replace(/[^a-zA-Z0-9_]/g, '_');
-    }
+    // Fallback: return full HTML if extraction fails
+    return fullHTML;
+  }
 
-    /**
-     * Escape labels for Mermaid
-     */
-    private escapeLabel(label: string): string {
-        return label.replace(/"/g, '&quot;');
-    }
+  /**
+   * Get CSS styles (for mode-based rendering)
+   */
+  getStyles(): string {
+    // Extract from a generated HTML
+    // Generate a minimal flow to get the styles
+    const minimalFlow: SalesforceFlow = {
+      metadata: { label: '', status: '', processType: '', apiVersion: '' },
+      elements: [],
+      variables: [],
+      choices: [],
+    };
+    const fullHTML = this.generateHTML(minimalFlow, '');
 
-    /**
-     * Escape HTML
-     */
-    private escapeHtml(text: string): string {
-        return text
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
+    // Extract styles
+    const styleMatches = fullHTML.match(/<style[^>]*>([\s\S]*?)<\/style>/gi) || [];
+    const styles = styleMatches
+      .map((tag) => {
+        const match = tag.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+        return match ? match[1] : '';
+      })
+      .join('\n');
 
-    /**
-     * Count elements by type
-     */
-    private countElementsByType(flow: SalesforceFlow, type: string): number {
-        return flow.elements.filter(e => e.type === type).length;
-    }
+    return styles;
+  }
 
-    /**
-     * Count record operations
-     */
-    private countRecordOperations(flow: SalesforceFlow): number {
-        return flow.elements.filter(e => 
-            e.type === 'recordCreate' || 
-            e.type === 'recordUpdate' || 
-            e.type === 'recordLookup'
-        ).length;
-    }
+  /**
+   * Get JavaScript (for mode-based rendering)
+   */
+  getScripts(flow: SalesforceFlow): string {
+    const fullHTML = this.generateHTML(flow, '');
 
-    /**
-     * Generate only content HTML (for mode-based rendering)
-     * This extracts content from the full HTML for use with mode chrome
-     */
-    generateContent(flow: SalesforceFlow, flowFileName: string): string {
-        // For now, use the full HTML and extract body content
-        // This is a simpler approach that avoids code duplication
-        const fullHTML = this.generateHTML(flow, flowFileName);
-        
-        // Extract body content
-        const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-        if (bodyMatch && bodyMatch[1]) {
-            return bodyMatch[1];
-        }
-        
-        // Fallback: return full HTML if extraction fails
-        return fullHTML;
-    }
+    // Extract scripts (but skip CDN scripts like Mermaid)
+    const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];
+    const scripts = scriptMatches
+      .filter((tag) => !tag.includes('src=') && !tag.includes('mermaid'))
+      .map((tag) => {
+        const match = tag.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
+        return match ? match[1] : '';
+      })
+      .join('\n');
 
-    /**
-     * Get CSS styles (for mode-based rendering)
-     */
-    getStyles(): string {
-        // Extract from a generated HTML
-        // Generate a minimal flow to get the styles
-        const minimalFlow: SalesforceFlow = {
-            metadata: { label: '', status: '', processType: '', apiVersion: '' },
-            elements: [],
-            variables: [],
-            choices: []
-        };
-        const fullHTML = this.generateHTML(minimalFlow, '');
-        
-        // Extract styles
-        const styleMatches = fullHTML.match(/<style[^>]*>([\s\S]*?)<\/style>/gi) || [];
-        const styles = styleMatches
-            .map(tag => {
-                const match = tag.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
-                return match ? match[1] : '';
-            })
-            .join('\n');
-        
-        return styles;
-    }
-
-    /**
-     * Get JavaScript (for mode-based rendering)
-     */
-    getScripts(flow: SalesforceFlow): string {
-        const fullHTML = this.generateHTML(flow, '');
-        
-        // Extract scripts (but skip CDN scripts like Mermaid)
-        const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];
-        const scripts = scriptMatches
-            .filter(tag => !tag.includes('src=') && !tag.includes('mermaid'))
-            .map(tag => {
-                const match = tag.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
-                return match ? match[1] : '';
-            })
-            .join('\n');
-        
-        return scripts;
-    }
+    return scripts;
+  }
 }
-

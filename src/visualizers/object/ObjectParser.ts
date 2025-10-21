@@ -1,18 +1,28 @@
 /**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the MIT License.
+ **/
+
+/**
  * Object Parser
- * 
+ *
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
-import {
-  IMetadataParser,
-  BaseParser
-} from 'salesforce-metadata-visualizer/sdk';
+import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer/sdk';
 import * as fs from 'fs';
 import * as path from 'path';
-import { SalesforceObject, SalesforceField, SalesforceRelationship } from './types/SalesforceObjectMetadata';
+import {
+  SalesforceObject,
+  SalesforceField,
+  SalesforceRelationship,
+} from './types/SalesforceObjectMetadata';
 
-export class ObjectParser extends BaseParser<SalesforceObject> implements IMetadataParser<SalesforceObject> {
+export class ObjectParser
+  extends BaseParser<SalesforceObject>
+  implements IMetadataParser<SalesforceObject>
+{
   constructor() {
     super('ObjectParser');
   }
@@ -31,7 +41,7 @@ export class ObjectParser extends BaseParser<SalesforceObject> implements IMetad
    */
   async parse(filePath: string): Promise<SalesforceObject> {
     this.logger.info(`Parsing object file: ${filePath}`);
-    
+
     try {
       const content = fs.readFileSync(filePath, 'utf-8');
       const parsed = this.xmlParser.parse(content);
@@ -68,7 +78,7 @@ export class ObjectParser extends BaseParser<SalesforceObject> implements IMetad
             precision: field.precision ? parseInt(field.precision) : undefined,
             scale: field.scale ? parseInt(field.scale) : undefined,
             externalId: field.externalId === 'true' || field.externalId === true,
-            unique: field.unique === 'true' || field.unique === true
+            unique: field.unique === 'true' || field.unique === true,
           };
 
           fields.push(fieldInfo);
@@ -80,7 +90,7 @@ export class ObjectParser extends BaseParser<SalesforceObject> implements IMetad
               toObject: field.referenceTo,
               fieldName: field.fullName,
               type: field.type as 'MasterDetail' | 'Lookup',
-              relationshipName: field.relationshipName
+              relationshipName: field.relationshipName,
             });
           }
         });
@@ -92,10 +102,12 @@ export class ObjectParser extends BaseParser<SalesforceObject> implements IMetad
         pluralLabel: customObject.pluralLabel,
         filePath,
         fields,
-        relationships
+        relationships,
       };
 
-      this.logger.info(`Parsed object: ${objectName} with ${fields.length} fields and ${relationships.length} relationships`);
+      this.logger.info(
+        `Parsed object: ${objectName} with ${fields.length} fields and ${relationships.length} relationships`
+      );
       return result;
     } catch (error) {
       this.logger.error(`Error parsing ${filePath}:`, error);

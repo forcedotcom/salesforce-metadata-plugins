@@ -24,12 +24,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -72,12 +67,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "2fr 1fr",
@@ -85,9 +75,9 @@
           "grid-template-areas": "\"region1 region1\" \"region2 region3\""
         },
         "MediumLandscape": {
-            "grid-template-columns": "2fr 1fr",
-            "grid-template-rows": "1fr 2fr",
-            "grid-template-areas": "\"region1 region1\" \"region2 region3\""
+          "grid-template-columns": "2fr 1fr",
+          "grid-template-rows": "1fr 2fr",
+          "grid-template-areas": "\"region1 region1\" \"region2 region3\""
         },
         "Medium": {
           "grid-template-columns": "1fr 1fr",
@@ -120,10 +110,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 2fr",
@@ -156,18 +143,13 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
           "grid-template-rows": "1fr 2fr",
           "grid-template-areas": "\"region1 region1\" \"region2 region3\""
-        },  
+        },
         "MediumLandscape": {
           "grid-template-columns": "1fr 1fr",
           "grid-template-rows": "1fr 2fr",
@@ -204,12 +186,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 2fr",
@@ -252,12 +229,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -295,12 +267,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
@@ -343,12 +310,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "2fr 1fr",
@@ -381,12 +343,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -419,12 +376,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -457,12 +409,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -495,12 +442,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -533,12 +475,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -571,12 +508,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -609,12 +541,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -647,12 +574,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -695,14 +617,9 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
-        "Large": {  
+        "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
           "grid-template-rows": "1fr",
           "grid-template-areas": "\"region1 region2 region3\""
@@ -738,12 +655,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
@@ -786,12 +698,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "2fr 1fr",
@@ -834,12 +741,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -887,10 +789,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -918,9 +817,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
@@ -953,9 +850,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -983,9 +878,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1013,9 +906,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1043,9 +934,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1068,9 +957,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
@@ -1098,9 +985,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large"
-      ],
+      "supportedFormFactors": ["Large"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1123,12 +1008,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -1161,12 +1041,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -1204,12 +1079,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",
@@ -1252,12 +1122,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1305,12 +1170,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1353,12 +1213,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr 1fr",
@@ -1401,12 +1256,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 1fr",
@@ -1454,12 +1304,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr 2fr",
@@ -1507,12 +1352,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "2fr 1fr",
@@ -1555,12 +1395,7 @@
           "formFactors": []
         }
       ],
-      "supportedFormFactors": [
-        "Large",
-        "MediumLandscape",
-        "Medium",
-        "Small"
-      ],
+      "supportedFormFactors": ["Large", "MediumLandscape", "Medium", "Small"],
       "cssGrid": {
         "Large": {
           "grid-template-columns": "1fr",

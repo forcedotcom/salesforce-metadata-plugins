@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2020",
-    "module": "Node16",
+    "module": "commonjs",
     "lib": ["ES2020"],
     "outDir": "./dist",
     "strict": true,
@@ -11,16 +11,24 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "moduleResolution": "node16",
+    "moduleResolution": "node",
     "resolveJsonModule": true,
-    "types": ["node", "vscode"],
+    "types": ["node", "vscode", "jest"],
     "baseUrl": ".",
     "paths": {
-      "salesforce-metadata-visualizer/sdk": ["../salesforce-metadata-visualizer/src/sdk"],
-      "salesforce-metadata-visualizer/core": ["../salesforce-metadata-visualizer/src/core"]
+      "salesforce-metadata-visualizer/sdk": [
+        "../salesforce-metadata-visualizer/src/sdk"
+      ],
+      "salesforce-metadata-visualizer/core": [
+        "../salesforce-metadata-visualizer/src/core"
+      ]
     }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts", "../salesforce-metadata-visualizer"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.test.ts",
+    "../salesforce-metadata-visualizer"
+  ]
 }
-

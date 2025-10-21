@@ -8,19 +8,12 @@ import {
   IMetadataEditor,
   EditorContext,
   ValidationResult,
-  EditHistoryEntry,
   IMetadataParser,
   IMetadataRenderer,
   VisualizationContext,
 } from 'salesforce-metadata-visualizer/sdk';
-import {
-  PermissionSetMetadata,
-  FlowAccess,
-  ObjectPermission,
-  FieldPermission,
-  UserPermission,
-} from './types/PermissionSetMetadata';
-import { TextDocument, WebviewPanel, CancellationToken } from 'vscode';
+import { PermissionSetMetadata } from './types/PermissionSetMetadata';
+import { TextDocument } from 'vscode';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
 
@@ -41,21 +34,31 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     this.renderer = new PermissionSetRenderer();
   }
 
-  async resolveCustomTextEditor(
-    document: TextDocument,
-    webviewPanel: WebviewPanel,
-    _token: CancellationToken
-  ): Promise<void> {
-    // Setup webview options
-    webviewPanel.webview.options = {
-      enableScripts: true,
-    };
+  /**
+   * Check if permission set can be edited
+   */
+  canEdit(data: PermissionSetMetadata, context: EditorContext): boolean {
+    // Permission sets can be edited if the file is writable
+    try {
+      fs.accessSync(data.filePath, fs.constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Render editor UI (for now, editing is handled by the webview panel)
+   * The PermissionSetPanel already includes edit functionality
+   */
+  async renderEditor(document: TextDocument, editorContext: EditorContext): Promise<string> {
+    // Editor UI is embedded in the main visualization
 
     // Parse the permission set metadata file
     const permset = await this.parser.parse(document.uri.fsPath);
 
     if (!permset) {
-      throw new Error('Failed to parse Permission Set metadata file');
+      throw new Error('Failed to parse Permset metadata file');
     }
 
     // Create a minimal visualization context
@@ -91,31 +94,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
       </html>
     `;
 
-    // Set initial HTML content
-    webviewPanel.webview.html = completeHTML;
-  }
-
-  /**
-   * Check if permission set can be edited
-   */
-  canEdit(data: PermissionSetMetadata, context: EditorContext): boolean {
-    // Permission sets can be edited if the file is writable
-    try {
-      fs.accessSync(data.filePath, fs.constants.W_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Render editor UI (for now, editing is handled by the webview panel)
-   * The PermissionSetPanel already includes edit functionality
-   */
-  async renderEditor(data: PermissionSetMetadata, context: EditorContext): Promise<string> {
-    // Editor UI is embedded in the main visualization
-    // The webview panel handles edit mode
-    return '';
+    return completeHTML;
   }
 
   /**

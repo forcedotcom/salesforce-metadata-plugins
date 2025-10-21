@@ -6,4 +6,5 @@ dist/
 *.tsbuildinfo
 coverage/
 .env
+preview-output.html
 

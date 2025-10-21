@@ -23,7 +23,8 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "preview": "ts-node scripts/preview-visualizer.ts"
   },
   "keywords": [
     "salesforce",
@@ -63,6 +64,7 @@
     "lint-staged": "^15.0.0",
     "prettier": "^3.0.0",
     "ts-jest": "^29.0.0",
+    "ts-node": "^10.9.0",
     "typescript": "^5.0.0",
     "typescript-eslint": "^8.0.0",
     "xml2js": "^0.6.2",

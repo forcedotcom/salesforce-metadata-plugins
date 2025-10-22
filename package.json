@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "tsc && npm run copy-assets",
-    "copy-assets": "cp -r src/visualizers/flexipage/assets dist/visualizers/flexipage/ 2>/dev/null || true && cp -r src/visualizers/flow/webview dist/visualizers/flow/ 2>/dev/null || true",
+    "copy-assets": "cp -r src/visualizers/flexipage/assets dist/visualizers/flexipage/ 2>/dev/null || true && for dir in src/visualizers/*/webview; do [ -d \"$dir\" ] && mkdir -p \"dist/visualizers/$(basename $(dirname $dir))\" && cp -r \"$dir\" \"dist/visualizers/$(basename $(dirname $dir))/\"; done",
     "watch": "tsc --watch",
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run lint && npm run test && npm run build",

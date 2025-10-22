@@ -17,6 +17,25 @@ import * as path from 'path';
 
 export class FlowDiagramGeneratorHelper {
   /**
+   * Resolve path for webview assets (works in both dev and production)
+   */
+  private resolveWebviewPath(filename: string): string {
+    // Try local path first (for development)
+    const localPath = path.join(__dirname, 'webview', filename);
+    if (fs.existsSync(localPath)) {
+      return localPath;
+    }
+
+    // Fall back to production path (from dist root)
+    const prodPath = path.join(__dirname, 'visualizers', 'flow', 'webview', filename);
+    if (fs.existsSync(prodPath)) {
+      return prodPath;
+    }
+
+    throw new Error(`Could not find webview file: ${filename}`);
+  }
+
+  /**
    * Generate Mermaid flowchart diagram
    */
   generateMermaidDiagram(flow: SalesforceFlow): string {
@@ -138,13 +157,9 @@ export class FlowDiagramGeneratorHelper {
     });
 
     // Load template files
-    const templatePath = path.join(__dirname, 'webview', 'template.hbs');
-    const stylesPath = path.join(__dirname, 'webview', 'styles.css');
-    const scriptPath = path.join(__dirname, 'webview', 'script.js');
-
-    const templateSource = fs.readFileSync(templatePath, 'utf-8');
-    const styles = fs.readFileSync(stylesPath, 'utf-8');
-    const script = fs.readFileSync(scriptPath, 'utf-8');
+    const templateSource = fs.readFileSync(this.resolveWebviewPath('template.hbs'), 'utf-8');
+    const styles = fs.readFileSync(this.resolveWebviewPath('styles.css'), 'utf-8');
+    const script = fs.readFileSync(this.resolveWebviewPath('script.js'), 'utf-8');
 
     // Compile the template
     const template = Handlebars.compile(templateSource);
@@ -282,7 +297,7 @@ ${script}
    */
   getStyles(): string {
     // Read the external stylesheet
-    const stylesPath = path.join(__dirname, 'webview', 'styles.css');
+    const stylesPath = path.join(__dirname, 'visualizers', 'flow', 'webview', 'styles.css');
     return fs.readFileSync(stylesPath, 'utf-8');
   }
 
@@ -291,7 +306,7 @@ ${script}
    */
   getScripts(flow: SalesforceFlow): string {
     // Read the external script and inject flow data
-    const scriptPath = path.join(__dirname, 'webview', 'script.js');
+    const scriptPath = path.join(__dirname, 'visualizers', 'flow', 'webview', 'script.js');
     const script = fs.readFileSync(scriptPath, 'utf-8');
 
     // Prepend flow data declaration

@@ -10,10 +10,10 @@
  * Generates a browser-viewable HTML file from any metadata visualizer.
  *
  * Usage:
- *   npm run preview permissionset
- *   npm run preview permissionset path/to/custom.permissionset-meta.xml
- *   npm run preview object
- *   npm run preview flow
+ *   npm run visualizer permissionset
+ *   npm run visualizer permissionset path/to/custom.permissionset-meta.xml
+ *   npm run visualizer object
+ *   npm run visualizer flow
  */
 
 import * as fs from 'fs';
@@ -113,7 +113,7 @@ function findSampleFile(sampleDir: string, extension: string): string | undefine
 /**
  * Generate HTML preview for a visualizer
  */
-async function generatePreview(type: VisualizerType, filePath?: string): Promise<void> {
+async function generateVisualizer(type: VisualizerType, filePath?: string): Promise<void> {
   const config = VISUALIZERS[type];
 
   if (!config) {
@@ -265,14 +265,14 @@ function showUsage(): void {
   const exampleExt = VISUALIZERS[exampleType]?.extension || '';
 
   console.log(`
-Usage: npm run preview <type> [file]
+Usage: npm run visualizer <type> [file]
 
 Available Types:
 ${typesList}
 
 Examples:
-  npm run preview ${exampleType}
-  npm run preview ${exampleType} src/visualizers/${exampleType}/sample/MySample${exampleExt}
+  npm run visualizer ${exampleType}
+  npm run visualizer ${exampleType} src/visualizers/${exampleType}/sample/MySample${exampleExt}
   `);
 }
 
@@ -287,4 +287,4 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
 const type = args[0] as VisualizerType;
 const filePath = args[1];
 
-generatePreview(type, filePath);
+generateVisualizer(type, filePath);

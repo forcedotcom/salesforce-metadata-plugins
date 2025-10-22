@@ -24,7 +24,7 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "preview": "ts-node scripts/preview-visualizer.ts"
+    "visualizer": "ts-node scripts/visualizer.ts"
   },
   "keywords": [
     "salesforce",

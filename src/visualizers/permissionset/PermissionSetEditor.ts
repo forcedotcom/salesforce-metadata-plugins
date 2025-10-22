@@ -11,9 +11,9 @@ import {
   IMetadataParser,
   IMetadataRenderer,
   VisualizationContext,
+  DocumentContent,
 } from 'salesforce-metadata-visualizer/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
-import { TextDocument } from 'vscode';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
 
@@ -51,22 +51,27 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
    * Render editor UI (for now, editing is handled by the webview panel)
    * The PermissionSetPanel already includes edit functionality
    */
-  async renderEditor(document: TextDocument, editorContext: EditorContext): Promise<string> {
+  async renderEditor(document: DocumentContent, editorContext: EditorContext): Promise<string> {
     // Editor UI is embedded in the main visualization
 
     // Parse the permission set metadata file
-    const permset = await this.parser.parse(document.uri.fsPath);
+    const permset = await this.parser.parse(document.filePath);
 
     if (!permset) {
       throw new Error('Failed to parse Permset metadata file');
     }
 
     // Create a minimal visualization context
-    const context = {
-      mode: 'proCode', // Custom editor uses a simple mode
+    const context: VisualizationContext = {
+      filePath: document.filePath,
+      fileName: document.filePath.split('/').pop() || 'permissionset-meta.xml',
+      extensionUri: '', // Will be set by platform
       theme: 'dark',
-      filePath: document.uri.fsPath,
-    } as VisualizationContext;
+      config: {},
+      platformData: {
+        mode: 'proCode', // Custom editor uses a simple mode
+      },
+    };
 
     // Generate complete HTML for custom editor
     const content = await this.renderer.render(permset, context);

@@ -23,6 +23,7 @@ import {
   WebviewMessage,
   VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
 import { FlowRenderer } from './FlowRenderer';
@@ -51,7 +52,7 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
     this.renderer = new FlowRenderer();
   }
 
-  async initialize(context: vscode.ExtensionContext): Promise<void> {
+  async initialize(context: IPlatformContext): Promise<void> {
     await super.initialize(context);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
   }

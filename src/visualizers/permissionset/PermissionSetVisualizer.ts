@@ -13,6 +13,7 @@ import {
   WebviewMessage,
   VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
 import { PermissionSetEditor } from './PermissionSetEditor';
@@ -52,7 +53,7 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
     this.editor = new PermissionSetEditor();
   }
 
-  async initialize(context: vscode.ExtensionContext): Promise<void> {
+  async initialize(context: IPlatformContext): Promise<void> {
     await super.initialize(context);
     this.logger.info('PermissionSet visualizer initialized with editing support');
   }

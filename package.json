@@ -18,7 +18,7 @@
     "test": "jest --coverage",
     "test:watch": "jest --watch",
     "test:unit": "jest --coverage --testPathPattern=__tests__",
-    "prepare": "husky install",
+    "prepare": "husky install || true",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
@@ -34,8 +34,7 @@
     "flow",
     "flexipage",
     "permissionset",
-    "sfdx-metadata-editor",
-    "salesforce-metadata-visualizer-plugin"
+    "sfdx-metadata-editor"
   ],
   "author": "Salesforce",
   "license": "MIT",
@@ -66,7 +65,7 @@
     "typescript": "^5.0.0",
     "typescript-eslint": "^8.0.0",
     "xml2js": "^0.6.2",
-    "salesforce-metadata-visualizer": "file:../salesforce-metadata-visualizer"
+    "salesforce-metadata-visualizer": "file:../salesforce-metadata-visualizer/packages/framework"
   },
   "files": [
     "dist",

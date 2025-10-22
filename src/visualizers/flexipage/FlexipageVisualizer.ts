@@ -23,6 +23,7 @@ import {
   WebviewMessage,
   VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipageParser } from './FlexipageParser';
 import { FlexipageRenderer } from './FlexipageRenderer';
@@ -51,7 +52,7 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
     this.renderer = new FlexipageRenderer();
   }
 
-  async initialize(context: vscode.ExtensionContext): Promise<void> {
+  async initialize(context: IPlatformContext): Promise<void> {
     await super.initialize(context);
     this.logger.info('FlexiPage visualizer initialized with responsive preview');
   }

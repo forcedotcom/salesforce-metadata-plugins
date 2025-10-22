@@ -17,10 +17,10 @@
     "baseUrl": ".",
     "paths": {
       "salesforce-metadata-visualizer/sdk": [
-        "../salesforce-metadata-visualizer/src/sdk"
+        "../salesforce-metadata-visualizer/packages/framework/src/sdk"
       ],
       "salesforce-metadata-visualizer/core": [
-        "../salesforce-metadata-visualizer/src/core"
+        "../salesforce-metadata-visualizer/packages/framework/src/core"
       ]
     }
   },

@@ -36,16 +36,32 @@ export class ObjectRenderer
   /**
    * Find all .object-meta.xml files in the workspace
    */
-  private async findAllObjectFiles(workspaceUri?: vscode.Uri): Promise<string[]> {
+  private async findAllObjectFiles(workspaceUri?: string): Promise<string[]> {
     if (!workspaceUri) {
       this.logger.warn('No workspace URI provided, cannot find all objects');
       return [];
     }
 
     try {
+      // Convert string URI to vscode.Uri for VS Code API usage
+      const vscodeWorkspaceUri = vscode.Uri.file(workspaceUri);
+
       // Search for all .object-meta.xml files in the workspace
-      const pattern = new vscode.RelativePattern(workspaceUri.fsPath, '**/*.object-meta.xml');
-      const files = await vscode.workspace.findFiles(pattern);
+      const pattern = new vscode.RelativePattern(vscodeWorkspaceUri.fsPath, '**/*.object-meta.xml');
+      let files = await vscode.workspace.findFiles(pattern);
+
+      // If no files found with the workspace pattern, try broader searches
+      if (files.length === 0) {
+        const broaderPattern = new vscode.RelativePattern(
+          vscodeWorkspaceUri,
+          '**/*.object-meta.xml'
+        );
+        files = await vscode.workspace.findFiles(broaderPattern);
+
+        if (files.length === 0) {
+          files = await vscode.workspace.findFiles('**/*.object-meta.xml');
+        }
+      }
 
       const filePaths = files.map((uri) => uri.fsPath);
       this.logger.info(`Found ${filePaths.length} object files in workspace`);
@@ -75,7 +91,6 @@ export class ObjectRenderer
       allObjects = [data];
     } else {
       // Parse all object files
-      this.logger.info(`Parsing ${allObjectFiles.length} object files from workspace`);
       allObjects = await this.parser.parseMultiple(allObjectFiles);
 
       // Ensure the current object is in the list (in case parsing failed for it)

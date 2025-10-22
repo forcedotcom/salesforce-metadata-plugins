@@ -23,6 +23,7 @@ import {
   WebviewMessage,
   VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
 import { ObjectRenderer } from './ObjectRenderer';
@@ -51,7 +52,7 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
     this.renderer = new ObjectRenderer(this.parser as ObjectParser);
   }
 
-  async initialize(context: vscode.ExtensionContext): Promise<void> {
+  async initialize(context: IPlatformContext): Promise<void> {
     await super.initialize(context);
     this.logger.info('Object visualizer initialized');
   }

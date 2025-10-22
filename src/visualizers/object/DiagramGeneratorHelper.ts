@@ -94,17 +94,13 @@ export class DiagramGeneratorHelper {
 
     let mermaid = 'erDiagram\n';
 
-    // Add relationships
-    if (relationships.length === 0) {
-      // If no relationships, just list the objects
-      objectNames.forEach((objName) => {
-        const displayName = this.sanitizeForMermaid(objName);
-        mermaid += `    ${displayName} {\n`;
-        mermaid += `        string name\n`;
-        mermaid += `    }\n`;
-      });
-    } else {
-      // Add relationships with cardinality
+    objectNames.forEach((objName) => {
+      const displayName = this.sanitizeForMermaid(objName);
+      mermaid += `    ${displayName}\n`;
+    });
+
+    // Then add relationships with cardinality (if any)
+    if (relationships.length > 0) {
       const addedRelationships = new Set<string>();
 
       relationships.forEach((rel) => {
@@ -132,22 +128,6 @@ export class DiagramGeneratorHelper {
 
         const label = `"${rel.type}: ${rel.fieldName}"`;
         mermaid += `    ${fromObj} ${cardinality} ${toObj} : ${label}\n`;
-      });
-
-      // Add standalone objects (no relationships)
-      const objectsInRelationships = new Set<string>();
-      relationships.forEach((rel) => {
-        objectsInRelationships.add(rel.fromObject);
-        objectsInRelationships.add(rel.toObject);
-      });
-
-      objectNames.forEach((objName) => {
-        if (!objectsInRelationships.has(objName)) {
-          const displayName = this.sanitizeForMermaid(objName);
-          mermaid += `    ${displayName} {\n`;
-          mermaid += `        string id\n`;
-          mermaid += `    }\n`;
-        }
       });
     }
 
@@ -343,7 +323,7 @@ ${erdDiagram}
 
           #main-container {
             width: 100vw;
-            height: calc(100vh - 80px);
+            height: 100vh;
             flex: 1;
             position: relative;
             overflow: hidden;
@@ -927,7 +907,7 @@ ${erdDiagram}
             bottom: 0;
             left: 10px;
             right: 10px;
-            z-index: 10;
+            z-index: 100;
             transition: right 0.4s ease;
           }
 

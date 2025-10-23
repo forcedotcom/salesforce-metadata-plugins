@@ -10,31 +10,9 @@
  * Generates Mermaid flowcharts and complete HTML for Flow visualization.
  */
 
-import { SalesforceFlow, FlowElement, FlowRule } from './types/FlowMetadata';
-import * as Handlebars from 'handlebars';
-import * as fs from 'fs';
-import * as path from 'path';
+import { SalesforceFlow } from './types/FlowMetadata';
 
 export class FlowDiagramGeneratorHelper {
-  /**
-   * Resolve path for webview assets (works in both dev and production)
-   */
-  private resolveWebviewPath(filename: string): string {
-    // Try local path first (for development)
-    const localPath = path.join(__dirname, 'webview', filename);
-    if (fs.existsSync(localPath)) {
-      return localPath;
-    }
-
-    // Fall back to production path (from dist root)
-    const prodPath = path.join(__dirname, 'visualizers', 'flow', 'webview', filename);
-    if (fs.existsSync(prodPath)) {
-      return prodPath;
-    }
-
-    throw new Error(`Could not find webview file: ${filename}`);
-  }
-
   /**
    * Generate Mermaid flowchart diagram
    */
@@ -147,28 +125,12 @@ export class FlowDiagramGeneratorHelper {
     return diagram;
   }
 
-  /**
-   * Generate complete HTML for flow visualization using Handlebars templates
-   */
-  generateHTML(flow: SalesforceFlow, flowFileName: string): string {
-    // Register Handlebars helper for JSON serialization
-    Handlebars.registerHelper('json', function (context) {
-      return JSON.stringify(context);
-    });
-
-    // Load template files
-    const templateSource = fs.readFileSync(this.resolveWebviewPath('template.hbs'), 'utf-8');
-    const styles = fs.readFileSync(this.resolveWebviewPath('styles.css'), 'utf-8');
-    const script = fs.readFileSync(this.resolveWebviewPath('script.js'), 'utf-8');
-
-    // Compile the template
-    const template = Handlebars.compile(templateSource);
-
+  getContextForHandlebar(flow: SalesforceFlow, fileName: string) {
     // Generate Mermaid diagram
     const mermaidDiagram = this.generateMermaidDiagram(flow);
 
     // Prepare context object for the template
-    const context = {
+    return {
       flowData: flow,
       flowLabel: flow.metadata.label,
       description: flow.metadata.description || null,
@@ -177,7 +139,7 @@ export class FlowDiagramGeneratorHelper {
       statusIcon: flow.metadata.status === 'Active' ? '✓' : '○',
       processType: flow.metadata.processType,
       apiVersion: flow.metadata.apiVersion,
-      fileName: flowFileName,
+      fileName: fileName,
       stats: {
         screens: this.countElementsByType(flow, 'screen'),
         decisions: this.countElementsByType(flow, 'decision'),
@@ -186,49 +148,6 @@ export class FlowDiagramGeneratorHelper {
       },
       mermaidDiagram: mermaidDiagram,
     };
-
-    // Render the template with context
-    const bodyContent = template(context);
-
-    // Get external dependencies
-    const deps = this.getExternalDependencies();
-
-    // Format preconnects
-    const preconnectLinks = deps.preconnects
-      .map(
-        (pc) => `<link rel="preconnect" href="${pc.href}"${pc.crossorigin ? ' crossorigin' : ''}>`
-      )
-      .join('\n    ');
-
-    // Format stylesheets
-    const stylesheetLinks = deps.stylesheets
-      .map((href) => `<link href="${href}" rel="stylesheet">`)
-      .join('\n    ');
-
-    // Format scripts
-    const scriptTags = deps.scripts.map((src) => `<script src="${src}"></script>`).join('\n    ');
-
-    // Return complete HTML document
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flow Diagram - ${this.escapeHtml(flowFileName)}</title>
-    ${preconnectLinks}
-    ${stylesheetLinks}
-    ${scriptTags}
-    <style>
-${styles}
-    </style>
-</head>
-<body>
-${bodyContent}
-    <script>
-${script}
-    </script>
-</body>
-</html>`;
   }
 
   /**
@@ -246,18 +165,6 @@ ${script}
   }
 
   /**
-   * Escape HTML
-   */
-  private escapeHtml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
-  /**
    * Count elements by type
    */
   private countElementsByType(flow: SalesforceFlow, type: string): number {
@@ -271,66 +178,5 @@ ${script}
     return flow.elements.filter(
       (e) => e.type === 'recordCreate' || e.type === 'recordUpdate' || e.type === 'recordLookup'
     ).length;
-  }
-
-  /**
-   * Generate only content HTML (for mode-based rendering)
-   * This extracts content from the full HTML for use with mode chrome
-   */
-  generateContent(flow: SalesforceFlow, flowFileName: string): string {
-    // For now, use the full HTML and extract body content
-    // This is a simpler approach that avoids code duplication
-    const fullHTML = this.generateHTML(flow, flowFileName);
-
-    // Extract body content
-    const bodyMatch = fullHTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-    if (bodyMatch && bodyMatch[1]) {
-      return bodyMatch[1];
-    }
-
-    // Fallback: return full HTML if extraction fails
-    return fullHTML;
-  }
-
-  /**
-   * Get CSS styles (for mode-based rendering)
-   */
-  getStyles(): string {
-    // Read the external stylesheet
-    const stylesPath = path.join(__dirname, 'visualizers', 'flow', 'webview', 'styles.css');
-    return fs.readFileSync(stylesPath, 'utf-8');
-  }
-
-  /**
-   * Get JavaScript (for mode-based rendering)
-   */
-  getScripts(flow: SalesforceFlow): string {
-    // Read the external script and inject flow data
-    const scriptPath = path.join(__dirname, 'visualizers', 'flow', 'webview', 'script.js');
-    const script = fs.readFileSync(scriptPath, 'utf-8');
-
-    // Prepend flow data declaration
-    return `const flowData = ${JSON.stringify(flow)};\n\n${script}`;
-  }
-
-  /**
-   * Get external dependencies (third-party scripts, stylesheets, and preconnects)
-   * Returns an object with URLs for each dependency type
-   */
-  getExternalDependencies(): {
-    preconnects: Array<{ href: string; crossorigin?: boolean }>;
-    stylesheets: string[];
-    scripts: string[];
-  } {
-    return {
-      preconnects: [
-        { href: 'https://fonts.googleapis.com' },
-        { href: 'https://fonts.gstatic.com', crossorigin: true },
-      ],
-      stylesheets: [
-        'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap',
-      ],
-      scripts: ['https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'],
-    };
   }
 }

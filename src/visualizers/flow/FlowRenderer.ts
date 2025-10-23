@@ -29,7 +29,7 @@ export class FlowRenderer
     super('FlowRenderer');
   }
 
-  getBodyContent(data: SalesforceFlow, context: VisualizationContext): Promise<string> {
+  buildBodyHtml(data: SalesforceFlow, context: VisualizationContext): Promise<string> {
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (context) {
       return JSON.stringify(context);
@@ -67,7 +67,7 @@ export class FlowRenderer
   /**
    * Get CSS styles for the visualization
    */
-  getStyles(): string {
+  buildStyles(): string {
     // Read the external stylesheet
     const stylesPath = path.join(__dirname, 'webview', 'styles.css');
     return fs.readFileSync(stylesPath, 'utf-8');
@@ -76,7 +76,7 @@ export class FlowRenderer
   /**
    * Get JavaScript for interactivity
    */
-  getScripts(): string {
+  buildScripts(): string {
     // Read the external script; flow data is exposed via the template
     const scriptPath = path.join(__dirname, 'webview', 'script.js');
     const script = fs.readFileSync(scriptPath, 'utf-8');

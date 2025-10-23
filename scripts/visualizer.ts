@@ -138,8 +138,8 @@ async function generateVisualizer(type: VisualizerType, filePath?: string): Prom
     // Render the visualization
     console.log('   Rendering visualization...');
     const content = await visualizer.renderer.render(metadata as any, context);
-    const styles = visualizer.renderer.getStyles ? visualizer.renderer.getStyles() : '';
-    const scripts = visualizer.renderer.getScripts ? visualizer.renderer.getScripts() : '';
+    const styles = visualizer.renderer.buildStyles ? visualizer.renderer.buildStyles() : '';
+    const scripts = visualizer.renderer.buildScripts ? visualizer.renderer.buildScripts() : '';
     const externalDeps = visualizer.renderer.getExternalDependencies();
 
     // Extract external dependencies by checking if the renderer has a helper with generateHTML()

@@ -33,7 +33,7 @@ export class FlexipageRenderer
     super('FlexipageRenderer');
   }
 
-  async getBodyContent(
+  async buildBodyHtml(
     data: SalesforceFlexipage,
     context: VisualizationContext,
     options?: RenderOptions
@@ -129,12 +129,12 @@ export class FlexipageRenderer
     return template(model);
   }
 
-  getStyles(): string {
+  buildStyles(): string {
     const stylesPath = path.join(__dirname, 'webview', 'styles.css');
     return fs.readFileSync(stylesPath, 'utf-8');
   }
 
-  getScripts(): string {
+  buildScripts(): string {
     const scriptPath = path.join(__dirname, 'webview', 'script.js');
     const script = fs.readFileSync(scriptPath, 'utf-8');
     const gridConfigJson = JSON.stringify(this.currentGridConfig || {});

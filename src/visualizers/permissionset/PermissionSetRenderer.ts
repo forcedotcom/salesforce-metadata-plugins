@@ -25,7 +25,7 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
     super('PermissionSetRenderer');
   }
 
-  async getBodyContent(
+  async buildBodyHtml(
     data: PermissionSetMetadata,
     context: VisualizationContext,
     options?: RenderOptions
@@ -81,7 +81,7 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
   /**
    * Get CSS styles for the visualization
    */
-  getStyles(): string {
+  buildStyles(): string {
     // Read the external stylesheet
     const stylesPath = path.join(__dirname, 'webview', 'styles.css');
     return fs.readFileSync(stylesPath, 'utf-8');
@@ -90,7 +90,7 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
   /**
    * Get JavaScript for interactivity
    */
-  getScripts(): string {
+  buildScripts(): string {
     if (!this.currentData) {
       return '';
     }

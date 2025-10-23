@@ -1,0 +1,208 @@
+<script>
+    window.permissionSet = {{{json permSet}}};
+</script>
+<div id="main-container">
+    <!-- Header Section -->
+    <div class="header">
+        <div class="header-top">
+            <h1 class="header-title">
+                <span class="header-icon">🔐</span>
+                <span class="editable-label" id="permSetLabel" contenteditable="false">{{permSet.label}}</span>
+            </h1>
+            <button class="edit-mode-btn" id="editModeBtn" title="Toggle Edit Mode">
+                <span class="edit-icon">✏️</span> Edit Mode
+            </button>
+        </div>
+        <div class="header-label">{{permSet.name}}</div>
+        <div class="header-description-wrapper">
+            <div class="editable-description" id="permSetDescription" contenteditable="false">{{#if permSet.description}}{{permSet.description}}{{else}}No description{{/if}}</div>
+        </div>
+        <div class="header-meta">
+            {{#if permSet.license}}
+            <div class="meta-item">
+                <span class="meta-item-label">License:</span>
+                <span class="meta-item-value">{{permSet.license}}</span>
+            </div>
+            {{/if}}
+            <div class="meta-item">
+                <span class="meta-item-label">Total Permissions:</span>
+                <span class="meta-item-value">{{totalPermissions}}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flow Accesses Section -->
+    {{#if permSet.hasFlowPermissions}}
+    <div class="section flow-section">
+        <div class="section-title">
+            <span class="section-icon">⚡</span>
+            Flow Accesses
+            <span class="count-badge">{{permSet.flowAccesses.length}}</span>
+        </div>
+        <div class="permissions-container">
+            {{#each permSet.flowAccesses as |flow|}}
+            <div class="permission-card flow-access">
+                <div class="card-body">
+                    <div class="flow-info">
+                        <span class="flow-icon">⚡</span>
+                        <span class="flow-name">{{flow.flow}}</span>
+                        <span class="access-badge {{#if flow.enabled}}badge-enabled{{else}}badge-disabled{{/if}}">Enabled</span>
+                    </div>
+                </div>
+            </div>
+            {{/each}}
+        </div>
+    </div>
+    {{/if}}
+
+    <!-- Object Permissions Section -->
+    {{#if permSet.hasObjectPermissions}}
+    <div class="section object-section">
+        <div class="section-title">
+            <span class="section-icon">🗂️</span>
+            Object Permissions
+            <span class="count-badge">{{permSet.objectPermissions.length}}</span>
+        </div>
+        <div class="permissions-container">
+            {{#each permSet.objectPermissions as |perm|}}
+            <div class="permission-card object-permission">
+                <div class="card-header">
+                    <h3 class="object-name">{{perm.object}}</h3>
+                </div>
+                <div class="card-body">
+                    <div class="permission-grid">
+                        <div class="permission-item">
+                            {{#if perm.allowRead}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">Read</span>
+                        </div>
+                        <div class="permission-item">
+                            {{#if perm.allowCreate}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">Create</span>
+                        </div>
+                        <div class="permission-item">
+                            {{#if perm.allowEdit}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">Edit</span>
+                        </div>
+                        <div class="permission-item">
+                            {{#if perm.allowDelete}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">Delete</span>
+                        </div>
+                        <div class="permission-item">
+                            {{#if perm.viewAllRecords}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">View All</span>
+                        </div>
+                        <div class="permission-item">
+                            {{#if perm.modifyAllRecords}}
+                            <span class="icon-check">✓</span>
+                            {{else}}
+                            <span class="icon-cross">✗</span>
+                            {{/if}}
+                            <span class="permission-label">Modify All</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {{/each}}
+        </div>
+    </div>
+    {{else}}
+    <div class="section object-section">
+        <div class="section-title">
+            <span class="section-icon">🗂️</span>
+            Object Permissions
+            <span class="count-badge">0</span>
+        </div>
+        <div class="empty-section">No object permissions defined</div>
+    </div>
+    {{/if}}
+
+    <!-- Field Permissions Section -->
+    {{#if permSet.hasFieldPermissions}}
+    <div class="section field-section">
+        <div class="section-title">
+            <span class="section-icon">📋</span>
+            Field Permissions
+            <span class="count-badge">{{permSet.fieldPermissions.length}}</span>
+        </div>
+        <div class="permissions-container">
+            {{#each fieldGroups as |group|}}
+            <div class="permission-card field-permission">
+                <div class="card-header">
+                    <h3 class="object-name">{{group.objectName}}</h3>
+                    <span class="field-count">{{group.fields.length}} fields</span>
+                </div>
+                <div class="card-body">
+                    <div class="field-permissions-list">
+                        {{#each group.fields as |field|}}
+                        <div class="field-permission-row">
+                            <div class="field-name-col">
+                                <span class="field-name">{{field.fieldName}}</span>
+                            </div>
+                            <div class="field-access-col">
+                                <span class="access-badge {{#if field.readable}}badge-enabled{{else}}badge-disabled{{/if}}">Read</span>
+                                <span class="access-badge {{#if field.editable}}badge-enabled{{else}}badge-disabled{{/if}}">Edit</span>
+                            </div>
+                        </div>
+                        {{/each}}
+                    </div>
+                </div>
+            </div>
+            {{/each}}
+        </div>
+    </div>
+    {{else}}
+    <div class="section field-section">
+        <div class="section-title">
+            <span class="section-icon">📋</span>
+            Field Permissions
+            <span class="count-badge">0</span>
+        </div>
+        <div class="empty-section">No field permissions defined</div>
+    </div>
+    {{/if}}
+
+    <!-- User Permissions Section -->
+    {{#if permSet.hasUserPermissions}}
+    <div class="section user-section">
+        <div class="section-title">
+            <span class="section-icon">👤</span>
+            User Permissions
+            <span class="count-badge">{{permSet.userPermissions.length}}</span>
+        </div>
+        <div class="permissions-container">
+            {{#each permSet.userPermissions as |userPerm|}}
+            <div class="permission-card user-permission">
+                <div class="card-body">
+                    <div class="user-perm-info">
+                        <span class="user-perm-icon">👤</span>
+                        <span class="user-perm-name">{{userPerm.name}}</span>
+                        <span class="access-badge {{#if userPerm.enabled}}badge-enabled{{else}}badge-disabled{{/if}}">Enabled</span>
+                    </div>
+                </div>
+            </div>
+            {{/each}}
+        </div>
+    </div>
+    {{/if}}
+</div>
+

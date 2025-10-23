@@ -71,27 +71,4 @@ export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
         return super.handleMessage(message);
     }
   }
-
-  getActions(): VisualizerAction[] {
-    return [
-      {
-        id: 'zoomInFlow',
-        label: 'Zoom In',
-        icon: 'zoom-in',
-        tooltip: 'Zoom in on the flow diagram',
-        handler: async () => {
-          vscode.window.showInformationMessage('Use zoom controls in the diagram!');
-        },
-      },
-      {
-        id: 'zoomOutFlow',
-        label: 'Zoom Out',
-        icon: 'zoom-out',
-        tooltip: 'Zoom out on the flow diagram',
-        handler: async () => {
-          vscode.window.showInformationMessage('Use zoom controls in the diagram!');
-        },
-      },
-    ];
-  }
 }

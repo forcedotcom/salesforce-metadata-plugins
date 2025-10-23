@@ -341,70 +341,6 @@ export class PermissionSetPanel {
             gap: 10px;
           }
 
-          .edit-mode-btn {
-            position: relative;
-            background: linear-gradient(135deg, rgba(34, 211, 238, 0.15) 0%, rgba(6, 182, 212, 0.15) 100%);
-            color: #22d3ee;
-            border: 2px solid #22d3ee;
-            padding: 8px 18px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 0 4px 15px rgba(34, 211, 238, 0.2);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            overflow: hidden;
-          }
-
-          .edit-mode-btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.3), transparent);
-            transition: left 0.5s ease;
-          }
-
-          .edit-mode-btn:hover::before {
-            left: 100%;
-          }
-
-          .edit-mode-btn:hover {
-            transform: translateY(-3px) scale(1.05);
-            box-shadow: 0 8px 25px rgba(34, 211, 238, 0.4);
-            border-color: #67e8f9;
-            color: #67e8f9;
-          }
-
-          .edit-mode-btn:active {
-            transform: translateY(-1px) scale(1.02);
-          }
-
-          .edit-mode-btn.active {
-            background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(5, 150, 105, 0.2) 100%);
-            border: 2px solid #10b981;
-            color: #10b981;
-            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
-            animation: pulse 2s infinite;
-          }
-
-          .edit-mode-btn.active::before {
-            background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.4), transparent);
-          }
-
-          .edit-mode-btn.active:hover {
-            border-color: #34d399;
-            color: #34d399;
-            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.5);
-            transform: translateY(-3px) scale(1.05);
-          }
 
           @keyframes pulse {
             0%, 100% {
@@ -415,32 +351,6 @@ export class PermissionSetPanel {
             }
           }
 
-          .edit-icon {
-            font-size: 16px;
-            animation: iconBounce 0.5s ease;
-          }
-
-          @keyframes iconBounce {
-            0%, 100% {
-              transform: scale(1);
-            }
-            50% {
-              transform: scale(1.2);
-            }
-          }
-
-          .edit-mode-btn.active .edit-icon {
-            animation: iconPulse 1.5s infinite;
-          }
-
-          @keyframes iconPulse {
-            0%, 100% {
-              transform: scale(1);
-            }
-            50% {
-              transform: scale(1.15);
-            }
-          }
 
           .header-icon {
             font-size: 24px;
@@ -1105,9 +1015,6 @@ export class PermissionSetPanel {
                 <span class="header-icon">🔐</span>
                 <span class="editable-label" id="permSetLabel" contenteditable="false">${permSet.label}</span>
               </h1>
-              <button class="edit-mode-btn" id="editModeBtn" title="Toggle Edit Mode">
-                <span class="edit-icon">✏️</span> Edit Mode
-              </button>
             </div>
             <div class="header-label">${permSet.name}</div>
             <div class="header-description-wrapper">
@@ -1146,75 +1053,72 @@ export class PermissionSetPanel {
 
         <script>
           (function() {
-            // Get VS Code API
-            const vscode = acquireVsCodeApi();
+            // Use globally available VS Code API (acquired by mode chrome)
+            // DO NOT call acquireVsCodeApi() here - it can only be called once per session
+            
+            // File path for saving
+            const filePath = '${filePath || ''}';
             
             // Permission set data
             let permissionSetData = JSON.parse('${permSetData}');
-            let editMode = false;
+            // Store original data for reset functionality
+            // This gets updated after each successful save to represent the last saved state
+            let originalPermissionSetData = JSON.parse('${permSetData}');
+            
             let hasChanges = false; // Track if any changes were made
             let changeLog = []; // Track all changes made
             
-            // Edit mode button
-            const editModeBtn = document.getElementById('editModeBtn');
+            // Detect mode from HTML attribute
+            const mode = document.documentElement.getAttribute('data-mode');
+            const isEasyMode = mode === 'easy-mode';
+            const editMode = isEasyMode; // Editable in Easy Mode, read-only in Pro Code
             
             const labelElem = document.getElementById('permSetLabel');
             const descElem = document.getElementById('permSetDescription');
             let originalLabel = labelElem.textContent;
             let originalDescription = descElem.textContent;
             
-            editModeBtn.addEventListener('click', function() {
-              editMode = !editMode;
-              document.body.classList.toggle('edit-mode', editMode);
-              editModeBtn.classList.toggle('active', editMode);
-              editModeBtn.innerHTML = editMode 
-                ? '<span class="edit-icon">💾</span> Save Changes' 
-                : '<span class="edit-icon">✏️</span> Edit Mode';
-              
-              // Toggle contenteditable for label and description
-              labelElem.contentEditable = editMode;
-              descElem.contentEditable = editMode;
-              
-              if (editMode) {
-                // Store original values
-                originalLabel = labelElem.textContent;
-                originalDescription = descElem.textContent;
-                // Reset changes
-                hasChanges = false;
-                changeLog = [];
-              } else {
-                // Check if label or description changed
-                const newLabel = labelElem.textContent.trim();
-                const newDesc = descElem.textContent.trim();
-                
-                if (newLabel !== originalLabel) {
-                  hasChanges = true;
-                  changeLog.push({
-                    type: 'metadata',
-                    field: 'Label',
-                    oldValue: originalLabel,
-                    newValue: newLabel
-                  });
-                  permissionSetData.label = newLabel;
-                }
-                
-                if (newDesc !== originalDescription) {
-                  hasChanges = true;
-                  changeLog.push({
-                    type: 'metadata',
-                    field: 'Description',
-                    oldValue: originalDescription,
-                    newValue: newDesc
-                  });
-                  permissionSetData.description = newDesc;
-                }
-                
-                // Show confirmation if changes were made
-                if (hasChanges) {
-                  showChangeConfirmation();
-                } else {
-                  console.log('No changes to save');
-                }
+            // Set edit mode based on visualization mode
+            if (editMode) {
+              document.body.classList.add('edit-mode');
+              labelElem.contentEditable = 'true';
+              descElem.contentEditable = 'true';
+            } else {
+              document.body.classList.remove('edit-mode');
+              labelElem.contentEditable = 'false';
+              descElem.contentEditable = 'false';
+            }
+            
+            // Track changes to label and description
+            labelElem.addEventListener('blur', function() {
+              if (!editMode) return;
+              const newLabel = labelElem.textContent.trim();
+              if (newLabel !== originalLabel) {
+                hasChanges = true;
+                changeLog.push({
+                  type: 'metadata',
+                  field: 'Label',
+                  oldValue: originalLabel,
+                  newValue: newLabel
+                });
+                permissionSetData.label = newLabel;
+                originalLabel = newLabel;
+              }
+            });
+            
+            descElem.addEventListener('blur', function() {
+              if (!editMode) return;
+              const newDesc = descElem.textContent.trim();
+              if (newDesc !== originalDescription) {
+                hasChanges = true;
+                changeLog.push({
+                  type: 'metadata',
+                  field: 'Description',
+                  oldValue: originalDescription,
+                  newValue: newDesc
+                });
+                permissionSetData.description = newDesc;
+                originalDescription = newDesc;
               }
             });
             
@@ -1389,7 +1293,226 @@ export class PermissionSetPanel {
               }
             }
             
+            function showResetConfirmation() {
+              // Remove any existing overlays first
+              const existingOverlay = document.querySelector('.confirmation-overlay');
+              if (existingOverlay) {
+                existingOverlay.remove();
+              }
+              
+              // Create overlay
+              const overlay = document.createElement('div');
+              overlay.className = 'confirmation-overlay';
+              
+              // Create modal
+              const modal = document.createElement('div');
+              modal.className = 'confirmation-modal';
+              
+              modal.innerHTML = \`
+                <h3>
+                  <span>⚠️</span>
+                  Reset All Changes?
+                </h3>
+                <div class="changes-list">
+                  <div class="change-item" style="border-left-color: #f59e0b;">
+                    <div style="color: #f59e0b; font-weight: 600;">
+                      This will discard all unsaved changes and restore the last saved state.
+                    </div>
+                    <div style="margin-top: 8px; color: #9e9e9e; font-size: 12px;">
+                      Any edits to labels, descriptions, permissions, and field access will be reverted.
+                    </div>
+                  </div>
+                </div>
+                <div class="modal-buttons">
+                  <button class="modal-btn modal-btn-cancel" id="resetCancelBtn">Cancel</button>
+                  <button class="modal-btn modal-btn-confirm" id="resetConfirmBtn">Reset</button>
+                </div>
+              \`;
+              
+              overlay.appendChild(modal);
+              document.body.appendChild(overlay);
+              
+              // Button handlers
+              document.getElementById('resetCancelBtn').addEventListener('click', function() {
+                overlay.remove();
+              });
+              
+              document.getElementById('resetConfirmBtn').addEventListener('click', function() {
+                overlay.remove();
+                doReset();
+              });
+              
+              // Close on overlay click
+              overlay.addEventListener('click', function(e) {
+                if (e.target === overlay) {
+                  overlay.remove();
+                }
+              });
+            }
+            
+            function doReset() {
+              // Reset label and description
+              labelElem.textContent = originalLabel;
+              descElem.textContent = originalDescription;
+              
+              // Deep copy original data back to current data
+              permissionSetData = JSON.parse(JSON.stringify(originalPermissionSetData));
+              
+              // Reset UI for all object permissions
+              document.querySelectorAll('.permission-item').forEach(permItem => {
+                const objectName = permItem.closest('.permission-card')?.querySelector('.object-name')?.textContent;
+                const permType = permItem.querySelector('.permission-label')?.textContent.toLowerCase();
+                
+                if (!objectName || !permType) return;
+                
+                const objPerm = permissionSetData.objectPermissions.find(p => p.object === objectName);
+                if (!objPerm) return;
+                
+                const permissionMap = {
+                  'read': 'allowRead',
+                  'create': 'allowCreate',
+                  'edit': 'allowEdit',
+                  'delete': 'allowDelete',
+                  'view all': 'viewAllRecords',
+                  'modify all': 'modifyAllRecords'
+                };
+                
+                const key = permissionMap[permType];
+                if (key) {
+                  const icon = permItem.querySelector('.icon-check, .icon-cross');
+                  if (icon) {
+                    icon.className = objPerm[key] ? 'icon-check' : 'icon-cross';
+                    icon.textContent = objPerm[key] ? '✓' : '✗';
+                  }
+                }
+              });
+              
+              // Reset UI for all field permissions
+              document.querySelectorAll('.field-permission-row').forEach(fieldRow => {
+                const fieldNameElem = fieldRow.querySelector('.field-name');
+                if (!fieldNameElem) return;
+                
+                const fieldText = fieldNameElem.textContent;
+                const objectName = fieldRow.closest('.permission-card')?.querySelector('.object-name')?.textContent;
+                if (!objectName) return;
+                
+                const fullFieldName = objectName + '.' + fieldText;
+                const fieldPerm = permissionSetData.fieldPermissions.find(fp => fp.field === fullFieldName);
+                if (!fieldPerm) return;
+                
+                // Update read and edit badges
+                const badges = fieldRow.querySelectorAll('.access-badge');
+                badges.forEach(badge => {
+                  const badgeText = badge.textContent.replace('✎', '').trim().toLowerCase();
+                  if (badgeText === 'read') {
+                    updateFieldBadge(badge, fieldPerm.readable);
+                  } else if (badgeText === 'edit') {
+                    updateFieldBadge(badge, fieldPerm.editable);
+                  }
+                });
+              });
+              
+              // Clear change tracking
+              hasChanges = false;
+              changeLog = [];
+              
+              // Show success notification
+              const notification = document.createElement('div');
+              notification.className = 'save-overlay';
+              notification.innerHTML = \`
+                <div class="save-notification" style="border-color: rgba(251, 191, 36, 0.6);">
+                  <div class="save-content">
+                    <div class="save-icon">↺</div>
+                    <div class="save-text" style="color: #f59e0b;">Changes Reset!</div>
+                  </div>
+                </div>
+              \`;
+              document.body.appendChild(notification);
+              
+              setTimeout(() => {
+                notification.classList.add('fade-out');
+                setTimeout(() => notification.remove(), 400);
+              }, 1500);
+            }
+            
+            function showValidationResult(errors) {
+              // Remove any existing overlays first
+              const existingOverlay = document.querySelector('.confirmation-overlay');
+              if (existingOverlay) {
+                existingOverlay.remove();
+              }
+              
+              // Create overlay
+              const overlay = document.createElement('div');
+              overlay.className = 'confirmation-overlay';
+              
+              // Create modal
+              const modal = document.createElement('div');
+              modal.className = 'confirmation-modal';
+              
+              const isValid = errors.length === 0;
+              const icon = isValid ? '✓' : '⚠️';
+              const title = isValid ? 'Validation Successful' : 'Validation Errors';
+              const titleColor = isValid ? '#10b981' : '#f43f5e';
+              
+              let contentHTML = '';
+              if (isValid) {
+                contentHTML = \`
+                  <div class="change-item" style="border-left-color: #10b981;">
+                    <div style="color: #10b981; font-weight: 600;">
+                      ✓ Permission set configuration is valid
+                    </div>
+                    <div style="margin-top: 8px; color: #9e9e9e; font-size: 12px;">
+                      All required fields are properly configured.
+                    </div>
+                  </div>
+                \`;
+              } else {
+                contentHTML = errors.map(err => \`
+                  <div class="change-item" style="border-left-color: #f43f5e;">
+                    <div style="color: #f43f5e; font-weight: 600;">
+                      ✗ \${err}
+                    </div>
+                  </div>
+                \`).join('');
+              }
+              
+              modal.innerHTML = \`
+                <h3>
+                  <span>\${icon}</span>
+                  <span style="color: \${titleColor};">\${title}</span>
+                </h3>
+                <div class="changes-list">
+                  \${contentHTML}
+                </div>
+                <div class="modal-buttons">
+                  <button class="modal-btn modal-btn-confirm" id="validationOkBtn">OK</button>
+                </div>
+              \`;
+              
+              overlay.appendChild(modal);
+              document.body.appendChild(overlay);
+              
+              // Button handler
+              document.getElementById('validationOkBtn').addEventListener('click', function() {
+                overlay.remove();
+              });
+              
+              // Close on overlay click
+              overlay.addEventListener('click', function(e) {
+                if (e.target === overlay) {
+                  overlay.remove();
+                }
+              });
+            }
+            
             function showChangeConfirmation() {
+              // Remove any existing overlays first
+              const existingOverlay = document.querySelector('.confirmation-overlay');
+              if (existingOverlay) {
+                existingOverlay.remove();
+              }
+              
               // Create overlay
               const overlay = document.createElement('div');
               overlay.className = 'confirmation-overlay';
@@ -1459,11 +1582,6 @@ export class PermissionSetPanel {
               // Button handlers
               document.getElementById('cancelBtn').addEventListener('click', function() {
                 overlay.remove();
-                // Re-enable edit mode
-                editMode = true;
-                document.body.classList.add('edit-mode');
-                editModeBtn.classList.add('active');
-                editModeBtn.innerHTML = '<span class="edit-icon">💾</span> Save Changes';
               });
               
               document.getElementById('confirmBtn').addEventListener('click', function() {
@@ -1475,11 +1593,6 @@ export class PermissionSetPanel {
               overlay.addEventListener('click', function(e) {
                 if (e.target === overlay) {
                   overlay.remove();
-                  // Re-enable edit mode
-                  editMode = true;
-                  document.body.classList.add('edit-mode');
-                  editModeBtn.classList.add('active');
-                  editModeBtn.innerHTML = '<span class="edit-icon">💾</span> Save Changes';
                 }
               });
             }
@@ -1490,7 +1603,7 @@ export class PermissionSetPanel {
                 command: 'savePermissionSet',
                 payload: {
                   data: permissionSetData,
-                  filePath: '${filePath || ''}'
+                  filePath: filePath
                 }
               });
               
@@ -1520,12 +1633,59 @@ export class PermissionSetPanel {
             // Listen for messages from extension
             window.addEventListener('message', event => {
               const message = event.data;
+              
+              // Handle response wrapper from extension
+              if (message.command === 'response' && message.data) {
+                // Extract the actual command from the response data
+                const actualCommand = message.data.command;
+                if (actualCommand) {
+                  // Re-dispatch with the actual command
+                  window.postMessage({ command: actualCommand, ...message.data }, '*');
+                  return;
+                }
+              }
+              
               switch (message.command) {
-                case 'saveDone':
-                  console.log('Save completed successfully');
+                case 'triggerSave':
+                  if (hasChanges) {
+                    showChangeConfirmation();
+                  }
+                  // If no changes, do nothing (buttons always visible)
                   break;
+                  
+                case 'triggerReset':
+                  if (hasChanges) {
+                    showResetConfirmation();
+                  }
+                  // If no changes, do nothing (buttons always visible)
+                  break;
+                  
+                case 'triggerValidate':
+                  // Basic validation
+                  const validationErrors = [];
+                  if (!permissionSetData.label || permissionSetData.label.trim() === '') {
+                    validationErrors.push('Label is required');
+                  }
+                  showValidationResult(validationErrors);
+                  break;
+                  
+                case 'saveDone':
+                  // Update the original data to the saved state
+                  // So that subsequent resets go back to the LAST SAVED state
+                  originalPermissionSetData = JSON.parse(JSON.stringify(permissionSetData));
+                  
+                  // Update original label and description too
+                  originalLabel = labelElem.textContent;
+                  originalDescription = descElem.textContent;
+                  
+                  // Clear change tracking since we just saved
+                  hasChanges = false;
+                  changeLog = [];
+                  break;
+                  
                 case 'saveError':
-                  alert('Error saving changes: ' + message.error);
+                  // Show error using modal instead of alert
+                  showValidationResult([message.error || 'Failed to save changes']);
                   break;
               }
             });
@@ -1721,7 +1881,7 @@ export class PermissionSetPanel {
    * Get JavaScript (for mode-based rendering)
    */
   public getScripts(permSet: PermissionSet): string {
-    const fullHTML = this.generateHTML(permSet);
+    const fullHTML = this.generateHTML(permSet, permSet.filePath);
 
     // Extract scripts
     const scriptMatches = fullHTML.match(/<script[^>]*>[\s\S]*?<\/script>/gi) || [];

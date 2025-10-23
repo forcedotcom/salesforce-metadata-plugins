@@ -11,7 +11,6 @@ import {
   IMetadataRenderer,
   IMetadataEditor,
   WebviewMessage,
-  VisualizerAction,
 } from 'salesforce-metadata-visualizer/sdk';
 import { IPlatformContext } from 'salesforce-metadata-visualizer';
 import { PermissionSetParser } from './PermissionSetParser';
@@ -77,40 +76,16 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
     try {
       await this.editor.applyChanges(payload.filePath, payload.data);
       vscode.window.showInformationMessage('✅ Permission set saved successfully');
-      return { success: true };
+      return { success: true, command: 'saveDone' };
     } catch (error) {
       this.logger.error('Error saving permission set:', error);
       vscode.window.showErrorMessage(`❌ Failed to save permission set: ${error}`);
-      return { success: false, error: String(error) };
+      return { success: false, command: 'saveError', error: String(error) };
     }
   }
 
   private async handleGetDetails(payload: any): Promise<any> {
     this.logger.debug('Getting permission set details:', payload);
     return { success: true, details: {} };
-  }
-
-  getActions(): VisualizerAction[] {
-    return [
-      {
-        id: 'edit',
-        label: 'Edit Permission Set',
-        icon: 'edit',
-        tooltip: 'Edit permission set (inline editing in panel)',
-        handler: async () => {
-          // Editing is handled by the webview panel
-          vscode.window.showInformationMessage('Edit mode active - make changes in the panel');
-        },
-      },
-      {
-        id: 'validate',
-        label: 'Validate Permissions',
-        icon: 'check',
-        tooltip: 'Validate permission set configuration',
-        handler: async () => {
-          vscode.window.showInformationMessage('Permission set validation is not yet implemented.');
-        },
-      },
-    ];
   }
 }

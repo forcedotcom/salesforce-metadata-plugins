@@ -16,16 +16,18 @@
   };
 
   // CSS Grid configuration for each form factor (injected by renderer)
-  const gridConfig = (window.__flexiGridConfig || {});
+  const gridConfig = window.__flexiGridConfig || {};
 
   // Supported form factors (injected by renderer)
-  const supportedFormFactors = (window.__flexiSupportedFormFactors || ['Large']);
+  const supportedFormFactors = window.__flexiSupportedFormFactors || ['Large'];
 
   // Get saved form factor from localStorage or default to first supported
   const savedFormFactor = localStorage.getItem('flexipage-form-factor');
   const defaultFormFactor = supportedFormFactors[0] || 'Large';
   let currentFormFactor =
-    savedFormFactor && supportedFormFactors.includes(savedFormFactor) ? savedFormFactor : defaultFormFactor;
+    savedFormFactor && supportedFormFactors.includes(savedFormFactor)
+      ? savedFormFactor
+      : defaultFormFactor;
 
   // Calculate and apply scale to fit viewport in container
   function updateScale() {

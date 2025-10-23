@@ -142,13 +142,4 @@ export class FlexipageRenderer
     const inject = `window.__flexiGridConfig = ${gridConfigJson};\nwindow.__flexiSupportedFormFactors = ${supportedJson};\n`;
     return `${inject}${script}`;
   }
-
-  private escapeHtml(text: string): string {
-    return String(text || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 }

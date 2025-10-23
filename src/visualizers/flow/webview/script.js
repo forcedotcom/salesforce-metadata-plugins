@@ -1,16 +1,133 @@
 
 // Store flow data for JavaScript access
-const flowData = window.flowData || {};
+const flowData = window.flowData || { elements: [], variables: [], metadata: {} };
 
-// Create a mapping of sanitized IDs to element names
+// Utilities for diagram generation
+function sanitizeId(id) {
+    return String(id || '').replace(/[^a-zA-Z0-9_]/g, '_');
+}
+
+function escapeLabel(label) {
+    return String(label || '').replace(/"/g, '&quot;');
+}
+
+function generateMermaidDiagram(flow) {
+    let diagram = 'flowchart TD\n';
+
+    // Nodes
+    (flow.elements || []).forEach(element => {
+        const nodeId = sanitizeId(element.name);
+        const nodeLabel = escapeLabel(element.label);
+        switch (element.type) {
+            case 'start':
+                diagram += '    ' + nodeId + '([' + nodeLabel + '])\n';
+                break;
+            case 'screen':
+                diagram += '    ' + nodeId + '["  ' + nodeLabel + '  "]\n';
+                break;
+            case 'decision':
+                diagram += '    ' + nodeId + '{' + nodeLabel + '}\n';
+                break;
+            case 'recordCreate':
+                diagram += '    ' + nodeId + '["📝 Create: ' + nodeLabel + '"]\n';
+                break;
+            case 'recordUpdate':
+                diagram += '    ' + nodeId + '["✏️ Update: ' + nodeLabel + '"]\n';
+                break;
+            case 'recordLookup':
+                diagram += '    ' + nodeId + '["🔍 Lookup: ' + nodeLabel + '"]\n';
+                break;
+            case 'assignment':
+                diagram += '    ' + nodeId + '[==' + nodeLabel + '==]\n';
+                break;
+            default:
+                diagram += '    ' + nodeId + '[' + nodeLabel + ']\n';
+        }
+    });
+
+    diagram += '\n';
+
+    // Connections
+    (flow.elements || []).forEach(element => {
+        const fromId = sanitizeId(element.name);
+        if (element.type === 'decision' && element.rules) {
+            (element.rules || []).forEach(rule => {
+                if (rule.connector) {
+                    const toId = sanitizeId(rule.connector);
+                    const ruleLabel = escapeLabel(rule.label);
+                    diagram += '    ' + fromId + ' -->|' + ruleLabel + '| ' + toId + '\n';
+                }
+            });
+            if (element.defaultConnector) {
+                const toId = sanitizeId(element.defaultConnector);
+                diagram += '    ' + fromId + ' -.->|Default| ' + toId + '\n';
+            }
+        } else if (element.connector) {
+            const toId = sanitizeId(element.connector);
+            diagram += '    ' + fromId + ' --> ' + toId + '\n';
+        }
+    });
+
+    // Class defs and link styles
+    diagram += '\n';
+    diagram += '    classDef startClass fill:#2d3748,stroke:#10b981,color:#fff,font-weight:600,font-size:15px\n';
+    diagram += '    classDef screenClass fill:#2d3748,stroke:#3b82f6,color:#fff,font-weight:600,font-size:15px\n';
+    diagram += '    classDef decisionClass fill:#2d3748,stroke:#f59e0b,color:#fff,font-weight:600,font-size:12px\n';
+    diagram += '    classDef recordClass fill:#2d3748,stroke:#8b5cf6,color:#fff,font-weight:600,font-size:14px\n';
+    diagram += '    classDef assignmentClass fill:#2d3748,stroke:#06b6d4,color:#fff,font-weight:600,font-size:14px\n';
+    diagram += '\n';
+    diagram += '    linkStyle default stroke:#64748b,fill:none\n';
+    diagram += '\n';
+
+    // Apply classes
+    (flow.elements || []).forEach(element => {
+        const nodeId = sanitizeId(element.name);
+        switch (element.type) {
+            case 'start':
+                diagram += '    class ' + nodeId + ' startClass\n';
+                break;
+            case 'screen':
+                diagram += '    class ' + nodeId + ' screenClass\n';
+                break;
+            case 'decision':
+                diagram += '    class ' + nodeId + ' decisionClass\n';
+                break;
+            case 'recordCreate':
+            case 'recordUpdate':
+            case 'recordLookup':
+                diagram += '    class ' + nodeId + ' recordClass\n';
+                break;
+            case 'assignment':
+                diagram += '    class ' + nodeId + ' assignmentClass\n';
+                break;
+        }
+    });
+
+    return diagram;
+}
+
+function updateStats(flow) {
+    const elements = flow.elements || [];
+    const screens = elements.filter(e => e.type === 'screen').length;
+    const decisions = elements.filter(e => e.type === 'decision').length;
+    const operations = elements.filter(e => e.type === 'recordCreate' || e.type === 'recordUpdate' || e.type === 'recordLookup').length;
+    const variables = (flow.variables || []).length;
+    const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = String(value); };
+    setText('stat-screens', screens);
+    setText('stat-decisions', decisions);
+    setText('stat-operations', operations);
+    setText('stat-variables', variables);
+}
+
+// Build mapping of sanitized id to element name
 const idToElementMap = {};
-flowData.elements.forEach(el => {
-    const sanitizedId = el.name.replace(/[^a-zA-Z0-9_]/g, '_');
+(flowData.elements || []).forEach(el => {
+    const sanitizedId = sanitizeId(el.name);
     idToElementMap[sanitizedId] = el.name;
 });
 
 console.log('ID to Element Map:', idToElementMap);
-console.log('Flow elements:', flowData.elements.map(e => e.name));
+console.log('Flow elements:', (flowData.elements || []).map(e => e.name));
 
 mermaid.initialize({
     startOnLoad: false,
@@ -37,11 +154,18 @@ mermaid.initialize({
     }
 });
 
-// Render the diagram and set up handlers
-mermaid.run().then(() => {
-    console.log('Mermaid rendering complete');
-    setupClickHandlers();
-});
+// Inject generated diagram content then render and set up handlers
+(function renderFlow() {
+    const pre = document.querySelector('pre.mermaid');
+    if (!pre) return;
+    pre.textContent = generateMermaidDiagram(flowData);
+    updateStats(flowData);
+    // Render Mermaid
+    mermaid.run().then(() => {
+        console.log('Mermaid rendering complete');
+        setupClickHandlers();
+    });
+})();
 
 // Zoom and Pan functionality
 let scale = 1;

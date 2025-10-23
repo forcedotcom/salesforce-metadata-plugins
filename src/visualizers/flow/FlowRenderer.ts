@@ -17,7 +17,6 @@ import {
   ExternalDependencies,
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
-import { FlowDiagramGeneratorHelper } from './FlowDiagramGeneratorHelper';
 import * as Handlebars from 'handlebars';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -26,13 +25,8 @@ export class FlowRenderer
   extends BaseRenderer<SalesforceFlow>
   implements IMetadataRenderer<SalesforceFlow>
 {
-  private diagramGenerator: FlowDiagramGeneratorHelper;
-  private currentFlow?: SalesforceFlow;
-  private currentFileName?: string;
-
   constructor() {
     super('FlowRenderer');
-    this.diagramGenerator = new FlowDiagramGeneratorHelper();
   }
 
   getBodyContent(data: SalesforceFlow, context: VisualizationContext): Promise<string> {
@@ -53,7 +47,18 @@ export class FlowRenderer
     // Compile the template
     const template = Handlebars.compile(templateSource);
 
-    const handlebarsContext = this.diagramGenerator.getContextForHandlebar(data, fileName);
+    // Build minimal context; diagram and stats will be computed client-side
+    const handlebarsContext = {
+      flowData: data,
+      flowLabel: data.metadata.label,
+      description: data.metadata.description || null,
+      status: data.metadata.status,
+      statusClass: (data.metadata.status || '').toLowerCase(),
+      statusIcon: data.metadata.status === 'Active' ? '✓' : '○',
+      processType: data.metadata.processType,
+      apiVersion: data.metadata.apiVersion,
+      fileName: fileName,
+    };
 
     // Return the template with context
     return Promise.resolve(template(handlebarsContext));
@@ -72,15 +77,10 @@ export class FlowRenderer
    * Get JavaScript for interactivity
    */
   getScripts(): string {
-    if (!this.currentFlow) {
-      return '';
-    }
-    // Read the external script and inject flow data
+    // Read the external script; flow data is exposed via the template
     const scriptPath = path.join(__dirname, 'webview', 'script.js');
     const script = fs.readFileSync(scriptPath, 'utf-8');
-
-    // Prepend flow data declaration
-    return `const flowData = ${JSON.stringify(this.currentFlow)};\n\n${script}`;
+    return script;
   }
 
   /**

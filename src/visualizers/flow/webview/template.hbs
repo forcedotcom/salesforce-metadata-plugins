@@ -39,19 +39,19 @@
         
         <div class="stats">
             <div class="stat-card">
-                <div class="stat-value">{{stats.screens}}</div>
+                <div class="stat-value" id="stat-screens">0</div>
                 <div class="stat-label">Screens</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value">{{stats.decisions}}</div>
+                <div class="stat-value" id="stat-decisions">0</div>
                 <div class="stat-label">Decisions</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value">{{stats.operations}}</div>
+                <div class="stat-value" id="stat-operations">0</div>
                 <div class="stat-label">Ops</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value">{{stats.variables}}</div>
+                <div class="stat-value" id="stat-variables">0</div>
                 <div class="stat-label">Vars</div>
             </div>
             <div class="interaction-hint">
@@ -62,9 +62,7 @@
     
     <div id="diagram-container">
         <div id="flow-diagram">
-            <pre class="mermaid">
-{{{mermaidDiagram}}}
-            </pre>
+            <pre class="mermaid"></pre>
         </div>
     </div>
 </div>

@@ -1,0 +1,22 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "../src",
+    "composite": true,
+    "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": [
+    "../src/plugins/flexipage/expert/**/*",
+    "../src/plugins/flow/expert/**/*",
+    "../src/plugins/object/expert/**/*",
+    "../src/plugins/permissionset/expert/**/*"
+  ],
+  "exclude": [
+    "../src/plugins/*/visualizer/**/*",
+    "**/__tests__/**/*",
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ]
+}

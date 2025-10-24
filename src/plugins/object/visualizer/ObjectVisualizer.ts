@@ -22,8 +22,8 @@ import {
   IMetadataRenderer,
   WebviewMessage,
   VisualizerAction,
-} from 'salesforce-metadata-visualizer/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer';
+} from 'salesforce-metadata-visualizer-core/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
 import { ObjectRenderer } from './ObjectRenderer';

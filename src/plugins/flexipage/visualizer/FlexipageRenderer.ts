@@ -15,7 +15,7 @@ import {
   BaseRenderer,
   VisualizationContext,
   RenderOptions,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipagePreviewGeneratorHelper } from './FlexipagePreviewGeneratorHelper';
 import * as path from 'path';

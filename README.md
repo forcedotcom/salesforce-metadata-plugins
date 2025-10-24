@@ -1,6 +1,6 @@
-# salesforce-metadata-visualizer-plugins
+# salesforce-metadata-plugins
 
-Salesforce metadata visualizer implementations library. This package provides visualizer plugins for different Salesforce metadata types to be used with the `@salesforce/salesforce-metadata-visualizer` framework.
+Salesforce metadata visualizer implementations library. This package provides visualizer plugins for different Salesforce metadata types to be used with the `@salesforce/salesforce-metadata-visualizer-core` framework.
 
 ## Overview
 
@@ -18,7 +18,7 @@ This library contains implementations of metadata visualizers that teams develop
 ## Installation
 
 ```bash
-npm install salesforce-metadata-visualizer-plugins
+npm install salesforce-metadata-plugins-visualizer
 ```
 
 ## Usage
@@ -26,7 +26,7 @@ npm install salesforce-metadata-visualizer-plugins
 ### As a Library Consumer (Extension)
 
 ```typescript
-import { getAllVisualizers } from 'salesforce-metadata-visualizer-plugins';
+import { getAllVisualizers } from 'salesforce-metadata-plugins-visualizer';
 
 // Get all available visualizer instances
 const visualizers = getAllVisualizers();
@@ -45,7 +45,7 @@ import {
   FlowVisualizer,
   FlexipageVisualizer,
   PermissionSetVisualizer,
-} from 'salesforce-metadata-visualizer-plugins';
+} from 'salesforce-metadata-plugins-visualizer';
 
 // Use specific visualizers
 const objectViz = new ObjectVisualizer();
@@ -77,7 +77,7 @@ npm link
 
 # In the extension repository
 cd ../salesforce-metadata-visualizer
-npm link salesforce-metadata-visualizer-plugins
+npm link salesforce-metadata-plugins-visualizer
 ```
 
 ### Project Structure
@@ -104,13 +104,9 @@ Each visualizer is owned by a specific team.
    - `<Type>Parser.ts` - Parser implementation
    - `<Type>Renderer.ts` - Renderer implementation
    - `types/<Type>Metadata.ts` - Type definitions
-3. Export in `src/index.ts`
+3. Export in `src/index-visualizer.ts`
 4. Update README with new metadata type
 
 ## Contributing
 
 Each team maintains their own visualizer folder.
-
-## License
-
-MIT

@@ -11,8 +11,8 @@ import {
   IMetadataRenderer,
   IMetadataEditor,
   WebviewMessage,
-} from 'salesforce-metadata-visualizer/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer';
+} from 'salesforce-metadata-visualizer-core/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
 import { PermissionSetEditor } from './PermissionSetEditor';

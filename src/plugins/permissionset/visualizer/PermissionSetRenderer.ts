@@ -8,7 +8,7 @@ import {
   VisualizationContext,
   RenderOptions,
   VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 import { PermissionSetPanel } from './PermissionSetPanelHelper';
 

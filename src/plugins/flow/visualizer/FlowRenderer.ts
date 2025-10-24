@@ -15,7 +15,7 @@ import {
   BaseRenderer,
   VisualizationContext,
   RenderOptions,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowDiagramGeneratorHelper } from './FlowDiagramGeneratorHelper';
 import * as path from 'path';

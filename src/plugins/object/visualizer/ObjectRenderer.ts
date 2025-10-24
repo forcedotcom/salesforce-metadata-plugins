@@ -15,7 +15,7 @@ import {
   BaseRenderer,
   VisualizationContext,
   RenderOptions,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
@@ -53,7 +53,7 @@ export class ObjectRenderer
       // If no files found with the workspace pattern, try broader searches
       if (files.length === 0) {
         const broaderPattern = new vscode.RelativePattern(
-          vscodeWorkspaceUri,
+          vscodeWorkspaceUri.fsPath,
           '**/*.object-meta.xml'
         );
         files = await vscode.workspace.findFiles(broaderPattern);

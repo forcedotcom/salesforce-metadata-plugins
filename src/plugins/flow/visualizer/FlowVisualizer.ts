@@ -22,8 +22,8 @@ import {
   IMetadataRenderer,
   WebviewMessage,
   VisualizerAction,
-} from 'salesforce-metadata-visualizer/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer';
+} from 'salesforce-metadata-visualizer-core/sdk';
+import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
 import { FlowRenderer } from './FlowRenderer';

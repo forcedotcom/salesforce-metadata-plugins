@@ -8,7 +8,7 @@ import {
   VisualizationContext,
   RenderOptions,
   VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';

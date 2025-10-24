@@ -15,7 +15,7 @@ import {
   BaseRenderer,
   VisualizationContext,
   ExternalDependencies,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';

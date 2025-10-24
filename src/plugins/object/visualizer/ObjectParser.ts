@@ -10,7 +10,7 @@
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer/sdk';
+import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
 import * as path from 'path';
 import {

@@ -73,27 +73,4 @@ export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
         return super.handleMessage(message);
     }
   }
-
-  getActions(): VisualizerAction[] {
-    return [
-      {
-        id: 'showERD',
-        label: 'Show ERD',
-        icon: 'graph',
-        tooltip: 'Show Entity Relationship Diagram for this object',
-        handler: async () => {
-          vscode.window.showInformationMessage('Showing ERD (already visible!)');
-        },
-      },
-      {
-        id: 'showClassDiagram',
-        label: 'Show Class Diagram',
-        icon: 'symbol-class',
-        tooltip: 'Show Class Diagram for this object',
-        handler: async () => {
-          vscode.window.showInformationMessage('Showing Class Diagram (switch using toggle!)');
-        },
-      },
-    ];
-  }
 }

@@ -71,18 +71,4 @@ export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
         return super.handleMessage(message);
     }
   }
-
-  getActions(): VisualizerAction[] {
-    return [
-      {
-        id: 'switchFormFactor',
-        label: 'Switch Form Factor',
-        icon: 'device-mobile',
-        tooltip: 'Switch between Desktop, Tablet, and Mobile views',
-        handler: async () => {
-          vscode.window.showInformationMessage('Use form factor buttons in the preview!');
-        },
-      },
-    ];
-  }
 }

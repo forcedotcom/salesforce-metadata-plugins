@@ -9,7 +9,7 @@ import {
   ValidationResult,
   ValidationError,
   ValidationWarning,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import {
   PermissionSetMetadata,
   FlowAccess,

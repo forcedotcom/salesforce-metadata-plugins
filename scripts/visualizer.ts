@@ -32,11 +32,11 @@ Module.prototype.require = function (this: any, id: string) {
   return originalRequire.apply(this, arguments as any);
 };
 import { exec } from 'child_process';
-import { getAllPlugins } from '../src/index';
+import { getAllVisualizers } from '../src/index-visualizer';
 import { VisualizationContext, IMetadataVisualizer } from 'salesforce-metadata-visualizer/sdk';
 
 // Build visualizer mapping dynamically from plugin metadata
-const plugins = getAllPlugins();
+const plugins = getAllVisualizers();
 
 interface VisualizerConfig {
   instance: IMetadataVisualizer;
@@ -55,8 +55,8 @@ for (const plugin of plugins) {
   const extension = plugin.metadata.filePatterns[0];
 
   // Infer sample directory from the visualizer class location
-  // Pattern: src/visualizers/{type}/__tests__/sample
-  const sampleDir = `src/visualizers/${typeName}/__tests__/sample`;
+  // Pattern: src/plugins/{type}/visualizer/__tests__/sample
+  const sampleDir = `src/plugins/${typeName}/visualizer/__tests__/sample`;
 
   VISUALIZERS[typeName] = {
     instance: plugin,
@@ -267,7 +267,7 @@ ${typesList}
 
 Examples:
   npm run visualizer ${exampleType}
-  npm run visualizer ${exampleType} src/visualizers/${exampleType}/__tests__/sample/MySample${exampleExt}
+  npm run visualizer ${exampleType} src/plugins/${exampleType}/visualizer/__tests__/sample/MySample${exampleExt}
   `);
 }
 

@@ -17,14 +17,16 @@ module.exports = {
   testTimeout: 10000,
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
-    '^salesforce-metadata-visualizer/sdk$': '<rootDir>/../salesforce-metadata-visualizer/out/sdk/index.js',
   },
   transform: {
-    '^.+\\.ts$': ['ts-jest', {
-      tsconfig: {
-        esModuleInterop: true,
-        allowSyntheticDefaultImports: true,
+    '^.+\\.ts$': [
+      'ts-jest',
+      {
+        tsconfig: {
+          esModuleInterop: true,
+          allowSyntheticDefaultImports: true,
+        },
       },
-    }],
+    ],
   },
 };

@@ -12,7 +12,7 @@ import {
   IMetadataRenderer,
   VisualizationContext,
   DocumentContent,
-} from 'salesforce-metadata-visualizer/sdk';
+} from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';

@@ -11,7 +11,7 @@ export default tseslint.config(
 
   // Global settings
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**'],
   },
 
   // TypeScript files

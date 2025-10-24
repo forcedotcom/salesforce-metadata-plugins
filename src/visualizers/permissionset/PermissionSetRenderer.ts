@@ -11,8 +11,9 @@ import {
 } from 'salesforce-metadata-visualizer/sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
 import * as Handlebars from 'handlebars';
-import * as path from 'path';
-import * as fs from 'fs';
+import templateSource from './webview/template.hbs?raw';
+import styles from './webview/styles.css?raw';
+import webviewScript from './webview/script.js?raw';
 
 /**
  * Renderer for Salesforce permission sets
@@ -50,8 +51,6 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
 
     const fieldGroups = this.groupFieldPermissionsForHbs(data.fieldPermissions);
 
-    const templatePath = path.join(__dirname, 'webview', 'template.hbs');
-    const templateSource = fs.readFileSync(templatePath, 'utf-8');
     const template = Handlebars.compile(templateSource);
 
     return template({
@@ -83,9 +82,7 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
    * Get CSS styles for the visualization
    */
   buildStyles(): string {
-    // Read the external stylesheet
-    const stylesPath = path.join(__dirname, 'webview', 'styles.css');
-    return fs.readFileSync(stylesPath, 'utf-8');
+    return styles;
   }
 
   /**
@@ -95,11 +92,8 @@ export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
     if (!this.currentData) {
       return '';
     }
-    // Read the external script and inject permission set data
-    const scriptPath = path.join(__dirname, 'webview', 'script.js');
-    const script = fs.readFileSync(scriptPath, 'utf-8');
     const inject = `window.permissionSet = ${JSON.stringify(this.currentData)};\n`;
-    return `${inject}${script}`;
+    return `${inject}${webviewScript}`;
   }
 
   /**

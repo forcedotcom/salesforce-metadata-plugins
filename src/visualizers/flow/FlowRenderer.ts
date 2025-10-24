@@ -18,8 +18,9 @@ import {
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
-import * as path from 'path';
-import * as fs from 'fs';
+import templateSource from './webview/template.hbs?raw';
+import styles from './webview/styles.css?raw';
+import script from './webview/script.js?raw';
 
 export class FlowRenderer
   extends BaseRenderer<SalesforceFlow>
@@ -36,13 +37,7 @@ export class FlowRenderer
     });
 
     // Extract flow file name from context
-    const fileName = path.basename(context.filePath);
-
-    // Load template file
-    const templateSource = fs.readFileSync(
-      path.join(__dirname, 'webview', 'template.hbs'),
-      'utf-8'
-    );
+    const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';
 
     // Compile the template
     const template = Handlebars.compile(templateSource);
@@ -68,18 +63,13 @@ export class FlowRenderer
    * Get CSS styles for the visualization
    */
   buildStyles(): string {
-    // Read the external stylesheet
-    const stylesPath = path.join(__dirname, 'webview', 'styles.css');
-    return fs.readFileSync(stylesPath, 'utf-8');
+    return styles;
   }
 
   /**
    * Get JavaScript for interactivity
    */
   buildScripts(): string {
-    // Read the external script; flow data is exposed via the template
-    const scriptPath = path.join(__dirname, 'webview', 'script.js');
-    const script = fs.readFileSync(scriptPath, 'utf-8');
     return script;
   }
 

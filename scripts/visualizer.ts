@@ -15,6 +15,8 @@
  *   npm run visualizer object
  *   npm run visualizer flow
  */
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="../src/types/assets.d.ts" />
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,6 +29,14 @@ Module.prototype.require = function (this: any, id: string) {
   if (id === 'vscode') {
     // Return a minimal vscode mock using absolute path
     return originalRequire.apply(this, [vscodeMockPath]);
+  }
+  // Support `?raw` imports used by renderers (template.hbs?raw, styles.css?raw, script.js?raw)
+  if (id.endsWith('?raw')) {
+    const withoutQuery = id.replace('?raw', '');
+    const parentFilename = (this as any).filename as string;
+    const resolved = path.resolve(path.dirname(parentFilename), withoutQuery);
+    const fsContent = fs.readFileSync(resolved, 'utf-8');
+    return fsContent;
   }
   // eslint-disable-next-line prefer-rest-params
   return originalRequire.apply(this, arguments as any);

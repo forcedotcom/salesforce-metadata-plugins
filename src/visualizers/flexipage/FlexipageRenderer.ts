@@ -18,8 +18,9 @@ import {
 } from 'salesforce-metadata-visualizer/sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as Handlebars from 'handlebars';
-import * as path from 'path';
-import * as fs from 'fs';
+import templateSource from './webview/template.hbs?raw';
+import styles from './webview/styles.css?raw';
+import webviewScript from './webview/script.js?raw';
 import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 
 export class FlexipageRenderer
@@ -40,7 +41,7 @@ export class FlexipageRenderer
   ): Promise<string> {
     this.logger.info(`Rendering flexipage: ${data.metadata.label}`);
 
-    const fileName = path.basename(context.filePath);
+    const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';
 
     // Register helpers
     Handlebars.registerHelper('is', function (a: unknown, b: unknown) {
@@ -56,9 +57,7 @@ export class FlexipageRenderer
             : 'Mobile';
     });
 
-    // Load template
-    const templatePath = path.join(__dirname, 'webview', 'template.hbs');
-    const templateSource = fs.readFileSync(templatePath, 'utf-8');
+    // Compile template from bundled source
     const template = Handlebars.compile(templateSource);
 
     // Extract template info from config
@@ -130,16 +129,13 @@ export class FlexipageRenderer
   }
 
   buildStyles(): string {
-    const stylesPath = path.join(__dirname, 'webview', 'styles.css');
-    return fs.readFileSync(stylesPath, 'utf-8');
+    return styles;
   }
 
   buildScripts(): string {
-    const scriptPath = path.join(__dirname, 'webview', 'script.js');
-    const script = fs.readFileSync(scriptPath, 'utf-8');
     const gridConfigJson = JSON.stringify(this.currentGridConfig || {});
     const supportedJson = JSON.stringify(this.currentSupportedCodes || ['Large']);
     const inject = `window.__flexiGridConfig = ${gridConfigJson};\nwindow.__flexiSupportedFormFactors = ${supportedJson};\n`;
-    return `${inject}${script}`;
+    return `${inject}${webviewScript}`;
   }
 }

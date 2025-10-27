@@ -67,7 +67,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   getExternalDependencies(): ExternalDependencies {
     return {
       preconnects: [],
-      scripts: [],
+      scripts: ['https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'],
       stylesheets: [],
     } as ExternalDependencies;
   }

@@ -12,6 +12,8 @@ import {
   IMetadataRenderer,
   VisualizationContext,
   DocumentContent,
+  EditHistoryEntry,
+  Logger,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 import { PermissionSetParser } from './PermissionSetParser';
@@ -28,10 +30,16 @@ import { PermissionSetRenderer } from './PermissionSetRenderer';
 export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadata> {
   readonly parser: IMetadataParser<PermissionSetMetadata>;
   readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
+  readonly logger: Logger;
 
   constructor() {
+    this.logger = new Logger('PermissionSetEditor');
     this.parser = new PermissionSetParser();
     this.renderer = new PermissionSetRenderer();
+  }
+
+  getEditHistory?(filePath: string): Promise<EditHistoryEntry[]> {
+    throw new Error('Method not implemented.');
   }
 
   /**
@@ -74,7 +82,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     };
 
     // Generate complete HTML for custom editor
-    const content = await this.renderer.render(permset, context);
+    const content = await this.renderer.buildBodyHtml(permset, context);
     const styles = this.renderer.buildStyles ? this.renderer.buildStyles() : '';
     const scripts = this.renderer.buildScripts ? this.renderer.buildScripts() : '';
 

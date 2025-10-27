@@ -4,11 +4,14 @@
  * Licensed under the MIT License.
  **/
 import * as path from 'path';
+import * as fs from 'fs';
 import {
-  BaseParser,
   ValidationResult,
   ValidationError,
   ValidationWarning,
+  IMetadataParser,
+  Logger,
+  SalesforceXMLParser,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import {
   PermissionSetMetadata,
@@ -25,16 +28,19 @@ import {
  *
  * @author PermissionSet Team
  */
-export class PermissionSetParser extends BaseParser<PermissionSetMetadata> {
-  constructor() {
-    super('PermissionSetParser');
+export class PermissionSetParser implements IMetadataParser<PermissionSetMetadata> {
+  logger: Logger = new Logger('PermissionSetParser');
+  readonly xmlParser = new SalesforceXMLParser();
+
+  parseMultiple?(filePaths: string[]): Promise<PermissionSetMetadata[]> {
+    throw new Error('Method not implemented.');
   }
 
   async parse(filePath: string): Promise<PermissionSetMetadata> {
     this.logger.info(`Parsing permissionset file: ${filePath}`);
 
     try {
-      const content = this.readFile(filePath);
+      const content = fs.readFileSync(filePath, 'utf-8');
       const parsed = this.xmlParser.parse(content);
 
       if (!parsed.PermissionSet) {

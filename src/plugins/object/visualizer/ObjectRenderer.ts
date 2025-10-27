@@ -9,28 +9,35 @@
  */
 
 import * as vscode from 'vscode';
-import * as path from 'path';
 import {
+  ExternalDependencies,
   IMetadataRenderer,
-  BaseRenderer,
+  Logger,
   VisualizationContext,
-  RenderOptions,
+  VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
 
-export class ObjectRenderer
-  extends BaseRenderer<SalesforceObject>
-  implements IMetadataRenderer<SalesforceObject>
-{
+export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   private erdPanel: ERDPanelHelper;
   private parser: ObjectParser;
+  logger: Logger = new Logger('ObjectRenderer');
 
   constructor(parser: ObjectParser) {
-    super('ObjectRenderer');
     this.erdPanel = new ERDPanelHelper();
     this.parser = parser;
+  }
+
+  buildBodyHtml(data: SalesforceObject, context: VisualizationContext): Promise<string> {
+    throw new Error('Method not implemented.');
+  }
+  getExternalDependencies(): ExternalDependencies {
+    throw new Error('Method not implemented.');
+  }
+  getActions?(data: SalesforceObject, context: VisualizationContext): VisualizerActionConfig {
+    throw new Error('Method not implemented.');
   }
 
   /**
@@ -73,11 +80,7 @@ export class ObjectRenderer
     }
   }
 
-  async render(
-    data: SalesforceObject,
-    context: VisualizationContext,
-    options?: RenderOptions
-  ): Promise<string> {
+  async render(data: SalesforceObject, context: VisualizationContext): Promise<string> {
     this.logger.info(`Rendering object: ${data.name}`);
 
     // Find all object files in the workspace

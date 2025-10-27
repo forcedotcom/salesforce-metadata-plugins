@@ -348,7 +348,7 @@
       command: 'savePermissionSet',
       payload: {
         data: permissionSetData,
-        filePath: '',
+        filePath: permissionSetData.filePath,
       },
     });
 

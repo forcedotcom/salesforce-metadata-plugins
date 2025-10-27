@@ -75,8 +75,8 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
 
     // Generate complete HTML for custom editor
     const content = await this.renderer.render(permset, context);
-    const styles = this.renderer.getStyles ? this.renderer.getStyles() : '';
-    const scripts = this.renderer.getScripts ? this.renderer.getScripts() : '';
+    const styles = this.renderer.buildStyles ? this.renderer.buildStyles() : '';
+    const scripts = this.renderer.buildScripts ? this.renderer.buildScripts() : '';
 
     // Build complete HTML document
     const completeHTML = `

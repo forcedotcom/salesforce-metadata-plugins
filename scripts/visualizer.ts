@@ -15,6 +15,8 @@
  *   npm run visualizer object
  *   npm run visualizer flow
  */
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="../src/types/assets.d.ts" />
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -28,12 +30,20 @@ Module.prototype.require = function (this: any, id: string) {
     // Return a minimal vscode mock using absolute path
     return originalRequire.apply(this, [vscodeMockPath]);
   }
+  // Support `?raw` imports used by renderers (template.hbs?raw, styles.css?raw, script.js?raw)
+  if (id.endsWith('?raw')) {
+    const withoutQuery = id.replace('?raw', '');
+    const parentFilename = (this as any).filename as string;
+    const resolved = path.resolve(path.dirname(parentFilename), withoutQuery);
+    const fsContent = fs.readFileSync(resolved, 'utf-8');
+    return fsContent;
+  }
   // eslint-disable-next-line prefer-rest-params
   return originalRequire.apply(this, arguments as any);
 };
 import { exec } from 'child_process';
 import { getAllVisualizers } from '../src/index-visualizer';
-import { VisualizationContext, IMetadataVisualizer } from 'salesforce-metadata-visualizer/sdk';
+import { VisualizationContext, IMetadataVisualizer } from 'salesforce-metadata-visualizer-core/sdk';
 
 // Build visualizer mapping dynamically from plugin metadata
 const plugins = getAllVisualizers();
@@ -66,29 +76,6 @@ for (const plugin of plugins) {
 }
 
 type VisualizerType = keyof typeof VISUALIZERS;
-
-/**
- * Extract external dependencies (CDN scripts, stylesheets) from content HTML
- * Many visualizers include external dependencies in their full HTML that aren't
- * returned by getScripts() (which only returns inline scripts)
- */
-function extractExternalDependencies(content: string): string {
-  const externalDeps: string[] = [];
-
-  // Extract external script tags (those with src attribute)
-  const scriptMatches = content.match(/<script[^>]+src=["'][^"']+["'][^>]*><\/script>/gi) || [];
-  externalDeps.push(...scriptMatches);
-
-  // Extract stylesheet links
-  const linkMatches = content.match(/<link[^>]+rel=["']stylesheet["'][^>]*>/gi) || [];
-  externalDeps.push(...linkMatches);
-
-  // Extract preconnect links (for fonts, etc.)
-  const preconnectMatches = content.match(/<link[^>]+rel=["']preconnect["'][^>]*>/gi) || [];
-  externalDeps.push(...preconnectMatches);
-
-  return externalDeps.join('\n  ');
-}
 
 /**
  * Find the first sample file in the visualizer's sample directory
@@ -161,59 +148,70 @@ async function generateVisualizer(type: VisualizerType, filePath?: string): Prom
     // Render the visualization
     console.log('   Rendering visualization...');
     const content = await visualizer.renderer.render(metadata as any, context);
-    const styles = visualizer.renderer.getStyles ? visualizer.renderer.getStyles() : '';
-    const scripts = visualizer.renderer.getScripts ? visualizer.renderer.getScripts() : '';
+    const styles = visualizer.renderer.buildStyles ? visualizer.renderer.buildStyles() : '';
+    const scripts = visualizer.renderer.buildScripts ? visualizer.renderer.buildScripts() : '';
+    const externalDeps = visualizer.renderer.getExternalDependencies();
 
     // Extract external dependencies by checking if the renderer has a helper with generateHTML()
     // This gets us the full HTML which includes external script/stylesheet dependencies
-    let externalDeps = '';
-    const renderer = visualizer.renderer as any;
-    if (renderer.diagramGenerator?.generateHTML) {
-      // Flow/Object visualizers with diagram generators
-      const fullHTML = renderer.diagramGenerator.generateHTML(metadata, context.fileName || '');
-      externalDeps = extractExternalDependencies(fullHTML);
-    } else if (renderer.erdPanel?.generateHTML) {
-      // Object visualizer with ERD panel
-      const fullHTML = renderer.erdPanel.generateHTML('', [], undefined);
-      externalDeps = extractExternalDependencies(fullHTML);
-    }
+    // Format preconnects
+    const preconnectLinks = externalDeps.preconnects
+      .map(
+        (pc) => `<link rel="preconnect" href="${pc.href}"${pc.crossorigin ? ' crossorigin' : ''}>`
+      )
+      .join('\n    ');
+
+    // Format stylesheets
+    const stylesheetLinks = externalDeps.stylesheets
+      .map((href) => `<link href="${href}" rel="stylesheet">`)
+      .join('\n    ');
+
+    // Format scripts
+    const scriptTags = externalDeps.scripts
+      .map((src) => `<script src="${src}"></script>`)
+      .join('\n    ');
     // Otherwise, no external dependencies needed
 
     // Generate complete HTML with browser-compatible vscode API mock
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${visualizer.metadata.name} - Preview</title>
-  ${externalDeps}
-  <style>${styles}</style>
-</head>
-<body>
-  ${content}
-  <script>
-    // Mock VS Code API for browser preview
-    const vscode = {
-      postMessage: (message) => {
-        console.log('[Preview] VS Code message (mocked):', message);
-      },
-      getState: () => {
-        console.log('[Preview] VS Code getState (mocked)');
-        return {};
-      },
-      setState: (state) => {
-        console.log('[Preview] VS Code setState (mocked):', state);
-      }
-    };
-    
-    // Make it globally available
-    window.acquireVsCodeApi = () => vscode;
-    
-    // Inject the visualizer scripts
-    ${scripts}
-  </script>
-</body>
-</html>`;
+    const html = `
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>${visualizer.metadata.name} - Preview</title>
+        ${preconnectLinks}
+        ${stylesheetLinks}
+        ${scriptTags}
+        <style>
+          ${styles}
+        </style>
+      </head>
+      <body>
+        ${content}
+        <script>
+          // Mock VS Code API for browser preview
+          const vscode = {
+            postMessage: (message) => {
+              console.log('[Preview] VS Code message (mocked):', message);
+            },
+            getState: () => {
+              console.log('[Preview] VS Code getState (mocked)');
+              return {};
+            },
+            setState: (state) => {
+              console.log('[Preview] VS Code setState (mocked):', state);
+            }
+          };
+          
+          // Make it globally available
+          window.acquireVsCodeApi = () => vscode;
+          
+          // Inject the visualizer scripts
+          ${scripts}
+        </script>
+      </body>
+      </html>`;
 
     // Save to preview-output.html
     const outputPath = path.join(__dirname, '..', 'preview-output.html');

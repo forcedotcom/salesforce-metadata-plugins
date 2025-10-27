@@ -116,14 +116,14 @@ export class ObjectRenderer
   /**
    * Get CSS styles for the visualization
    */
-  getStyles(): string {
+  buildStyles(): string {
     return this.erdPanel.getStyles();
   }
 
   /**
    * Get JavaScript for interactivity
    */
-  getScripts(): string {
+  buildScripts(): string {
     // Use stored data from render()
     return this.erdPanel.getScripts(this.currentObjects || [], this.currentHighlightedObject);
   }

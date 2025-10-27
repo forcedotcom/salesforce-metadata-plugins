@@ -13,7 +13,8 @@
     "../src/plugins/flexipage/visualizer/**/*.json",
     "../src/plugins/flow/visualizer/**/*.ts",
     "../src/plugins/object/visualizer/**/*.ts",
-    "../src/plugins/permissionset/visualizer/**/*.ts"
+    "../src/plugins/permissionset/visualizer/**/*.ts",
+    "../src/types/assets.d.ts"
   ],
   "exclude": [
     "../src/plugins/*/expert/**",

@@ -52,11 +52,12 @@
     "url": "https://github.com/salesforce/metadata-viz"
   },
   "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/handlebars": "^4.0.40",
     "@types/jest": "^29.0.0",
     "@types/node": "^18.19.129",
     "@types/vscode": "^1.104.0",
     "@types/xml2js": "^0.4.14",
-    "@eslint/js": "^9.0.0",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^9.0.0",
     "@tony.ganchev/eslint-plugin-header": "^3.1.6",
@@ -74,6 +75,10 @@
   },
   "files": [
     "dist",
-    "README.md"
-  ]
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "handlebars": "^4.7.8"
+  }
 }

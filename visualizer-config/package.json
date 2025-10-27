@@ -6,7 +6,7 @@
   "types": "./dist/index-visualizer.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run copy-assets",
-    "copy-assets": "cp -r ../src/plugins/flexipage/visualizer/assets dist/plugins/flexipage/visualizer/ 2>/dev/null || true",
+    "copy-assets": "for dir in ../src/plugins/*/visualizer/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $(dirname $dir))) && mkdir -p \"dist/plugins/$name/visualizer/\" && cp -r \"$dir\" \"dist/plugins/$name/visualizer/\"; done",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "rm -rf dist",
     "lint": "eslint ../src/plugins/*/visualizer --ext .ts",

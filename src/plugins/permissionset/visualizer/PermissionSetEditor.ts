@@ -38,10 +38,6 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     this.renderer = new PermissionSetRenderer();
   }
 
-  getEditHistory?(filePath: string): Promise<EditHistoryEntry[]> {
-    throw new Error('Method not implemented.');
-  }
-
   /**
    * Check if permission set can be edited
    */

@@ -27,7 +27,10 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
   logger: Logger = new Logger('FlowRenderer');
 
   getActions?(data: SalesforceFlow, context: VisualizationContext): VisualizerActionConfig {
-    throw new Error('Method not implemented.');
+    return {
+      headerActions: [],
+      footerActions: [],
+    };
   }
 
   buildBodyHtml(data: SalesforceFlow, context: VisualizationContext): Promise<string> {

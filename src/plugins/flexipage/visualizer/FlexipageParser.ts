@@ -30,11 +30,10 @@ import {
 export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   logger: Logger = new Logger('FlexipageParser');
 
-  parseMultiple?(filePaths: string[]): Promise<SalesforceFlexipage[]> {
-    throw new Error('Method not implemented.');
-  }
   validate?(data: SalesforceFlexipage): ValidationResult {
-    throw new Error('Method not implemented.');
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /** Parse a Salesforce FlexiPage XML file - main entry point for SDK */

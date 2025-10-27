@@ -27,8 +27,11 @@ import {
 export class ObjectParser implements IMetadataParser<SalesforceObject> {
   readonly xmlParser = new SalesforceXMLParser();
   logger: Logger = new Logger('ObjectParser');
+
   validate?(data: SalesforceObject): ValidationResult {
-    throw new Error('Method not implemented.');
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /**

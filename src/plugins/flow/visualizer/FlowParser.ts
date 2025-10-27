@@ -29,7 +29,9 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   logger: Logger = new Logger('FlowParser');
 
   validate?(data: SalesforceFlow): ValidationResult {
-    throw new Error('Method not implemented.');
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /** Check if a file is a Salesforce Flow file */

@@ -30,14 +30,53 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     this.parser = parser;
   }
 
-  buildBodyHtml(data: SalesforceObject, context: VisualizationContext): Promise<string> {
-    throw new Error('Method not implemented.');
+  async buildBodyHtml(data: SalesforceObject, context: VisualizationContext): Promise<string> {
+    this.logger.info(`Rendering object: ${data.name}`);
+
+    // Find all object files in the workspace
+    const allObjectFiles = await this.findAllObjectFiles(context.workspaceUri);
+
+    let allObjects: SalesforceObject[];
+
+    if (allObjectFiles.length === 0) {
+      // Fallback: if we can't find all objects, just show the current one
+      this.logger.warn('No object files found in workspace, showing only current object');
+      allObjects = [data];
+    } else {
+      // Parse all object files
+      allObjects = await this.parser.parseMultiple(allObjectFiles);
+
+      // Ensure the current object is in the list (in case parsing failed for it)
+      if (!allObjects.find((obj) => obj.name === data.name)) {
+        allObjects.push(data);
+      }
+
+      this.logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
+    }
+
+    const highlightedObject = data.name;
+
+    // Store the data for use by getStyles() and getScripts()
+    this.currentObjects = allObjects;
+    this.currentHighlightedObject = highlightedObject;
+
+    // Generate only the content (no full HTML document)
+    return this.erdPanel.generateContent(allObjects, highlightedObject);
   }
+
   getExternalDependencies(): ExternalDependencies {
-    throw new Error('Method not implemented.');
+    return {
+      preconnects: [],
+      scripts: [],
+      stylesheets: [],
+    } as ExternalDependencies;
   }
+
   getActions?(data: SalesforceObject, context: VisualizationContext): VisualizerActionConfig {
-    throw new Error('Method not implemented.');
+    return {
+      headerActions: [],
+      footerActions: [],
+    };
   }
 
   /**
@@ -78,42 +117,6 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
       this.logger.error('Error finding object files:', error);
       return [];
     }
-  }
-
-  async render(data: SalesforceObject, context: VisualizationContext): Promise<string> {
-    this.logger.info(`Rendering object: ${data.name}`);
-
-    // Find all object files in the workspace
-    const allObjectFiles = await this.findAllObjectFiles(context.workspaceUri);
-
-    let allObjects: SalesforceObject[];
-
-    if (allObjectFiles.length === 0) {
-      // Fallback: if we can't find all objects, just show the current one
-      this.logger.warn('No object files found in workspace, showing only current object');
-      allObjects = [data];
-    } else {
-      // Parse all object files
-      allObjects = await this.parser.parseMultiple(allObjectFiles);
-
-      // Ensure the current object is in the list (in case parsing failed for it)
-      if (!allObjects.find((obj) => obj.name === data.name)) {
-        allObjects.push(data);
-      }
-
-      this.logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
-    }
-
-    const highlightedObject = data.name;
-
-    // Store the data for use by getStyles() and getScripts()
-    this.currentObjects = allObjects;
-    this.currentHighlightedObject = highlightedObject;
-
-    // Generate only the content (no full HTML document)
-    const content = this.erdPanel.generateContent(allObjects, highlightedObject);
-
-    return content;
   }
 
   /**

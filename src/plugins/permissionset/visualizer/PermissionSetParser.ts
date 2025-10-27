@@ -32,10 +32,6 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
   logger: Logger = new Logger('PermissionSetParser');
   readonly xmlParser = new SalesforceXMLParser();
 
-  parseMultiple?(filePaths: string[]): Promise<PermissionSetMetadata[]> {
-    throw new Error('Method not implemented.');
-  }
-
   async parse(filePath: string): Promise<PermissionSetMetadata> {
     this.logger.info(`Parsing permissionset file: ${filePath}`);
 

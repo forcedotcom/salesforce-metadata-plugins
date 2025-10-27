@@ -30,10 +30,14 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
   logger: Logger = new Logger('FlexipageRenderer');
 
   getExternalDependencies(): ExternalDependencies {
-    throw new Error('Method not implemented.');
+    return {
+      preconnects: [],
+      scripts: [],
+      stylesheets: [],
+    } as ExternalDependencies;
   }
   getActions?(data: SalesforceFlexipage, context: VisualizationContext): VisualizerActionConfig {
-    throw new Error('Method not implemented.');
+    return {} as VisualizerActionConfig;
   }
 
   async buildBodyHtml(data: SalesforceFlexipage, context: VisualizationContext): Promise<string> {

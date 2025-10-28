@@ -10,9 +10,13 @@
  * Parses Salesforce .flexipage-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, Logger, ValidationResult } from 'salesforce-metadata-visualizer-core/sdk';
+import {
+  IMetadataParser,
+  Logger,
+  ValidationResult,
+  SalesforceXMLParser,
+} from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
-import * as xml2js from 'xml2js';
 import {
   FlexipageComponent,
   ComponentInstanceProperty,
@@ -29,6 +33,7 @@ import {
 
 export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   logger: Logger = new Logger('FlexipageParser');
+  readonly xmlParser = new SalesforceXMLParser();
 
   validate?(data: SalesforceFlexipage): ValidationResult {
     return {
@@ -51,16 +56,8 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   public async parseFlexipageFile(filePath: string): Promise<SalesforceFlexipage> {
     try {
       const xmlContent = fs.readFileSync(filePath, 'utf-8');
-      const parser = new xml2js.Parser({
-        explicitArray: false,
-        trim: true,
-        normalize: true,
-        attrkey: 'attr',
-        charkey: 'value',
-        explicitCharkey: false,
-      });
-
-      const result = await parser.parseStringPromise(xmlContent);
+      // Use the SDK's XML parser for consistent parsing
+      const result = this.xmlParser.parse(xmlContent);
       const flexi = result.FlexiPage || result.flexipage || result.flexiPage;
       if (!flexi) {
         throw new Error('Invalid FlexiPage XML: Root FlexiPage element not found');

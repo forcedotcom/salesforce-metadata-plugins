@@ -10,9 +10,13 @@
  * Parses Salesforce .flow-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, Logger, ValidationResult } from 'salesforce-metadata-visualizer-core/sdk';
+import {
+  IMetadataParser,
+  Logger,
+  ValidationResult,
+  SalesforceXMLParser,
+} from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
-import * as xml2js from 'xml2js';
 import {
   FlowElement,
   FlowRule,
@@ -22,11 +26,17 @@ import {
   SalesforceFlow,
 } from './types/FlowMetadata';
 
-// NOTE: Flow parser continues to use xml2js directly for its specific XML handling needs
-// (CDATA preprocessing, etc.) rather than the SDK's SalesforceXMLParser
-
 export class FlowParser implements IMetadataParser<SalesforceFlow> {
   logger: Logger = new Logger('FlowParser');
+  readonly xmlParser = new SalesforceXMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    textNodeName: '#text',
+    parseAttributeValue: true,
+    trimValues: true,
+    parseTrueNumberOnly: false, // Keep strings as strings for Flow
+    cdataPropName: '__cdata', // Handle CDATA sections
+  });
 
   validate?(data: SalesforceFlow): ValidationResult {
     return {
@@ -46,11 +56,24 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   }
 
   /**
-   * Preprocess XML to handle HTML content and special characters
-   * Wraps problematic content in CDATA sections to prevent parsing errors
+   * Comprehensive flow XML preprocessing
+   * Combines all flow-specific preprocessing logic in one place
    */
-  private preprocessFieldText(xmlContent: string): string {
-    // List of tags that commonly contain HTML or special characters
+  private preprocessFlowXml(xmlContent: string): string {
+    let processedContent = xmlContent;
+
+    // 1. Handle HTML content in text fields (from SDK flow logic)
+    processedContent = processedContent.replace(
+      /<text>([^<]*<[^>]+>[^<]*)<\/text>/gi,
+      (match, content) => {
+        if (content.includes('<![CDATA[')) {
+          return match; // Already has CDATA
+        }
+        return `<text><![CDATA[${content}]]></text>`;
+      }
+    );
+
+    // 2. Handle problematic tags with HTML or special characters
     const tagsToProtect = [
       'fieldText',
       'errorMessage',
@@ -62,33 +85,23 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       'choiceText',
     ];
 
-    let processedContent = xmlContent;
-
-    // Process each tag type - wrap ALL non-empty content in CDATA
     tagsToProtect.forEach((tagName) => {
-      // Match opening tag, content, closing tag (non-greedy, multiline)
-      // This regex handles tags with or without attributes
       const regex = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'g');
 
       processedContent = processedContent.replace(regex, (match, content) => {
-        // Get the opening tag (with any attributes)
         const openTagMatch = match.match(new RegExp(`<${tagName}(?:\\s[^>]*)?>`));
         const openTag = openTagMatch ? openTagMatch[0] : `<${tagName}>`;
 
-        // Skip if empty or whitespace only
-        if (!content || !content.trim()) {
+        // Skip if empty or already wrapped in CDATA
+        if (
+          !content ||
+          !content.trim() ||
+          (content.trim().startsWith('<![CDATA[') && content.trim().endsWith(']]>'))
+        ) {
           return match;
         }
 
-        // Skip if already wrapped in CDATA
-        if (content.trim().startsWith('<![CDATA[') && content.trim().endsWith(']]>')) {
-          return match;
-        }
-
-        // Always wrap non-empty content in CDATA for these tags
-        // This prevents any XML parsing issues
         try {
-          // Handle any existing ]]> in content
           const escapedContent = content.replace(/\]\]>/g, ']]]]><![CDATA[>');
           return `${openTag}<![CDATA[${escapedContent}]]></${tagName}>`;
         } catch (error) {
@@ -109,24 +122,14 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       console.log('Reading flow file:', filePath);
       let xmlContent = fs.readFileSync(filePath, 'utf-8');
 
-      console.log('Preprocessing XML to wrap problematic content in CDATA...');
-      // Preprocess: Wrap HTML content in fieldText tags with CDATA
-      // This handles HTML tags inside <fieldText> elements
-      xmlContent = this.preprocessFieldText(xmlContent);
+      console.log('Preprocessing XML for Flow-specific content...');
+      // Apply comprehensive Flow-specific preprocessing
+      xmlContent = this.preprocessFlowXml(xmlContent);
 
-      console.log('Parsing XML with xml2js...');
-      // Configure parser with relaxed settings
-      const parser = new xml2js.Parser({
-        explicitArray: false,
-        trim: true,
-        normalize: true,
-        normalizeTags: false,
-        attrkey: 'attr',
-        charkey: 'value',
-        explicitCharkey: false,
-      });
+      console.log('Parsing XML with Flow-configured parser...');
 
-      const result = await parser.parseStringPromise(xmlContent);
+      // Use the flow-configured XML parser
+      const result = this.xmlParser.parse(xmlContent);
       console.log('XML parsed successfully');
 
       const flow = result.Flow;

@@ -59,28 +59,13 @@ export class LwrServerManager implements ILwrServer {
         this.logger.info('Starting LWR server...');
         this.logger.info(`Working directory: ${this.lwrProjectPath}`);
 
-        // Get LWR CLI path from plugins package node_modules
-        // LWR is installed in salesforce-metadata-plugins/node_modules (parent package)
-        const templatePath = this.findLwrTemplate();
-        this.logger.debug(`Template path: ${templatePath}`);
-
-        const pluginsPackageRoot = path.resolve(templatePath, '..', '..', '..', '..');
-        this.logger.debug(`Plugins package root: ${pluginsPackageRoot}`);
-
-        const lwrCliPath = path.join(
-          pluginsPackageRoot,
-          'node_modules',
-          'lwr',
-          'build',
-          'es',
-          'cli',
-          'cli.js'
-        );
+        // Find LWR CLI - try extension first (production), then plugins package (development)
+        const lwrCliPath = this.findLwrCli();
 
         // Check if LWR CLI exists
         if (!fs.existsSync(lwrCliPath)) {
           const error = new Error(
-            `LWR CLI not found at: ${lwrCliPath}. Run: cd visualizer-config && npm install`
+            `LWR CLI not found at: ${lwrCliPath}. Make sure lwr is installed.`
           );
           this.logger.error(error.message);
           reject(error);
@@ -99,6 +84,11 @@ export class LwrServerManager implements ILwrServer {
         let allStdout = '';
         let allStderr = '';
 
+        // Determine node_modules path for NODE_PATH env var
+        const nodeModulesPath = fs.existsSync(path.join(this.extensionPath, 'node_modules'))
+          ? path.join(this.extensionPath, 'node_modules')
+          : path.join(this.lwrProjectPath, 'node_modules');
+
         // Start LWR dev server
         this.lwrProcess = spawn(nodeExecutable, [lwrCliPath, 'dev', '--port', String(this.port)], {
           cwd: this.lwrProjectPath,
@@ -106,7 +96,7 @@ export class LwrServerManager implements ILwrServer {
           env: {
             ...process.env,
             NODE_OPTIONS: '--no-warnings',
-            NODE_PATH: path.join(pluginsPackageRoot, 'node_modules'),
+            NODE_PATH: nodeModulesPath,
           },
         });
 
@@ -265,24 +255,41 @@ export class LwrServerManager implements ILwrServer {
       '.lwr-cache',
     ]);
 
-    // Create symlink to node_modules from parent plugins package
+    // Create symlink to node_modules
+    // Try extension's node_modules first (production), then plugins package (development)
     const nodeModulesLink = path.join(this.lwrProjectPath, 'node_modules');
-    const pluginsPackageRoot = path.resolve(templatePath, '..', '..', '..', '..');
-    const nodeModulesTarget = path.join(pluginsPackageRoot, 'node_modules');
 
-    if (fs.existsSync(nodeModulesTarget) && !fs.existsSync(nodeModulesLink)) {
-      try {
-        // Use junction on Windows, symlink on Unix
-        const linkType = process.platform === 'win32' ? 'junction' : 'dir';
-        fs.symlinkSync(nodeModulesTarget, nodeModulesLink, linkType);
-        this.logger.debug(`Created symlink to node_modules: ${nodeModulesTarget}`);
-      } catch (error) {
-        this.logger.warn('Could not create symlink, copying node_modules...', error);
-        this.copyDirectory(nodeModulesTarget, nodeModulesLink);
+    if (!fs.existsSync(nodeModulesLink)) {
+      // Method 1: Try extension's node_modules (production VSIX)
+      const extensionNodeModules = path.join(this.extensionPath, 'node_modules');
+
+      if (fs.existsSync(extensionNodeModules)) {
+        try {
+          const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+          fs.symlinkSync(extensionNodeModules, nodeModulesLink, linkType);
+          this.logger.debug(`Created symlink to extension node_modules: ${extensionNodeModules}`);
+        } catch (error) {
+          this.logger.warn('Could not create symlink to extension node_modules', error);
+        }
+      } else {
+        // Method 2: Fallback to plugins package (development)
+        const pluginsPackageRoot = path.resolve(templatePath, '..', '..', '..', '..');
+        const pluginsNodeModules = path.join(pluginsPackageRoot, 'node_modules');
+
+        if (fs.existsSync(pluginsNodeModules)) {
+          try {
+            const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+            fs.symlinkSync(pluginsNodeModules, nodeModulesLink, linkType);
+            this.logger.debug(`Created symlink to plugins node_modules: ${pluginsNodeModules}`);
+          } catch (error) {
+            this.logger.warn('Could not create symlink, copying node_modules...', error);
+            this.copyDirectory(pluginsNodeModules, nodeModulesLink);
+          }
+        } else {
+          this.logger.warn('node_modules not found in extension or plugins package');
+          this.logger.warn('LWR dependencies may not be available');
+        }
       }
-    } else if (!fs.existsSync(nodeModulesTarget)) {
-      this.logger.warn(`node_modules not found at: ${nodeModulesTarget}`);
-      this.logger.warn('Please run: cd salesforce-metadata-plugins && npm install');
     }
 
     this.logger.success('LWR project initialized');
@@ -357,6 +364,52 @@ export class LwrServerManager implements ILwrServer {
         );
       }
     }
+  }
+
+  /**
+   * Find LWR CLI - tries extension's node_modules first (production), then plugins package (dev)
+   */
+  private findLwrCli(): string {
+    // Method 1: Try extension's node_modules (production VSIX)
+    const extensionLwrCli = path.join(
+      this.extensionPath,
+      'node_modules',
+      'lwr',
+      'build',
+      'es',
+      'cli',
+      'cli.js'
+    );
+
+    if (fs.existsSync(extensionLwrCli)) {
+      this.logger.debug(`Found LWR CLI in extension: ${extensionLwrCli}`);
+      return extensionLwrCli;
+    }
+
+    // Method 2: Try plugins package node_modules (development)
+    try {
+      const templatePath = this.findLwrTemplate();
+      const pluginsPackageRoot = path.resolve(templatePath, '..', '..', '..', '..');
+      const pluginsLwrCli = path.join(
+        pluginsPackageRoot,
+        'node_modules',
+        'lwr',
+        'build',
+        'es',
+        'cli',
+        'cli.js'
+      );
+
+      if (fs.existsSync(pluginsLwrCli)) {
+        this.logger.debug(`Found LWR CLI in plugins package: ${pluginsLwrCli}`);
+        return pluginsLwrCli;
+      }
+    } catch (error) {
+      this.logger.debug('Could not find LWR in plugins package');
+    }
+
+    // Method 3: Return extension path anyway (will fail with clear error message)
+    return extensionLwrCli;
   }
 
   /**

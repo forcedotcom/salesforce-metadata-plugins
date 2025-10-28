@@ -147,7 +147,7 @@ async function generateVisualizer(type: VisualizerType, filePath?: string): Prom
 
     // Render the visualization
     console.log('   Rendering visualization...');
-    const content = await visualizer.renderer.render(metadata as any, context);
+    const content = await visualizer.renderer.buildBodyHtml(metadata as any, context);
     const styles = visualizer.renderer.buildStyles ? visualizer.renderer.buildStyles() : '';
     const scripts = visualizer.renderer.buildScripts ? visualizer.renderer.buildScripts() : '';
     const externalDeps = visualizer.renderer.getExternalDependencies();

@@ -6,7 +6,7 @@
 
 import * as path from 'path';
 import * as fs from 'fs';
-import { IMetadataParser } from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataParser, Logger } from 'salesforce-metadata-visualizer-core/sdk';
 import { LwcComponent, LwcComponentFiles, LwcComponentMetadata } from '../types/LwcComponent';
 
 /**
@@ -14,6 +14,11 @@ import { LwcComponent, LwcComponentFiles, LwcComponentMetadata } from '../types/
  * Parses LWC component files and metadata
  */
 export class LwcComponentParser implements IMetadataParser<LwcComponent> {
+  readonly logger: Logger;
+
+  constructor() {
+    this.logger = new Logger('LwcComponentParser');
+  }
   /**
    * Parse an LWC component from a file path
    * @param filePath Path to any file in the LWC component directory (js, html, css, etc.)

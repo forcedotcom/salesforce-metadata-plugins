@@ -7,6 +7,7 @@
 import { spawn, execSync, exec, ChildProcess } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as http from 'http';
 import { LwrServerConfig, LwrServerStatus, ILwrServer } from '../types/LwrServer';
 
 /**
@@ -100,6 +101,11 @@ export class LwrServerManager implements ILwrServer {
           },
         });
 
+        this.logger.info(`✓ LWR process spawned with PID: ${this.lwrProcess.pid}`);
+        this.logger.debug(`Command: ${nodeExecutable} ${lwrCliPath} dev --port ${this.port}`);
+        this.logger.debug(`Working directory: ${this.lwrProjectPath}`);
+        this.logger.debug(`NODE_PATH: ${nodeModulesPath}`);
+
         // Handle stdout
         this.lwrProcess.stdout?.on('data', (data: Buffer) => {
           const output = data.toString();
@@ -127,20 +133,28 @@ export class LwrServerManager implements ILwrServer {
         });
 
         // Handle exit
-        this.lwrProcess.on('exit', (code) => {
-          this.logger.error(`[LWR] Process exited with code ${code}`);
-          if (code !== 0 && code !== null) {
-            this.logger.error(`[LWR] Exit was unexpected. Full stderr output:`);
-            this.logger.error(allStderr || '(no stderr output)');
-            this.logger.error(`[LWR] Full stdout output:`);
-            this.logger.error(allStdout || '(no stdout output)');
+        this.lwrProcess.on('exit', (code, signal) => {
+          this.logger.warn(`[LWR] Process exited with code ${code}, signal ${signal}`);
+          this.logger.warn(`[LWR] Was server running? ${this.isServerRunning}`);
 
-            if (!this.isServerRunning) {
-              reject(
-                new Error(`LWR server exited with code ${code}. Check Output panel for details.`)
-              );
-            }
+          // Always log stderr/stdout on exit for debugging
+          if (allStderr) {
+            this.logger.error(`[LWR] stderr output:\n${allStderr}`);
           }
+          if (allStdout) {
+            this.logger.info(`[LWR] stdout output:\n${allStdout}`);
+          }
+          if (!allStderr && !allStdout) {
+            this.logger.warn('[LWR] No output captured from process');
+          }
+
+          // If server wasn't running yet, this is an error
+          if (!this.isServerRunning) {
+            const errorMsg = `LWR server exited prematurely (code ${code}). Check Output panel for details.`;
+            this.logger.error(errorMsg);
+            reject(new Error(errorMsg));
+          }
+
           this.isServerRunning = false;
           this.lwrProcess = null;
         });
@@ -152,12 +166,63 @@ export class LwrServerManager implements ILwrServer {
           reject(error);
         });
 
-        // Timeout (assume success after 30 seconds)
+        // Check if server is responding after 5 seconds (LWR may not output to stdout)
+        this.logger.info('Will check server status in 5 seconds...');
         setTimeout(() => {
-          if (!this.isServerRunning) {
-            this.logger.warn("LWR server start timeout - assuming it's running");
+          void (async () => {
+            this.logger.info(
+              `[5s check] isRunning=${this.isServerRunning}, hasProcess=${!!this.lwrProcess}, killed=${this.lwrProcess?.killed}, pid=${this.lwrProcess?.pid}`
+            );
+
+            if (!this.isServerRunning && this.lwrProcess && !this.lwrProcess.killed) {
+              this.logger.info('Checking if LWR server is responding via HTTP...');
+              try {
+                const checkServer = () =>
+                  new Promise<boolean>((checkResolve) => {
+                    this.logger.debug(`Making HTTP request to http://localhost:${this.port}`);
+                    const req = http.get(`http://localhost:${this.port}`, (res: any) => {
+                      this.logger.info(`✓ LWR server responding with status: ${res.statusCode}`);
+                      checkResolve(res.statusCode === 200 || res.statusCode === 304);
+                    });
+                    req.on('error', (err: Error) => {
+                      this.logger.warn(`HTTP check failed: ${err.message}`);
+                      checkResolve(false);
+                    });
+                    req.setTimeout(2000, () => {
+                      this.logger.warn('HTTP check timeout (2s)');
+                      req.destroy();
+                      checkResolve(false);
+                    });
+                  });
+
+                const isResponding = await checkServer();
+                this.logger.info(`HTTP check result: ${isResponding}`);
+
+                if (isResponding) {
+                  this.isServerRunning = true;
+                  this.logger.success(`✅ LWR Server started on http://localhost:${this.port}`);
+                  resolve(this.port);
+                } else {
+                  this.logger.warn('LWR server not responding yet, waiting longer...');
+                }
+              } catch (error) {
+                this.logger.error('Error during HTTP check:', error as Error);
+              }
+            } else {
+              this.logger.info(`Skipping HTTP check - server already running or process not alive`);
+            }
+          })();
+        }, 5000);
+
+        // Final timeout (30 seconds) - resolve if process still alive
+        setTimeout(() => {
+          if (!this.isServerRunning && this.lwrProcess && !this.lwrProcess.killed) {
+            this.logger.warn("LWR server timeout - assuming it's running");
             this.isServerRunning = true;
             resolve(this.port);
+          } else if (!this.isServerRunning) {
+            this.logger.error('LWR process died before completing startup');
+            reject(new Error('LWR server process terminated unexpectedly'));
           }
         }, 30000);
       } catch (error) {
@@ -370,45 +435,48 @@ export class LwrServerManager implements ILwrServer {
    * Find LWR CLI - tries extension's node_modules first (production), then plugins package (dev)
    */
   private findLwrCli(): string {
+    const lwrRelativePath = path.join('lwr', 'build', 'es', 'cli', 'cli.js');
+
     // Method 1: Try extension's node_modules (production VSIX)
-    const extensionLwrCli = path.join(
-      this.extensionPath,
-      'node_modules',
-      'lwr',
-      'build',
-      'es',
-      'cli',
-      'cli.js'
-    );
+    const extensionLwrCli = path.join(this.extensionPath, 'node_modules', lwrRelativePath);
 
     if (fs.existsSync(extensionLwrCli)) {
       this.logger.debug(`Found LWR CLI in extension: ${extensionLwrCli}`);
       return extensionLwrCli;
     }
 
-    // Method 2: Try plugins package node_modules (development)
+    // Method 2: Try workspace root node_modules (npm workspaces in development)
+    // In development, extension is at workspace/packages/vscode-extension
+    // and npm hoists dependencies to workspace/node_modules
+    const workspaceRootLwrCli = path.join(
+      this.extensionPath,
+      '..',
+      '..',
+      'node_modules',
+      lwrRelativePath
+    );
+
+    if (fs.existsSync(workspaceRootLwrCli)) {
+      this.logger.debug(`Found LWR CLI in workspace root: ${workspaceRootLwrCli}`);
+      return workspaceRootLwrCli;
+    }
+
+    // Method 3: Try plugins package node_modules (should not be used)
     try {
       const templatePath = this.findLwrTemplate();
       const pluginsPackageRoot = path.resolve(templatePath, '..', '..', '..', '..');
-      const pluginsLwrCli = path.join(
-        pluginsPackageRoot,
-        'node_modules',
-        'lwr',
-        'build',
-        'es',
-        'cli',
-        'cli.js'
-      );
+      const pluginsLwrCli = path.join(pluginsPackageRoot, 'node_modules', lwrRelativePath);
 
       if (fs.existsSync(pluginsLwrCli)) {
-        this.logger.debug(`Found LWR CLI in plugins package: ${pluginsLwrCli}`);
+        this.logger.warn(`Using LWR CLI from plugins package: ${pluginsLwrCli}`);
+        this.logger.warn('This may cause module resolution issues in development');
         return pluginsLwrCli;
       }
-    } catch (error) {
+    } catch {
       this.logger.debug('Could not find LWR in plugins package');
     }
 
-    // Method 3: Return extension path anyway (will fail with clear error message)
+    // Method 4: Return extension path anyway (will fail with clear error message)
     return extensionLwrCli;
   }
 

@@ -5,9 +5,10 @@
  **/
 
 import {
-  BaseRenderer,
   VisualizationContext,
   ExternalDependencies,
+  IMetadataRenderer,
+  Logger,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { LwcComponent } from '../types/LwcComponent';
 
@@ -15,18 +16,19 @@ import { LwcComponent } from '../types/LwcComponent';
  * Renderer for LWC Component previews
  * Generates HTML with an iframe that loads the component from LWR server
  */
-export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
+export class LwcPreviewRenderer implements IMetadataRenderer<LwcComponent> {
+  readonly logger: Logger;
   private visualizer: any; // Reference to LwcComponentVisualizer for calling preparePreview
 
   constructor(visualizer?: any) {
-    super('LwcPreviewRenderer');
+    this.logger = new Logger('LwcPreviewRenderer');
     this.visualizer = visualizer;
   }
 
   /**
    * Build the body HTML (required by IMetadataRenderer)
    */
-  async buildBodyHtml(data: LwcComponent, context: VisualizationContext): Promise<string> {
+  async buildBodyHtml(data: LwcComponent, _context: VisualizationContext): Promise<string> {
     // Prepare the preview (start LWR server, sync component) if not already done
     if (this.visualizer && !data.previewUrl) {
       this.logger.info('Preview URL not set, preparing preview...');
@@ -82,11 +84,6 @@ export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
 
   <!-- Preview Container -->
   <div class="preview-container">
-    <div class="loading-overlay" id="loading-overlay">
-      <div class="spinner"></div>
-      <div class="loading-text">Loading component preview...</div>
-    </div>
-    
     ${
       previewUrl
         ? `<iframe 
@@ -213,39 +210,6 @@ export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
       background-color: #fff;
     }
 
-    .loading-overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background-color: var(--vscode-editor-background);
-      z-index: 10;
-    }
-
-    .loading-overlay.hidden {
-      display: none;
-    }
-
-    .spinner {
-      width: 40px;
-      height: 40px;
-      border: 3px solid var(--vscode-progressBar-background);
-      border-top-color: var(--vscode-focusBorder);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-
-    .loading-text {
-      margin-top: 16px;
-      font-size: 14px;
-      color: var(--vscode-descriptionForeground);
-    }
-
     .error-message {
       color: var(--vscode-errorForeground);
       padding: 16px;
@@ -275,12 +239,6 @@ export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
       margin: 8px 0;
       line-height: 1.5;
     }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
     `;
   }
 
@@ -292,7 +250,6 @@ export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
     const vscode = acquireVsCodeApi();
     const statusBadge = document.getElementById('status-badge');
     const statusText = document.getElementById('status-text');
-    const loadingOverlay = document.getElementById('loading-overlay');
     const previewIframe = document.getElementById('preview-iframe');
     const refreshBtn = document.getElementById('refresh-btn');
     const openBrowserBtn = document.getElementById('open-browser-btn');
@@ -306,23 +263,22 @@ export class LwcPreviewRenderer extends BaseRenderer<LwcComponent> {
     // Handle iframe load
     if (previewIframe) {
       previewIframe.addEventListener('load', function() {
-        loadingOverlay.classList.add('hidden');
         updateStatus('ready', 'Ready');
       });
 
       previewIframe.addEventListener('error', function() {
-        loadingOverlay.classList.add('hidden');
         updateStatus('error', 'Error');
       });
+      
+      // Assume ready immediately (no loading overlay)
+      updateStatus('ready', 'Ready');
     } else {
-      loadingOverlay.classList.add('hidden');
       updateStatus('error', 'No Preview URL');
     }
 
     // Refresh button
     refreshBtn.addEventListener('click', function() {
       updateStatus('loading', 'Refreshing...');
-      loadingOverlay.classList.remove('hidden');
       
       vscode.postMessage({
         command: 'refresh',

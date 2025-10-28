@@ -12,9 +12,10 @@
 
 import {
   IMetadataRenderer,
-  BaseRenderer,
   VisualizationContext,
   ExternalDependencies,
+  Logger,
+  VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
@@ -22,12 +23,14 @@ import templateSource from './webview/template.hbs?raw';
 import styles from './webview/styles.css?raw';
 import script from './webview/script.js?raw';
 
-export class FlowRenderer
-  extends BaseRenderer<SalesforceFlow>
-  implements IMetadataRenderer<SalesforceFlow>
-{
-  constructor() {
-    super('FlowRenderer');
+export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
+  logger: Logger = new Logger('FlowRenderer');
+
+  getActions?(data: SalesforceFlow, context: VisualizationContext): VisualizerActionConfig {
+    return {
+      headerActions: [],
+      footerActions: [],
+    };
   }
 
   buildBodyHtml(data: SalesforceFlow, context: VisualizationContext): Promise<string> {

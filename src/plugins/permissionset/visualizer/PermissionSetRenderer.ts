@@ -4,9 +4,10 @@
  * Licensed under the MIT License.
  **/
 import {
-  BaseRenderer,
+  ExternalDependencies,
+  IMetadataRenderer,
+  Logger,
   VisualizationContext,
-  RenderOptions,
   VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
@@ -20,18 +21,23 @@ import webviewScript from './webview/script.js?raw';
  *
  * Owned by: PermissionSet Team
  */
-export class PermissionSetRenderer extends BaseRenderer<PermissionSetMetadata> {
+export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMetadata> {
+  readonly logger: Logger;
   private currentData?: PermissionSetMetadata;
 
   constructor() {
-    super('PermissionSetRenderer');
+    this.logger = new Logger('PermissionSetRenderer');
   }
 
-  async buildBodyHtml(
-    data: PermissionSetMetadata,
-    context: VisualizationContext,
-    options?: RenderOptions
-  ): Promise<string> {
+  getExternalDependencies(): ExternalDependencies {
+    return {
+      preconnects: [],
+      scripts: [],
+      stylesheets: [],
+    } as ExternalDependencies;
+  }
+
+  async buildBodyHtml(data: PermissionSetMetadata, context: VisualizationContext): Promise<string> {
     this.logger.info(`Rendering permission set: ${data.name}`);
 
     // Keep current data for scripts

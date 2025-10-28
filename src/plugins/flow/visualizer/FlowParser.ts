@@ -10,7 +10,7 @@
  * Parses Salesforce .flow-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataParser, Logger, ValidationResult } from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
 import * as xml2js from 'xml2js';
 import {
@@ -25,12 +25,13 @@ import {
 // NOTE: Flow parser continues to use xml2js directly for its specific XML handling needs
 // (CDATA preprocessing, etc.) rather than the SDK's SalesforceXMLParser
 
-export class FlowParser
-  extends BaseParser<SalesforceFlow>
-  implements IMetadataParser<SalesforceFlow>
-{
-  constructor() {
-    super('FlowParser');
+export class FlowParser implements IMetadataParser<SalesforceFlow> {
+  logger: Logger = new Logger('FlowParser');
+
+  validate?(data: SalesforceFlow): ValidationResult {
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /** Check if a file is a Salesforce Flow file */

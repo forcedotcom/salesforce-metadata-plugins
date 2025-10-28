@@ -10,7 +10,12 @@
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer-core/sdk';
+import {
+  IMetadataParser,
+  Logger,
+  SalesforceXMLParser,
+  ValidationResult,
+} from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -19,12 +24,14 @@ import {
   SalesforceRelationship,
 } from './types/SalesforceObjectMetadata';
 
-export class ObjectParser
-  extends BaseParser<SalesforceObject>
-  implements IMetadataParser<SalesforceObject>
-{
-  constructor() {
-    super('ObjectParser');
+export class ObjectParser implements IMetadataParser<SalesforceObject> {
+  readonly xmlParser = new SalesforceXMLParser();
+  logger: Logger = new Logger('ObjectParser');
+
+  validate?(data: SalesforceObject): ValidationResult {
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /**

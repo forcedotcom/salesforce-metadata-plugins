@@ -1,6 +1,4 @@
 (function () {
-  // Get VS Code API
-  const vscode = acquireVsCodeApi();
 
   // Permission set data
   let permissionSetData = window.permissionSet || {};

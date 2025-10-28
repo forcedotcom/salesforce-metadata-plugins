@@ -12,9 +12,10 @@
 
 import {
   IMetadataRenderer,
-  BaseRenderer,
   VisualizationContext,
-  RenderOptions,
+  ExternalDependencies,
+  Logger,
+  VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as Handlebars from 'handlebars';
@@ -23,22 +24,23 @@ import styles from './webview/styles.css?raw';
 import webviewScript from './webview/script.js?raw';
 import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 
-export class FlexipageRenderer
-  extends BaseRenderer<SalesforceFlexipage>
-  implements IMetadataRenderer<SalesforceFlexipage>
-{
+export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage> {
   private currentGridConfig?: Record<string, any>;
   private currentSupportedCodes?: string[];
+  logger: Logger = new Logger('FlexipageRenderer');
 
-  constructor() {
-    super('FlexipageRenderer');
+  getExternalDependencies(): ExternalDependencies {
+    return {
+      preconnects: [],
+      scripts: [],
+      stylesheets: [],
+    } as ExternalDependencies;
+  }
+  getActions?(data: SalesforceFlexipage, context: VisualizationContext): VisualizerActionConfig {
+    return {} as VisualizerActionConfig;
   }
 
-  async buildBodyHtml(
-    data: SalesforceFlexipage,
-    context: VisualizationContext,
-    options?: RenderOptions
-  ): Promise<string> {
+  async buildBodyHtml(data: SalesforceFlexipage, context: VisualizationContext): Promise<string> {
     this.logger.info(`Rendering flexipage: ${data.metadata.label}`);
 
     const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';

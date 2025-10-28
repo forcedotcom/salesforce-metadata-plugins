@@ -10,7 +10,7 @@
  * Parses Salesforce .flexipage-meta.xml files into structured metadata.
  */
 
-import { IMetadataParser, BaseParser } from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataParser, Logger, ValidationResult } from 'salesforce-metadata-visualizer-core/sdk';
 import * as fs from 'fs';
 import * as xml2js from 'xml2js';
 import {
@@ -27,12 +27,13 @@ import {
   FlexipageVisibility,
 } from './types/FlexipageMetadata';
 
-export class FlexipageParser
-  extends BaseParser<SalesforceFlexipage>
-  implements IMetadataParser<SalesforceFlexipage>
-{
-  constructor() {
-    super('FlexipageParser');
+export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
+  logger: Logger = new Logger('FlexipageParser');
+
+  validate?(data: SalesforceFlexipage): ValidationResult {
+    return {
+      valid: true,
+    } as ValidationResult;
   }
 
   /** Parse a Salesforce FlexiPage XML file - main entry point for SDK */

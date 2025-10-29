@@ -10,6 +10,7 @@ import { FlowVisualizer } from './plugins/flow/visualizer/FlowVisualizer';
 import { ObjectVisualizer } from './plugins/object/visualizer/ObjectVisualizer';
 import { PermissionSetVisualizer } from './plugins/permissionset/visualizer/PermissionSetVisualizer';
 import { LwcComponentVisualizer } from './plugins/lwc';
+import { ReactComponentVisualizer } from './plugins/react';
 
 // Export all visualizers
 export { FlexipageVisualizer } from './plugins/flexipage/visualizer/FlexipageVisualizer';
@@ -17,6 +18,7 @@ export { FlowVisualizer } from './plugins/flow/visualizer/FlowVisualizer';
 export { ObjectVisualizer } from './plugins/object/visualizer/ObjectVisualizer';
 export { PermissionSetVisualizer } from './plugins/permissionset/visualizer/PermissionSetVisualizer';
 export { LwcComponentVisualizer } from './plugins/lwc';
+export { ReactComponentVisualizer } from './plugins/react';
 
 // Export parsers
 export { FlexipageParser } from './plugins/flexipage/visualizer/FlexipageParser';
@@ -36,6 +38,7 @@ export type { FlowMetadata } from './plugins/flow/visualizer/types/FlowMetadata'
 export type { SalesforceObject } from './plugins/object/visualizer/types/SalesforceObject';
 export type { PermissionSetMetadata } from './plugins/permissionset/visualizer/types/PermissionSetMetadata';
 export type { LwcComponent } from './plugins/lwc';
+export type { ReactComponent } from './plugins/react';
 
 // Convenience function to get all visualizers
 export function getAllVisualizers() {
@@ -45,5 +48,6 @@ export function getAllVisualizers() {
     new ObjectVisualizer(),
     new PermissionSetVisualizer(),
     new LwcComponentVisualizer(),
+    new ReactComponentVisualizer(),
   ];
 }

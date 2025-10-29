@@ -1,0 +1,38 @@
+<div class="react-preview-container">
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <div class="status-indicator" id="status-indicator">
+      <span class="status-dot"></span>
+      <span class="status-text">Connecting...</span>
+    </div>
+    <div class="file-info">
+      <span class="file-name">{{fileName}}</span>
+    </div>
+    <div class="actions">
+      <button id="refresh-btn" class="action-btn" title="Refresh">
+        🔄
+      </button>
+    </div>
+  </div>
+
+  <!-- Preview Iframe -->
+  <div class="preview-frame-container">
+    <iframe 
+      id="preview-frame" 
+      src="{{devServerUrl}}"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+    ></iframe>
+  </div>
+
+  <!-- Error Message -->
+  <div class="error-message" id="error-message" style="display: none;">
+    <div class="error-icon">⚠️</div>
+    <div class="error-content">
+      <h3>Dev Server Not Running</h3>
+      <p>Please start your React dev server:</p>
+      <code>npm run dev</code>
+      <p>Expected URL: <strong>{{devServerUrl}}</strong></p>
+    </div>
+  </div>
+</div>
+

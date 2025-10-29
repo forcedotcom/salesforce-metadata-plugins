@@ -15,6 +15,7 @@
     "../src/plugins/object/visualizer/**/*.ts",
     "../src/plugins/permissionset/visualizer/**/*.ts",
     "../src/plugins/lwc/**/*.ts",
+    "../src/plugins/react/**/*.ts",
     "../src/utils/**/*.ts",
     "../src/types/assets.d.ts"
   ],

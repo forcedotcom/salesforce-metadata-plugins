@@ -5,32 +5,16 @@
  **/
 
 /**
- * LWC Preview Plugin
+ * LWC Plugin
  *
- * This module exports all LWC preview plugin components.
- * Maintained by the LWC Preview Team.
+ * This module provides multiple modes for working with Lightning Web Components:
+ * - Preview: Live preview using LWR server
+ * - Visualizer: Static visualization (future)
+ * - Expert: Expert mode with AI assistance (future)
+ *
+ * Maintained by the LWC Plugin Team.
  */
 
-// Main visualizer
-export { LwcComponentVisualizer } from './visualizer/LwcComponentVisualizer';
-
-// Parser and renderer
-export { LwcComponentParser } from './parser/LwcComponentParser';
-export { LwcPreviewRenderer } from './renderer/LwcPreviewRenderer';
-
-// Server components
-export { LwrServerManager } from './server/LwrServerManager';
-export { ComponentSyncService } from './server/ComponentSyncService';
-export type { ComponentSyncConfig } from './server/ComponentSyncService';
-
-// Types
-export type {
-  LwcComponent,
-  LwcComponentFiles,
-  LwcComponentMetadata,
-  LwcComponentTarget,
-  LwcTargetConfig,
-  LwcProperty,
-} from './types/LwcComponent';
-
-export type { LwrServerConfig, LwrServerStatus, ILwrServer } from './types/LwrServer';
+// Export preview mode (current implementation)
+// Note: Types are also exported from preview
+export * from './preview';

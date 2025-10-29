@@ -19,7 +19,10 @@
   "devDependencies": {
     "@types/vscode": "^1.104.0",
     "typescript": "^5.0.0",
-    "eslint": "^9.0.0"
+    "eslint": "^9.0.0",
+    "lwr": "^0.18.3",
+    "@lwrjs/router": "^0.18.3",
+    "lightning-base-components": "^1.27.2-alpha"
   },
   "peerDependencies": {
     "salesforce-metadata-visualizer-core": "^1.0.0",

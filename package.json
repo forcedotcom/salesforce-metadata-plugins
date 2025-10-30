@@ -8,13 +8,13 @@
     "node": ">=18.0.0"
   },
   "workspaces": [
-    "visualizer-config",
-    "expert-config"
+    "packages/visualizer",
+    "packages/expert"
   ],
   "scripts": {
     "build": "npm run build --workspaces",
-    "build:visualizer": "npm run build --workspace=visualizer-config",
-    "build:expert": "npm run build --workspace=expert-config",
+    "build:visualizer": "npm run build --workspace=packages/visualizer",
+    "build:expert": "npm run build --workspace=packages/expert",
     "watch": "npm run watch --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "prepublishOnly": "npm run lint && npm run test && npm run build",

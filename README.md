@@ -116,14 +116,14 @@ npm run watch
 ```bash
 # In the extension repository
 cd ../salesforce-metadata-visualizer
-npm link ../salesforce-metadata-visualizer-plugins/visualizer-config
+npm link ../salesforce-metadata-visualizer-plugins/packages/visualizer
 ```
 
 #### Expert Package
 
 ```bash
 # In your AI/MCP project
-npm link ../salesforce-metadata-visualizer-plugins/expert-config
+npm link ../salesforce-metadata-visualizer-plugins/packages/expert
 ```
 
 ### Project Structure
@@ -133,12 +133,12 @@ salesforce-metadata-plugins/
 ├── package.json                    # Root workspace manager
 ├── tsconfig.base.json              # Base TypeScript config
 │
-├── visualizer-config/              # Visualizer build config
+├── packages/visualizer/              # Visualizer build config
 │   ├── package.json               # VS Code dependencies
 │   ├── tsconfig.json              # Compiles visualizer code
 │   └── dist/                      # Build output
 │
-├── expert-config/                  # Expert/AI build config
+├── packages/expert/                  # Expert/AI build config
 │   ├── package.json               # AI SDK dependencies (MCP, etc.)
 │   ├── tsconfig.json              # Compiles expert code
 │   └── dist/                      # Build output

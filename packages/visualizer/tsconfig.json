@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "../../src",
+    "composite": true,
+    "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
+    "types": ["vscode", "node"]
+  },
+  "include": [
+    "../../src/index-visualizer.ts",
+    "../../src/plugins/flexipage/visualizer/**/*.ts",
+    "../../src/plugins/flexipage/visualizer/**/*.json",
+    "../../src/plugins/flow/visualizer/**/*.ts",
+    "../../src/plugins/object/visualizer/**/*.ts",
+    "../../src/plugins/permissionset/visualizer/**/*.ts",
+    "../../src/plugins/lwc/**/*.ts",
+    "../../src/plugins/react/**/*.ts",
+    "../../src/utils/**/*.ts",
+    "../../src/types/assets.d.ts"
+  ],
+  "exclude": [
+    "../../src/plugins/*/expert/**",
+    "../../src/plugins/**/visualizer/__tests__/**",
+    "../../src/**/*.test.ts",
+    "../../src/**/*.spec.ts"
+  ]
+}

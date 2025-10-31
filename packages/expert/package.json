@@ -8,8 +8,8 @@
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "rm -rf dist",
-    "lint": "eslint ../src/*/expert --ext .ts",
-    "lint:fix": "eslint ../src/*/expert --ext .ts --fix",
+    "lint": "eslint ../../src/*/expert --ext .ts",
+    "lint:fix": "eslint ../../src/*/expert --ext .ts --fix",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

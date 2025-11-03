@@ -42,7 +42,7 @@ Module.prototype.require = function (this: any, id: string) {
   return originalRequire.apply(this, arguments as any);
 };
 import { exec } from 'child_process';
-import { getAllVisualizers } from '../src/index-visualizer';
+import { getAllVisualizers } from '../packages/visualizer/src/index';
 import { VisualizationContext, IMetadataVisualizer } from 'salesforce-metadata-visualizer-core/sdk';
 
 // Build visualizer mapping dynamically from plugin metadata

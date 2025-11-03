@@ -14,14 +14,12 @@
  * @author Flow Team
  */
 
-import * as vscode from 'vscode';
 import {
   BaseVisualizer,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-  VisualizerAction,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
 import { SalesforceFlow } from './types/FlowMetadata';

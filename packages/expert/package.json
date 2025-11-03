@@ -2,14 +2,13 @@
   "name": "salesforce-metadata-plugins-expert",
   "version": "1.0.0",
   "description": "Expert/AI tools for Salesforce metadata",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/index/expert.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "rm -rf dist",
-    "lint": "eslint ../../src/*/expert --ext .ts",
-    "lint:fix": "eslint ../../src/*/expert --ext .ts --fix",
+    "lint": "eslint '../../src/plugins/*/expert/**/*.ts'",
+    "lint:fix": "eslint '../../src/plugins/*/expert/**/*.ts' --fix",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

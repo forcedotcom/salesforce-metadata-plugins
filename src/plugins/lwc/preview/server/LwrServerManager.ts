@@ -373,7 +373,7 @@ export class LwrServerManager implements ILwrServer {
       const pluginsPackagePath = require.resolve('salesforce-metadata-plugins-visualizer');
       this.logger.debug(`Plugins package resolved to: ${pluginsPackagePath}`);
 
-      // pluginsPackagePath will be: .../packages/visualizer/dist/index-visualizer.js
+      // pluginsPackagePath will be: .../packages/visualizer/dist/packages/visualizer/src/index.js
       // We need: .../src/plugins/lwc/lwr-template
       let packageRoot = path.dirname(pluginsPackagePath); // .../packages/visualizer/dist
 

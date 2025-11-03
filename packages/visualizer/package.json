@@ -2,15 +2,15 @@
   "name": "salesforce-metadata-plugins-visualizer",
   "version": "1.0.0",
   "description": "Visualizer implementations for Salesforce metadata",
-  "main": "./dist/index-visualizer.js",
-  "types": "./dist/index-visualizer.d.ts",
+  "main": "./dist/packages/visualizer/src/index.js",
+  "types": "./dist/packages/visualizer/src/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run copy-assets",
-    "copy-assets": "for dir in ../../src/plugins/*/visualizer/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $(dirname $dir))) && mkdir -p \"dist/plugins/$name/visualizer/\" && cp -r \"$dir\" \"dist/plugins/$name/visualizer/\"; done && for dir in ../../src/plugins/*/preview/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $(dirname $dir))) && mkdir -p \"dist/plugins/$name/preview/\" && cp -r \"$dir\" \"dist/plugins/$name/preview/\"; done",
+    "copy-assets": "for dir in ../../src/plugins/*/visualizer/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $(dirname $dir))) && mkdir -p \"dist/src/plugins/$name/visualizer/\" && cp -r \"$dir\" \"dist/src/plugins/$name/visualizer/\"; done && for dir in ../../src/plugins/*/preview/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $(dirname $dir))) && mkdir -p \"dist/src/plugins/$name/preview/\" && cp -r \"$dir\" \"dist/src/plugins/$name/preview/\"; done",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "rm -rf dist",
-    "lint": "eslint ../../src/plugins/*/visualizer --ext .ts",
-    "lint:fix": "eslint ../../src/plugins/*/visualizer --ext .ts --fix",
+    "lint": "eslint '../../src/plugins/*/visualizer/**/*.ts' '../../src/plugins/*/preview/**/*.ts' 'src/**/*.ts'",
+    "lint:fix": "eslint '../../src/plugins/*/visualizer/**/*.ts' '../../src/plugins/*/preview/**/*.ts' 'src/**/*.ts' --fix",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

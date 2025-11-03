@@ -2,20 +2,17 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "../../src",
-    "composite": true,
-    "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
-    "types": ["vscode", "node"]
+    "rootDir": "../../",
+    "types": ["vscode", "node"],
+    "declaration": true,
+    "declarationMap": true
   },
   "include": [
-    "../../src/index-visualizer.ts",
-    "../../src/plugins/flexipage/visualizer/**/*.ts",
-    "../../src/plugins/flexipage/visualizer/**/*.json",
-    "../../src/plugins/flow/visualizer/**/*.ts",
-    "../../src/plugins/object/visualizer/**/*.ts",
-    "../../src/plugins/permissionset/visualizer/**/*.ts",
-    "../../src/plugins/lwc/**/*.ts",
-    "../../src/plugins/react/**/*.ts",
+    "src/index.ts",
+    "../../src/plugins/*/index.ts",
+    "../../src/plugins/*/visualizer/**/*.ts",
+    "../../src/plugins/*/visualizer/**/*.json",
+    "../../src/plugins/*/preview/**/*.ts",
     "../../src/utils/**/*.ts",
     "../../src/types/assets.d.ts"
   ],

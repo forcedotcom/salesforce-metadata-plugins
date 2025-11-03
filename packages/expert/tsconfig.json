@@ -3,20 +3,17 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "../../src",
-    "composite": true,
-    "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
     "types": ["node"]
   },
   "include": [
-    "../../src/plugins/flexipage/expert/**/*",
-    "../../src/plugins/flow/expert/**/*",
-    "../../src/plugins/object/expert/**/*",
-    "../../src/plugins/permissionset/expert/**/*"
+    "../../src/index/expert.ts",
+    "../../src/plugins/*/expert/**/*.ts"
   ],
   "exclude": [
-    "../../src/plugins/*/visualizer/**/*",
-    "**/__tests__/**/*",
-    "**/*.test.ts",
-    "**/*.spec.ts"
+    "../../src/plugins/*/visualizer/**",
+    "../../src/plugins/*/preview/**",
+    "../../src/plugins/**/expert/__tests__/**",
+    "../../src/**/*.test.ts",
+    "../../src/**/*.spec.ts"
   ]
 }

@@ -188,7 +188,7 @@ Each metadata plugin (visualizer + expert) is owned by a specific team.
    - `expert/<Type>Tools.ts` - AI tools and MCP endpoints
    - `expert/<Type>Prompts.ts` - AI prompts and knowledge base
    - `expert/__tests__/` - Unit tests
-4. Export in `src/index-visualizer.ts` (for visualizers) and `src/index-expert.ts` (for experts)
+4. Export in `packages/visualizer/src/index.ts` (for visualizers) and `src/index/expert.ts` (for experts)
 5. Update README with new metadata type
 
 ## Contributing

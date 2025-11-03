@@ -4,7 +4,7 @@
  * Licensed under the MIT License.
  **/
 
-import { ChildProcess } from 'child_process';
+import { ChildProcess as _ChildProcess } from 'child_process';
 
 /**
  * LWR Server configuration

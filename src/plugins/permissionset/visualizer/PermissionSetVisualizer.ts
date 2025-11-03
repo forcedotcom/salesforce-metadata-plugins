@@ -3,7 +3,6 @@
  * All rights reserved.
  * Licensed under the MIT License.
  **/
-import * as vscode from 'vscode';
 import {
   BaseVisualizer,
   PluginMetadata,
@@ -75,11 +74,9 @@ export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadat
 
     try {
       await this.editor.applyChanges(payload.filePath, payload.data);
-      vscode.window.showInformationMessage('✅ Permission set saved successfully');
       return { success: true, command: 'saveDone' };
     } catch (error) {
       this.logger.error('Error saving permission set:', error);
-      vscode.window.showErrorMessage(`❌ Failed to save permission set: ${error}`);
       return { success: false, command: 'saveError', error: String(error) };
     }
   }

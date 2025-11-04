@@ -11,7 +11,7 @@
   ],
   "exclude": [
     "../../src/plugins/*/visualizer/**",
-    "../../src/plugins/*/preview/**",
+    "../../src/plugins/*/previewer/**",
     "../../src/plugins/**/expert/__tests__/**",
     "../../src/**/*.test.ts",
     "../../src/**/*.spec.ts"

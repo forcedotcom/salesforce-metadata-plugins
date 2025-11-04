@@ -4,21 +4,29 @@
  * Licensed under the MIT License.
  **/
 
-// Import visualizers for use in getAllVisualizers function
+/**
+ * Visualizer Plugins Package
+ *
+ * This package exports only visualization plugins (static visualization).
+ * Preview plugins are exported from the previewer package.
+ *
+ * Manual Export Pattern:
+ * - Each visualization plugin is manually imported and exported
+ * - All visualization plugins are instantiated in getAllVisualizers()
+ * - Teams maintain their own plugin exports in their folders
+ */
+
+// Import visualization plugins (static visualization only)
 import { FlexipageVisualizer } from '../../../src/plugins/flexipage/visualizer/FlexipageVisualizer';
 import { FlowVisualizer } from '../../../src/plugins/flow/visualizer/FlowVisualizer';
 import { ObjectVisualizer } from '../../../src/plugins/object/visualizer/ObjectVisualizer';
 import { PermissionSetVisualizer } from '../../../src/plugins/permissionset/visualizer/PermissionSetVisualizer';
-// LwcComponentVisualizer is kept in src/plugins/lwc but not exported/enabled in visualizer package
-import { ReactComponentVisualizer } from '../../../src/plugins/react';
 
-// Export all visualizers
+// Export visualization plugins
 export { FlexipageVisualizer } from '../../../src/plugins/flexipage/visualizer/FlexipageVisualizer';
 export { FlowVisualizer } from '../../../src/plugins/flow/visualizer/FlowVisualizer';
 export { ObjectVisualizer } from '../../../src/plugins/object/visualizer/ObjectVisualizer';
 export { PermissionSetVisualizer } from '../../../src/plugins/permissionset/visualizer/PermissionSetVisualizer';
-// export { LwcComponentVisualizer } from '../../../src/plugins/lwc'; // Disabled - kept in codebase but not enabled
-export { ReactComponentVisualizer } from '../../../src/plugins/react';
 
 // Export parsers
 export { FlexipageParser } from '../../../src/plugins/flexipage/visualizer/FlexipageParser';
@@ -37,17 +45,23 @@ export type { FlexipageMetadata } from '../../../src/plugins/flexipage/visualize
 export type { FlowMetadata } from '../../../src/plugins/flow/visualizer/types/FlowMetadata';
 export type { SalesforceObject } from '../../../src/plugins/object/visualizer/types/SalesforceObject';
 export type { PermissionSetMetadata } from '../../../src/plugins/permissionset/visualizer/types/PermissionSetMetadata';
-// export type { LwcComponent } from '../../../src/plugins/lwc'; // Disabled - kept in codebase but not enabled
-export type { ReactComponent } from '../../../src/plugins/react';
 
-// Convenience function to get all visualizers
-export function getAllVisualizers() {
+// Import types for function signature
+import { IVisualizationPlugin } from 'salesforce-metadata-visualizer-core/sdk';
+
+/**
+ * Get all visualization plugins
+ *
+ * Returns instances of all visualization plugins (static visualization only).
+ * Preview plugins are exported from the previewer package.
+ *
+ * @returns Array of visualization plugin instances
+ */
+export function getAllVisualizers(): IVisualizationPlugin[] {
   return [
     new FlexipageVisualizer(),
     new FlowVisualizer(),
     new ObjectVisualizer(),
     new PermissionSetVisualizer(),
-    // new LwcComponentVisualizer(), // Disabled - LWC code kept in src/plugins/lwc but not enabled
-    new ReactComponentVisualizer(),
   ];
 }

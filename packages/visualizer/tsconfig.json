@@ -9,10 +9,8 @@
   },
   "include": [
     "src/index.ts",
-    "../../src/plugins/*/index.ts",
     "../../src/plugins/*/visualizer/**/*.ts",
     "../../src/plugins/*/visualizer/**/*.json",
-    "../../src/plugins/*/preview/**/*.ts",
     "../../src/utils/**/*.ts",
     "../../src/types/assets.d.ts"
   ],

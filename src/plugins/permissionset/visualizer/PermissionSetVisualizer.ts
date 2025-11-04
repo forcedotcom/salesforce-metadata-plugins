@@ -4,7 +4,7 @@
  * Licensed under the MIT License.
  **/
 import {
-  BaseVisualizer,
+  BaseVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
@@ -28,7 +28,7 @@ import { PermissionSetMetadata } from './types/PermissionSetMetadata';
  *
  * @author PermissionSet Team
  */
-export class PermissionSetVisualizer extends BaseVisualizer<PermissionSetMetadata> {
+export class PermissionSetVisualizer extends BaseVisualizationPlugin<PermissionSetMetadata> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.permissionset',
     name: 'Salesforce PermissionSet Visualizer',

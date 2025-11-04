@@ -13,7 +13,7 @@ import {
   ExternalDependencies,
   IMetadataRenderer,
   Logger,
-  VisualizationContext,
+  PluginContext,
   VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
@@ -30,7 +30,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     this.parser = parser;
   }
 
-  async buildBodyHtml(data: SalesforceObject, context: VisualizationContext): Promise<string> {
+  async buildBodyHtml(data: SalesforceObject, context: PluginContext): Promise<string> {
     this.logger.info(`Rendering object: ${data.name}`);
 
     // Find all object files in the workspace
@@ -72,7 +72,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     } as ExternalDependencies;
   }
 
-  getActions?(data: SalesforceObject, context: VisualizationContext): VisualizerActionConfig {
+  getActions?(data: SalesforceObject, context: PluginContext): VisualizerActionConfig {
     return {
       headerActions: [],
       footerActions: [],

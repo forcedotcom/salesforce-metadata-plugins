@@ -7,7 +7,7 @@ import {
   ExternalDependencies,
   IMetadataRenderer,
   Logger,
-  VisualizationContext,
+  PluginContext,
   VisualizerActionConfig,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
@@ -37,7 +37,7 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
     } as ExternalDependencies;
   }
 
-  async buildBodyHtml(data: PermissionSetMetadata, context: VisualizationContext): Promise<string> {
+  async buildBodyHtml(data: PermissionSetMetadata, context: PluginContext): Promise<string> {
     this.logger.info(`Rendering permission set: ${data.name}`);
 
     // Keep current data for scripts
@@ -108,7 +108,7 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
    * Easy Mode: Full editing capabilities with Save/Reset
    * Pro Code: Read-only view with Validate option
    */
-  getActions(data: PermissionSetMetadata, context: VisualizationContext): VisualizerActionConfig {
+  getActions(data: PermissionSetMetadata, context: PluginContext): VisualizerActionConfig {
     return {
       headerActions: [
         {

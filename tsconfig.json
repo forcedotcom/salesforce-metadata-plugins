@@ -29,6 +29,8 @@
     "node_modules",
     "dist",
     "**/*.test.ts",
-    "../salesforce-metadata-visualizer"
+    "**/*.spec.ts",
+    "../salesforce-metadata-visualizer",
+    "packages/**/*"
   ]
 }

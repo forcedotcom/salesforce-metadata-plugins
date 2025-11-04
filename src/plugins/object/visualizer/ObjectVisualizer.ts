@@ -15,7 +15,7 @@
  */
 
 import {
-  BaseVisualizer,
+  BaseVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
@@ -29,7 +29,7 @@ import { ObjectRenderer } from './ObjectRenderer';
 /**
  * ObjectVisualizer implementation for Salesforce object metadata
  */
-export class ObjectVisualizer extends BaseVisualizer<SalesforceObject> {
+export class ObjectVisualizer extends BaseVisualizationPlugin<SalesforceObject> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.object',
     name: 'Salesforce Object Visualizer',

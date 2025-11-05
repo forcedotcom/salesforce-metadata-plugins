@@ -16,5 +16,5 @@
  */
 
 // Export preview mode (current implementation)
-// Note: Types are also exported from preview
-export * from './preview';
+// Note: Types are also exported from previewer
+export * from './previewer';

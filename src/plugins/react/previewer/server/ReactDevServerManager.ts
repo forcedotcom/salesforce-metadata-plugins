@@ -37,14 +37,20 @@ export class ReactDevServerManager {
    * Check if the dev server is running
    */
   public isServerRunning(): boolean {
-    return !!this.devServerProcess && !this.devServerProcess.killed;
+    const isRunning = !!this.devServerProcess && !this.devServerProcess.killed;
+    this.logger.info(
+      `[isServerRunning] Result: ${isRunning}, PID: ${this.devServerProcess?.pid}, serverUrl: ${this.serverUrl}`
+    );
+    return isRunning;
   }
 
   /**
    * Get the server URL (assumes localhost:3000 for now)
    */
   public getServerUrl(): string {
-    return this.serverUrl || 'http://localhost:3000';
+    const url = this.serverUrl || 'http://localhost:3000';
+    this.logger.info(`[getServerUrl] Returning URL: ${url} (cached serverUrl: ${this.serverUrl})`);
+    return url;
   }
 
   /**
@@ -92,7 +98,8 @@ export class ReactDevServerManager {
       // Parse output to find the server URL
       this.serverUrl = await this.parseServerUrl();
 
-      this.logger.info(`Dev server started at: ${this.serverUrl}`);
+      this.logger.info(`✅ Dev server started at: ${this.serverUrl}`);
+      this.logger.info(`[startDevServer] PID: ${this.devServerProcess?.pid}`);
       this.isStarting = false;
 
       return this.serverUrl;
@@ -181,48 +188,56 @@ export class ReactDevServerManager {
   private async parseServerUrl(): Promise<string> {
     return new Promise((resolve) => {
       let urlFound = false;
+      let accumulatedOutput = '';
+      let chunkCount = 0;
+
       const timeout = setTimeout(() => {
         if (!urlFound) {
           urlFound = true;
           const defaultUrl = 'http://localhost:3000';
-          this.logger.info(`No URL found in output, using default: ${defaultUrl}`);
+          this.logger.info(`❌ No URL found in output after 15s (received ${chunkCount} chunks)`);
+          this.logger.info(
+            `Accumulated output (last 500 chars): ${accumulatedOutput.substring(Math.max(0, accumulatedOutput.length - 500))}`
+          );
           resolve(defaultUrl);
         }
       }, 15000); // 15 second timeout
 
-      const urlPatterns = [
-        /Local:.*?(http:\/\/localhost:\d+)/,
-        /running at.*?(http:\/\/localhost:\d+)/i,
-        /Server running on.*?(http:\/\/localhost:\d+)/i,
-        /VITE.*?ready in.*?ms/i, // Vite ready indicator
-        /(http:\/\/localhost:\d+)/, // Any localhost URL
-      ];
-
       const checkOutput = (data: Buffer) => {
-        const output = data.toString();
+        const rawOutput = data.toString();
+        // Strip ANSI color codes
+        // eslint-disable-next-line no-control-regex
+        const cleanOutput = rawOutput.replace(/\x1B\[[0-9;]*[JKmsu]/g, '');
+        accumulatedOutput += cleanOutput;
+        chunkCount++;
+
+        this.logger.info(`[parseServerUrl] Chunk ${chunkCount}: ${cleanOutput.substring(0, 200)}`);
 
         if (!urlFound) {
-          // Check for Vite ready message (even without explicit URL)
-          if (/VITE.*?ready/i.test(output)) {
+          // Check accumulated output for URL patterns
+          // Pattern specifically for Vite: "➜  Local:   http://localhost:5173/"
+          const viteLocalPattern = /Local:\s+(http:\/\/localhost:\d+)/;
+          const match = accumulatedOutput.match(viteLocalPattern);
+
+          if (match && match[1]) {
             urlFound = true;
             clearTimeout(timeout);
-            const defaultUrl = 'http://localhost:3000';
-            this.logger.info(`Vite ready detected, using: ${defaultUrl}`);
-            resolve(defaultUrl);
+            const url = match[1].trim();
+            this.logger.info(`✅ Found Vite server URL: ${url}`);
+            resolve(url);
             return;
           }
 
-          // Check for explicit URL patterns
-          for (const pattern of urlPatterns) {
-            const match = output.match(pattern);
-            if (match && match[1]) {
-              urlFound = true;
-              clearTimeout(timeout);
-              const url = match[1];
-              this.logger.info(`Found server URL: ${url}`);
-              resolve(url);
-              return;
-            }
+          // Fallback: any localhost URL
+          const anyUrlPattern = /(http:\/\/localhost:\d+)/;
+          const anyMatch = accumulatedOutput.match(anyUrlPattern);
+          if (anyMatch && anyMatch[1]) {
+            urlFound = true;
+            clearTimeout(timeout);
+            const url = anyMatch[1].trim();
+            this.logger.info(`✅ Found server URL: ${url}`);
+            resolve(url);
+            return;
           }
         }
       };

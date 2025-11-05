@@ -59,11 +59,6 @@ export class ReactRuntime implements IComponentRuntime<ReactComponent> {
       return false;
     }
 
-    // Check if file is in src/ folder
-    if (!filePath.includes('/src/') && !filePath.includes('\\src\\')) {
-      return false;
-    }
-
     return true;
   }
 
@@ -89,16 +84,24 @@ export class ReactRuntime implements IComponentRuntime<ReactComponent> {
     componentData: ReactComponent,
     _options?: PreviewOptions
   ): Promise<string> {
+    this.logger.info(`[generatePreviewUrl] Generating preview URL for: ${componentData.fileName}`);
+    this.logger.info(`[generatePreviewUrl] Project root: ${componentData.projectRoot}`);
+
     // Get or create server manager for this project
     const serverManager = ReactDevServerManager.getInstance(componentData.projectRoot);
 
     // Ensure server is running
     if (!serverManager.isServerRunning()) {
+      this.logger.info('[generatePreviewUrl] Server not running, starting...');
       await serverManager.startDevServer();
+    } else {
+      this.logger.info('[generatePreviewUrl] Server already running');
     }
 
     // Return the dev server URL (component URL is handled by the dev server)
-    return serverManager.getServerUrl();
+    const url = serverManager.getServerUrl();
+    this.logger.info(`[generatePreviewUrl] Preview URL: ${url}`);
+    return url;
   }
 
   async syncComponent(componentData: ReactComponent): Promise<void> {

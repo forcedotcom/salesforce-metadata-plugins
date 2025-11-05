@@ -93,18 +93,11 @@ export class ReactComponentVisualizer extends BasePreviewPlugin<ReactComponent> 
    *
    * Criteria:
    * - File extension must be .tsx or .jsx
-   * - File must be in src/ folder
    */
   canHandle(filePath: string): boolean {
     // Check file extension
     if (!filePath.endsWith('.tsx') && !filePath.endsWith('.jsx')) {
       this.logger.debug(`File ${filePath} is not a React file (not .tsx or .jsx)`);
-      return false;
-    }
-
-    // Check if file is in src/ folder
-    if (!filePath.includes('/src/') && !filePath.includes('\\src\\')) {
-      this.logger.debug(`File ${filePath} is not in src/ folder`);
       return false;
     }
 

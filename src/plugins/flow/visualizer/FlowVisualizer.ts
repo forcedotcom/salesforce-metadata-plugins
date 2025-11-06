@@ -15,7 +15,7 @@
  */
 
 import {
-  BaseVisualizer,
+  BaseVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
@@ -29,7 +29,7 @@ import { FlowRenderer } from './FlowRenderer';
 /**
  * FlowVisualizer implementation for Salesforce flow metadata
  */
-export class FlowVisualizer extends BaseVisualizer<SalesforceFlow> {
+export class FlowVisualizer extends BaseVisualizationPlugin<SalesforceFlow> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.flow',
     name: 'Salesforce Flow Visualizer',

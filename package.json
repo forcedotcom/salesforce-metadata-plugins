@@ -9,11 +9,13 @@
   },
   "workspaces": [
     "packages/visualizer",
+    "packages/previewer",
     "packages/expert"
   ],
   "scripts": {
     "build": "npm run build --workspaces",
     "build:visualizer": "npm run build --workspace=packages/visualizer",
+    "build:previewer": "npm run build --workspace=packages/previewer",
     "build:expert": "npm run build --workspace=packages/expert",
     "watch": "npm run watch --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",

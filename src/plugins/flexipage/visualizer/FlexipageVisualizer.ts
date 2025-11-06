@@ -15,7 +15,7 @@
  */
 
 import {
-  BaseVisualizer,
+  BaseVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
@@ -29,7 +29,7 @@ import { FlexipageRenderer } from './FlexipageRenderer';
 /**
  * FlexipageVisualizer implementation for Salesforce Lightning Page metadata
  */
-export class FlexipageVisualizer extends BaseVisualizer<SalesforceFlexipage> {
+export class FlexipageVisualizer extends BaseVisualizationPlugin<SalesforceFlexipage> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.flexipage',
     name: 'Salesforce FlexiPage Visualizer',

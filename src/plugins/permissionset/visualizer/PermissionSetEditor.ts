@@ -10,7 +10,7 @@ import {
   ValidationResult,
   IMetadataParser,
   IMetadataRenderer,
-  VisualizationContext,
+  PluginContext,
   DocumentContent,
   EditHistoryEntry,
   Logger,
@@ -66,7 +66,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
     }
 
     // Create a minimal visualization context
-    const context: VisualizationContext = {
+    const context: PluginContext = {
       filePath: document.filePath,
       fileName: document.filePath.split('/').pop() || 'permissionset-meta.xml',
       extensionUri: '', // Will be set by platform

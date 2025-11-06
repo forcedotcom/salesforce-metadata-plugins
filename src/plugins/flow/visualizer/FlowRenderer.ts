@@ -12,7 +12,7 @@
 
 import {
   IMetadataRenderer,
-  VisualizationContext,
+  PluginContext,
   ExternalDependencies,
   Logger,
   VisualizerActionConfig,
@@ -26,14 +26,14 @@ import script from './webview/script.js?raw';
 export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
   logger: Logger = new Logger('FlowRenderer');
 
-  getActions?(data: SalesforceFlow, context: VisualizationContext): VisualizerActionConfig {
+  getActions?(data: SalesforceFlow, context: PluginContext): VisualizerActionConfig {
     return {
       headerActions: [],
       footerActions: [],
     };
   }
 
-  buildBodyHtml(data: SalesforceFlow, context: VisualizationContext): Promise<string> {
+  buildBodyHtml(data: SalesforceFlow, context: PluginContext): Promise<string> {
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (context) {
       return JSON.stringify(context);

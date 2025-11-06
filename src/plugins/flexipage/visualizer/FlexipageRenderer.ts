@@ -12,7 +12,7 @@
 
 import {
   IMetadataRenderer,
-  VisualizationContext,
+  PluginContext,
   ExternalDependencies,
   Logger,
   VisualizerActionConfig,
@@ -36,11 +36,11 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
       stylesheets: [],
     } as ExternalDependencies;
   }
-  getActions?(data: SalesforceFlexipage, context: VisualizationContext): VisualizerActionConfig {
+  getActions?(data: SalesforceFlexipage, context: PluginContext): VisualizerActionConfig {
     return {} as VisualizerActionConfig;
   }
 
-  async buildBodyHtml(data: SalesforceFlexipage, context: VisualizationContext): Promise<string> {
+  async buildBodyHtml(data: SalesforceFlexipage, context: PluginContext): Promise<string> {
     this.logger.info(`Rendering flexipage: ${data.metadata.label}`);
 
     const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';

@@ -5,14 +5,13 @@
  **/
 import * as fs from 'fs';
 import {
-  IMetadataEditor,
-  EditorContext,
   ValidationResult,
   IMetadataParser,
   IMetadataRenderer,
-  PluginContext,
+  IMetadataEditor,
+  EditorContext,
   DocumentContent,
-  EditHistoryEntry,
+  PluginContext,
   Logger,
 } from 'salesforce-metadata-visualizer-core/sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
@@ -41,7 +40,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
   /**
    * Check if permission set can be edited
    */
-  canEdit(data: PermissionSetMetadata, context: EditorContext): boolean {
+  canEdit(data: PermissionSetMetadata, _context: EditorContext): boolean {
     // Permission sets can be edited if the file is writable
     try {
       fs.accessSync(data.filePath, fs.constants.W_OK);
@@ -55,7 +54,7 @@ export class PermissionSetEditor implements IMetadataEditor<PermissionSetMetadat
    * Render editor UI (for now, editing is handled by the webview panel)
    * The PermissionSetPanel already includes edit functionality
    */
-  async renderEditor(document: DocumentContent, editorContext: EditorContext): Promise<string> {
+  async renderEditor(document: DocumentContent, _editorContext: EditorContext): Promise<string> {
     // Editor UI is embedded in the main visualization
 
     // Parse the permission set metadata file

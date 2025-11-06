@@ -24,7 +24,6 @@ import { ReactComponent } from '../types/ReactComponent';
 import * as Handlebars from 'handlebars';
 import templateSource from '../webview/template.hbs?raw';
 import styles from '../webview/styles.css?raw';
-import script from '../webview/script.js?raw';
 
 export class ReactPreviewRenderer implements IMetadataRenderer<ReactComponent> {
   logger: Logger = new Logger('ReactPreviewRenderer');
@@ -50,7 +49,7 @@ export class ReactPreviewRenderer implements IMetadataRenderer<ReactComponent> {
   }
 
   buildScripts(): string {
-    return script;
+    return '';
   }
 
   getExternalDependencies(): ExternalDependencies {

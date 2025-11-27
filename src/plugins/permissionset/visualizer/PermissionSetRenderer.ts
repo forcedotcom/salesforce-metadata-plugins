@@ -56,22 +56,22 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
 
     // Build complete HTML document
     const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Permission Set: ${data.name}</title>
-  <style>
-    ${styles}
-  </style>
-</head>
-<body>
-  ${bodyHtml}
-  <script>
-    ${scripts}
-  </script>
-</body>
-</html>`;
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Permission Set: ${data.name}</title>
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script>
+                      ${scripts}
+                    </script>
+                  </body>
+                  </html>`;
 
     return html;
   }

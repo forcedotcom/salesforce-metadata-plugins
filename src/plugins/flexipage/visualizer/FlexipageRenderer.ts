@@ -123,22 +123,22 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
 
     // Build complete HTML document
     const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FlexiPage: ${(data.metadata as any).masterLabel || data.metadata.label}</title>
-  <style>
-    ${styles}
-  </style>
-</head>
-<body>
-  ${bodyHtml}
-  <script>
-    ${scripts}
-  </script>
-</body>
-</html>`;
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>FlexiPage: ${(data.metadata as any).masterLabel || data.metadata.label}</title>
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script>
+                      ${scripts}
+                    </script>
+                  </body>
+                  </html>`;
 
     return html;
   }

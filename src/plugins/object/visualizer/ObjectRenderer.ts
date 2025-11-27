@@ -68,23 +68,23 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
 
     // Build complete HTML document
     const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Object ERD: ${data.name}</title>
-  <style>
-    ${styles}
-  </style>
-</head>
-<body>
-  ${bodyHtml}
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-  <script>
-    ${scripts}
-  </script>
-</body>
-</html>`;
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Object ERD: ${data.name}</title>
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+                    <script>
+                      ${scripts}
+                    </script>
+                  </body>
+                  </html>`;
 
     return html;
   }

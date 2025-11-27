@@ -47,7 +47,7 @@ export type { SalesforceObject } from '../../../src/plugins/object/visualizer/ty
 export type { PermissionSetMetadata } from '../../../src/plugins/permissionset/visualizer/types/PermissionSetMetadata';
 
 // Import types for function signature
-import { IVisualizationPlugin } from 'salesforce-metadata-visualizer-core/sdk';
+import { IVisualizationPlugin } from '@salesforce/metadata-core-sdk';
 
 /**
  * Get all visualization plugins

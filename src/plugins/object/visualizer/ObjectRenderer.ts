@@ -8,14 +8,12 @@
  * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
  */
 
-import * as vscode from 'vscode';
 import {
-  ExternalDependencies,
   IMetadataRenderer,
   Logger,
   PluginContext,
-  VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer-core/sdk';
+  IFileSystem,
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
@@ -30,11 +28,14 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     this.parser = parser;
   }
 
-  async buildBodyHtml(data: SalesforceObject, context: PluginContext): Promise<string> {
+  /**
+   * Render complete HTML document for Object ERD visualization
+   */
+  async render(data: SalesforceObject, context: PluginContext): Promise<string> {
     this.logger.info(`Rendering object: ${data.name}`);
 
-    // Find all object files in the workspace
-    const allObjectFiles = await this.findAllObjectFiles(context.workspaceUri);
+    // Find all object files in the workspace using platform file system API
+    const allObjectFiles = await this.findAllObjectFiles(context);
 
     let allObjects: SalesforceObject[];
 
@@ -60,56 +61,57 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     this.currentObjects = allObjects;
     this.currentHighlightedObject = highlightedObject;
 
-    // Generate only the content (no full HTML document)
-    return this.erdPanel.generateContent(allObjects, highlightedObject);
-  }
+    // Generate body content
+    const bodyHtml = this.erdPanel.generateContent(allObjects, highlightedObject);
+    const styles = this.erdPanel.getStyles();
+    const scripts = this.erdPanel.getScripts(allObjects, highlightedObject);
 
-  getExternalDependencies(): ExternalDependencies {
-    return {
-      preconnects: [],
-      scripts: ['https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'],
-      stylesheets: [],
-    } as ExternalDependencies;
-  }
+    // Build complete HTML document
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Object ERD: ${data.name}</title>
+  <style>
+    ${styles}
+  </style>
+</head>
+<body>
+  ${bodyHtml}
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    ${scripts}
+  </script>
+</body>
+</html>`;
 
-  getActions?(data: SalesforceObject, context: PluginContext): VisualizerActionConfig {
-    return {
-      headerActions: [],
-      footerActions: [],
-    };
+    return html;
   }
 
   /**
-   * Find all .object-meta.xml files in the workspace
+   * Find all .object-meta.xml files in the workspace using platform file system API
    */
-  private async findAllObjectFiles(workspaceUri?: string): Promise<string[]> {
-    if (!workspaceUri) {
-      this.logger.warn('No workspace URI provided, cannot find all objects');
+  private async findAllObjectFiles(context: PluginContext): Promise<string[]> {
+    // Get file system from platformData (provided by framework)
+    const fileSystem = context.platformData?.fileSystem as IFileSystem | undefined;
+
+    if (!fileSystem) {
+      this.logger.warn('No file system available in context, cannot find all objects');
       return [];
     }
 
     try {
-      // Convert string URI to vscode.Uri for VS Code API usage
-      const vscodeWorkspaceUri = vscode.Uri.file(workspaceUri);
+      // Use platform-agnostic file system API to find all .object-meta.xml files
+      const pattern = '**/*.object-meta.xml';
+      const result = await fileSystem.findFiles(pattern);
 
-      // Search for all .object-meta.xml files in the workspace
-      const pattern = new vscode.RelativePattern(vscodeWorkspaceUri.fsPath, '**/*.object-meta.xml');
-      let files = await vscode.workspace.findFiles(pattern);
-
-      // If no files found with the workspace pattern, try broader searches
-      if (files.length === 0) {
-        const broaderPattern = new vscode.RelativePattern(
-          vscodeWorkspaceUri.fsPath,
-          '**/*.object-meta.xml'
-        );
-        files = await vscode.workspace.findFiles(broaderPattern);
-
-        if (files.length === 0) {
-          files = await vscode.workspace.findFiles('**/*.object-meta.xml');
-        }
+      if (!result.success) {
+        this.logger.error('Error finding object files:', result.error);
+        return [];
       }
 
-      const filePaths = files.map((uri) => uri.fsPath);
+      const filePaths = result.data || [];
       this.logger.info(`Found ${filePaths.length} object files in workspace`);
 
       return filePaths;
@@ -117,21 +119,6 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
       this.logger.error('Error finding object files:', error);
       return [];
     }
-  }
-
-  /**
-   * Get CSS styles for the visualization
-   */
-  buildStyles(): string {
-    return this.erdPanel.getStyles();
-  }
-
-  /**
-   * Get JavaScript for interactivity
-   */
-  buildScripts(): string {
-    // Use stored data from render()
-    return this.erdPanel.getScripts(this.currentObjects || [], this.currentHighlightedObject);
   }
 
   /**

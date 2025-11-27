@@ -4,36 +4,31 @@
  * Licensed under the MIT License.
  **/
 import {
-  BaseVisualizationPlugin,
+  IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  IMetadataEditor,
   WebviewMessage,
-} from 'salesforce-metadata-visualizer-core/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
+} from '@salesforce/metadata-core-sdk';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
-import { PermissionSetEditor } from './PermissionSetEditor';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
 /**
  * PermissionSet Visualizer Plugin
  *
- * Handles .permissionset-meta.xml files with visualization and editing capabilities.
- * Provides interactive management of Salesforce permission sets including
+ * Handles .permissionset-meta.xml files with visualization capabilities.
+ * Provides interactive visualization of Salesforce permission sets including
  * object permissions, field permissions, user permissions, and access settings.
- *
- * Features: ✅ Visualization + ✅ Editing
  *
  * @author PermissionSet Team
  */
-export class PermissionSetVisualizer extends BaseVisualizationPlugin<PermissionSetMetadata> {
+export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionSetMetadata> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.permissionset',
     name: 'Salesforce PermissionSet Visualizer',
     version: '1.0.0',
-    description: 'Visualize and edit permission sets and access levels',
+    description: 'Visualize permission sets and access levels',
     author: 'PermissionSet Team',
     filePatterns: ['.permissionset-meta.xml'],
     icon: 'shield',
@@ -42,47 +37,54 @@ export class PermissionSetVisualizer extends BaseVisualizationPlugin<PermissionS
 
   readonly parser: IMetadataParser<PermissionSetMetadata>;
   readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
-  readonly editor: IMetadataEditor<PermissionSetMetadata>;
+
+  private context: any; // IPlatformContext - set during initialize
+  private logger: any; // ILogger - set during initialize
 
   constructor() {
-    super();
     this.parser = new PermissionSetParser();
     this.renderer = new PermissionSetRenderer();
-    this.editor = new PermissionSetEditor();
   }
 
-  async initialize(context: IPlatformContext): Promise<void> {
-    await super.initialize(context);
-    this.logger.info('PermissionSet visualizer initialized with editing support');
+  canHandle(filePath: string): boolean {
+    return this.metadata.filePatterns.some((pattern) => {
+      if (pattern.startsWith('*')) {
+        return filePath.endsWith(pattern.slice(1));
+      }
+      return filePath === pattern || filePath.endsWith(pattern);
+    });
+  }
+
+  async initialize(context: any): Promise<void> {
+    this.context = context;
+    if (context.logger && context.logger.createChild) {
+      this.logger = context.logger.createChild(this.metadata.id);
+    } else {
+      // Fallback logger if platform logger not available
+      this.logger = {
+        debug: console.debug.bind(console),
+        info: console.info.bind(console),
+        warn: console.warn.bind(console),
+        error: console.error.bind(console),
+        success: console.log.bind(console),
+      };
+    }
+    this.logger.info('PermissionSet visualizer initialized');
+  }
+
+  dispose?(): void {
+    this.logger?.info(`Disposing ${this.metadata.name}`);
   }
 
   async handleMessage(message: WebviewMessage): Promise<any> {
     switch (message.command) {
-      case 'savePermissionSet':
-        return this.handleSave(message.payload);
-
       case 'getPermissionSetDetails':
-        return this.handleGetDetails(message.payload);
+        this.logger?.debug('Getting permission set details:', message.payload);
+        return { success: true, details: {} };
 
       default:
-        return super.handleMessage(message);
+        this.logger?.debug(`Received message: ${message.command}`, message.payload);
+        return null;
     }
-  }
-
-  private async handleSave(payload: any): Promise<any> {
-    this.logger.info('Saving permission set:', payload.filePath);
-
-    try {
-      await this.editor.applyChanges(payload.filePath, payload.data);
-      return { success: true, command: 'saveDone' };
-    } catch (error) {
-      this.logger.error('Error saving permission set:', error);
-      return { success: false, command: 'saveError', error: String(error) };
-    }
-  }
-
-  private async handleGetDetails(payload: any): Promise<any> {
-    this.logger.debug('Getting permission set details:', payload);
-    return { success: true, details: {} };
   }
 }

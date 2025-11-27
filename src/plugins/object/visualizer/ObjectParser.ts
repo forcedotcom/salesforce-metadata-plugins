@@ -15,7 +15,7 @@ import {
   Logger,
   SalesforceXMLParser,
   ValidationResult,
-} from 'salesforce-metadata-visualizer-core/sdk';
+} from '@salesforce/metadata-core-sdk';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -28,7 +28,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
   readonly xmlParser = new SalesforceXMLParser();
   logger: Logger = new Logger('ObjectParser');
 
-  validate?(data: SalesforceObject): ValidationResult {
+  validate?(_data: SalesforceObject): ValidationResult {
     return {
       valid: true,
     } as ValidationResult;

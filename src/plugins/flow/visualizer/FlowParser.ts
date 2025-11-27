@@ -15,7 +15,7 @@ import {
   Logger,
   ValidationResult,
   SalesforceXMLParser,
-} from 'salesforce-metadata-visualizer-core/sdk';
+} from '@salesforce/metadata-core-sdk';
 import * as fs from 'fs';
 import {
   FlowElement,
@@ -38,7 +38,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     cdataPropName: '__cdata', // Handle CDATA sections
   });
 
-  validate?(data: SalesforceFlow): ValidationResult {
+  validate?(_data: SalesforceFlow): ValidationResult {
     return {
       valid: true,
     } as ValidationResult;

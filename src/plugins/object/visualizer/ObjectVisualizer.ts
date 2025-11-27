@@ -15,13 +15,12 @@
  */
 
 import {
-  BaseVisualizationPlugin,
+  IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-} from 'salesforce-metadata-visualizer-core/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
 import { ObjectRenderer } from './ObjectRenderer';
@@ -29,7 +28,7 @@ import { ObjectRenderer } from './ObjectRenderer';
 /**
  * ObjectVisualizer implementation for Salesforce object metadata
  */
-export class ObjectVisualizer extends BaseVisualizationPlugin<SalesforceObject> {
+export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.object',
     name: 'Salesforce Object Visualizer',
@@ -44,31 +43,59 @@ export class ObjectVisualizer extends BaseVisualizationPlugin<SalesforceObject> 
   readonly parser: IMetadataParser<SalesforceObject>;
   readonly renderer: IMetadataRenderer<SalesforceObject>;
 
+  private context: any; // IPlatformContext - set during initialize
+  private logger: any; // ILogger - set during initialize
+
   constructor() {
-    super();
     this.parser = new ObjectParser();
     this.renderer = new ObjectRenderer(this.parser as ObjectParser);
   }
 
-  async initialize(context: IPlatformContext): Promise<void> {
-    await super.initialize(context);
+  canHandle(filePath: string): boolean {
+    return this.metadata.filePatterns.some((pattern) => {
+      if (pattern.startsWith('*')) {
+        return filePath.endsWith(pattern.slice(1));
+      }
+      return filePath === pattern || filePath.endsWith(pattern);
+    });
+  }
+
+  async initialize(context: any): Promise<void> {
+    this.context = context;
+    if (context.logger && context.logger.createChild) {
+      this.logger = context.logger.createChild(this.metadata.id);
+    } else {
+      // Fallback logger if platform logger not available
+      this.logger = {
+        debug: console.debug.bind(console),
+        info: console.info.bind(console),
+        warn: console.warn.bind(console),
+        error: console.error.bind(console),
+        success: console.log.bind(console),
+      };
+    }
     this.logger.info('Object visualizer initialized');
+  }
+
+  dispose?(): void {
+    this.logger?.info(`Disposing ${this.metadata.name}`);
   }
 
   async handleMessage(message: WebviewMessage): Promise<any> {
     switch (message.command) {
       case 'getObjectDetails':
-        this.logger.debug('Getting object details:', message.payload);
+        this.logger?.debug('Getting object details:', message.payload);
         // This would return the parsed data for the webview
         return { success: true, details: {} };
 
       case 'refreshERD':
-        this.logger.info('Refreshing ERD diagram');
+        this.logger?.info('Refreshing ERD diagram');
         // This would trigger a re-parse and re-render
         return { success: true };
 
       default:
-        return super.handleMessage(message);
+        this.logger?.debug(`Received message: ${message.command}`, message.payload);
+        return null;
     }
   }
 }

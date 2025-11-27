@@ -150,27 +150,11 @@ async function generateVisualizer(type: VisualizerType, filePath?: string): Prom
     const content = await visualizer.renderer.buildBodyHtml(metadata as any, context);
     const styles = visualizer.renderer.buildStyles ? visualizer.renderer.buildStyles() : '';
     const scripts = visualizer.renderer.buildScripts ? visualizer.renderer.buildScripts() : '';
-    const externalDeps = visualizer.renderer.getExternalDependencies();
 
-    // Extract external dependencies by checking if the renderer has a helper with generateHTML()
-    // This gets us the full HTML which includes external script/stylesheet dependencies
-    // Format preconnects
-    const preconnectLinks = externalDeps.preconnects
-      .map(
-        (pc) => `<link rel="preconnect" href="${pc.href}"${pc.crossorigin ? ' crossorigin' : ''}>`
-      )
-      .join('\n    ');
-
-    // Format stylesheets
-    const stylesheetLinks = externalDeps.stylesheets
-      .map((href) => `<link href="${href}" rel="stylesheet">`)
-      .join('\n    ');
-
-    // Format scripts
-    const scriptTags = externalDeps.scripts
-      .map((src) => `<script src="${src}"></script>`)
-      .join('\n    ');
-    // Otherwise, no external dependencies needed
+    // Plugins handle all dependencies directly in HTML, so no external dependencies needed here
+    const preconnectLinks: string[] = [];
+    const stylesheetLinks: string[] = [];
+    const scriptTags: string[] = [];
 
     // Generate complete HTML with browser-compatible vscode API mock
     const html = `

@@ -10,13 +10,7 @@
  * Renders Salesforce Flows as interactive Mermaid flowcharts.
  */
 
-import {
-  IMetadataRenderer,
-  PluginContext,
-  ExternalDependencies,
-  Logger,
-  VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataRenderer, PluginContext, Logger } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -26,14 +20,10 @@ import script from './webview/script.js?raw';
 export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
   logger: Logger = new Logger('FlowRenderer');
 
-  getActions?(data: SalesforceFlow, context: PluginContext): VisualizerActionConfig {
-    return {
-      headerActions: [],
-      footerActions: [],
-    };
-  }
-
-  buildBodyHtml(data: SalesforceFlow, context: PluginContext): Promise<string> {
+  /**
+   * Render complete HTML document for Flow visualization
+   */
+  async render(data: SalesforceFlow, context: PluginContext): Promise<string> {
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (context) {
       return JSON.stringify(context);
@@ -58,38 +48,32 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
       fileName: fileName,
     };
 
-    // Return the template with context
-    return Promise.resolve(template(handlebarsContext));
-  }
+    // Build body HTML from template
+    const bodyHtml = template(handlebarsContext);
 
-  /**
-   * Get CSS styles for the visualization
-   */
-  buildStyles(): string {
-    return styles;
-  }
+    // Build complete HTML document
+    const html = `<!DOCTYPE html>
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Flow: ${data.metadata.label || fileName}</title>
+                    <link rel="preconnect" href="https://fonts.googleapis.com">
+                    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+                    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+                    <script>
+                      ${script}
+                    </script>
+                  </body>
+                  </html>`;
 
-  /**
-   * Get JavaScript for interactivity
-   */
-  buildScripts(): string {
-    return script;
-  }
-
-  /**
-   * Get external dependencies (third-party scripts, stylesheets, and preconnects)
-   * Returns an object with URLs for each dependency type
-   */
-  getExternalDependencies(): ExternalDependencies {
-    return {
-      preconnects: [
-        { href: 'https://fonts.googleapis.com' },
-        { href: 'https://fonts.gstatic.com', crossorigin: true },
-      ],
-      stylesheets: [
-        'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap',
-      ],
-      scripts: ['https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'],
-    };
+    return html;
   }
 }

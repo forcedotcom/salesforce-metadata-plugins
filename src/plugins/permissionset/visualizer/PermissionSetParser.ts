@@ -7,12 +7,10 @@ import * as path from 'path';
 import * as fs from 'fs';
 import {
   ValidationResult,
-  ValidationError,
-  ValidationWarning,
   IMetadataParser,
   Logger,
   SalesforceXMLParser,
-} from 'salesforce-metadata-visualizer-core/sdk';
+} from '@salesforce/metadata-core-sdk';
 import {
   PermissionSetMetadata,
   FlowAccess,
@@ -165,25 +163,17 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
    * Validate parsed permission set
    */
   validate(data: PermissionSetMetadata): ValidationResult {
-    const errors: ValidationError[] = [];
-    const warnings: ValidationWarning[] = [];
+    const errors: string[] = [];
+    const warnings: string[] = [];
 
     // Check if permission set has a name
     if (!data.name) {
-      errors.push({
-        field: 'name',
-        message: 'Permission set name is required',
-        severity: 'error',
-      });
+      errors.push('Permission set name is required');
     }
 
     // Check if permission set has a label
     if (!data.label) {
-      warnings.push({
-        field: 'label',
-        message: 'Permission set label is missing',
-        severity: 'warning',
-      });
+      warnings.push('Permission set label is missing');
     }
 
     // Warn if permission set is completely empty
@@ -193,17 +183,13 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
       !data.hasFieldPermissions &&
       !data.hasUserPermissions
     ) {
-      warnings.push({
-        field: 'permissions',
-        message: `Permission set ${data.name} has no permissions defined`,
-        severity: 'warning',
-      });
+      warnings.push(`Permission set ${data.name || 'unnamed'} has no permissions defined`);
     }
 
     return {
       valid: errors.length === 0,
-      errors: errors.length > 0 ? errors : undefined,
-      warnings: warnings.length > 0 ? warnings : undefined,
+      errors,
+      warnings,
     };
   }
 

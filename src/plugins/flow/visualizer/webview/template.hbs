@@ -1,106 +1,112 @@
 <script>
-    window.flowData = {{{json flowData}}};
+  window.flowData =
+  {{{json flowData}}};
 </script>
-<div id="main-container">
-    <div id="flow-header">
-        <h1>
-            <div class="flow-icon">⚡</div>
-            {{flowLabel}}
-        </h1>
-        
-        {{#if description}}
-        <div class="description">
-            <p>{{description}}</p>
-        </div>
-        {{/if}}
-        
-        <div class="metadata">
-            <div class="metadata-item">
-                <span class="metadata-label">Status</span>
-                <span class="metadata-value">
-                    <span class="status-badge status-{{statusClass}}">
-                        {{statusIcon}} {{status}}
-                    </span>
-                </span>
-            </div>
-            <div class="metadata-item">
-                <span class="metadata-label">Process Type</span>
-                <span class="metadata-value">{{processType}}</span>
-            </div>
-            <div class="metadata-item">
-                <span class="metadata-label">API Version</span>
-                <span class="metadata-value">{{apiVersion}}</span>
-            </div>
-            <div class="metadata-item">
-                <span class="metadata-label">File Name</span>
-                <span class="metadata-value">{{fileName}}</span>
-            </div>
-        </div>
-        
-        <div class="stats">
-            <div class="stat-card">
-                <div class="stat-value" id="stat-screens">0</div>
-                <div class="stat-label">Screens</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="stat-decisions">0</div>
-                <div class="stat-label">Decisions</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="stat-operations">0</div>
-                <div class="stat-label">Ops</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="stat-variables">0</div>
-                <div class="stat-label">Vars</div>
-            </div>
-            <div class="interaction-hint">
-                👆 Click any element to see details
-            </div>
-        </div>
+<div id='main-container'>
+  <div id='flow-header'>
+    <h1>
+      <div class='flow-icon'>⚡</div>
+      {{flowLabel}}
+    </h1>
+
+    {{#if description}}
+      <div class='description'>
+        <p>{{description}}</p>
+      </div>
+    {{/if}}
+
+    <div class='metadata'>
+      <div class='metadata-item'>
+        <span class='metadata-label'>Status</span>
+        <span class='metadata-value'>
+          <span class='status-badge status-{{statusClass}}'>
+            {{statusIcon}}
+            {{status}}
+          </span>
+        </span>
+      </div>
+      <div class='metadata-item'>
+        <span class='metadata-label'>Process Type</span>
+        <span class='metadata-value'>{{processType}}</span>
+      </div>
+      <div class='metadata-item'>
+        <span class='metadata-label'>API Version</span>
+        <span class='metadata-value'>{{apiVersion}}</span>
+      </div>
+      <div class='metadata-item'>
+        <span class='metadata-label'>File Name</span>
+        <span class='metadata-value'>{{fileName}}</span>
+      </div>
     </div>
-    
-    <div id="diagram-container">
-        <div id="flow-diagram">
-            <pre class="mermaid"></pre>
-        </div>
+
+    <div class='stats'>
+      <div class='stat-card'>
+        <div class='stat-value' id='stat-screens'>0</div>
+        <div class='stat-label'>Screens</div>
+      </div>
+      <div class='stat-card'>
+        <div class='stat-value' id='stat-decisions'>0</div>
+        <div class='stat-label'>Decisions</div>
+      </div>
+      <div class='stat-card'>
+        <div class='stat-value' id='stat-operations'>0</div>
+        <div class='stat-label'>Ops</div>
+      </div>
+      <div class='stat-card'>
+        <div class='stat-value' id='stat-variables'>0</div>
+        <div class='stat-label'>Vars</div>
+      </div>
+      <div class='interaction-hint'>
+        👆 Click any element to see details
+      </div>
     </div>
+  </div>
+
+  <div id='diagram-container'>
+    <div id='flow-diagram'>
+      <pre class='mermaid'></pre>
+    </div>
+  </div>
 </div>
 
 <!-- Zoom Controls -->
-<div id="zoom-controls">
-    <button class="zoom-btn" onclick="zoomIn()" title="Zoom In">+</button>
-    <div class="zoom-level" id="zoom-level">100%</div>
-    <button class="zoom-btn" onclick="zoomOut()" title="Zoom Out">−</button>
-    <button class="zoom-btn" onclick="resetZoom()" title="Reset Zoom" style="font-size: 16px;">⟲</button>
+<div id='zoom-controls'>
+  <button class='zoom-btn' onclick='zoomIn()' title='Zoom In'>+</button>
+  <div class='zoom-level' id='zoom-level'>100%</div>
+  <button class='zoom-btn' onclick='zoomOut()' title='Zoom Out'>−</button>
+  <button
+    class='zoom-btn'
+    onclick='resetZoom()'
+    title='Reset Zoom'
+    style='font-size: 16px;'
+  >⟲</button>
 </div>
 
-<div id="legend">
-    <div class="legend-item">
-        <div class="legend-icon legend-start"></div>
-        <span>Start</span>
-    </div>
-    <div class="legend-item">
-        <div class="legend-icon legend-screen"></div>
-        <span>Screen</span>
-    </div>
-    <div class="legend-item">
-        <div class="legend-icon legend-decision"></div>
-        <span>Decision</span>
-    </div>
-    <div class="legend-item">
-        <div class="legend-icon legend-record"></div>
-        <span>Record Operations</span>
-    </div>
-    <div class="legend-item">
-        <div class="legend-icon legend-assignment"></div>
-        <span>Assignment</span>
-    </div>
+<div id='legend'>
+  <div class='legend-item'>
+    <div class='legend-icon legend-start'></div>
+    <span>Start</span>
+  </div>
+  <div class='legend-item'>
+    <div class='legend-icon legend-screen'></div>
+    <span>Screen</span>
+  </div>
+  <div class='legend-item'>
+    <div class='legend-icon legend-decision'></div>
+    <span>Decision</span>
+  </div>
+  <div class='legend-item'>
+    <div class='legend-icon legend-record'></div>
+    <span>Record Operations</span>
+  </div>
+  <div class='legend-item'>
+    <div class='legend-icon legend-assignment'></div>
+    <span>Assignment</span>
+  </div>
 </div>
 
 <!-- Details Panel -->
-<div id="details-panel">
-    <button class="close-button" onclick="closeDetails()">✕ Close</button>
-    <div id="details-content"></div>
+<div id='details-panel'>
+  <button class='close-button' onclick='closeDetails()'>✕ Close</button>
+  <div id='details-content'></div>
 </div>
-

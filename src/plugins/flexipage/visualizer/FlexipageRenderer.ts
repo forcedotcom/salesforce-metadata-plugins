@@ -10,13 +10,7 @@
  * Renders Salesforce FlexiPages as responsive HTML layout previews.
  */
 
-import {
-  IMetadataRenderer,
-  PluginContext,
-  ExternalDependencies,
-  Logger,
-  VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataRenderer, PluginContext, Logger } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -29,18 +23,10 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
   private currentSupportedCodes?: string[];
   logger: Logger = new Logger('FlexipageRenderer');
 
-  getExternalDependencies(): ExternalDependencies {
-    return {
-      preconnects: [],
-      scripts: [],
-      stylesheets: [],
-    } as ExternalDependencies;
-  }
-  getActions?(data: SalesforceFlexipage, context: PluginContext): VisualizerActionConfig {
-    return {} as VisualizerActionConfig;
-  }
-
-  async buildBodyHtml(data: SalesforceFlexipage, context: PluginContext): Promise<string> {
+  /**
+   * Render complete HTML document for Flexipage visualization
+   */
+  async render(data: SalesforceFlexipage, context: PluginContext): Promise<string> {
     this.logger.info(`Rendering flexipage: ${data.metadata.label}`);
 
     const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';
@@ -127,17 +113,33 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
       regions,
     } as any;
 
-    return template(model);
-  }
+    const bodyHtml = template(model);
 
-  buildStyles(): string {
-    return styles;
-  }
-
-  buildScripts(): string {
+    // Build scripts with injected config
     const gridConfigJson = JSON.stringify(this.currentGridConfig || {});
     const supportedJson = JSON.stringify(this.currentSupportedCodes || ['Large']);
     const inject = `window.__flexiGridConfig = ${gridConfigJson};\nwindow.__flexiSupportedFormFactors = ${supportedJson};\n`;
-    return `${inject}${webviewScript}`;
+    const scripts = `${inject}${webviewScript}`;
+
+    // Build complete HTML document
+    const html = `<!DOCTYPE html>
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>FlexiPage: ${(data.metadata as any).masterLabel || data.metadata.label}</title>
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script>
+                      ${scripts}
+                    </script>
+                  </body>
+                  </html>`;
+
+    return html;
   }
 }

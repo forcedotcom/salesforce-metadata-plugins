@@ -15,13 +15,12 @@
  */
 
 import {
-  BaseVisualizationPlugin,
+  IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
   WebviewMessage,
-} from 'salesforce-metadata-visualizer-core/sdk';
-import { IPlatformContext } from 'salesforce-metadata-visualizer-core';
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
 import { FlowRenderer } from './FlowRenderer';
@@ -29,7 +28,7 @@ import { FlowRenderer } from './FlowRenderer';
 /**
  * FlowVisualizer implementation for Salesforce flow metadata
  */
-export class FlowVisualizer extends BaseVisualizationPlugin<SalesforceFlow> {
+export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.flow',
     name: 'Salesforce Flow Visualizer',
@@ -44,29 +43,57 @@ export class FlowVisualizer extends BaseVisualizationPlugin<SalesforceFlow> {
   readonly parser: IMetadataParser<SalesforceFlow>;
   readonly renderer: IMetadataRenderer<SalesforceFlow>;
 
+  private context: any; // IPlatformContext - set during initialize
+  private logger: any; // ILogger - set during initialize
+
   constructor() {
-    super();
     this.parser = new FlowParser();
     this.renderer = new FlowRenderer();
   }
 
-  async initialize(context: IPlatformContext): Promise<void> {
-    await super.initialize(context);
+  canHandle(filePath: string): boolean {
+    return this.metadata.filePatterns.some((pattern) => {
+      if (pattern.startsWith('*')) {
+        return filePath.endsWith(pattern.slice(1));
+      }
+      return filePath === pattern || filePath.endsWith(pattern);
+    });
+  }
+
+  async initialize(context: any): Promise<void> {
+    this.context = context;
+    if (context.logger && context.logger.createChild) {
+      this.logger = context.logger.createChild(this.metadata.id);
+    } else {
+      // Fallback logger if platform logger not available
+      this.logger = {
+        debug: console.debug.bind(console),
+        info: console.info.bind(console),
+        warn: console.warn.bind(console),
+        error: console.error.bind(console),
+        success: console.log.bind(console),
+      };
+    }
     this.logger.info('Flow visualizer initialized with interactive diagrams');
+  }
+
+  dispose?(): void {
+    this.logger?.info(`Disposing ${this.metadata.name}`);
   }
 
   async handleMessage(message: WebviewMessage): Promise<any> {
     switch (message.command) {
       case 'getFlowDetails':
-        this.logger.debug('Getting flow details:', message.payload);
+        this.logger?.debug('Getting flow details:', message.payload);
         return { success: true, details: {} };
 
       case 'refreshFlow':
-        this.logger.info('Refreshing flow diagram');
+        this.logger?.info('Refreshing flow diagram');
         return { success: true };
 
       default:
-        return super.handleMessage(message);
+        this.logger?.debug(`Received message: ${message.command}`, message.payload);
+        return null;
     }
   }
 }

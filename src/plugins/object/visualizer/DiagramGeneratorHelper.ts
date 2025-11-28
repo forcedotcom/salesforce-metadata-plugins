@@ -9,11 +9,11 @@ export class DiagramGeneratorHelper {
   /**
    * Generate Mermaid Class diagram from Salesforce objects (user-friendly view)
    * @param objects All parsed Salesforce objects
-   * @param highlightedObject The object currently being viewed (to highlight)
+   * @param _highlightedObject The object currently being viewed (to highlight)
    */
   public generateMermaidClassDiagram(
     objects: SalesforceObject[],
-    highlightedObject?: string
+    _highlightedObject?: string
   ): string {
     let mermaid = 'classDiagram\n';
 
@@ -86,9 +86,9 @@ export class DiagramGeneratorHelper {
   /**
    * Generate Mermaid ERD diagram from Salesforce objects
    * @param objects All parsed Salesforce objects
-   * @param highlightedObject The object currently being viewed (to highlight)
+   * @param _highlightedObject The object currently being viewed (to highlight)
    */
-  public generateMermaidERD(objects: SalesforceObject[], highlightedObject?: string): string {
+  public generateMermaidERD(objects: SalesforceObject[], _highlightedObject?: string): string {
     const relationships = this.getAllRelationships(objects);
     const objectNames = objects.map((obj) => obj.name);
 
@@ -195,13 +195,11 @@ export class DiagramGeneratorHelper {
   public generateContent(
     mermaidCode: string,
     objects: SalesforceObject[],
-    highlightedObject?: string
+    _highlightedObject?: string
   ): string {
-    const sanitizedHighlight = highlightedObject ? this.sanitizeForMermaid(highlightedObject) : '';
-
     // Generate both diagram types
-    const erdDiagram = this.generateMermaidERD(objects, highlightedObject);
-    const classDiagram = this.generateMermaidClassDiagram(objects, highlightedObject);
+    const erdDiagram = this.generateMermaidERD(objects, _highlightedObject);
+    const classDiagram = this.generateMermaidClassDiagram(objects, _highlightedObject);
 
     return `
         <div id="main-container">
@@ -249,7 +247,7 @@ ${erdDiagram}
               <span>Selected Class</span>
             </div>
             ${
-              highlightedObject
+              _highlightedObject
                 ? `
             <div class="legend-item">
               <div class="legend-box highlighted"></div>
@@ -281,7 +279,7 @@ ${erdDiagram}
               <span>Selected Object</span>
             </div>
             ${
-              highlightedObject
+              _highlightedObject
                 ? `
             <div class="legend-item">
               <div class="legend-box highlighted"></div>
@@ -311,6 +309,7 @@ ${erdDiagram}
             width: 100%;
             height: 100%;
             overflow: hidden;
+            overflow-x: hidden;
           }
 
           body {
@@ -322,13 +321,14 @@ ${erdDiagram}
           }
 
           #main-container {
-            width: 100vw;
+            width: 100%;
             height: 100vh;
             flex: 1;
             position: relative;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            box-sizing: border-box;
           }
 
           /* Diagram Toggle Buttons */
@@ -437,13 +437,15 @@ ${erdDiagram}
           #diagram-container {
             flex: 1;
             overflow: auto;
+            overflow-x: hidden;
             width: 100%;
             display: flex;
             justify-content: center;
             align-items: center;
-            padding: 20px;
+            padding: 20px 60px 20px 40px; /* Increased right padding to prevent overflow */
             transition: width 0.3s ease;
             position: relative;
+            box-sizing: border-box;
           }
 
           #diagram-container.with-panel {
@@ -461,8 +463,10 @@ ${erdDiagram}
             display: none;
             justify-content: center;
             align-items: center;
-            padding: 20px 20px 100px 20px; /* Extra bottom padding for legend */
+            padding: 20px 60px 100px 40px; /* Extra bottom padding for legend, increased right padding to prevent overflow */
             box-sizing: border-box;
+            overflow-x: hidden;
+            overflow-y: auto;
           }
           
           /* Show only active diagram */
@@ -473,19 +477,27 @@ ${erdDiagram}
 
           /* Mermaid SVG styling */
           .mermaid svg {
-            max-width: 100%;
+            max-width: 100% !important;
             max-height: 100%;
             height: auto;
+            width: auto !important;
             display: block;
             margin: 0 auto;
+            box-sizing: border-box;
+            overflow: visible;
           }
           
           /* Ensure class diagram SVG fits properly */
-          #class-diagram svg {
-            max-width: 100%;
+          #class-diagram svg,
+          #erd-diagram svg {
+            max-width: 100% !important;
             max-height: 100%;
-            width: auto;
+            width: auto !important;
             height: auto;
+            box-sizing: border-box;
+            overflow: visible;
+            display: block;
+            margin: 0 auto;
           }
 
           #field-details-panel {
@@ -503,7 +515,7 @@ ${erdDiagram}
             transition: right 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
             padding: 0;
             opacity: 0;
-            z-index: 100;
+            z-index: 200;
             box-shadow: -8px 0 32px rgba(0, 0, 0, 0.8), inset 1px 0 1px rgba(255, 255, 255, 0.05);
           }
 
@@ -772,18 +784,26 @@ ${erdDiagram}
             box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.4),
                         inset 0 1px 0 rgba(255, 255, 255, 0.1);
             width: 100%;
+            max-width: 100%;
             max-height: 100%;
-            overflow: auto;
+            overflow-x: hidden;
+            overflow-y: auto;
             display: flex;
             justify-content: center;
             align-items: center;
+            box-sizing: border-box;
+            margin: 0;
           }
 
           .mermaid svg {
-            max-width: 100%;
-            width: 100%;
+            max-width: 100% !important;
+            width: auto !important;
             height: auto;
             transition: all 0.3s ease;
+            box-sizing: border-box;
+            overflow: visible;
+            display: block;
+            margin: 0 auto;
           }
 
           /* Enhanced Mermaid Diagram Styling - ERD */
@@ -895,7 +915,7 @@ ${erdDiagram}
             background: linear-gradient(135deg, #06b6d4 0%, #22d3ee 100%);
           }
 
-          /* Legend */
+          /* Legend - Fixed position, stays unchanged when field panel opens/closes (like top panel) */
           #legend {
             padding: 10px 15px;
             background: rgba(255, 255, 255, 0.05);
@@ -908,11 +928,7 @@ ${erdDiagram}
             left: 10px;
             right: 10px;
             z-index: 100;
-            transition: right 0.4s ease;
-          }
-
-          #legend.with-panel {
-            right: 430px;
+            /* No transitions - stays fixed like the top panel */
           }
           
           .legend-content {
@@ -921,6 +937,7 @@ ${erdDiagram}
             gap: 20px;
             flex-wrap: wrap;
             width: 100%;
+            min-width: 0;
           }
           
           .legend-content.active {
@@ -933,6 +950,10 @@ ${erdDiagram}
             gap: 10px;
             font-size: 13px;
             color: #b0b0b0;
+          }
+          
+          .legend-item span {
+            white-space: normal;
           }
 
           .legend-line {
@@ -1090,13 +1111,16 @@ ${erdDiagram}
             er: {
               fontSize: 14,
               useMaxWidth: true,
-              diagramPadding: 20,
+              diagramPadding: 30,
               entityPadding: 15,
               minEntityWidth: 100,
-              minEntityHeight: 75
+              minEntityHeight: 75,
+              wrap: true
             },
             class: {
-              useMaxWidth: true
+              useMaxWidth: true,
+              wrap: true,
+              diagramPadding: 30
             }
           });
           
@@ -1140,13 +1164,12 @@ ${erdDiagram}
           function closeFieldDetails() {
             const panel = document.getElementById('field-details-panel');
             const diagramContainer = document.getElementById('diagram-container');
-            const legend = document.getElementById('legend');
             
+            // Remove classes to trigger transitions
             panel.classList.remove('open');
             diagramContainer.classList.remove('with-panel');
-            if (legend) {
-              legend.classList.remove('with-panel');
-            }
+            
+            // Legend stays fixed - no changes needed (like top panel)
             
             // Clear selection highlight
             if (selectedEntityBox) {
@@ -1194,10 +1217,10 @@ ${erdDiagram}
               selectedEntityBox = null;
             }
             
-            // Trigger resize to force diagram to expand
-          setTimeout(() => {
+            // Trigger resize after all transitions complete (400ms legend transition + 50ms buffer)
+            setTimeout(() => {
               window.dispatchEvent(new Event('resize'));
-            }, 100);
+            }, 450);
           }
 
           // Show field details for an object
@@ -1422,11 +1445,7 @@ ${erdDiagram}
             panel.classList.add('open');
             diagramContainer.classList.add('with-panel');
             
-            // Adjust legend position
-            const legend = document.getElementById('legend');
-            if (legend) {
-              legend.classList.add('with-panel');
-            }
+            // Legend stays fixed - no changes needed (like top panel)
             
             // Trigger resize to force diagram to shrink
             setTimeout(() => {

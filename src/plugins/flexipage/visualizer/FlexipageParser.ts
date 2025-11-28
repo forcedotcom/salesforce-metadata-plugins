@@ -15,7 +15,7 @@ import {
   Logger,
   ValidationResult,
   SalesforceXMLParser,
-} from 'salesforce-metadata-visualizer-core/sdk';
+} from '@salesforce/metadata-core-sdk';
 import * as fs from 'fs';
 import {
   FlexipageComponent,
@@ -35,7 +35,7 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   logger: Logger = new Logger('FlexipageParser');
   readonly xmlParser = new SalesforceXMLParser();
 
-  validate?(data: SalesforceFlexipage): ValidationResult {
+  validate?(_data: SalesforceFlexipage): ValidationResult {
     return {
       valid: true,
     } as ValidationResult;

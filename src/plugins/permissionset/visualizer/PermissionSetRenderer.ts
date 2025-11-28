@@ -3,13 +3,7 @@
  * All rights reserved.
  * Licensed under the MIT License.
  **/
-import {
-  ExternalDependencies,
-  IMetadataRenderer,
-  Logger,
-  PluginContext,
-  VisualizerActionConfig,
-} from 'salesforce-metadata-visualizer-core/sdk';
+import { IMetadataRenderer, Logger, PluginContext } from '@salesforce/metadata-core-sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -23,25 +17,16 @@ import webviewScript from './webview/script.js?raw';
  */
 export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMetadata> {
   readonly logger: Logger;
-  private currentData?: PermissionSetMetadata;
 
   constructor() {
     this.logger = new Logger('PermissionSetRenderer');
   }
 
-  getExternalDependencies(): ExternalDependencies {
-    return {
-      preconnects: [],
-      scripts: [],
-      stylesheets: [],
-    } as ExternalDependencies;
-  }
-
-  async buildBodyHtml(data: PermissionSetMetadata, context: PluginContext): Promise<string> {
+  /**
+   * Render complete HTML document for PermissionSet visualization
+   */
+  async render(data: PermissionSetMetadata, _context: PluginContext): Promise<string> {
     this.logger.info(`Rendering permission set: ${data.name}`);
-
-    // Keep current data for scripts
-    this.currentData = data;
 
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (ctx: unknown) {
@@ -59,11 +44,36 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
 
     const template = Handlebars.compile(templateSource);
 
-    return template({
+    const bodyHtml = template({
       permSet: data,
       totalPermissions,
       fieldGroups,
     });
+
+    // Build scripts with injected data
+    const inject = `window.permissionSet = ${JSON.stringify(data)};\n`;
+    const scripts = `${inject}${webviewScript}`;
+
+    // Build complete HTML document
+    const html = `<!DOCTYPE html>
+                  <html lang="en">
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Permission Set: ${data.name}</title>
+                    <style>
+                      ${styles}
+                    </style>
+                  </head>
+                  <body>
+                    ${bodyHtml}
+                    <script>
+                      ${scripts}
+                    </script>
+                  </body>
+                  </html>`;
+
+    return html;
   }
 
   private groupFieldPermissionsForHbs(
@@ -82,63 +92,5 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
       objectName,
       fields: groupFields,
     }));
-  }
-
-  /**
-   * Get CSS styles for the visualization
-   */
-  buildStyles(): string {
-    return styles;
-  }
-
-  /**
-   * Get JavaScript for interactivity
-   */
-  buildScripts(): string {
-    if (!this.currentData) {
-      return '';
-    }
-    const inject = `window.permissionSet = ${JSON.stringify(this.currentData)};\n`;
-    return `${inject}${webviewScript}`;
-  }
-
-  /**
-   * Get actions configuration for header/footer rendering
-   *
-   * Easy Mode: Full editing capabilities with Save/Reset
-   * Pro Code: Read-only view with Validate option
-   */
-  getActions(data: PermissionSetMetadata, context: PluginContext): VisualizerActionConfig {
-    return {
-      headerActions: [
-        {
-          id: 'save',
-          label: 'Save',
-          icon: '💾',
-          tooltip: 'Save permission set changes',
-          variant: 'primary',
-          visibleInModes: ['easyMode'],
-          placement: 'header',
-          handler: async (ctx: any) => {
-            // Post message to webview to trigger save
-            ctx.platformData?.panel?.webview.postMessage({ command: 'triggerSave' });
-          },
-        },
-        {
-          id: 'reset',
-          label: 'Reset',
-          icon: '↩️',
-          tooltip: 'Reset to last saved state',
-          variant: 'secondary',
-          visibleInModes: ['easyMode'],
-          placement: 'header',
-          handler: async (ctx: any) => {
-            // Post message to webview to trigger reset
-            ctx.platformData?.panel?.webview.postMessage({ command: 'triggerReset' });
-          },
-        },
-      ],
-      footerActions: [],
-    };
   }
 }

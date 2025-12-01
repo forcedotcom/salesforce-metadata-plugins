@@ -91,10 +91,10 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
 
   /**
    * Find all .object-meta.xml files in the workspace using platform file system API
+   * Searches only within the workspace folder containing the current file
    */
   private async findAllObjectFiles(context: PluginContext): Promise<string[]> {
-    // Get file system from platformData (provided by framework)
-    const fileSystem = context.platformData?.fileSystem as IFileSystem | undefined;
+    const fileSystem = context.fileSystem;
 
     if (!fileSystem) {
       this.logger.warn('No file system available in context, cannot find all objects');
@@ -102,7 +102,6 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
     }
 
     try {
-      // Use platform-agnostic file system API to find all .object-meta.xml files
       const pattern = '**/*.object-meta.xml';
       const result = await fileSystem.findFiles(pattern);
 
@@ -112,7 +111,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
       }
 
       const filePaths = result.data || [];
-      this.logger.info(`Found ${filePaths.length} object files in workspace`);
+      this.logger.info(`Found ${filePaths.length} object files in workspace folder`);
 
       return filePaths;
     } catch (error) {

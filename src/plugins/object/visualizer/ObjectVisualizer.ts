@@ -35,7 +35,7 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> 
     version: '1.0.0',
     description: 'Visualize Salesforce Objects with ERD and Class diagrams',
     author: 'Object Team',
-    filePatterns: ['.object-meta.xml'],
+    filePatterns: ['.object-meta.xml', '.field-meta.xml'],
     icon: 'symbol-class',
     tags: ['object', 'erd', 'datamodel', 'fields', 'relationships'],
   };

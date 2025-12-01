@@ -1,24 +1,18 @@
 {
-  "name": "salesforce-metadata-plugins",
+  "name": "@salesforce/metadata-plugins",
   "version": "1.0.0",
-  "description": "Salesforce metadata plugins",
-  "private": true,
+  "description": "Visualizer implementations for Salesforce metadata",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "engines": {
     "npm": ">=7.0.0",
     "node": ">=18.0.0"
   },
-  "workspaces": [
-    "packages/visualizer",
-    "packages/previewer",
-    "packages/expert"
-  ],
   "scripts": {
-    "build": "npm run build --workspaces",
-    "build:visualizer": "npm run build --workspace=packages/visualizer",
-    "build:previewer": "npm run build --workspace=packages/previewer",
-    "build:expert": "npm run build --workspace=packages/expert",
-    "watch": "npm run watch --workspaces --if-present",
-    "clean": "npm run clean --workspaces --if-present",
+    "build": "tsc -p tsconfig.json && npm run copy-assets",
+    "copy-assets": "for dir in src/plugins/*/webview; do [ -d \"$dir\" ] && name=$(basename $(dirname $dir)) && mkdir -p \"dist/plugins/$name/\" && cp -r \"$dir\" \"dist/plugins/$name/\"; done",
+    "watch": "tsc -p tsconfig.json --watch",
+    "clean": "rm -rf dist",
     "prepublishOnly": "npm run lint && npm run test && npm run build",
     "pretest": "cd ../salesforce-metadata-visualizer && npm run build:framework",
     "test": "jest --coverage",
@@ -29,32 +23,37 @@
     "test:object": "jest src/plugins/object",
     "test:permissionset": "jest src/plugins/permissionset",
     "prepare": "husky install || true",
-    "lint": "npm run lint --workspaces --if-present",
-    "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "lint": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts'",
+    "lint:fix": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts' --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "tsc --noEmit",
     "visualizer": "ts-node scripts/visualizer.ts"
   },
   "keywords": [
     "salesforce",
     "metadata",
     "visualizer",
-    "implementations",
-    "object",
-    "flow",
-    "flexipage",
-    "permissionset",
-    "sfdx-metadata-editor"
+    "plugins",
+    "implementations"
   ],
-  "author": "Salesforce",
+  "author": "salesforce",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/salesforce/metadata-viz"
   },
+  "dependencies": {
+    "fast-xml-parser": "^5.3.0",
+    "handlebars": "^4.7.8"
+  },
+  "peerDependencies": {
+    "@salesforce/metadata-core-sdk": "^1.0.0"
+  },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@salesforce/metadata-core-sdk": "file:../salesforce-metadata-visualizer/packages/core-sdk",
+    "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "@types/handlebars": "^4.0.40",
     "@types/jest": "^29.0.0",
     "@types/node": "^18.19.129",
@@ -62,7 +61,6 @@
     "@types/xml2js": "^0.4.14",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^9.0.0",
-    "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "eslint-plugin-jest": "^28.0.0",
     "eslint-plugin-prettier": "^5.0.0",
     "husky": "^8.0.0",
@@ -72,15 +70,11 @@
     "ts-jest": "^29.0.0",
     "ts-node": "^10.9.0",
     "typescript": "^5.0.0",
-    "typescript-eslint": "^8.0.0",
-    "salesforce-metadata-visualizer-core": "file:../salesforce-metadata-visualizer/packages/framework"
+    "typescript-eslint": "^8.0.0"
   },
   "files": [
     "dist",
     "README.md",
     "LICENSE"
-  ],
-  "dependencies": {
-    "handlebars": "^4.7.8"
-  }
+  ]
 }

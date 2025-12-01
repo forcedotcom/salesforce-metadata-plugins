@@ -10,7 +10,6 @@
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
-import * as vscode from 'vscode';
 import {
   IMetadataParser,
   Logger,
@@ -33,41 +32,6 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
     return {
       valid: true,
     } as ValidationResult;
-  }
-
-  checkDirty(filePath: string): boolean {
-    const document = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
-    if (document?.isDirty) {
-      return true;
-    }
-    if (filePath.endsWith('.field-meta.xml')) {
-      const parentDir = path.dirname(filePath);
-      const objectDir = path.dirname(parentDir);
-      const objectFiles = fs
-        .readdirSync(objectDir)
-        .filter((file) => file.endsWith('.object-meta.xml'));
-      const objectFilePath = path.join(objectDir, objectFiles[0]);
-      return this.checkDirty(objectFilePath);
-    }
-    if (filePath.endsWith('.object-meta.xml')) {
-      const objectDir = path.dirname(filePath);
-      const fieldsFolder = path.join(objectDir, 'fields');
-      if (!fs.existsSync(fieldsFolder)) {
-        return false;
-      }
-      const fieldFiles = fs
-        .readdirSync(fieldsFolder)
-        .filter((file) => file.endsWith('.field-meta.xml'));
-
-      return fieldFiles.some((fieldFile) => {
-        const fieldFilePath = path.join(fieldsFolder, fieldFile);
-        const document = vscode.workspace.textDocuments.find(
-          (doc) => doc.uri.fsPath === fieldFilePath
-        );
-        return document?.isDirty || false;
-      });
-    }
-    return false;
   }
 
   /**

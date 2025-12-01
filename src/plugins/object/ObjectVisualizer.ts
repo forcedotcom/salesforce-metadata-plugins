@@ -19,7 +19,6 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
@@ -79,23 +78,5 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> 
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getObjectDetails':
-        this.logger?.debug('Getting object details:', message.payload);
-        // This would return the parsed data for the webview
-        return { success: true, details: {} };
-
-      case 'refreshERD':
-        this.logger?.info('Refreshing ERD diagram');
-        // This would trigger a re-parse and re-render
-        return { success: true };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

@@ -19,7 +19,6 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
@@ -79,21 +78,5 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getFlowDetails':
-        this.logger?.debug('Getting flow details:', message.payload);
-        return { success: true, details: {} };
-
-      case 'refreshFlow':
-        this.logger?.info('Refreshing flow diagram');
-        return { success: true };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

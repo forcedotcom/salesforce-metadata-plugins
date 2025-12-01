@@ -8,7 +8,6 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
@@ -74,17 +73,5 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getPermissionSetDetails':
-        this.logger?.debug('Getting permission set details:', message.payload);
-        return { success: true, details: {} };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

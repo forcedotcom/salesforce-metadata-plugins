@@ -19,7 +19,6 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipageParser } from './FlexipageParser';
@@ -79,21 +78,5 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getFlexipageDetails':
-        this.logger?.debug('Getting flexipage details:', message.payload);
-        return { success: true, details: {} };
-
-      case 'refreshFlexipage':
-        this.logger?.info('Refreshing flexipage preview');
-        return { success: true };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

@@ -11,7 +11,7 @@ export default tseslint.config(
 
   // Global settings
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**', 'src/__mocks__/**'],
   },
 
   // TypeScript files
@@ -101,52 +101,6 @@ export default tseslint.config(
     },
   },
 
-  // Package entry points (not included in root tsconfig.json)
-  {
-    files: ['packages/*/src/**/*.ts'],
-    languageOptions: {
-      parser: tseslint.parser,
-      parserOptions: {
-        project: null, // Disable type-aware linting for package entry points
-        ecmaVersion: 2020,
-        sourceType: 'module',
-      },
-    },
-    plugins: {
-      '@typescript-eslint': tseslint.plugin,
-      prettier,
-      header,
-    },
-    rules: {
-      'prettier/prettier': 'error',
-      '@typescript-eslint/no-unused-vars': [
-        'warn',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          args: 'after-used',
-        },
-      ],
-      '@typescript-eslint/explicit-function-return-type': 'off',
-      '@typescript-eslint/explicit-module-boundary-types': 'off',
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-floating-promises': 'off',
-      '@typescript-eslint/no-misused-promises': 'off',
-      'no-console': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the MIT License.',
-          ' *',
-        ],
-      ],
-    },
-  },
-
   // Scripts files (not included in tsconfig.json)
   {
     files: ['scripts/**/*.ts'],
@@ -193,4 +147,3 @@ export default tseslint.config(
     },
   }
 );
-

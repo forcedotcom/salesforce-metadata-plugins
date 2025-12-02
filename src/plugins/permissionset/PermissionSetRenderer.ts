@@ -3,7 +3,7 @@
  * All rights reserved.
  * Licensed under the MIT License.
  **/
-import { IMetadataRenderer, Logger, PluginContext } from '@salesforce/metadata-core-sdk';
+import { IMetadataRenderer, IPlatformContext } from '@salesforce/metadata-core-sdk';
 import { PermissionSetMetadata, FieldPermission } from './types/PermissionSetMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -16,17 +16,17 @@ import webviewScript from './webview/script.js?raw';
  * Owned by: PermissionSet Team
  */
 export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMetadata> {
-  readonly logger: Logger;
-
-  constructor() {
-    this.logger = new Logger('PermissionSetRenderer');
-  }
-
   /**
    * Render complete HTML document for PermissionSet visualization
    */
-  async render(data: PermissionSetMetadata, _context: PluginContext): Promise<string> {
-    this.logger.info(`Rendering permission set: ${data.name}`);
+  async render(
+    data: PermissionSetMetadata,
+    filePath: string,
+    platformContext: IPlatformContext
+  ): Promise<string> {
+    // Create child logger for this component
+    const logger = platformContext.logger.createChild('PermissionSetRenderer');
+    logger.info(`Rendering permission set: ${data.name}`);
 
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (ctx: unknown) {

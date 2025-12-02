@@ -8,6 +8,8 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetParser } from './PermissionSetParser';
 import { PermissionSetRenderer } from './PermissionSetRenderer';
@@ -37,8 +39,7 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
   readonly parser: IMetadataParser<PermissionSetMetadata>;
   readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
 
-  private context: any; // IPlatformContext - set during initialize
-  private logger: any; // ILogger - set during initialize
+  private logger?: ILogger;
 
   constructor() {
     this.parser = new PermissionSetParser();
@@ -54,20 +55,9 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
     });
   }
 
-  async initialize(context: any): Promise<void> {
-    this.context = context;
-    if (context.logger && context.logger.createChild) {
-      this.logger = context.logger.createChild(this.metadata.id);
-    } else {
-      // Fallback logger if platform logger not available
-      this.logger = {
-        debug: console.debug.bind(console),
-        info: console.info.bind(console),
-        warn: console.warn.bind(console),
-        error: console.error.bind(console),
-        success: console.log.bind(console),
-      };
-    }
+  async initialize(context: IPlatformContext): Promise<void> {
+    // Only setup visualizer-specific logger
+    this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('PermissionSet visualizer initialized');
   }
 

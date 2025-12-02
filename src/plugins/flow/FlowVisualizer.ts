@@ -19,6 +19,8 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
@@ -42,8 +44,7 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   readonly parser: IMetadataParser<SalesforceFlow>;
   readonly renderer: IMetadataRenderer<SalesforceFlow>;
 
-  private context: any; // IPlatformContext - set during initialize
-  private logger: any; // ILogger - set during initialize
+  private logger?: ILogger;
 
   constructor() {
     this.parser = new FlowParser();
@@ -59,20 +60,9 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
     });
   }
 
-  async initialize(context: any): Promise<void> {
-    this.context = context;
-    if (context.logger && context.logger.createChild) {
-      this.logger = context.logger.createChild(this.metadata.id);
-    } else {
-      // Fallback logger if platform logger not available
-      this.logger = {
-        debug: console.debug.bind(console),
-        info: console.info.bind(console),
-        warn: console.warn.bind(console),
-        error: console.error.bind(console),
-        success: console.log.bind(console),
-      };
-    }
+  async initialize(context: IPlatformContext): Promise<void> {
+    // Only setup visualizer-specific logger
+    this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
   }
 

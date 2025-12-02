@@ -10,7 +10,6 @@
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
-import * as vscode from 'vscode';
 import {
   IMetadataParser,
   Logger,

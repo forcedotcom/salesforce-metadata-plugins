@@ -61,9 +61,13 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
   }
 
   async initialize(context: IPlatformContext): Promise<void> {
-    // Only setup visualizer-specific logger
+    // Setup visualizer-specific logger
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('FlexiPage visualizer initialized with responsive preview');
+
+    // Pass context to parser and renderer
+    (this.parser as any).setPlatformContext(context);
+    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

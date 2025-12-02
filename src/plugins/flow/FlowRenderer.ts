@@ -18,16 +18,25 @@ import styles from './webview/styles.css?raw';
 import script from './webview/script.js?raw';
 
 export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
+  private platformContext?: IPlatformContext;
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
   /**
    * Render complete HTML document for Flow visualization
    */
-  async render(
-    data: SalesforceFlow,
-    filePath: string,
-    platformContext: IPlatformContext
-  ): Promise<string> {
+  async render(data: SalesforceFlow, filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('FlowRenderer not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('FlowRenderer');
+    const logger = this.platformContext.logger.createChild('FlowRenderer');
     logger.info(`Rendering flow: ${data.metadata.label}`);
 
     // Register Handlebars helper for JSON serialization
@@ -36,7 +45,7 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
     });
 
     // Get file metadata to extract fileName
-    const metadataResult = await platformContext.fileSystem.getMetadata(filePath);
+    const metadataResult = await this.platformContext.fileSystem.getMetadata(filePath);
     if (!metadataResult.success || !metadataResult.data) {
       logger.warn(`Failed to get file metadata: ${metadataResult.error?.message}`);
       throw new Error(`Failed to get file metadata: ${metadataResult.error?.message}`);

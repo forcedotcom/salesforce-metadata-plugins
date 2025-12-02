@@ -16,16 +16,25 @@ import webviewScript from './webview/script.js?raw';
  * Owned by: PermissionSet Team
  */
 export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMetadata> {
+  private platformContext?: IPlatformContext;
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
   /**
    * Render complete HTML document for PermissionSet visualization
    */
-  async render(
-    data: PermissionSetMetadata,
-    filePath: string,
-    platformContext: IPlatformContext
-  ): Promise<string> {
+  async render(data: PermissionSetMetadata, _filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('PermissionSetRenderer not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('PermissionSetRenderer');
+    const logger = this.platformContext.logger.createChild('PermissionSetRenderer');
     logger.info(`Rendering permission set: ${data.name}`);
 
     // Register Handlebars helper for JSON serialization

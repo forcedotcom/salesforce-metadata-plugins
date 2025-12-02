@@ -61,9 +61,13 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   }
 
   async initialize(context: IPlatformContext): Promise<void> {
-    // Only setup visualizer-specific logger
+    // Setup visualizer-specific logger
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
+
+    // Pass context to parser and renderer
+    (this.parser as any).setPlatformContext(context);
+    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

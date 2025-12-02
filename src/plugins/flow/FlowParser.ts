@@ -27,6 +27,8 @@ import {
 } from './types/FlowMetadata';
 
 export class FlowParser implements IMetadataParser<SalesforceFlow> {
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
@@ -36,6 +38,13 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     parseTrueNumberOnly: false, // Keep strings as strings for Flow
     cdataPropName: '__cdata', // Handle CDATA sections
   });
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   validate?(_data: SalesforceFlow): ValidationResult {
     return {
@@ -49,11 +58,15 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   }
 
   /** Parse a Salesforce Flow XML file - main entry point for SDK */
-  async parse(filePath: string, platformContext: IPlatformContext): Promise<SalesforceFlow> {
+  async parse(filePath: string): Promise<SalesforceFlow> {
+    if (!this.platformContext) {
+      throw new Error('FlowParser not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('FlowParser');
+    const logger = this.platformContext.logger.createChild('FlowParser');
     logger.info(`Parsing flow file: ${filePath}`);
-    return this.parseFlowFile(filePath, platformContext, logger);
+    return this.parseFlowFile(filePath, this.platformContext, logger);
   }
 
   /**
@@ -124,7 +137,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   ): Promise<SalesforceFlow> {
     try {
       logger.info('Reading flow file:', filePath);
-      const readResult = await platformContext.fileSystem.readFile(filePath);
+      const readResult = await this.platformContext!.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
         throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
       }

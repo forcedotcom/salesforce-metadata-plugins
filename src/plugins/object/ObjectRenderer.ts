@@ -14,6 +14,7 @@ import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
 
 export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
+  private platformContext?: IPlatformContext;
   private erdPanel: ERDPanelHelper;
   private parser: ObjectParser;
 
@@ -23,19 +24,26 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   }
 
   /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
+  /**
    * Render complete HTML document for Object ERD visualization
    */
-  async render(
-    data: SalesforceObject,
-    filePath: string,
-    platformContext: IPlatformContext
-  ): Promise<string> {
+  async render(data: SalesforceObject, _filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('ObjectRenderer not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('ObjectRenderer');
+    const logger = this.platformContext.logger.createChild('ObjectRenderer');
     logger.info(`Rendering object: ${data.name}`);
 
     // Find all object files in the workspace using platform file system API
-    const allObjectFiles = await this.findAllObjectFiles(platformContext, logger);
+    const allObjectFiles = await this.findAllObjectFiles(logger);
 
     let allObjects: SalesforceObject[];
 
@@ -45,7 +53,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
       allObjects = [data];
     } else {
       // Parse all object files
-      allObjects = await this.parser.parseMultiple(allObjectFiles, platformContext);
+      allObjects = await this.parser.parseMultiple(allObjectFiles);
 
       // Ensure the current object is in the list (in case parsing failed for it)
       if (!allObjects.find((obj) => obj.name === data.name)) {
@@ -93,13 +101,14 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
    * Find all .object-meta.xml files in the workspace using platform file system API
    * Searches only within the workspace folder containing the current file
    */
-  private async findAllObjectFiles(
-    platformContext: IPlatformContext,
-    logger: ILogger
-  ): Promise<string[]> {
+  private async findAllObjectFiles(logger: ILogger): Promise<string[]> {
+    if (!this.platformContext) {
+      throw new Error('ObjectRenderer not initialized with platform context');
+    }
+
     try {
       const pattern = '**/*.object-meta.xml';
-      const result = await platformContext.fileSystem.findFiles(pattern);
+      const result = await this.platformContext.fileSystem.findFiles(pattern);
 
       if (!result.success) {
         logger.error('Error finding object files:', result.error);

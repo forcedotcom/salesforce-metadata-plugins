@@ -32,7 +32,16 @@ import {
 } from './types/FlexipageMetadata';
 
 export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser();
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   validate?(_data: SalesforceFlexipage): ValidationResult {
     return {
@@ -41,11 +50,15 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   }
 
   /** Parse a Salesforce FlexiPage XML file - main entry point for SDK */
-  async parse(filePath: string, platformContext: IPlatformContext): Promise<SalesforceFlexipage> {
+  async parse(filePath: string): Promise<SalesforceFlexipage> {
+    if (!this.platformContext) {
+      throw new Error('FlexipageParser not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('FlexipageParser');
+    const logger = this.platformContext.logger.createChild('FlexipageParser');
     logger.info(`Parsing flexipage file: ${filePath}`);
-    return this.parseFlexipageFile(filePath, platformContext, logger);
+    return this.parseFlexipageFile(filePath, this.platformContext, logger);
   }
 
   /** Check if a file is a Salesforce FlexiPage file */
@@ -60,7 +73,7 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
     logger: ILogger
   ): Promise<SalesforceFlexipage> {
     try {
-      const readResult = await platformContext.fileSystem.readFile(filePath);
+      const readResult = await this.platformContext!.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
         throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
       }

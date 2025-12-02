@@ -26,15 +26,28 @@ import {
  * @author PermissionSet Team
  */
 export class PermissionSetParser implements IMetadataParser<PermissionSetMetadata> {
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser();
 
-  async parse(filePath: string, platformContext: IPlatformContext): Promise<PermissionSetMetadata> {
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
+  async parse(filePath: string): Promise<PermissionSetMetadata> {
+    if (!this.platformContext) {
+      throw new Error('PermissionSetParser not initialized with platform context');
+    }
+
     // Create child logger for this component
-    const logger = platformContext.logger.createChild('PermissionSetParser');
+    const logger = this.platformContext.logger.createChild('PermissionSetParser');
     logger.info(`Parsing permissionset file: ${filePath}`);
 
     try {
-      const readResult = await platformContext.fileSystem.readFile(filePath);
+      const readResult = await this.platformContext.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
         throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
       }

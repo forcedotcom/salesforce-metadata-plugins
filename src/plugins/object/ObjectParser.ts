@@ -10,6 +10,7 @@
  * Parses Salesforce .object-meta.xml files into structured metadata.
  */
 
+import * as vscode from 'vscode';
 import {
   IMetadataParser,
   Logger,
@@ -32,6 +33,31 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
     return {
       valid: true,
     } as ValidationResult;
+  }
+
+  getVizDependentFilePaths(filePath: string): string[] {
+    if (filePath.endsWith('.field-meta.xml')) {
+      const parentDir = path.dirname(filePath);
+      const objectDir = path.dirname(parentDir);
+      const objectFiles = fs
+        .readdirSync(objectDir)
+        .filter((file) => file.endsWith('.object-meta.xml'));
+      const objectFilePath = path.join(objectDir, objectFiles[0]);
+      return this.getVizDependentFilePaths(objectFilePath);
+    }
+    if (filePath.endsWith('.object-meta.xml')) {
+      const objectDir = path.dirname(filePath);
+      const fieldsFolder = path.join(objectDir, 'fields');
+      if (!fs.existsSync(fieldsFolder)) {
+        return [filePath];
+      }
+      const fieldFiles = fs
+        .readdirSync(fieldsFolder)
+        .filter((file) => file.endsWith('.field-meta.xml'));
+
+      return fieldFiles.map((fieldFile) => path.join(fieldsFolder, fieldFile)).concat(filePath);
+    }
+    return [filePath];
   }
 
   /**

@@ -12,11 +12,11 @@
 
 import {
   IMetadataParser,
-  Logger,
   ValidationResult,
   SalesforceXMLParser,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
-import * as fs from 'fs';
 import {
   FlowElement,
   FlowRule,
@@ -27,7 +27,8 @@ import {
 } from './types/FlowMetadata';
 
 export class FlowParser implements IMetadataParser<SalesforceFlow> {
-  logger: Logger = new Logger('FlowParser');
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
@@ -37,6 +38,13 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     parseTrueNumberOnly: false, // Keep strings as strings for Flow
     cdataPropName: '__cdata', // Handle CDATA sections
   });
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   validate?(_data: SalesforceFlow): ValidationResult {
     return {
@@ -51,8 +59,14 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
   /** Parse a Salesforce Flow XML file - main entry point for SDK */
   async parse(filePath: string): Promise<SalesforceFlow> {
-    this.logger.info(`Parsing flow file: ${filePath}`);
-    return this.parseFlowFile(filePath);
+    if (!this.platformContext) {
+      throw new Error('FlowParser not initialized with platform context');
+    }
+
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('FlowParser');
+    logger.info(`Parsing flow file: ${filePath}`);
+    return this.parseFlowFile(filePath, this.platformContext, logger);
   }
 
   /**
@@ -104,8 +118,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
         try {
           const escapedContent = content.replace(/\]\]>/g, ']]]]><![CDATA[>');
           return `${openTag}<![CDATA[${escapedContent}]]></${tagName}>`;
-        } catch (error) {
-          console.error(`Error processing ${tagName}:`, error);
+        } catch {
           return match;
         }
       });
@@ -117,20 +130,29 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   /**
    * Parse a Salesforce Flow XML file
    */
-  async parseFlowFile(filePath: string): Promise<SalesforceFlow> {
+  async parseFlowFile(
+    filePath: string,
+    platformContext: IPlatformContext,
+    logger: ILogger
+  ): Promise<SalesforceFlow> {
     try {
-      console.log('Reading flow file:', filePath);
-      let xmlContent = fs.readFileSync(filePath, 'utf-8');
+      logger.info('Reading flow file:', filePath);
+      const readResult = await this.platformContext!.fileSystem.readFile(filePath);
+      if (!readResult.success || !readResult.data) {
+        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+      }
 
-      console.log('Preprocessing XML for Flow-specific content...');
+      let xmlContent = readResult.data;
+
+      logger.debug('Preprocessing XML for Flow-specific content...');
       // Apply comprehensive Flow-specific preprocessing
       xmlContent = this.preprocessFlowXml(xmlContent);
 
-      console.log('Parsing XML with Flow-configured parser...');
+      logger.debug('Parsing XML with Flow-configured parser...');
 
       // Use the flow-configured XML parser
       const result = this.xmlParser.parse(xmlContent);
-      console.log('XML parsed successfully');
+      logger.debug('XML parsed successfully');
 
       const flow = result.Flow;
 
@@ -163,7 +185,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
         startElement,
       };
     } catch (error) {
-      console.error('Error parsing flow file:', error);
+      logger.error('Error parsing flow file:', error);
       throw new Error(`Failed to parse flow file: ${error}`);
     }
   }

@@ -4,12 +4,11 @@
  * Licensed under the MIT License.
  **/
 import * as path from 'path';
-import * as fs from 'fs';
 import {
   ValidationResult,
   IMetadataParser,
-  Logger,
   SalesforceXMLParser,
+  IPlatformContext,
 } from '@salesforce/metadata-core-sdk';
 import {
   PermissionSetMetadata,
@@ -27,18 +26,37 @@ import {
  * @author PermissionSet Team
  */
 export class PermissionSetParser implements IMetadataParser<PermissionSetMetadata> {
-  logger: Logger = new Logger('PermissionSetParser');
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser();
 
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
   async parse(filePath: string): Promise<PermissionSetMetadata> {
-    this.logger.info(`Parsing permissionset file: ${filePath}`);
+    if (!this.platformContext) {
+      throw new Error('PermissionSetParser not initialized with platform context');
+    }
+
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('PermissionSetParser');
+    logger.info(`Parsing permissionset file: ${filePath}`);
 
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
+      const readResult = await this.platformContext.fileSystem.readFile(filePath);
+      if (!readResult.success || !readResult.data) {
+        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+      }
+
+      const content = readResult.data;
       const parsed = this.xmlParser.parse(content);
 
       if (!parsed.PermissionSet) {
-        this.logger.warn(`No PermissionSet found in ${filePath}`);
+        logger.warn(`No PermissionSet found in ${filePath}`);
         throw new Error('Invalid PermissionSet XML');
       }
 
@@ -116,7 +134,7 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
         });
       }
 
-      return {
+      const result = {
         name,
         label: permSet.label || name,
         description: permSet.description,
@@ -131,8 +149,11 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
         hasFieldPermissions: fieldPermissions.length > 0,
         hasUserPermissions: userPermissions.length > 0,
       };
+
+      logger.info(`Successfully parsed permission set: ${name}`);
+      return result;
     } catch (error) {
-      this.logger.error(`Error parsing ${filePath}:`, error);
+      logger.error(`Error parsing ${filePath}:`, error);
       throw error;
     }
   }

@@ -10,7 +10,7 @@
  * Renders Salesforce Flows as interactive Mermaid flowcharts.
  */
 
-import { IMetadataRenderer, PluginContext, Logger } from '@salesforce/metadata-core-sdk';
+import { IMetadataRenderer, IPlatformContext } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -18,19 +18,39 @@ import styles from './webview/styles.css?raw';
 import script from './webview/script.js?raw';
 
 export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
-  logger: Logger = new Logger('FlowRenderer');
+  private platformContext?: IPlatformContext;
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   /**
    * Render complete HTML document for Flow visualization
    */
-  async render(data: SalesforceFlow, context: PluginContext): Promise<string> {
+  async render(data: SalesforceFlow, filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('FlowRenderer not initialized with platform context');
+    }
+
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('FlowRenderer');
+    logger.info(`Rendering flow: ${data.metadata.label}`);
+
     // Register Handlebars helper for JSON serialization
     Handlebars.registerHelper('json', function (context) {
       return JSON.stringify(context);
     });
 
-    // Extract flow file name from context
-    const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';
+    // Get file metadata to extract fileName
+    const metadataResult = await this.platformContext.fileSystem.getMetadata(filePath);
+    if (!metadataResult.success || !metadataResult.data) {
+      logger.warn(`Failed to get file metadata: ${metadataResult.error?.message}`);
+      throw new Error(`Failed to get file metadata: ${metadataResult.error?.message}`);
+    }
+    const fileName = metadataResult.data.fileName;
 
     // Compile the template
     const template = Handlebars.compile(templateSource);

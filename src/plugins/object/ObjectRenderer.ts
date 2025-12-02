@@ -8,20 +8,15 @@
  * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
  */
 
-import {
-  IMetadataRenderer,
-  Logger,
-  PluginContext,
-  IFileSystem,
-} from '@salesforce/metadata-core-sdk';
+import { IMetadataRenderer, IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
 
 export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
+  private platformContext?: IPlatformContext;
   private erdPanel: ERDPanelHelper;
   private parser: ObjectParser;
-  logger: Logger = new Logger('ObjectRenderer');
 
   constructor(parser: ObjectParser) {
     this.erdPanel = new ERDPanelHelper();
@@ -29,19 +24,32 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   }
 
   /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
+
+  /**
    * Render complete HTML document for Object ERD visualization
    */
-  async render(data: SalesforceObject, context: PluginContext): Promise<string> {
-    this.logger.info(`Rendering object: ${data.name}`);
+  async render(data: SalesforceObject, _filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('ObjectRenderer not initialized with platform context');
+    }
+
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('ObjectRenderer');
+    logger.info(`Rendering object: ${data.name}`);
 
     // Find all object files in the workspace using platform file system API
-    const allObjectFiles = await this.findAllObjectFiles(context);
+    const allObjectFiles = await this.findAllObjectFiles(logger);
 
     let allObjects: SalesforceObject[];
 
     if (allObjectFiles.length === 0) {
       // Fallback: if we can't find all objects, just show the current one
-      this.logger.warn('No object files found in workspace, showing only current object');
+      logger.warn('No object files found in workspace, showing only current object');
       allObjects = [data];
     } else {
       // Parse all object files
@@ -52,7 +60,7 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
         allObjects.push(data);
       }
 
-      this.logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
+      logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
     }
 
     const highlightedObject = data.name;
@@ -91,32 +99,28 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
 
   /**
    * Find all .object-meta.xml files in the workspace using platform file system API
+   * Searches only within the workspace folder containing the current file
    */
-  private async findAllObjectFiles(context: PluginContext): Promise<string[]> {
-    // Get file system from platformData (provided by framework)
-    const fileSystem = context.platformData?.fileSystem as IFileSystem | undefined;
-
-    if (!fileSystem) {
-      this.logger.warn('No file system available in context, cannot find all objects');
-      return [];
+  private async findAllObjectFiles(logger: ILogger): Promise<string[]> {
+    if (!this.platformContext) {
+      throw new Error('ObjectRenderer not initialized with platform context');
     }
 
     try {
-      // Use platform-agnostic file system API to find all .object-meta.xml files
       const pattern = '**/*.object-meta.xml';
-      const result = await fileSystem.findFiles(pattern);
+      const result = await this.platformContext.fileSystem.findFiles(pattern);
 
       if (!result.success) {
-        this.logger.error('Error finding object files:', result.error);
+        logger.error('Error finding object files:', result.error);
         return [];
       }
 
       const filePaths = result.data || [];
-      this.logger.info(`Found ${filePaths.length} object files in workspace`);
+      logger.info(`Found ${filePaths.length} object files in workspace folder`);
 
       return filePaths;
     } catch (error) {
-      this.logger.error('Error finding object files:', error);
+      logger.error('Error finding object files:', error);
       return [];
     }
   }
@@ -126,7 +130,6 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
    * This is called when visualizing relationships across multiple object files
    */
   async renderMultiple(objects: SalesforceObject[], highlightedObject?: string): Promise<string> {
-    this.logger.info(`Rendering ERD with ${objects.length} objects`);
     return this.erdPanel.generateERDView(objects, highlightedObject);
   }
 

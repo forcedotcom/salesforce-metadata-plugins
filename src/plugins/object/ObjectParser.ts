@@ -12,9 +12,10 @@
 
 import {
   IMetadataParser,
-  Logger,
   SalesforceXMLParser,
   ValidationResult,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,8 +26,16 @@ import {
 } from './types/SalesforceObjectMetadata';
 
 export class ObjectParser implements IMetadataParser<SalesforceObject> {
+  private platformContext?: IPlatformContext;
+
   readonly xmlParser = new SalesforceXMLParser();
-  logger: Logger = new Logger('ObjectParser');
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   validate?(_data: SalesforceObject): ValidationResult {
     return {
@@ -71,30 +80,49 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
   /**
    * Parse field files from the fields folder
    */
-  private parseFieldFiles(
+  private async parseFieldFiles(
     fieldsFolder: string,
     objectName: string,
     fields: SalesforceField[],
-    relationships: SalesforceRelationship[]
-  ): void {
-    if (!fs.existsSync(fieldsFolder)) {
+    relationships: SalesforceRelationship[],
+    logger: ILogger
+  ): Promise<void> {
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    const exists = await this.platformContext.fileSystem.exists(fieldsFolder);
+    if (!exists) {
       return;
     }
 
-    const fieldFiles = fs
-      .readdirSync(fieldsFolder)
-      .filter((file) => file.endsWith('.field-meta.xml'));
-    this.logger.info(`Found ${fieldFiles.length} field files in ${fieldsFolder}`);
+    // Use fileSystem.findFiles to get field files
+    const findResult = await this.platformContext.fileSystem.findFiles('**/*.field-meta.xml');
+    if (!findResult.success || !findResult.data) {
+      logger.warn(`Error finding field files in ${fieldsFolder}:`, findResult.error);
+      return;
+    }
 
-    fieldFiles.forEach((fieldFile) => {
+    const fieldFiles = findResult.data
+      .filter((filePath) => path.dirname(filePath) === fieldsFolder)
+      .map((filePath) => path.basename(filePath));
+    logger.info(`Found ${fieldFiles.length} field files in ${fieldsFolder}`);
+
+    for (const fieldFile of fieldFiles) {
       try {
         const fieldFilePath = path.join(fieldsFolder, fieldFile);
-        const fieldContent = fs.readFileSync(fieldFilePath, 'utf-8');
+        const readResult = await this.platformContext.fileSystem.readFile(fieldFilePath);
+        if (!readResult.success || !readResult.data) {
+          logger.error(`Error reading field file ${fieldFile}:`, readResult.error);
+          continue;
+        }
+
+        const fieldContent = readResult.data;
         const parsedField = this.xmlParser.parse(fieldContent);
 
         if (!parsedField.CustomField) {
-          this.logger.warn(`No CustomField found in ${fieldFile}`);
-          return;
+          logger.warn(`No CustomField found in ${fieldFile}`);
+          continue;
         }
 
         const field = parsedField.CustomField;
@@ -127,51 +155,65 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
           });
         }
       } catch (error) {
-        this.logger.error(`Error parsing field file ${fieldFile}:`, error);
+        logger.error(`Error parsing field file ${fieldFile}:`, error);
       }
-    });
+    }
   }
 
   /**
    * Parse a single .object-meta.xml file
    */
   async parse(filePath: string): Promise<SalesforceObject> {
-    this.logger.info(`Parsing object file: ${filePath}`);
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('ObjectParser');
+    logger.info(`Parsing object file: ${filePath}`);
 
     // If this is a field file, find and parse the parent object instead
     if (filePath.endsWith('.field-meta.xml')) {
-      this.logger.info(`Detected field file, looking for parent object: ${filePath}`);
+      logger.info(`Detected field file, looking for parent object: ${filePath}`);
       const parentDir = path.dirname(filePath); // This is the 'fields' folder
       const objectDir = path.dirname(parentDir); // This is the object folder
 
-      // Find the object-meta.xml file in the parent directory
-      const objectFiles = fs
-        .readdirSync(objectDir)
-        .filter((file) => file.endsWith('.object-meta.xml'));
+      // Find the object-meta.xml file in the parent directory using fileSystem
+      const findResult = await this.platformContext.fileSystem.findFiles('**/*.object-meta.xml');
+      if (!findResult.success || !findResult.data) {
+        throw new Error(`Error finding object files in parent directory: ${objectDir}`);
+      }
+
+      const objectFiles = findResult.data.filter((file) => path.dirname(file) === objectDir);
 
       if (objectFiles.length === 0) {
         throw new Error(`No object-meta.xml file found in parent directory: ${objectDir}`);
       }
 
       if (objectFiles.length > 1) {
-        this.logger.warn(
-          `Multiple object files found in ${objectDir}, using first one: ${objectFiles[0]}`
+        logger.warn(
+          `Multiple object files found in ${objectDir}, using first one: ${path.basename(objectFiles[0])}`
         );
       }
 
-      const objectFilePath = path.join(objectDir, objectFiles[0]);
-      this.logger.info(`Found parent object file: ${objectFilePath}`);
+      const objectFilePath = objectFiles[0];
+      logger.info(`Found parent object file: ${objectFilePath}`);
 
       // Recursively parse the object file (which will include this field)
       return this.parse(objectFilePath);
     }
 
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
+      const readResult = await this.platformContext.fileSystem.readFile(filePath);
+      if (!readResult.success || !readResult.data) {
+        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+      }
+
+      const content = readResult.data;
       const parsed = this.xmlParser.parse(content);
 
       if (!parsed.CustomObject) {
-        this.logger.warn(`No CustomObject found in ${filePath}`);
+        logger.warn(`No CustomObject found in ${filePath}`);
         throw new Error(`Invalid Object XML: Root CustomObject element not found in ${filePath}`);
       }
 
@@ -223,7 +265,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
       // Check for fields folder and parse individual field files
       const objectDir = path.dirname(filePath);
       const fieldsFolder = path.join(objectDir, 'fields');
-      this.parseFieldFiles(fieldsFolder, objectName, fields, relationships);
+      await this.parseFieldFiles(fieldsFolder, objectName, fields, relationships, logger);
 
       const result: SalesforceObject = {
         name: objectName,
@@ -234,12 +276,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
         relationships,
       };
 
-      this.logger.info(
+      logger.info(
         `Parsed object: ${objectName} with ${fields.length} fields and ${relationships.length} relationships`
       );
       return result;
     } catch (error) {
-      this.logger.error(`Error parsing ${filePath}:`, error);
+      logger.error(`Error parsing ${filePath}:`, error);
       throw new Error(`Failed to parse object file: ${error}`);
     }
   }
@@ -249,7 +291,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
    * This is used when visualizing ERD across multiple objects
    */
   async parseMultiple(filePaths: string[]): Promise<SalesforceObject[]> {
-    this.logger.info(`Parsing ${filePaths.length} object files`);
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    const logger = this.platformContext.logger.createChild('ObjectParser');
+    logger.info(`Parsing ${filePaths.length} object files`);
     const objects: SalesforceObject[] = [];
 
     for (const filePath of filePaths) {
@@ -257,12 +304,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
         const obj = await this.parse(filePath);
         objects.push(obj);
       } catch (error) {
-        this.logger.error(`Failed to parse ${filePath}:`, error);
+        logger.error(`Failed to parse ${filePath}:`, error);
         // Continue parsing other files
       }
     }
 
-    this.logger.info(`Successfully parsed ${objects.length} objects`);
+    logger.info(`Successfully parsed ${objects.length} objects`);
     return objects;
   }
 }

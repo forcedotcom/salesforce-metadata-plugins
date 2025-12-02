@@ -19,7 +19,8 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipageParser } from './FlexipageParser';
@@ -43,8 +44,7 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
   readonly parser: IMetadataParser<SalesforceFlexipage>;
   readonly renderer: IMetadataRenderer<SalesforceFlexipage>;
 
-  private context: any; // IPlatformContext - set during initialize
-  private logger: any; // ILogger - set during initialize
+  private logger?: ILogger;
 
   constructor() {
     this.parser = new FlexipageParser();
@@ -60,40 +60,17 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
     });
   }
 
-  async initialize(context: any): Promise<void> {
-    this.context = context;
-    if (context.logger && context.logger.createChild) {
-      this.logger = context.logger.createChild(this.metadata.id);
-    } else {
-      // Fallback logger if platform logger not available
-      this.logger = {
-        debug: console.debug.bind(console),
-        info: console.info.bind(console),
-        warn: console.warn.bind(console),
-        error: console.error.bind(console),
-        success: console.log.bind(console),
-      };
-    }
+  async initialize(context: IPlatformContext): Promise<void> {
+    // Setup visualizer-specific logger
+    this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('FlexiPage visualizer initialized with responsive preview');
+
+    // Pass context to parser and renderer
+    (this.parser as any).setPlatformContext(context);
+    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getFlexipageDetails':
-        this.logger?.debug('Getting flexipage details:', message.payload);
-        return { success: true, details: {} };
-
-      case 'refreshFlexipage':
-        this.logger?.info('Refreshing flexipage preview');
-        return { success: true };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

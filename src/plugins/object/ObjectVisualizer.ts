@@ -19,7 +19,8 @@ import {
   PluginMetadata,
   IMetadataParser,
   IMetadataRenderer,
-  WebviewMessage,
+  IPlatformContext,
+  ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
@@ -43,8 +44,7 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> 
   readonly parser: IMetadataParser<SalesforceObject>;
   readonly renderer: IMetadataRenderer<SalesforceObject>;
 
-  private context: any; // IPlatformContext - set during initialize
-  private logger: any; // ILogger - set during initialize
+  private logger?: ILogger;
 
   constructor() {
     this.parser = new ObjectParser();
@@ -60,42 +60,17 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> 
     });
   }
 
-  async initialize(context: any): Promise<void> {
-    this.context = context;
-    if (context.logger && context.logger.createChild) {
-      this.logger = context.logger.createChild(this.metadata.id);
-    } else {
-      // Fallback logger if platform logger not available
-      this.logger = {
-        debug: console.debug.bind(console),
-        info: console.info.bind(console),
-        warn: console.warn.bind(console),
-        error: console.error.bind(console),
-        success: console.log.bind(console),
-      };
-    }
+  async initialize(context: IPlatformContext): Promise<void> {
+    // Setup visualizer-specific logger
+    this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('Object visualizer initialized');
+
+    // Pass context to parser and renderer
+    (this.parser as any).setPlatformContext(context);
+    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {
     this.logger?.info(`Disposing ${this.metadata.name}`);
-  }
-
-  async handleMessage(message: WebviewMessage): Promise<any> {
-    switch (message.command) {
-      case 'getObjectDetails':
-        this.logger?.debug('Getting object details:', message.payload);
-        // This would return the parsed data for the webview
-        return { success: true, details: {} };
-
-      case 'refreshERD':
-        this.logger?.info('Refreshing ERD diagram');
-        // This would trigger a re-parse and re-render
-        return { success: true };
-
-      default:
-        this.logger?.debug(`Received message: ${message.command}`, message.payload);
-        return null;
-    }
   }
 }

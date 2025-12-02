@@ -10,7 +10,7 @@
  * Renders Salesforce FlexiPages as responsive HTML layout previews.
  */
 
-import { IMetadataRenderer, PluginContext, Logger } from '@salesforce/metadata-core-sdk';
+import { IMetadataRenderer, IPlatformContext } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as Handlebars from 'handlebars';
 import templateSource from './webview/template.hbs?raw';
@@ -19,17 +19,36 @@ import webviewScript from './webview/script.js?raw';
 import * as templateConfigData from './assets/flexipage-templates-config-v2.json';
 
 export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage> {
+  private platformContext?: IPlatformContext;
   private currentGridConfig?: Record<string, any>;
   private currentSupportedCodes?: string[];
-  logger: Logger = new Logger('FlexipageRenderer');
+
+  /**
+   * Set platform context (called by visualizer during initialize)
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.platformContext = context;
+  }
 
   /**
    * Render complete HTML document for Flexipage visualization
    */
-  async render(data: SalesforceFlexipage, context: PluginContext): Promise<string> {
-    this.logger.info(`Rendering flexipage: ${data.metadata.label}`);
+  async render(data: SalesforceFlexipage, filePath: string): Promise<string> {
+    if (!this.platformContext) {
+      throw new Error('FlexipageRenderer not initialized with platform context');
+    }
 
-    const fileName = (context.filePath || '').split(/[\\/]/).pop() || '';
+    // Create child logger for this component
+    const logger = this.platformContext.logger.createChild('FlexipageRenderer');
+    logger.info(`Rendering flexipage: ${data.metadata.label}`);
+
+    // Get file metadata to extract fileName
+    const metadataResult = await this.platformContext.fileSystem.getMetadata(filePath);
+    if (!metadataResult.success || !metadataResult.data) {
+      logger.warn(`Failed to get file metadata: ${metadataResult.error?.message}`);
+      throw new Error(`Failed to get file metadata: ${metadataResult.error?.message}`);
+    }
+    const fileName = metadataResult.data.fileName;
 
     // Register helpers
     Handlebars.registerHelper('is', function (a: unknown, b: unknown) {

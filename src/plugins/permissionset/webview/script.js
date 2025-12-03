@@ -1,14 +1,20 @@
 /**
  * Copyright (c) 2025, Salesforce, Inc.
  * All rights reserved.
- * Licensed under the MIT License.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
 (function () {
   'use strict';
   let isEditMode = false;
   let originalData = null;
-  let permissionChanges = { flowAccesses: {}, objectPermissions: {}, fieldPermissions: {}, userPermissions: {} };
+  let permissionChanges = {
+    flowAccesses: {},
+    objectPermissions: {},
+    fieldPermissions: {},
+    userPermissions: {},
+  };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
@@ -152,7 +158,14 @@
     }
   }
   function getObjectPermissionField(label) {
-    const map = { Read: 'allowRead', Create: 'allowCreate', Edit: 'allowEdit', Delete: 'allowDelete', 'View All': 'viewAllRecords', 'Modify All': 'modifyAllRecords' };
+    const map = {
+      Read: 'allowRead',
+      Create: 'allowCreate',
+      Edit: 'allowEdit',
+      Delete: 'allowDelete',
+      'View All': 'viewAllRecords',
+      'Modify All': 'modifyAllRecords',
+    };
     return map[label] || label.toLowerCase();
   }
   function exitEditMode() {
@@ -188,7 +201,11 @@
   function saveChanges(basicChanges) {
     if (typeof vscode !== 'undefined') {
       const permSet = window.permissionSet || originalData;
-      const updatedPermSet = { ...permSet, label: basicChanges.label, description: basicChanges.description };
+      const updatedPermSet = {
+        ...permSet,
+        label: basicChanges.label,
+        description: basicChanges.description,
+      };
       if (Object.keys(permissionChanges.flowAccesses).length > 0) {
         updatedPermSet.flowAccesses = updatedPermSet.flowAccesses.map((flow) => {
           const changes = permissionChanges.flowAccesses[flow.flow];
@@ -213,8 +230,16 @@
           return changes ? { ...perm, ...changes } : perm;
         });
       }
-      vscode.postMessage({ command: 'savePermissionSet', payload: { filePath: permSet.filePath, data: updatedPermSet } });
-      permissionChanges = { flowAccesses: {}, objectPermissions: {}, fieldPermissions: {}, userPermissions: {} };
+      vscode.postMessage({
+        command: 'savePermissionSet',
+        payload: { filePath: permSet.filePath, data: updatedPermSet },
+      });
+      permissionChanges = {
+        flowAccesses: {},
+        objectPermissions: {},
+        fieldPermissions: {},
+        userPermissions: {},
+      };
       showNotification('Saving changes...', 'info');
     } else {
       console.error('vscode API not available');
@@ -250,7 +275,12 @@
   function revertChanges() {
     if (!originalData) return;
     showNotification('Reverting changes...', 'info');
-    permissionChanges = { flowAccesses: {}, objectPermissions: {}, fieldPermissions: {}, userPermissions: {} };
+    permissionChanges = {
+      flowAccesses: {},
+      objectPermissions: {},
+      fieldPermissions: {},
+      userPermissions: {},
+    };
     if (isEditMode) {
       isEditMode = false;
       exitEditMode();

@@ -38,7 +38,7 @@
     "implementations"
   ],
   "author": "salesforce",
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
     "url": "https://github.com/salesforce/metadata-viz"

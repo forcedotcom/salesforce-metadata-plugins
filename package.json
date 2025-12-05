@@ -38,10 +38,10 @@
     "implementations"
   ],
   "author": "salesforce",
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
-    "url": "https://github.com/salesforce/metadata-viz"
+    "url": "https://github.com/forcedotcom/salesforce-metadata-plugins"
   },
   "dependencies": {
     "fast-xml-parser": "^5.3.0",

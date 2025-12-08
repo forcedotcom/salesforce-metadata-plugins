@@ -4,11 +4,18 @@ This document provides guidance on development workflows, automation tools, and 
 
 ### Installation
 
+**Important:** Build order is critical - SDK must be built first!
+
 ```bash
-# Install dependencies
+# 1. Build SDK first (required dependency)
+cd ../salesforce-metadata-visualizer
+npm run build:core-sdk
+
+# 2. Install plugins dependencies
+cd ../salesforce-metadata-plugins
 npm install
 
-# Build the library
+# 3. Build the plugins library
 npm run build
 
 # Watch mode for development
@@ -17,10 +24,17 @@ npm run watch
 
 ### Development Workflow
 
-1. Make code changes in the `src/` directory
-2. The TypeScript compiler will automatically recompile (if using `npm run watch`)
-3. Run `npm run build` to create distributable files in `dist/`
-4. Test changes using the parent extension
+1. **Build SDK first**: `cd ../salesforce-metadata-visualizer && npm run build:core-sdk`
+2. Make code changes in the `src/` directory
+3. The TypeScript compiler will automatically recompile (if using `npm run watch`)
+4. Run `npm run build` to create distributable files in `dist/`
+5. **Rebuild framework and extension** to test changes:
+   ```bash
+   cd ../salesforce-metadata-visualizer
+   npm run build:framework
+   npm run build:visualizer
+   ```
+6. Test changes using the parent extension (press F5 in VS Code)
 
 ---
 
@@ -334,6 +348,12 @@ src/visualizers/mytype/
 **1. Build errors:**
 
 ```bash
+# Ensure SDK is built first
+cd ../salesforce-metadata-visualizer
+npm run build:core-sdk
+
+# Then clean and rebuild plugins
+cd ../salesforce-metadata-plugins
 npm run clean
 npm install
 npm run build

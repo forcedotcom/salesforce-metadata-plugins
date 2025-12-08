@@ -62,13 +62,27 @@ await pluginManager.register(objectViz);
 
 ## Development
 
+### ⚠️ Important: Build Order
+
+This package depends on `@salesforce/metadata-core-sdk` which must be built first:
+
+1. **SDK (core-sdk)** - Build this first
+2. **Plugins** - Build after SDK is ready
+3. **Framework** - Build after SDK (in visualizer repo)
+4. **Extension** - Build after Framework (in visualizer repo)
+
 ### Setup
 
 ```bash
-# Install dependencies
+# 1. First, build the SDK (required dependency)
+cd ../salesforce-metadata-visualizer
+npm run build:core-sdk
+
+# 2. Install plugins dependencies
+cd ../salesforce-metadata-plugins
 npm install
 
-# Build the package
+# 3. Build the package
 npm run build
 
 # Watch mode for development
@@ -77,10 +91,30 @@ npm run watch
 
 ### Testing Locally
 
+**Important:** Build in the correct order:
+
 ```bash
-# In the extension repository
+# 1. First build the SDK (required dependency)
 cd ../salesforce-metadata-visualizer
-npm link ../salesforce-metadata-plugins
+npm run build:core-sdk
+
+# 2. Then build plugins (depends on SDK)
+cd ../salesforce-metadata-plugins
+npm install
+npm run build
+
+# 3. Build framework (depends on SDK)
+cd ../salesforce-metadata-visualizer
+npm run build:framework
+
+# 4. Build extension (depends on Framework and Plugins)
+npm run build:visualizer
+```
+
+The plugins package uses a file reference to the SDK in `package.json`:
+
+```json
+"@salesforce/metadata-core-sdk": "file:../salesforce-metadata-visualizer/packages/core-sdk"
 ```
 
 ### Project Structure
@@ -159,3 +193,13 @@ Each team maintains their own plugin folder containing visualization implementat
 - **Standard Structure**: Single-package Node.js structure for simplicity
 - **Shared Source**: All plugins in `src/plugins/` directory
 - **Team Ownership**: Each team owns all aspects of their metadata type
+
+---
+
+## 📄 License
+
+This project is licensed under the **BSD 3-Clause License**.
+
+See the [LICENSE.txt](./LICENSE.txt) file for full license text.
+
+Copyright (c) 2025, Salesforce, Inc. All rights reserved.

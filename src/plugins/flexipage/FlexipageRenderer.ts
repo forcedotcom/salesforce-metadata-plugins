@@ -11,9 +11,14 @@
  * Renders Salesforce FlexiPages as responsive HTML layout previews.
  */
 
-import { IMetadataRenderer, IPlatformContext } from '@salesforce/metadata-core-sdk';
+import {
+  IMetadataRenderer,
+  IPlatformContext,
+  RenderingResult,
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import * as Handlebars from 'handlebars';
+import * as path from 'path';
 import templateSource from './webview/template.hbs?raw';
 import styles from './webview/styles.css?raw';
 import webviewScript from './webview/script.js?raw';
@@ -32,9 +37,11 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
   }
 
   /**
-   * Render complete HTML document for Flexipage visualization
+   * Render visualization
+   *
+   * Returns RenderingResult with type 'html' for Handlebars-based rendering.
    */
-  async render(data: SalesforceFlexipage, filePath: string): Promise<string> {
+  async render(data: SalesforceFlexipage, filePath: string): Promise<RenderingResult> {
     if (!this.platformContext) {
       throw new Error('FlexipageRenderer not initialized with platform context');
     }
@@ -160,6 +167,11 @@ export class FlexipageRenderer implements IMetadataRenderer<SalesforceFlexipage>
                   </body>
                   </html>`;
 
-    return html;
+    // Return RenderingResult with type 'html'
+    // Framework will use its own data, context, and pluginId
+    return {
+      type: 'html',
+      html,
+    };
   }
 }

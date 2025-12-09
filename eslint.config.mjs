@@ -11,12 +11,68 @@ export default tseslint.config(
 
   // Global settings
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**', 'src/__mocks__/**', 'commitlint.config.js'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'coverage/**',
+      '**/webview/**',
+      'src/__mocks__/**',
+      'commitlint.config.js',
+      'scripts/**/*.js', // Ignore CommonJS scripts (copy-assets.js, etc.)
+      'scripts/**/*.mjs', // Ignore ES module build scripts
+    ],
   },
 
-  // TypeScript files
+  // Config files (vite.config.ts, etc.) - use tsconfig.node.json (must come before **/*.ts)
+  {
+    files: ['vite.config.ts', '*.config.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './tsconfig.node.json',
+        ecmaVersion: 2020,
+        sourceType: 'module',
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          args: 'after-used',
+        },
+      ],
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
+      'no-console': 'off',
+      'header/header': [
+        'error',
+        'block',
+        [
+          '*',
+          ' * Copyright (c) 2025, Salesforce, Inc.',
+          ' * All rights reserved.',
+          ' * Licensed under the BSD 3-Clause license.',
+          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+          ' *',
+        ],
+      ],
+    },
+  },
+
   {
     files: ['**/*.ts'],
+    ignores: ['vite.config.ts', '**/*.config.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {

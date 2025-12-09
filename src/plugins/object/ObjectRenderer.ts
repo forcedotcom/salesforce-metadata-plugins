@@ -9,7 +9,12 @@
  * Object Renderer - Renders Salesforce Objects as ERD/Class diagrams
  */
 
-import { IMetadataRenderer, IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
+import {
+  IMetadataRenderer,
+  IPlatformContext,
+  ILogger,
+  RenderingResult,
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
 import { ERDPanelHelper } from './ERDPanelHelper';
 import { ObjectParser } from './ObjectParser';
@@ -32,14 +37,15 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   }
 
   /**
-   * Render complete HTML document for Object ERD visualization
+   * Render visualization
+   *
+   * Returns RenderingResult with type 'html' for Handlebars-based rendering.
    */
-  async render(data: SalesforceObject, _filePath: string): Promise<string> {
+  async render(data: SalesforceObject, _filePath: string): Promise<RenderingResult> {
     if (!this.platformContext) {
       throw new Error('ObjectRenderer not initialized with platform context');
     }
 
-    // Create child logger for this component
     const logger = this.platformContext.logger.createChild('ObjectRenderer');
     logger.info(`Rendering object: ${data.name}`);
 
@@ -95,7 +101,12 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
                   </body>
                   </html>`;
 
-    return html;
+    // Return RenderingResult with type 'html'
+    // Framework will use its own data, context, and pluginId
+    return {
+      type: 'html',
+      html,
+    };
   }
 
   /**

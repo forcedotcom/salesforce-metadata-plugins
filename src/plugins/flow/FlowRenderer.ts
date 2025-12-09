@@ -11,9 +11,14 @@
  * Renders Salesforce Flows as interactive Mermaid flowcharts.
  */
 
-import { IMetadataRenderer, IPlatformContext } from '@salesforce/metadata-core-sdk';
+import {
+  IMetadataRenderer,
+  IPlatformContext,
+  RenderingResult,
+} from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import * as Handlebars from 'handlebars';
+import * as path from 'path';
 import templateSource from './webview/template.hbs?raw';
 import styles from './webview/styles.css?raw';
 import script from './webview/script.js?raw';
@@ -29,21 +34,18 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
   }
 
   /**
-   * Render complete HTML document for Flow visualization
+   * Render visualization
+   *
+   * Returns RenderingResult with type 'html' for Handlebars-based rendering.
+   * Framework processes this to generate final HTML.
    */
-  async render(data: SalesforceFlow, filePath: string): Promise<string> {
+  async render(data: SalesforceFlow, filePath: string): Promise<RenderingResult> {
     if (!this.platformContext) {
       throw new Error('FlowRenderer not initialized with platform context');
     }
 
-    // Create child logger for this component
     const logger = this.platformContext.logger.createChild('FlowRenderer');
     logger.info(`Rendering flow: ${data.metadata.label}`);
-
-    // Register Handlebars helper for JSON serialization
-    Handlebars.registerHelper('json', function (context) {
-      return JSON.stringify(context);
-    });
 
     // Get file metadata to extract fileName
     const metadataResult = await this.platformContext.fileSystem.getMetadata(filePath);
@@ -52,6 +54,11 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
       throw new Error(`Failed to get file metadata: ${metadataResult.error?.message}`);
     }
     const fileName = metadataResult.data.fileName;
+
+    // Register Handlebars helper for JSON serialization
+    Handlebars.registerHelper('json', function (context) {
+      return JSON.stringify(context);
+    });
 
     // Compile the template
     const template = Handlebars.compile(templateSource);
@@ -66,7 +73,7 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
       statusIcon: data.metadata.status === 'Active' ? '✓' : '○',
       processType: data.metadata.processType,
       apiVersion: data.metadata.apiVersion,
-      fileName: fileName,
+      fileName,
     };
 
     // Build body HTML from template
@@ -95,6 +102,11 @@ export class FlowRenderer implements IMetadataRenderer<SalesforceFlow> {
                   </body>
                   </html>`;
 
-    return html;
+    // Return RenderingResult with type 'html'
+    // Framework will use its own data, context, and pluginId
+    return {
+      type: 'html',
+      html,
+    };
   }
 }

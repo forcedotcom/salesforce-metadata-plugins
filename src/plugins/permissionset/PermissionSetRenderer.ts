@@ -6,8 +6,8 @@
  **/
 import {
   IMetadataRenderer,
-  IPlatformContext,
   RenderingResult,
+  IPlatformContext,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
@@ -37,12 +37,10 @@ export class PermissionSetRenderer implements IMetadataRenderer<PermissionSetMet
    * - Framework handles path resolution and HTML generation
    */
   async render(data: PermissionSetMetadata, _filePath: string): Promise<RenderingResult> {
-    if (!this.platformContext) {
-      throw new Error('PermissionSetRenderer not initialized with platform context');
+    if (this.platformContext) {
+      const logger = this.platformContext.logger.createChild('PermissionSetRenderer');
+      logger.info(`Rendering permission set: ${data.name}`);
     }
-
-    const logger = this.platformContext.logger.createChild('PermissionSetRenderer');
-    logger.info(`Rendering permission set: ${data.name}`);
 
     return {
       type: 'react',

@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { SalesforceObject, SalesforceField } from '../../types/SalesforceObjectMetadata';
-import { DiagramGeneratorHelper } from '../../DiagramGeneratorHelper';
+import { DiagramGeneratorService } from '../../services/DiagramGeneratorService';
 import './Visualization.css';
 
 // Declare Mermaid on window
@@ -46,9 +46,9 @@ export default function Visualization({ data }: VisualizationProps) {
   const clickHandlerAttached = useRef<{ class: boolean; erd: boolean }>({ class: false, erd: false });
   
   // Initialize diagram generator inside component to avoid module-level initialization issues
-  const diagramGeneratorRef = useRef<DiagramGeneratorHelper | null>(null);
+  const diagramGeneratorRef = useRef<DiagramGeneratorService | null>(null);
   if (!diagramGeneratorRef.current) {
-    diagramGeneratorRef.current = new DiagramGeneratorHelper();
+    diagramGeneratorRef.current = new DiagramGeneratorService();
   }
   const diagramGenerator = diagramGeneratorRef.current;
 

@@ -4,9 +4,9 @@
  * Licensed under the BSD 3-Clause license.
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
-import { SalesforceObject, SalesforceRelationship } from './types/SalesforceObjectMetadata';
+import { SalesforceObject, SalesforceRelationship } from '../types/SalesforceObjectMetadata';
 
-export class DiagramGeneratorHelper {
+export class DiagramGeneratorService {
   /**
    * Generate Mermaid Class diagram from Salesforce objects (user-friendly view)
    * @param objects All parsed Salesforce objects

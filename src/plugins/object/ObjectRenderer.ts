@@ -16,16 +16,16 @@ import {
   RenderingResult,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceObject } from './types/SalesforceObjectMetadata';
-import { ERDPanelHelper } from './ERDPanelHelper';
+import { ObjectVizService } from './services/ObjectVizService';
 import { ObjectParser } from './ObjectParser';
 
 export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   private platformContext?: IPlatformContext;
-  private erdPanel: ERDPanelHelper;
+  private erdPanel: ObjectVizService;
   private parser: ObjectParser;
 
   constructor(parser: ObjectParser) {
-    this.erdPanel = new ERDPanelHelper();
+    this.erdPanel = new ObjectVizService();
     this.parser = parser;
   }
 

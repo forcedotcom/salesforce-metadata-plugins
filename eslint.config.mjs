@@ -19,7 +19,7 @@ export default tseslint.config(
       '**/ui/**', // Ignore React UI directories (compiled by Vite)
       'src/__mocks__/**',
       'commitlint.config.js',
-      'scripts/**/*.js', // Ignore CommonJS scripts (copy-assets.js, etc.)
+      'scripts/**/*.js', // Ignore CommonJS scripts
       'scripts/**/*.mjs', // Ignore ES module build scripts
     ],
   },

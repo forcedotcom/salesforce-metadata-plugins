@@ -39,7 +39,12 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
   /**
    * Render visualization
    *
-   * Returns RenderingResult with type 'html' for Handlebars-based rendering.
+   * Returns RenderingResult with type 'react' for React-based rendering.
+   * Framework handles path resolution and HTML generation.
+   *
+   * Note: ObjectRenderer finds all objects in the workspace for ERD visualization.
+   * The framework will pass the parsed data (current object) to React, but we need
+   * all objects. We store them here and the framework will pass them via the data structure.
    */
   async render(data: SalesforceObject, _filePath: string): Promise<RenderingResult> {
     if (!this.platformContext) {
@@ -72,40 +77,20 @@ export class ObjectRenderer implements IMetadataRenderer<SalesforceObject> {
 
     const highlightedObject = data.name;
 
-    // Store the data for use by getStyles() and getScripts()
+    // Attach all objects to the data object so React component can access them
+    // The framework passes the parsed data to React, so we modify it here
+    // to include all objects needed for ERD visualization
+    (data as any).allObjects = allObjects;
+    (data as any).highlightedObject = highlightedObject;
+
+    // Store for backward compatibility (if needed)
     this.currentObjects = allObjects;
     this.currentHighlightedObject = highlightedObject;
 
-    // Generate body content
-    const bodyHtml = this.erdPanel.generateContent(allObjects, highlightedObject);
-    const styles = this.erdPanel.getStyles();
-    const scripts = this.erdPanel.getScripts(allObjects, highlightedObject);
-
-    // Build complete HTML document
-    const html = `<!DOCTYPE html>
-                  <html lang="en">
-                  <head>
-                    <meta charset="UTF-8">
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                    <title>Object ERD: ${data.name}</title>
-                    <style>
-                      ${styles}
-                    </style>
-                  </head>
-                  <body>
-                    ${bodyHtml}
-                    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-                    <script>
-                      ${scripts}
-                    </script>
-                  </body>
-                  </html>`;
-
-    // Return RenderingResult with type 'html'
-    // Framework will use its own data, context, and pluginId
+    // Return RenderingResult with type 'react'
+    // Framework will handle HTML generation and pass data (with allObjects attached) to React component
     return {
-      type: 'html',
-      html,
+      type: 'react',
     };
   }
 

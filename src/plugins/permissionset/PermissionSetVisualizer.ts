@@ -8,12 +8,10 @@ import {
   IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetParser } from './PermissionSetParser';
-import { PermissionSetRenderer } from './PermissionSetRenderer';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
 /**
@@ -38,13 +36,11 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
   };
 
   readonly parser: IMetadataParser<PermissionSetMetadata>;
-  readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new PermissionSetParser();
-    this.renderer = new PermissionSetRenderer();
   }
 
   canHandle(filePath: string): boolean {
@@ -61,9 +57,8 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('PermissionSet visualizer initialized');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

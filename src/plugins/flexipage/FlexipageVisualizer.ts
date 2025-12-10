@@ -19,13 +19,11 @@ import {
   IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlexipage } from './types/FlexipageMetadata';
 import { FlexipageParser } from './FlexipageParser';
-import { FlexipageRenderer } from './FlexipageRenderer';
 
 /**
  * FlexipageVisualizer implementation for Salesforce Lightning Page metadata
@@ -43,13 +41,11 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
   };
 
   readonly parser: IMetadataParser<SalesforceFlexipage>;
-  readonly renderer: IMetadataRenderer<SalesforceFlexipage>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new FlexipageParser();
-    this.renderer = new FlexipageRenderer();
   }
 
   canHandle(filePath: string): boolean {
@@ -66,9 +62,8 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('FlexiPage visualizer initialized with responsive preview');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

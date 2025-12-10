@@ -19,13 +19,11 @@ import {
   IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
-import { FlowRenderer } from './FlowRenderer';
 
 /**
  * FlowVisualizer implementation for Salesforce flow metadata
@@ -43,13 +41,11 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   };
 
   readonly parser: IMetadataParser<SalesforceFlow>;
-  readonly renderer: IMetadataRenderer<SalesforceFlow>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new FlowParser();
-    this.renderer = new FlowRenderer();
   }
 
   canHandle(filePath: string): boolean {
@@ -66,9 +62,8 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

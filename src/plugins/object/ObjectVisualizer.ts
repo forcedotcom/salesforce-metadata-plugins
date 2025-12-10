@@ -19,13 +19,11 @@ import {
   IVisualizationPlugin,
   PluginMetadata,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceObjectWithWorkspaceContext } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
-import { ObjectRenderer } from './ObjectRenderer';
 
 /**
  * ObjectVisualizer implementation for Salesforce object metadata
@@ -43,13 +41,11 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWi
   };
 
   readonly parser: IMetadataParser<SalesforceObjectWithWorkspaceContext>;
-  readonly renderer: IMetadataRenderer<SalesforceObjectWithWorkspaceContext>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new ObjectParser();
-    this.renderer = new ObjectRenderer();
   }
 
   canHandle(filePath: string): boolean {
@@ -66,9 +62,8 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWi
     this.logger = context.logger.createChild(this.metadata.id);
     this.logger.info('Object visualizer initialized');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {

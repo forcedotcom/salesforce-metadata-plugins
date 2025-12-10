@@ -11,7 +11,7 @@ export default tseslint.config(
 
   // Global settings
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**', 'src/__mocks__/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/webview/**', 'src/__mocks__/**', 'commitlint.config.js'],
   },
 
   // TypeScript files

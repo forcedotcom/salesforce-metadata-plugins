@@ -41,3 +41,55 @@ export interface SalesforceObject {
   fields: SalesforceField[];
   relationships: SalesforceRelationship[];
 }
+
+/**
+ * Workspace context for Object visualization
+ *
+ * Contains all objects in the workspace needed for ERD visualization.
+ * This context is automatically attached when parsing objects.
+ */
+export interface ObjectWorkspaceContext {
+  /** All objects parsed from the workspace */
+  allObjects: SalesforceObject[];
+
+  /** The object that should be highlighted in the visualization */
+  highlightedObject: string;
+}
+
+/**
+ * Salesforce Object with workspace context
+ *
+ * This type represents an object parsed with workspace-wide context,
+ * including all other objects needed for ERD visualization.
+ *
+ * The parser automatically includes this context when parsing objects.
+ *
+ * @example
+ * ```typescript
+ * const result = await parser.parse(filePath);
+ * // result.allObjects contains all objects
+ * // result.highlightedObject is the current object name
+ * ```
+ */
+export interface SalesforceObjectWithWorkspaceContext
+  extends SalesforceObject, ObjectWorkspaceContext {}
+
+/**
+ * Type guard to check if an object has workspace context
+ *
+ * @param obj - Object to check
+ * @returns True if object has workspace context properties
+ *
+ * @example
+ * ```typescript
+ * if (hasWorkspaceContext(data)) {
+ *   // TypeScript knows data.allObjects exists here
+ *   console.log(data.allObjects.length);
+ * }
+ * ```
+ */
+export function hasWorkspaceContext(
+  obj: SalesforceObject
+): obj is SalesforceObjectWithWorkspaceContext {
+  return 'allObjects' in obj && 'highlightedObject' in obj;
+}

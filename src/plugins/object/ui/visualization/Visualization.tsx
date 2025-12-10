@@ -6,7 +6,11 @@
  **/
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import type { SalesforceObject, SalesforceField } from '../../types/SalesforceObjectMetadata';
+import type {
+  SalesforceObject,
+  SalesforceObjectWithWorkspaceContext,
+  SalesforceField,
+} from '../../types/SalesforceObjectMetadata';
 import { DiagramGeneratorService } from '../../services/DiagramGeneratorService';
 import './Visualization.css';
 
@@ -21,10 +25,7 @@ declare global {
 }
 
 interface VisualizationProps {
-  data: SalesforceObject & {
-    allObjects?: SalesforceObject[];
-    highlightedObject?: string;
-  };
+  data: SalesforceObjectWithWorkspaceContext;
   context: {
     filePath: string;
     fileName: string;
@@ -33,9 +34,10 @@ interface VisualizationProps {
 }
 
 export default function Visualization({ data }: VisualizationProps) {
-  // Extract allObjects and highlightedObject from data (attached by ObjectRenderer)
-  const allObjects = data.allObjects || [data];
-  const highlightedObject = data.highlightedObject || data.name;
+  // Extract allObjects and highlightedObject from data (attached by parser)
+  // These are guaranteed to exist since parser always includes workspace context
+  const allObjects = data.allObjects;
+  const highlightedObject = data.highlightedObject;
   const [diagramType, setDiagramType] = useState<'class' | 'erd'>('class');
   const [selectedObject, setSelectedObject] = useState<SalesforceObject | null>(null);
   const [mermaidLoaded, setMermaidLoaded] = useState(false);

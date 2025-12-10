@@ -22,11 +22,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   SalesforceObject,
+  SalesforceObjectWithWorkspaceContext,
   SalesforceField,
   SalesforceRelationship,
 } from './types/SalesforceObjectMetadata';
 
-export class ObjectParser implements IMetadataParser<SalesforceObject> {
+export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
 
   readonly xmlParser = new SalesforceXMLParser();
@@ -38,12 +39,79 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
     this.platformContext = context;
   }
 
+  // ============================================================================
+  // Interface Hooks (called by framework)
+  // ============================================================================
+
+  /**
+   * Parse object file with workspace context
+   *
+   * Automatically finds and parses all objects in the workspace to provide
+   * complete context for ERD visualization. This method is called by the
+   * framework when visualizing objects.
+   *
+   * For ERD visualization, we need all objects to show relationships.
+   * The parser handles this automatically by:
+   * 1. Parsing the current object
+   * 2. Finding all object files in the workspace
+   * 3. Parsing all objects
+   * 4. Returning enhanced data structure with workspace context
+   *
+   * @param filePath - Path to the .object-meta.xml file
+   * @returns Object with workspace context (all objects + highlighted object)
+   */
+  async parse(filePath: string): Promise<SalesforceObjectWithWorkspaceContext> {
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    const logger = this.platformContext.logger.createChild('ObjectParser');
+    logger.info(`Parsing object file with workspace context: ${filePath}`);
+
+    // 1. Parse the current object
+    const currentObject = await this.parseSingle(filePath);
+
+    // 2. Find all object files in workspace
+    const allObjectFiles = await this.findAllObjectFiles(logger);
+
+    // 3. Parse all objects
+    let allObjects: SalesforceObject[];
+    if (allObjectFiles.length === 0) {
+      logger.warn('No object files found in workspace, using only current object');
+      allObjects = [currentObject];
+    } else {
+      allObjects = await this.parseMultiple(allObjectFiles);
+
+      // Ensure current object is in the list (in case parsing failed for it)
+      if (!allObjects.find((obj) => obj.name === currentObject.name)) {
+        allObjects.push(currentObject);
+      }
+
+      logger.info(`Successfully parsed ${allObjects.length} objects for ERD visualization`);
+    }
+
+    // 4. Return enhanced data structure with workspace context
+    return {
+      ...currentObject,
+      allObjects,
+      highlightedObject: currentObject.name,
+    };
+  }
+
+  /**
+   * Validate parsed data
+   */
   validate?(_data: SalesforceObject): ValidationResult {
     return {
       valid: true,
     } as ValidationResult;
   }
 
+  /**
+   * Get visualization-dependent file paths
+   *
+   * Returns additional file paths whose changes should trigger re-visualization.
+   */
   getVizDependentFilePaths(filePath: string): string[] {
     if (filePath.endsWith('.field-meta.xml')) {
       const parentDir = path.dirname(filePath);
@@ -69,9 +137,15 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
     return [filePath];
   }
 
+  // ============================================================================
+  // Private Helper Methods
+  // ============================================================================
+
   /**
    * Extract object name from filename
    * e.g., "Application__c.object-meta.xml" -> "Application__c"
+   *
+   * @private
    */
   private extractObjectName(filePath: string): string {
     const fileName = path.basename(filePath);
@@ -80,6 +154,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
 
   /**
    * Parse field files from the fields folder
+   *
+   * @private
    */
   private async parseFieldFiles(
     fieldsFolder: string,
@@ -162,9 +238,71 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
   }
 
   /**
-   * Parse a single .object-meta.xml file
+   * Parse multiple object files
+   * Used internally by parse() to parse all objects in workspace
+   *
+   * @private
    */
-  async parse(filePath: string): Promise<SalesforceObject> {
+  private async parseMultiple(filePaths: string[]): Promise<SalesforceObject[]> {
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    const logger = this.platformContext.logger.createChild('ObjectParser');
+    logger.info(`Parsing ${filePaths.length} object files`);
+    const objects: SalesforceObject[] = [];
+
+    for (const filePath of filePaths) {
+      try {
+        // Use parseSingle to avoid recursive workspace context parsing
+        const obj = await this.parseSingle(filePath);
+        objects.push(obj);
+      } catch (error) {
+        logger.error(`Failed to parse ${filePath}:`, error);
+        // Continue parsing other files
+      }
+    }
+
+    logger.info(`Successfully parsed ${objects.length} objects`);
+    return objects;
+  }
+
+  /**
+   * Find all .object-meta.xml files in the workspace
+   *
+   * @private
+   */
+  private async findAllObjectFiles(logger: ILogger): Promise<string[]> {
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+
+    try {
+      const pattern = '**/*.object-meta.xml';
+      const result = await this.platformContext.fileSystem.findFiles(pattern);
+
+      if (!result.success) {
+        logger.error('Error finding object files:', result.error);
+        return [];
+      }
+
+      const filePaths = result.data || [];
+      logger.info(`Found ${filePaths.length} object files in workspace`);
+
+      return filePaths;
+    } catch (error) {
+      logger.error('Error finding object files:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Parse a single object file (without workspace context)
+   * Used internally by parse() and parseMultiple()
+   *
+   * @private
+   */
+  private async parseSingle(filePath: string): Promise<SalesforceObject> {
     if (!this.platformContext) {
       throw new Error('ObjectParser not initialized with platform context');
     }
@@ -201,7 +339,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
       logger.info(`Found parent object file: ${objectFilePath}`);
 
       // Recursively parse the object file (which will include this field)
-      return this.parse(objectFilePath);
+      // Note: parse() now returns workspace context, but parseSingle() is what we need here
+      return this.parseSingle(objectFilePath);
     }
 
     try {
@@ -285,32 +424,5 @@ export class ObjectParser implements IMetadataParser<SalesforceObject> {
       logger.error(`Error parsing ${filePath}:`, error);
       throw new Error(`Failed to parse object file: ${error}`);
     }
-  }
-
-  /**
-   * Parse multiple object files
-   * This is used when visualizing ERD across multiple objects
-   */
-  async parseMultiple(filePaths: string[]): Promise<SalesforceObject[]> {
-    if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
-    }
-
-    const logger = this.platformContext.logger.createChild('ObjectParser');
-    logger.info(`Parsing ${filePaths.length} object files`);
-    const objects: SalesforceObject[] = [];
-
-    for (const filePath of filePaths) {
-      try {
-        const obj = await this.parse(filePath);
-        objects.push(obj);
-      } catch (error) {
-        logger.error(`Failed to parse ${filePath}:`, error);
-        // Continue parsing other files
-      }
-    }
-
-    logger.info(`Successfully parsed ${objects.length} objects`);
-    return objects;
   }
 }

@@ -23,14 +23,14 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { SalesforceObject } from './types/SalesforceObjectMetadata';
+import { SalesforceObjectWithWorkspaceContext } from './types/SalesforceObjectMetadata';
 import { ObjectParser } from './ObjectParser';
 import { ObjectRenderer } from './ObjectRenderer';
 
 /**
  * ObjectVisualizer implementation for Salesforce object metadata
  */
-export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> {
+export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWithWorkspaceContext> {
   readonly metadata: PluginMetadata = {
     id: 'salesforce.object',
     name: 'Salesforce Object Visualizer',
@@ -42,14 +42,14 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObject> 
     tags: ['object', 'erd', 'datamodel', 'fields', 'relationships'],
   };
 
-  readonly parser: IMetadataParser<SalesforceObject>;
-  readonly renderer: IMetadataRenderer<SalesforceObject>;
+  readonly parser: IMetadataParser<SalesforceObjectWithWorkspaceContext>;
+  readonly renderer: IMetadataRenderer<SalesforceObjectWithWorkspaceContext>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new ObjectParser();
-    this.renderer = new ObjectRenderer(this.parser as ObjectParser);
+    this.renderer = new ObjectRenderer();
   }
 
   canHandle(filePath: string): boolean {

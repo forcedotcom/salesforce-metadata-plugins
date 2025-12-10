@@ -16,6 +16,7 @@ export default tseslint.config(
       'node_modules/**',
       'coverage/**',
       '**/webview/**',
+      '**/ui/**', // Ignore React UI directories (compiled by Vite)
       'src/__mocks__/**',
       'commitlint.config.js',
       'scripts/**/*.js', // Ignore CommonJS scripts (copy-assets.js, etc.)

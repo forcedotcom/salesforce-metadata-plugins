@@ -7,7 +7,7 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import Visualization from './visualization/Visualization';
+import ObjectVisualization from './components/ObjectVisualization/ObjectVisualization';
 
 // Get plugin data from window (injected by HtmlVizGenerator)
 declare global {
@@ -120,7 +120,7 @@ function initializeApp() {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <Visualization data={currentData} context={currentContext} />
+        <ObjectVisualization data={currentData} context={currentContext} />
       </ErrorBoundary>
     </React.StrictMode>
   );

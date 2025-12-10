@@ -1,0 +1,193 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+#diagram-container {
+  flex: 1;
+  overflow: auto;
+  overflow-x: hidden;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px 60px 20px 40px; /* Increased right padding to prevent overflow */
+  transition: width 0.3s ease;
+  position: relative;
+  box-sizing: border-box;
+}
+
+#diagram-container.with-panel {
+  width: calc(100% - 420px);
+}
+
+/* Diagram containers - hidden by default */
+#erd-diagram,
+#class-diagram {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  padding: 20px 60px 100px 40px; /* Extra bottom padding for legend, increased right padding to prevent overflow */
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Show only active diagram */
+#erd-diagram.active,
+#class-diagram.active {
+  display: flex;
+}
+
+/* Mermaid SVG styling */
+.mermaid svg {
+  max-width: 100% !important;
+  max-height: 100%;
+  height: auto;
+  width: auto !important;
+  display: block;
+  margin: 0 auto;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+/* Ensure class diagram SVG fits properly */
+#class-diagram svg,
+#erd-diagram svg {
+  max-width: 100% !important;
+  max-height: 100%;
+  width: auto !important;
+  height: auto;
+  box-sizing: border-box;
+  overflow: visible;
+  display: block;
+  margin: 0 auto;
+}
+
+.mermaid {
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(20px);
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.4),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.mermaid svg {
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto;
+  transition: all 0.3s ease;
+  box-sizing: border-box;
+  overflow: visible;
+  display: block;
+  margin: 0 auto;
+}
+
+/* Enhanced Mermaid Diagram Styling - ERD */
+.er.entityBox {
+  fill: #2d3748 !important;
+  stroke: #4a5568 !important;
+  stroke-width: 2px !important;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
+  transition: all 0.3s ease;
+  rx: 8 !important;
+  ry: 8 !important;
+}
+
+.er.entityBox:hover {
+  fill: #3d4758 !important;
+  stroke: #5a6678 !important;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4));
+}
+
+/* Class Diagram Box Styling - Match ERD */
+/* Default state - DO NOT USE !important to allow overrides */
+#class-diagram svg g.classGroup > rect:not([data-selected]),
+#class-diagram svg g[id*="classId"] > rect:not([data-selected]),
+#class-diagram svg g[id^="classId"] > rect:not([data-selected]) {
+  fill: #2d3748;
+  stroke: #4a5568;
+  stroke-width: 2px;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
+}
+
+/* Hover only if not selected */
+#class-diagram svg g.classGroup > rect:not([data-selected]):hover,
+#class-diagram svg g[id*="classId"] > rect:not([data-selected]):hover {
+  fill: #3d4758;
+  stroke: #5a6678;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4));
+}
+
+/* Selected state - Blue highlight - HIGHEST PRIORITY */
+#class-diagram svg g.classGroup > rect[data-selected="true"],
+#class-diagram svg g[id*="classId"] > rect[data-selected="true"],
+#class-diagram svg rect[data-selected="true"],
+rect[data-selected="true"] {
+  fill: #4a90e2 !important;
+  stroke: #5da3f5 !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 10px rgba(74, 144, 226, 0.7)) !important;
+}
+
+.er.entityLabel {
+  fill: #e0e0e0 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  text-shadow: none !important;
+  filter: none !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+}
+
+text, tspan {
+  fill: #e0e0e0 !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+.er.relationshipLabel {
+  fill: #a0aec0 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.er.relationshipLine {
+  stroke: #22d3ee !important;
+  stroke-width: 2px !important;
+  filter: drop-shadow(0 2px 4px rgba(34, 211, 238, 0.3));
+}
+
+/* Subtle glow animation for highlighted objects */
+@keyframes glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.4)) 
+            drop-shadow(0 0 12px rgba(168, 85, 247, 0.2));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.5)) 
+            drop-shadow(0 0 14px rgba(168, 85, 247, 0.3));
+  }
+}
+

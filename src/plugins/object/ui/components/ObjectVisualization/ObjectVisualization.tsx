@@ -24,7 +24,6 @@ interface VisualizationProps {
   context: {
     filePath: string;
     fileName: string;
-    theme?: 'light' | 'dark';
   };
 }
 

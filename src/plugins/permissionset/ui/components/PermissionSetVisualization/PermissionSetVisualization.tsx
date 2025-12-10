@@ -6,19 +6,18 @@
  **/
 
 import React from 'react';
-import type { PermissionSetMetadata } from '../../types/PermissionSetMetadata';
-import './Visualization.css';
+import type { PermissionSetMetadata } from '../../../types/PermissionSetMetadata';
+import './PermissionSetVisualization.css';
 
 interface VisualizationProps {
   data: PermissionSetMetadata;
   context: {
     filePath: string;
     fileName: string;
-    theme?: 'light' | 'dark';
   };
 }
 
-export default function Visualization({ data, context }: VisualizationProps) {
+export default function PermissionSetVisualization({ data, context }: VisualizationProps) {
   // Safety checks - ensure data exists and arrays are defined
   if (!data) {
     return (
@@ -31,7 +30,6 @@ export default function Visualization({ data, context }: VisualizationProps) {
     );
   }
 
-  const theme = context?.theme || 'light';
 
   // Ensure arrays exist, default to empty arrays
   const objectPermissions = data.objectPermissions || [];

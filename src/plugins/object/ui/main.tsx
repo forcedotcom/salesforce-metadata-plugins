@@ -16,10 +16,8 @@ declare global {
     __PLUGIN_CONTEXT__: {
       filePath: string;
       fileName: string;
-      theme?: 'light' | 'dark';
     };
     __FILE_ID__?: string;
-    __PLUGIN_DATA_READY__?: boolean;
   }
 }
 
@@ -69,7 +67,7 @@ let currentFileId: string | null = null;
 function initializeApp() {
   // Get plugin data from window (injected by HtmlVizGenerator)
   const currentData = window.__PLUGIN_DATA__;
-  const currentContext = window.__PLUGIN_CONTEXT__ || { theme: 'light' };
+  const currentContext = window.__PLUGIN_CONTEXT__ || { filePath: 'Unknown', fileName: 'Unknown' };
   const fileId = window.__FILE_ID__ || `${Date.now()}`;
 
   // Check if this is the same file (avoid unnecessary re-renders)

@@ -6,16 +6,15 @@
  **/
 
 import React, { useState, useEffect, useMemo } from 'react';
-import type { SalesforceFlexipage } from '../../types/FlexipageMetadata';
-import templateConfig from '../../assets/flexipage-templates-config-v2.json';
-import './Visualization.css';
+import type { SalesforceFlexipage } from '../../../types/FlexipageMetadata';
+import templateConfig from '../../../assets/flexipage-templates-config-v2.json';
+import './FlexipageVisualization.css';
 
 interface VisualizationProps {
   data: SalesforceFlexipage;
   context: {
     filePath: string;
     fileName: string;
-    theme?: 'light' | 'dark';
   };
 }
 
@@ -63,7 +62,7 @@ const FormFactorIcons: Record<string, React.ReactNode> = {
   ),
 };
 
-export default function Visualization({ data, context }: VisualizationProps) {
+export default function FlexipageVisualization({ data, context }: VisualizationProps) {
   const [selectedFormFactor, setSelectedFormFactor] = useState<string>('Large');
 
   // Extract template info from config

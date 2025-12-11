@@ -17,7 +17,7 @@
 
 import {
   IVisualizationPlugin,
-  PluginMetadata,
+  MetadataPluginInfo,
   IMetadataParser,
   IPlatformContext,
   ILogger,
@@ -29,15 +29,12 @@ import { FlowParser } from './FlowParser';
  * FlowVisualizer implementation for Salesforce flow metadata
  */
 export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
-  readonly metadata: PluginMetadata = {
-    id: 'salesforce.flow',
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'flow',
     name: 'Salesforce Flow Visualizer',
-    version: '1.0.0',
     description: 'Visualize Salesforce Flows with interactive Mermaid diagrams',
     author: 'Flow Team',
     filePatterns: ['.flow-meta.xml'],
-    icon: 'symbol-event',
-    tags: ['flow', 'automation', 'workflow', 'process'],
   };
 
   readonly parser: IMetadataParser<SalesforceFlow>;
@@ -48,8 +45,16 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
     this.parser = new FlowParser();
   }
 
+  /**
+   * Get plugin metadata information.
+   * Framework calls this during plugin registration.
+   */
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
+  }
+
   canHandle(filePath: string): boolean {
-    return this.metadata.filePatterns.some((pattern) => {
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
       if (pattern.startsWith('*')) {
         return filePath.endsWith(pattern.slice(1));
       }
@@ -59,7 +64,7 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
 
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.metadata.id);
+    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
 
     // Pass context to parser
@@ -67,6 +72,6 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.metadata.name}`);
+    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
   }
 }

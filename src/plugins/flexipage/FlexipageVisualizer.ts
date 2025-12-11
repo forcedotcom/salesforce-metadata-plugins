@@ -17,7 +17,7 @@
 
 import {
   IVisualizationPlugin,
-  PluginMetadata,
+  MetadataPluginInfo,
   IMetadataParser,
   IPlatformContext,
   ILogger,
@@ -29,15 +29,12 @@ import { FlexipageParser } from './FlexipageParser';
  * FlexipageVisualizer implementation for Salesforce Lightning Page metadata
  */
 export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexipage> {
-  readonly metadata: PluginMetadata = {
-    id: 'salesforce.flexipage',
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'flexipage',
     name: 'Salesforce FlexiPage Visualizer',
-    version: '1.0.0',
     description: 'Visualize Salesforce FlexiPages with responsive layout preview',
     author: 'FlexiPage Team',
     filePatterns: ['.flexipage-meta.xml'],
-    icon: 'layout',
-    tags: ['flexipage', 'layout', 'lightning', 'responsive', 'ui'],
   };
 
   readonly parser: IMetadataParser<SalesforceFlexipage>;
@@ -48,8 +45,16 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
     this.parser = new FlexipageParser();
   }
 
+  /**
+   * Get plugin metadata information.
+   * Framework calls this during plugin registration.
+   */
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
+  }
+
   canHandle(filePath: string): boolean {
-    return this.metadata.filePatterns.some((pattern) => {
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
       if (pattern.startsWith('*')) {
         return filePath.endsWith(pattern.slice(1));
       }
@@ -59,7 +64,7 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
 
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.metadata.id);
+    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('FlexiPage visualizer initialized with responsive preview');
 
     // Pass context to parser
@@ -67,6 +72,6 @@ export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexi
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.metadata.name}`);
+    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
   }
 }

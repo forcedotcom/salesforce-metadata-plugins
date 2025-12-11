@@ -17,7 +17,7 @@
 
 import {
   IVisualizationPlugin,
-  PluginMetadata,
+  MetadataPluginInfo,
   IMetadataParser,
   IPlatformContext,
   ILogger,
@@ -29,15 +29,12 @@ import { ObjectParser } from './ObjectParser';
  * ObjectVisualizer implementation for Salesforce object metadata
  */
 export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWithWorkspaceContext> {
-  readonly metadata: PluginMetadata = {
-    id: 'salesforce.object',
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'object',
     name: 'Salesforce Object Visualizer',
-    version: '1.0.0',
     description: 'Visualize Salesforce Objects with ERD and Class diagrams',
     author: 'Object Team',
     filePatterns: ['.object-meta.xml', '.field-meta.xml'],
-    icon: 'symbol-class',
-    tags: ['object', 'erd', 'datamodel', 'fields', 'relationships'],
   };
 
   readonly parser: IMetadataParser<SalesforceObjectWithWorkspaceContext>;
@@ -48,8 +45,16 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWi
     this.parser = new ObjectParser();
   }
 
+  /**
+   * Get plugin metadata information.
+   * Framework calls this during plugin registration.
+   */
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
+  }
+
   canHandle(filePath: string): boolean {
-    return this.metadata.filePatterns.some((pattern) => {
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
       if (pattern.startsWith('*')) {
         return filePath.endsWith(pattern.slice(1));
       }
@@ -59,7 +64,7 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWi
 
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.metadata.id);
+    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Object visualizer initialized');
 
     // Pass context to parser
@@ -67,6 +72,6 @@ export class ObjectVisualizer implements IVisualizationPlugin<SalesforceObjectWi
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.metadata.name}`);
+    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
   }
 }

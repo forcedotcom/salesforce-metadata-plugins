@@ -6,14 +6,12 @@
  **/
 import {
   IVisualizationPlugin,
-  PluginMetadata,
+  MetadataPluginInfo,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetParser } from './PermissionSetParser';
-import { PermissionSetRenderer } from './PermissionSetRenderer';
 import { PermissionSetMetadata } from './types/PermissionSetMetadata';
 
 /**
@@ -26,29 +24,32 @@ import { PermissionSetMetadata } from './types/PermissionSetMetadata';
  * @author PermissionSet Team
  */
 export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionSetMetadata> {
-  readonly metadata: PluginMetadata = {
-    id: 'salesforce.permissionset',
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'permissionset',
     name: 'Salesforce PermissionSet Visualizer',
-    version: '1.0.0',
     description: 'Visualize permission sets and access levels',
     author: 'PermissionSet Team',
     filePatterns: ['.permissionset-meta.xml'],
-    icon: 'shield',
-    tags: ['permissionset', 'security', 'access'],
   };
 
   readonly parser: IMetadataParser<PermissionSetMetadata>;
-  readonly renderer: IMetadataRenderer<PermissionSetMetadata>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new PermissionSetParser();
-    this.renderer = new PermissionSetRenderer();
+  }
+
+  /**
+   * Get plugin metadata information.
+   * Framework calls this during plugin registration.
+   */
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
   }
 
   canHandle(filePath: string): boolean {
-    return this.metadata.filePatterns.some((pattern) => {
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
       if (pattern.startsWith('*')) {
         return filePath.endsWith(pattern.slice(1));
       }
@@ -58,15 +59,14 @@ export class PermissionSetVisualizer implements IVisualizationPlugin<PermissionS
 
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.metadata.id);
+    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('PermissionSet visualizer initialized');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.metadata.name}`);
+    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
   }
 }

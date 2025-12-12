@@ -17,43 +17,44 @@
 
 import {
   IVisualizationPlugin,
-  PluginMetadata,
+  MetadataPluginInfo,
   IMetadataParser,
-  IMetadataRenderer,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
 import { SalesforceFlow } from './types/FlowMetadata';
 import { FlowParser } from './FlowParser';
-import { FlowRenderer } from './FlowRenderer';
 
 /**
  * FlowVisualizer implementation for Salesforce flow metadata
  */
 export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
-  readonly metadata: PluginMetadata = {
-    id: 'salesforce.flow',
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'flow',
     name: 'Salesforce Flow Visualizer',
-    version: '1.0.0',
     description: 'Visualize Salesforce Flows with interactive Mermaid diagrams',
     author: 'Flow Team',
     filePatterns: ['.flow-meta.xml'],
-    icon: 'symbol-event',
-    tags: ['flow', 'automation', 'workflow', 'process'],
   };
 
   readonly parser: IMetadataParser<SalesforceFlow>;
-  readonly renderer: IMetadataRenderer<SalesforceFlow>;
 
   private logger?: ILogger;
 
   constructor() {
     this.parser = new FlowParser();
-    this.renderer = new FlowRenderer();
+  }
+
+  /**
+   * Get plugin metadata information.
+   * Framework calls this during plugin registration.
+   */
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
   }
 
   canHandle(filePath: string): boolean {
-    return this.metadata.filePatterns.some((pattern) => {
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
       if (pattern.startsWith('*')) {
         return filePath.endsWith(pattern.slice(1));
       }
@@ -63,15 +64,14 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
 
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.metadata.id);
+    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Flow visualizer initialized with interactive diagrams');
 
-    // Pass context to parser and renderer
+    // Pass context to parser
     (this.parser as any).setPlatformContext(context);
-    (this.renderer as any).setPlatformContext(context);
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.metadata.name}`);
+    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
   }
 }

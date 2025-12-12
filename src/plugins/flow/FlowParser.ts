@@ -159,8 +159,8 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
       // Parse metadata
       const metadata: FlowMetadata = {
-        label: flow.label || 'Untitled Flow',
-        description: flow.description || '',
+        label: this.extractTextValue(flow.label) || 'Untitled Flow',
+        description: this.extractTextValue(flow.description) || '',
         apiVersion: flow.apiVersion || '61.0',
         processType: flow.processType || 'Flow',
         status: flow.status || 'Draft',
@@ -203,7 +203,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
     return varArray.map((v: any) => ({
       name: v.name || '',
-      label: v.label || v.name || '',
+      label: this.extractTextValue(v.label) || v.name || '',
       dataType: v.dataType || 'String',
       isInput: v.isInput === 'true' || v.isInput === true,
       isOutput: v.isOutput === 'true' || v.isOutput === true,
@@ -254,7 +254,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       screens.forEach((screen: any) => {
         elements.push({
           name: screen.name,
-          label: screen.label || screen.name,
+          label: this.extractTextValue(screen.label) || screen.name,
           type: 'screen',
           locationX: parseInt(screen.locationX) || 0,
           locationY: parseInt(screen.locationY) || 0,
@@ -272,7 +272,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
         const rules = this.parseDecisionRules(decision.rules);
         elements.push({
           name: decision.name,
-          label: decision.label || decision.name,
+          label: this.extractTextValue(decision.label) || decision.name,
           type: 'decision',
           locationX: parseInt(decision.locationX) || 0,
           locationY: parseInt(decision.locationY) || 0,
@@ -290,7 +290,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       creates.forEach((create: any) => {
         elements.push({
           name: create.name,
-          label: create.label || create.name,
+          label: this.extractTextValue(create.label) || create.name,
           type: 'recordCreate',
           locationX: parseInt(create.locationX) || 0,
           locationY: parseInt(create.locationY) || 0,
@@ -308,7 +308,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       updates.forEach((update: any) => {
         elements.push({
           name: update.name,
-          label: update.label || update.name,
+          label: this.extractTextValue(update.label) || update.name,
           type: 'recordUpdate',
           locationX: parseInt(update.locationX) || 0,
           locationY: parseInt(update.locationY) || 0,
@@ -327,7 +327,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       lookups.forEach((lookup: any) => {
         elements.push({
           name: lookup.name,
-          label: lookup.label || lookup.name,
+          label: this.extractTextValue(lookup.label) || lookup.name,
           type: 'recordLookup',
           locationX: parseInt(lookup.locationX) || 0,
           locationY: parseInt(lookup.locationY) || 0,
@@ -345,7 +345,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       assignments.forEach((assignment: any) => {
         elements.push({
           name: assignment.name,
-          label: assignment.label || assignment.name,
+          label: this.extractTextValue(assignment.label) || assignment.name,
           type: 'assignment',
           locationX: parseInt(assignment.locationX) || 0,
           locationY: parseInt(assignment.locationY) || 0,
@@ -391,13 +391,23 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       return value;
     }
 
-    // If it's an object with a value property (CDATA or nested)
+    // If it's an object with CDATA or nested properties
     if (typeof value === 'object') {
-      if (value.value) {
+      // Handle __cdata property (from XML parser CDATA handling)
+      if (value.__cdata !== undefined) {
+        return String(value.__cdata);
+      }
+      // Handle value property (CDATA or nested)
+      if (value.value !== undefined) {
         return String(value.value);
       }
-      if (value._) {
+      // Handle _ property (alternative text node name)
+      if (value._ !== undefined) {
         return String(value._);
+      }
+      // Handle #text property (text node name from XML parser)
+      if (value['#text'] !== undefined) {
+        return String(value['#text']);
       }
     }
 
@@ -417,7 +427,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
     return ruleArray.map((r: any) => ({
       name: r.name || '',
-      label: r.label || r.name || '',
+      label: this.extractTextValue(r.label) || r.name || '',
       connector: r.connector?.targetReference,
       conditions: this.parseConditions(r.conditions),
     }));

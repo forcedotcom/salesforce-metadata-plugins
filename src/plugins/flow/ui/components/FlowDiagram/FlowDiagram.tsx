@@ -1,0 +1,95 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import React, { useRef, useEffect } from 'react';
+import './FlowDiagram.css';
+
+interface FlowDiagramProps {
+  diagramRef: React.RefObject<HTMLDivElement>;
+  hasSelectedElement: boolean;
+  onPanStart?: () => void;
+  onPanEnd?: () => void;
+}
+
+export function FlowDiagram({ diagramRef, hasSelectedElement, onPanStart, onPanEnd }: FlowDiagramProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isPanningRef = useRef(false);
+  const startPanRef = useRef({ x: 0, y: 0 });
+  const scrollStartRef = useRef({ left: 0, top: 0 });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Don't pan if clicking on a Mermaid node or its children
+      if (target.closest('.mermaid .node')) {
+        return;
+      }
+      // Only start panning if clicking on the container background or empty diagram area
+      if (target === container || target.closest('#flow-diagram') || target.closest('.mermaid svg')) {
+        isPanningRef.current = true;
+        startPanRef.current = { x: e.clientX, y: e.clientY };
+        scrollStartRef.current = { left: container.scrollLeft, top: container.scrollTop };
+        container.style.cursor = 'grabbing';
+        if (onPanStart) onPanStart();
+        e.preventDefault();
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isPanningRef.current) return;
+      const deltaX = e.clientX - startPanRef.current.x;
+      const deltaY = e.clientY - startPanRef.current.y;
+      container.scrollLeft = scrollStartRef.current.left - deltaX;
+      container.scrollTop = scrollStartRef.current.top - deltaY;
+      e.preventDefault();
+    };
+
+    const handleMouseUp = () => {
+      if (isPanningRef.current) {
+        isPanningRef.current = false;
+        container.style.cursor = 'grab';
+        if (onPanEnd) onPanEnd();
+      }
+    };
+
+    const handleMouseLeave = () => {
+      if (isPanningRef.current) {
+        isPanningRef.current = false;
+        container.style.cursor = 'grab';
+        if (onPanEnd) onPanEnd();
+      }
+    };
+
+    container.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    container.addEventListener('mouseleave', handleMouseLeave);
+
+    return () => {
+      container.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      container.removeEventListener('mouseleave', handleMouseLeave);
+    };
+  }, [onPanStart, onPanEnd]);
+
+  return (
+    <div
+      id="diagram-container"
+      ref={containerRef}
+      className={hasSelectedElement ? 'with-panel' : ''}
+    >
+      <div id="flow-diagram">
+        <div className="mermaid" ref={diagramRef}></div>
+      </div>
+    </div>
+  );
+}
+

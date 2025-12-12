@@ -34,12 +34,6 @@ export { FlowParser } from './plugins/flow/FlowParser';
 export { ObjectParser } from './plugins/object/ObjectParser';
 export { PermissionSetParser } from './plugins/permissionset/PermissionSetParser';
 
-// Export renderers
-export { FlexipageRenderer } from './plugins/flexipage/FlexipageRenderer';
-export { FlowRenderer } from './plugins/flow/FlowRenderer';
-export { ObjectRenderer } from './plugins/object/ObjectRenderer';
-export { PermissionSetRenderer } from './plugins/permissionset/PermissionSetRenderer';
-
 // Export types
 export type { FlexipageMetadata } from './plugins/flexipage/types/FlexipageMetadata';
 export type { FlowMetadata } from './plugins/flow/types/FlowMetadata';

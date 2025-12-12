@@ -1,0 +1,175 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+#field-details-panel {
+  position: fixed;
+  top: 0;
+  right: -420px;
+  width: 420px;
+  height: 100vh;
+  background: linear-gradient(165deg, rgba(26, 26, 46, 1) 0%, rgba(15, 23, 42, 1) 100%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border-left: 2px solid transparent;
+  border-image: linear-gradient(180deg, rgba(34, 211, 238, 0.5), rgba(139, 92, 246, 0.5)) 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: right 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
+  padding: 0;
+  opacity: 0;
+  z-index: 200;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.8), inset 1px 0 1px rgba(255, 255, 255, 0.05);
+}
+
+#field-details-panel.open {
+  right: 0;
+  padding: 24px;
+  opacity: 1;
+}
+
+#field-details-panel .close-button {
+  position: sticky;
+  top: 0;
+  float: right;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%);
+  border: 2px solid rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+  padding: 8px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  margin-bottom: 24px;
+  z-index: 10;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
+}
+
+#field-details-panel .close-button:hover {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.3) 0%, rgba(220, 38, 38, 0.3) 100%);
+  border-color: rgba(239, 68, 68, 0.8);
+  color: #fee2e2;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+}
+
+.panel-header {
+  clear: both;
+  margin-bottom: 28px;
+  padding: 20px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%);
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+
+.panel-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #22d3ee, transparent);
+  opacity: 0.6;
+}
+
+.panel-header h2 {
+  margin: 0 0 8px 0;
+  color: #22d3ee;
+  font-size: 26px;
+  font-weight: 700;
+  text-shadow: 0 2px 8px rgba(34, 211, 238, 0.3);
+  letter-spacing: -0.5px;
+}
+
+.panel-header .object-label {
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.no-fields {
+  text-align: center;
+  color: #757575;
+  padding: 40px 20px;
+  font-size: 14px;
+}
+
+.standard-object-message {
+  background: rgba(34, 211, 238, 0.1);
+  border: 2px solid rgba(34, 211, 238, 0.3);
+  border-radius: 12px;
+  padding: 30px;
+  margin: 20px 0;
+  text-align: center;
+}
+
+.standard-object-message .info-icon {
+  font-size: 48px;
+  margin-bottom: 15px;
+}
+
+.standard-object-message h3 {
+  color: #22d3ee;
+  font-size: 22px;
+  margin: 0 0 15px 0;
+  font-weight: 600;
+}
+
+.standard-object-message p {
+  color: #e0e0e0;
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+
+.standard-object-message strong {
+  color: #22d3ee;
+  font-weight: 600;
+}
+
+.standard-object-message .help-text {
+  background: rgba(34, 211, 238, 0.1);
+  border-left: 4px solid #22d3ee;
+  padding: 15px;
+  margin-top: 20px;
+  border-radius: 6px;
+  text-align: left;
+  color: #b0e0f7;
+  font-size: 14px;
+}
+
+/* Scrollbar styling */
+#field-details-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+#field-details-panel::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+#field-details-panel::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.5);
+  border-radius: 4px;
+}
+
+#field-details-panel::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.7);
+}
+

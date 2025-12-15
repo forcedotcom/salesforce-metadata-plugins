@@ -17,6 +17,7 @@ import {
   ValidationResult,
   IPlatformContext,
   ILogger,
+  VersionInfo,
 } from '@salesforce/metadata-core-sdk';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -26,6 +27,12 @@ import {
   SalesforceField,
   SalesforceRelationship,
 } from './types/SalesforceObjectMetadata';
+import {
+  CUSTOM_OBJECT_FIELD_VERSIONS,
+  CUSTOM_OBJECT_FIELD_PROPERTY_VERSIONS,
+  OBJECT_FIELD_PARSERS,
+  getObjectVersionNumber,
+} from './ObjectVersionRegistry';
 
 export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
@@ -58,18 +65,23 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * 4. Returning enhanced data structure with workspace context
    *
    * @param filePath - Path to the .object-meta.xml file
+   * @param versionInfo - Version information resolved by framework (always provided)
    * @returns Object with workspace context (all objects + highlighted object)
    */
-  async parse(filePath: string): Promise<SalesforceObjectWithWorkspaceContext> {
+  async parse(
+    filePath: string,
+    versionInfo: VersionInfo
+  ): Promise<SalesforceObjectWithWorkspaceContext> {
     if (!this.platformContext) {
       throw new Error('ObjectParser not initialized with platform context');
     }
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
     logger.info(`Parsing object file with workspace context: ${filePath}`);
+    logger.info(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
 
-    // 1. Parse the current object
-    const currentObject = await this.parseSingle(filePath);
+    // 1. Parse the current object with version info
+    const currentObject = await this.parseSingle(filePath, versionInfo);
 
     // 2. Find all object files in workspace
     const allObjectFiles = await this.findAllObjectFiles(logger);
@@ -80,7 +92,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       logger.warn('No object files found in workspace, using only current object');
       allObjects = [currentObject];
     } else {
-      allObjects = await this.parseMultiple(allObjectFiles);
+      allObjects = await this.parseMultiple(allObjectFiles, versionInfo);
 
       // Ensure current object is in the list (in case parsing failed for it)
       if (!allObjects.find((obj) => obj.name === currentObject.name)) {
@@ -153,6 +165,53 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
   }
 
   /**
+   * Parse version-specific object-level fields using registry
+   */
+  private parseVersionedObjectFields(
+    result: SalesforceObject,
+    customObject: any,
+    apiVersion: string,
+    logger: ILogger
+  ): void {
+    const versionNum = getObjectVersionNumber(apiVersion);
+
+    // Iterate through registry and parse fields that are available in this version
+    for (const [field, minVersion] of Object.entries(CUSTOM_OBJECT_FIELD_VERSIONS)) {
+      if (versionNum >= minVersion && customObject[field] !== undefined) {
+        const parser = OBJECT_FIELD_PARSERS[field] || ((v) => v);
+        const value = parser(customObject[field]);
+        (result as any)[field] = value;
+        logger.debug(`Parsed version-specific object field: ${field} (API ${apiVersion}+)`);
+      }
+    }
+  }
+
+  /**
+   * Parse version-specific field properties
+   */
+  private parseVersionedFieldProperties(
+    fieldInfo: SalesforceField,
+    field: any,
+    apiVersion: string,
+    logger: ILogger
+  ): void {
+    const versionNum = getObjectVersionNumber(apiVersion);
+
+    // Parse field-level version-specific properties
+    for (const [property, minVersion] of Object.entries(CUSTOM_OBJECT_FIELD_PROPERTY_VERSIONS)) {
+      if (versionNum >= minVersion && field[property] !== undefined) {
+        const parser = OBJECT_FIELD_PARSERS[property] || ((v) => v);
+        const value = parser(field[property]);
+
+        // Store in extended field info
+        (fieldInfo as any)[property] = value;
+
+        logger.debug(`Parsed version-specific field property: ${property} (API ${apiVersion}+)`);
+      }
+    }
+  }
+
+  /**
    * Parse field files from the fields folder
    *
    * @private
@@ -162,7 +221,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     objectName: string,
     fields: SalesforceField[],
     relationships: SalesforceRelationship[],
-    logger: ILogger
+    logger: ILogger,
+    apiVersion: string
   ): Promise<void> {
     if (!this.platformContext) {
       throw new Error('ObjectParser not initialized with platform context');
@@ -219,6 +279,9 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
           unique: field.unique === 'true' || field.unique === true,
         };
 
+        // Parse version specific field properties
+        this.parseVersionedFieldProperties(fieldInfo, field, apiVersion, logger);
+
         fields.push(fieldInfo);
 
         // If this field references another object, it's a relationship
@@ -241,9 +304,14 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Parse multiple object files
    * Used internally by parse() to parse all objects in workspace
    *
+   * @param filePaths - Array of object file paths to parse
+   * @param versionInfo - Version information resolved by framework (always provided)
    * @private
    */
-  private async parseMultiple(filePaths: string[]): Promise<SalesforceObject[]> {
+  private async parseMultiple(
+    filePaths: string[],
+    versionInfo: VersionInfo
+  ): Promise<SalesforceObject[]> {
     if (!this.platformContext) {
       throw new Error('ObjectParser not initialized with platform context');
     }
@@ -255,7 +323,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     for (const filePath of filePaths) {
       try {
         // Use parseSingle to avoid recursive workspace context parsing
-        const obj = await this.parseSingle(filePath);
+        // Use primary object's version for consistency (workspace objects are for ERD context)
+        const obj = await this.parseSingle(filePath, versionInfo);
         objects.push(obj);
       } catch (error) {
         logger.error(`Failed to parse ${filePath}:`, error);
@@ -300,9 +369,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Parse a single object file (without workspace context)
    * Used internally by parse() and parseMultiple()
    *
+   * @param filePath - Path to the object file
+   * @param versionInfo - Version information resolved by framework (always provided)
    * @private
    */
-  private async parseSingle(filePath: string): Promise<SalesforceObject> {
+  private async parseSingle(filePath: string, versionInfo: VersionInfo): Promise<SalesforceObject> {
     if (!this.platformContext) {
       throw new Error('ObjectParser not initialized with platform context');
     }
@@ -340,7 +411,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       // Recursively parse the object file (which will include this field)
       // Note: parse() now returns workspace context, but parseSingle() is what we need here
-      return this.parseSingle(objectFilePath);
+      // Use the same versionInfo for the parent object
+      return this.parseSingle(objectFilePath, versionInfo);
     }
 
     try {
@@ -350,6 +422,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       }
 
       const content = readResult.data;
+
+      // Use version from framework (always provided)
+      const apiVersion = versionInfo.apiVersion;
+
       const parsed = this.xmlParser.parse(content);
 
       if (!parsed.CustomObject) {
@@ -362,7 +438,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       const fields: SalesforceField[] = [];
       const relationships: SalesforceRelationship[] = [];
 
-      // Parse fields from the main object-meta.xml file
+      // Parse fields from the main object-meta.xml file with version awareness
       let fieldArray = customObject.fields;
       if (fieldArray) {
         // Normalize to array if single field
@@ -387,6 +463,9 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
             unique: field.unique === 'true' || field.unique === true,
           };
 
+          // Parse version-specific field properties (version always available)
+          this.parseVersionedFieldProperties(fieldInfo, field, apiVersion, logger);
+
           fields.push(fieldInfo);
 
           // If this field references another object, it's a relationship
@@ -405,7 +484,14 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       // Check for fields folder and parse individual field files
       const objectDir = path.dirname(filePath);
       const fieldsFolder = path.join(objectDir, 'fields');
-      await this.parseFieldFiles(fieldsFolder, objectName, fields, relationships, logger);
+      await this.parseFieldFiles(
+        fieldsFolder,
+        objectName,
+        fields,
+        relationships,
+        logger,
+        apiVersion
+      );
 
       const result: SalesforceObject = {
         name: objectName,
@@ -416,8 +502,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
         relationships,
       };
 
+      // Parse version-specific object-level fields (version always available)
+      this.parseVersionedObjectFields(result, customObject, apiVersion, logger);
+
       logger.info(
-        `Parsed object: ${objectName} with ${fields.length} fields and ${relationships.length} relationships`
+        `Parsed object: ${objectName} with ${fields.length} fields and ${relationships.length} relationships (API ${apiVersion})`
       );
       return result;
     } catch (error) {

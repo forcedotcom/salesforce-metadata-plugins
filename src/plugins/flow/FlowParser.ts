@@ -17,6 +17,7 @@ import {
   SalesforceXMLParser,
   IPlatformContext,
   ILogger,
+  VersionInfo,
 } from '@salesforce/metadata-core-sdk';
 import {
   FlowElement,
@@ -59,7 +60,7 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   }
 
   /** Parse a Salesforce Flow XML file - main entry point for SDK */
-  async parse(filePath: string): Promise<SalesforceFlow> {
+  async parse(filePath: string, versionInfo: VersionInfo): Promise<SalesforceFlow> {
     if (!this.platformContext) {
       throw new Error('FlowParser not initialized with platform context');
     }
@@ -67,6 +68,8 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('FlowParser');
     logger.info(`Parsing flow file: ${filePath}`);
+    logger.debug(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    // TODO: Implement version-specific parsing for Flow metadata
     return this.parseFlowFile(filePath, this.platformContext, logger);
   }
 

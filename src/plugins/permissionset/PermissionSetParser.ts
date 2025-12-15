@@ -10,6 +10,7 @@ import {
   IMetadataParser,
   SalesforceXMLParser,
   IPlatformContext,
+  VersionInfo,
 } from '@salesforce/metadata-core-sdk';
 import {
   PermissionSetMetadata,
@@ -38,7 +39,7 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
     this.platformContext = context;
   }
 
-  async parse(filePath: string): Promise<PermissionSetMetadata> {
+  async parse(filePath: string, versionInfo: VersionInfo): Promise<PermissionSetMetadata> {
     if (!this.platformContext) {
       throw new Error('PermissionSetParser not initialized with platform context');
     }
@@ -46,6 +47,8 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('PermissionSetParser');
     logger.info(`Parsing permissionset file: ${filePath}`);
+    logger.debug(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    // TODO: Implement version-specific parsing for PermissionSet metadata
 
     try {
       const readResult = await this.platformContext.fileSystem.readFile(filePath);

@@ -17,6 +17,7 @@ import {
   SalesforceXMLParser,
   IPlatformContext,
   ILogger,
+  VersionInfo,
 } from '@salesforce/metadata-core-sdk';
 import {
   FlexipageComponent,
@@ -51,7 +52,7 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   }
 
   /** Parse a Salesforce FlexiPage XML file - main entry point for SDK */
-  async parse(filePath: string): Promise<SalesforceFlexipage> {
+  async parse(filePath: string, versionInfo: VersionInfo): Promise<SalesforceFlexipage> {
     if (!this.platformContext) {
       throw new Error('FlexipageParser not initialized with platform context');
     }
@@ -59,6 +60,8 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('FlexipageParser');
     logger.info(`Parsing flexipage file: ${filePath}`);
+    logger.debug(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    // TODO: Implement version-specific parsing for Flexipage metadata
     return this.parseFlexipageFile(filePath, this.platformContext, logger);
   }
 

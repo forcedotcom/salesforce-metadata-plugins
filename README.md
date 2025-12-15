@@ -12,7 +12,8 @@ This package provides visualization plugins that parse and render metadata for V
 
 This library contains metadata visualization plugins that teams develop and maintain independently. Each plugin provides:
 
-- **Visualizer** - Parsing and rendering logic for visual representation
+- **Parser** - Extracts structured data from XML metadata files
+- **Visualizer** - Generates HTML visualizations (React-based)
 
 ## Supported Metadata Types
 
@@ -31,17 +32,20 @@ npm install @salesforce/metadata-plugins
 
 ## Usage
 
-### Using Visualizers (VS Code Extension)
+### Using Visualizers (Framework Integration)
 
 ```typescript
 import { getAllVisualizers } from '@salesforce/metadata-plugins';
+import { PluginManager } from '@salesforce/metadata-visualizer-core';
 
-// Get all available visualizer instances
+// Framework automatically loads plugins
+const pluginManager = new PluginManager(context);
+await pluginManager.loadPlugins(); // Loads all plugins from getAllVisualizers()
+
+// Or manually get plugins
 const visualizers = getAllVisualizers();
-
-// Register them with the framework
 for (const visualizer of visualizers) {
-  await pluginManager.register(visualizer);
+  // Use visualizer...
 }
 ```
 
@@ -57,8 +61,71 @@ import {
 
 // Use specific visualizers
 const objectViz = new ObjectVisualizer();
-await pluginManager.register(objectViz);
+const metadata = objectViz.getMetadataPluginInfo();
+console.log(metadata.id); // 'object'
+console.log(metadata.name); // 'Salesforce Object Visualizer'
 ```
+
+## Plugin Structure
+
+Each plugin implements the `IVisualizationPlugin` interface:
+
+```typescript
+import {
+  IVisualizationPlugin,
+  MetadataPluginInfo,
+  IMetadataParser,
+  IPlatformContext,
+} from '@salesforce/metadata-core-sdk';
+
+export class MyVisualizer implements IVisualizationPlugin<MyData> {
+  // 1. Define metadata (cached for efficiency)
+  private readonly pluginMetadata: MetadataPluginInfo = {
+    id: 'myplugin', // Must match folder name!
+    name: 'My Visualizer',
+    description: 'Visualizes my metadata type',
+    author: 'My Team',
+    filePatterns: ['.my-meta.xml'],
+  };
+
+  // 2. Required: Parser instance
+  readonly parser: IMetadataParser<MyData>;
+
+  constructor() {
+    this.parser = new MyParser();
+  }
+
+  // 3. Required: Return metadata (return cached instance)
+  getMetadataPluginInfo(): MetadataPluginInfo {
+    return this.pluginMetadata;
+  }
+
+  // 4. Required: Check if plugin can handle file
+  canHandle(filePath: string): boolean {
+    return filePath.endsWith('.my-meta.xml');
+  }
+
+  // 5. Required: Initialize with platform context
+  async initialize(context: IPlatformContext): Promise<void> {
+    // Setup logger, file system, etc.
+  }
+
+  // 6. Optional: Cleanup
+  dispose?(): void {
+    // Cleanup resources
+  }
+}
+```
+
+### Important: Metadata ID Must Match Folder Name
+
+The `metadata.id` field **must** match the plugin's folder name:
+
+- Plugin in `src/plugins/object/` → `id: 'object'`
+- Plugin in `src/plugins/flow/` → `id: 'flow'`
+- Plugin in `src/plugins/myplugin/` → `id: 'myplugin'`
+
+This ensures the framework can locate React build artifacts correctly.
 
 ## Development
 
@@ -122,30 +189,28 @@ The plugins package uses a file reference to the SDK in `package.json`:
 ```
 salesforce-metadata-plugins/
 ├── src/
-│   ├── index.ts                    # Main package entry point
+│   ├── index.ts                    # Main package entry point (exports getAllVisualizers)
 │   └── plugins/                    # Plugin implementations
 │       ├── flexipage/
 │       │   ├── FlexipageVisualizer.ts
 │       │   ├── FlexipageParser.ts
-│       │   ├── FlexipageRenderer.ts
 │       │   ├── types/
-│       │   ├── assets/
-│       │   ├── webview/
+│       │   ├── ui/                 # React UI (optional)
 │       │   └── __tests__/
 │       ├── flow/
 │       │   ├── FlowVisualizer.ts
 │       │   ├── FlowParser.ts
-│       │   ├── FlowRenderer.ts
+│       │   ├── ui/                 # React UI
 │       │   └── ...
 │       ├── object/
 │       │   ├── ObjectVisualizer.ts
 │       │   ├── ObjectParser.ts
-│       │   ├── ObjectRenderer.ts
+│       │   ├── ui/                 # React UI
 │       │   └── ...
 │       └── permissionset/
 │           ├── PermissionSetVisualizer.ts
 │           ├── PermissionSetParser.ts
-│           ├── PermissionSetRenderer.ts
+│           ├── ui/                 # React UI
 │           └── ...
 ├── dist/                           # Build output
 │   ├── index.js
@@ -162,27 +227,69 @@ Each metadata plugin is owned by a specific team.
 
 ### Adding a New Plugin
 
-1. Create a new team folder in `src/plugins/<type>/`
-2. Implement **Visualizer** capabilities directly in the team folder:
-   - `<Type>Visualizer.ts` - Main visualizer class
-   - `<Type>Parser.ts` - Parser implementation
-   - `<Type>Renderer.ts` - Renderer implementation
-   - `types/<Type>Metadata.ts` - Type definitions
-   - `__tests__/` - Unit tests
-   - `webview/` - Webview assets (optional)
-   - `assets/` - Static assets (optional)
-3. Export in `src/index.ts`:
+1. **Create plugin folder**: `src/plugins/<type>/`
+   - Folder name becomes the plugin `id` (e.g., `myplugin` → `id: 'myplugin'`)
+
+2. **Implement plugin**:
+
    ```typescript
-   import { NewTypeVisualizer } from './plugins/newtype/NewTypeVisualizer';
-   export { NewTypeVisualizer } from './plugins/newtype/NewTypeVisualizer';
+   // src/plugins/myplugin/MyPluginVisualizer.ts
+   export class MyPluginVisualizer implements IVisualizationPlugin<MyData> {
+     private readonly pluginMetadata: MetadataPluginInfo = {
+       id: 'myplugin', // Must match folder name!
+       name: 'My Plugin Visualizer',
+       description: 'Visualizes my metadata',
+       author: 'My Team',
+       filePatterns: ['.my-meta.xml'],
+     };
+
+     readonly parser: IMetadataParser<MyData>;
+
+     constructor() {
+       this.parser = new MyPluginParser();
+     }
+
+     getMetadataPluginInfo(): MetadataPluginInfo {
+       return this.pluginMetadata;
+     }
+
+     canHandle(filePath: string): boolean {
+       return filePath.endsWith('.my-meta.xml');
+     }
+
+     async initialize(context: IPlatformContext): Promise<void> {
+       // Initialize
+     }
+   }
+   ```
+
+3. **Export in `src/index.ts`**:
+
+   ```typescript
+   import { MyPluginVisualizer } from './plugins/myplugin/MyPluginVisualizer';
+
+   export { MyPluginVisualizer } from './plugins/myplugin/MyPluginVisualizer';
+
    export function getAllVisualizers(): IVisualizationPlugin[] {
      return [
        // ... existing visualizers
-       new NewTypeVisualizer(),
+       new MyPluginVisualizer(),
      ];
    }
    ```
-4. Update README with new metadata type
+
+4. **Update README** with new metadata type
+
+### React UI (Optional)
+
+Plugins can include React-based UIs:
+
+1. Create React app in `src/plugins/<type>/ui/`
+2. Build with Vite (configured in `vite.config.ts`)
+3. Framework auto-detects React builds in `dist/plugins/<id>/ui/`
+4. Use `HtmlVizGenerator` from SDK to inject plugin data
+
+See `PLUGIN_STANDALONE_DEVELOPMENT_DESIGN.md` for details.
 
 ## Contributing
 
@@ -193,6 +300,18 @@ Each team maintains their own plugin folder containing visualization implementat
 - **Standard Structure**: Single-package Node.js structure for simplicity
 - **Shared Source**: All plugins in `src/plugins/` directory
 - **Team Ownership**: Each team owns all aspects of their metadata type
+- **Type Safety**: Full TypeScript support with contract enforcement
+- **Metadata Validation**: Framework validates plugin metadata at load time
+
+### Plugin Contract Requirements
+
+- ✅ Implement `IVisualizationPlugin` interface
+- ✅ Provide `getMetadataPluginInfo()` hook (mandatory)
+- ✅ `metadata.id` must match folder name
+- ✅ Provide `parser` property (required)
+- ✅ Implement `canHandle()` method (required)
+- ✅ Implement `initialize()` method (required)
+- ✅ Build React UI in `ui/` directory (framework auto-detects and handles rendering)
 
 ---
 

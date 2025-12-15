@@ -5,9 +5,10 @@
 # It validates code quality, runs tests, and verifies VSIX integration.
 #
 # Build Order (due to file: dependencies):
-#   1. Clone visualizer repo & build core-sdk (plugins dependency)
-#   2. Build and test plugins
-#   3. Integration test: Build full VSIX to ensure plugins don't break extension
+#   1. Install plugins deps first
+#   2. Install visualizer deps & build core-sdk (plugins dependency)
+#   3. Build and test plugins
+#   4. Integration test: Build full VSIX to ensure plugins don't break extension
 # =============================================================================
 
 name: Commit Workflow
@@ -59,8 +60,16 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       
       # -----------------------------------------------------------------------
-      # Step 1: Install visualizer dependencies and build core-sdk
-      # (Required because plugins has file: dependency on core-sdk)
+      # Step 1: Install plugins dependencies first
+      # -----------------------------------------------------------------------
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
+        run: |
+          rm -rf package-lock.json node_modules
+          npm install --legacy-peer-deps
+
+      # -----------------------------------------------------------------------
+      # Step 2: Install visualizer and build core-sdk
       # -----------------------------------------------------------------------
       - name: Install visualizer dependencies
         working-directory: salesforce-metadata-visualizer
@@ -73,13 +82,11 @@ jobs:
         run: npm run build:core-sdk
       
       # -----------------------------------------------------------------------
-      # Step 2: Install plugins dependencies and run quality checks
+      # Step 3: Build plugins and run quality checks
       # -----------------------------------------------------------------------
-      - name: Install plugins dependencies
+      - name: Build plugins
         working-directory: salesforce-metadata-plugins
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
+        run: npm run build
       
       - name: Lint
         working-directory: salesforce-metadata-plugins
@@ -88,13 +95,6 @@ jobs:
       - name: Type check
         working-directory: salesforce-metadata-plugins
         run: npm run typecheck
-      
-      # -----------------------------------------------------------------------
-      # Step 3: Build plugins and run tests
-      # -----------------------------------------------------------------------
-      - name: Build plugins
-        working-directory: salesforce-metadata-plugins
-        run: npm run build
       
       - name: Run tests
         working-directory: salesforce-metadata-plugins
@@ -125,4 +125,3 @@ jobs:
             echo "❌ VSIX package was not created"
             exit 1
           fi
-

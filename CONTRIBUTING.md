@@ -26,6 +26,43 @@ Agreement. You can do so by going to https://cla.salesforce.com/sign-cla.
 - When you are done, create a pull request for us to review.
 - When we review your pull request, we will create a feature branch from your code to trigger the required checks and keep the feature branch updated with your fork.
 
+### PR Title Format
+
+The PR title **must** start with a work item ID followed by a colon and description:
+
+```
+W-<workItemId>: <description>
+```
+
+**Examples:**
+
+- `W-12345678: Add flow visualizer plugin`
+- `W-87654321: Fix object parser for custom fields`
+
+### PR Body Format
+
+The PR body **must** contain the work item reference in the following format:
+
+```
+@W-<workItemId>@
+```
+
+This links the PR to the work item for tracking purposes.
+
+**Example PR body:**
+
+```
+## Summary
+Added support for visualizing Flow metadata.
+
+## Work Item
+@W-12345678@
+
+## Testing
+- Added unit tests for FlowParser
+- Verified VSIX builds successfully with changes
+```
+
 ### Merging Pull Requests
 
 - Pull request merging is restricted to squash & merge only.

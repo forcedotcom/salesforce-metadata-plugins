@@ -289,8 +289,6 @@ Plugins can include React-based UIs:
 3. Framework auto-detects React builds in `dist/plugins/<id>/ui/`
 4. Use `HtmlVizGenerator` from SDK to inject plugin data
 
-See `PLUGIN_STANDALONE_DEVELOPMENT_DESIGN.md` for details.
-
 ## Contributing
 
 Each team maintains their own plugin folder containing visualization implementations.

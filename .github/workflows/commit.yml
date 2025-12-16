@@ -1,0 +1,51 @@
+# =============================================================================
+# Commit Workflow - Primary CI Pipeline for Plugins
+# =============================================================================
+# This workflow runs on every push to main and on pull requests.
+# It orchestrates modular workflows for better visibility in the CI pipeline:
+#   - Code Quality (lint, typecheck)
+#   - Unit Tests
+#   - Integration Test (VSIX build to ensure plugins don't break extension)
+#
+# Each workflow appears as a separate check, making it easy to identify
+# which part of the pipeline failed.
+# =============================================================================
+
+name: Commit Workflow
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs for the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ===========================================================================
+  # Job: Code Quality
+  # ===========================================================================
+  code-quality:
+    name: Code Quality
+    uses: ./.github/workflows/codeQuality.yml
+    secrets: inherit
+
+  # ===========================================================================
+  # Job: Unit Tests
+  # ===========================================================================
+  unit-tests:
+    name: Unit Tests
+    uses: ./.github/workflows/unitTests.yml
+    secrets: inherit
+
+  # ===========================================================================
+  # Job: Integration Test (VSIX Build)
+  # ===========================================================================
+  integration-test:
+    name: Integration Test
+    uses: ./.github/workflows/integrationTest.yml
+    secrets: inherit
+

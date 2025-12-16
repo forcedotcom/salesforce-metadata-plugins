@@ -1,0 +1,77 @@
+# =============================================================================
+# Unit Tests - Reusable Workflow
+# =============================================================================
+# Runs unit tests for the plugins.
+# This workflow is designed to be called by other workflows.
+#
+# Build Order (due to file: dependencies):
+#   1. Install plugins deps first
+#   2. Install visualizer deps & build core-sdk (plugins dependency)
+#   3. Build plugins and run tests
+# =============================================================================
+
+name: Unit Tests
+
+on:
+  workflow_call:
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    
+    steps:
+      # -----------------------------------------------------------------------
+      # Checkout repositories
+      # -----------------------------------------------------------------------
+      - name: Checkout plugins repository
+        uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+      
+      - name: Checkout visualizer repository
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          path: salesforce-metadata-visualizer
+          token: ${{ secrets.VISUALIZER_REPO_TOKEN }}
+      
+      # -----------------------------------------------------------------------
+      # Setup Node.js
+      # -----------------------------------------------------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      # -----------------------------------------------------------------------
+      # Install dependencies and build
+      # -----------------------------------------------------------------------
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
+        run: |
+          rm -rf package-lock.json node_modules
+          npm install --legacy-peer-deps
+
+      - name: Install visualizer dependencies
+        working-directory: salesforce-metadata-visualizer
+        run: |
+          rm -rf package-lock.json node_modules
+          npm install --legacy-peer-deps
+      
+      - name: Build core-sdk
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:core-sdk
+      
+      - name: Build plugins
+        working-directory: salesforce-metadata-plugins
+        run: npm run build
+      
+      # -----------------------------------------------------------------------
+      # Run unit tests
+      # -----------------------------------------------------------------------
+      - name: Run tests
+        working-directory: salesforce-metadata-plugins
+        run: npm run test
+

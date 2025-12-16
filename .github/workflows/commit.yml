@@ -2,13 +2,13 @@
 # Commit Workflow - Primary CI Pipeline for Plugins
 # =============================================================================
 # This workflow runs on every push to main and on pull requests.
-# It validates code quality, runs tests, and verifies VSIX integration.
+# It orchestrates modular workflows for better visibility in the CI pipeline:
+#   - Code Quality (lint, typecheck)
+#   - Unit Tests
+#   - Integration Test (VSIX build to ensure plugins don't break extension)
 #
-# Build Order (due to file: dependencies):
-#   1. Install plugins deps first
-#   2. Install visualizer deps & build core-sdk (plugins dependency)
-#   3. Build and test plugins
-#   4. Integration test: Build full VSIX to ensure plugins don't break extension
+# Each workflow appears as a separate check, making it easy to identify
+# which part of the pipeline failed.
 # =============================================================================
 
 name: Commit Workflow
@@ -24,104 +24,28 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NODE_VERSION: '20'
-
 jobs:
   # ===========================================================================
-  # Job: Build, Test & Integration
+  # Job: Code Quality
   # ===========================================================================
-  build-test-integration:
-    name: Build, Test & VSIX Integration
-    runs-on: ubuntu-latest
-    
-    steps:
-      # -----------------------------------------------------------------------
-      # Checkout repositories
-      # -----------------------------------------------------------------------
-      - name: Checkout plugins repository
-        uses: actions/checkout@v4
-        with:
-          path: salesforce-metadata-plugins
-      
-      - name: Checkout visualizer repository
-        uses: actions/checkout@v4
-        with:
-          repository: forcedotcom/salesforce-metadata-visualizer
-          path: salesforce-metadata-visualizer
-          token: ${{ secrets.VISUALIZER_REPO_TOKEN }}
-      
-      # -----------------------------------------------------------------------
-      # Setup Node.js
-      # -----------------------------------------------------------------------
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      
-      # -----------------------------------------------------------------------
-      # Step 1: Install plugins dependencies first
-      # -----------------------------------------------------------------------
-      - name: Install plugins dependencies
-        working-directory: salesforce-metadata-plugins
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
+  code-quality:
+    name: Code Quality
+    uses: ./.github/workflows/codeQuality.yml
+    secrets: inherit
 
-      # -----------------------------------------------------------------------
-      # Step 2: Install visualizer and build core-sdk
-      # -----------------------------------------------------------------------
-      - name: Install visualizer dependencies
-        working-directory: salesforce-metadata-visualizer
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-      
-      - name: Build core-sdk
-        working-directory: salesforce-metadata-visualizer
-        run: npm run build:core-sdk
-      
-      # -----------------------------------------------------------------------
-      # Step 3: Build plugins and run quality checks
-      # -----------------------------------------------------------------------
-      - name: Build plugins
-        working-directory: salesforce-metadata-plugins
-        run: npm run build
-      
-      - name: Lint
-        working-directory: salesforce-metadata-plugins
-        run: npm run lint
-      
-      - name: Type check
-        working-directory: salesforce-metadata-plugins
-        run: npm run typecheck
-      
-      - name: Run tests
-        working-directory: salesforce-metadata-plugins
-        run: npm run test
-      
-      # -----------------------------------------------------------------------
-      # Step 4: Integration Test - Build full VSIX to ensure compatibility
-      # This validates that plugins changes don't break the extension
-      # -----------------------------------------------------------------------
-      - name: Build visualizer framework
-        working-directory: salesforce-metadata-visualizer
-        run: npm run build:framework
-      
-      - name: Build visualizer extension
-        working-directory: salesforce-metadata-visualizer
-        run: npm run build:visualizer
-      
-      - name: Package extension as VSIX (Integration Test)
-        working-directory: salesforce-metadata-visualizer
-        run: npm run package:visualizer
-      
-      - name: Verify VSIX was created
-        run: |
-          if ls salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix 1> /dev/null 2>&1; then
-            echo "✅ VSIX package created successfully"
-            ls -la salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix
-          else
-            echo "❌ VSIX package was not created"
-            exit 1
-          fi
+  # ===========================================================================
+  # Job: Unit Tests
+  # ===========================================================================
+  unit-tests:
+    name: Unit Tests
+    uses: ./.github/workflows/unitTests.yml
+    secrets: inherit
+
+  # ===========================================================================
+  # Job: Integration Test (VSIX Build)
+  # ===========================================================================
+  integration-test:
+    name: Integration Test
+    uses: ./.github/workflows/integrationTest.yml
+    secrets: inherit
+

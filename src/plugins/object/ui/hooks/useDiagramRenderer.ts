@@ -35,7 +35,7 @@ export function useDiagramRenderer({
   const diagramGenerator = diagramGeneratorRef.current;
 
   useEffect(() => {
-    if (!mermaidLoaded || !window.mermaid) return;
+    if (!mermaidLoaded) return;
 
     const renderDiagrams = async () => {
       try {
@@ -46,7 +46,9 @@ export function useDiagramRenderer({
             highlightedObject
           );
           classDiagramRef.current.textContent = classDiagram;
-          await window.mermaid.run({ nodes: [classDiagramRef.current] });
+          if (window.mermaid) {
+            await window.mermaid.run({ nodes: [classDiagramRef.current] });
+          }
           classDiagramRendered.current = true;
           console.log('✓ Class diagram initialized (default/visible)');
         }
@@ -61,7 +63,9 @@ export function useDiagramRenderer({
           erdDiagramRef.current.style.position = 'absolute';
           erdDiagramRef.current.style.zIndex = '-1';
 
-          await window.mermaid.run({ nodes: [erdDiagramRef.current] });
+          if (window.mermaid) {
+            await window.mermaid.run({ nodes: [erdDiagramRef.current] });
+          }
 
           // Clean up temporary styles
           erdDiagramRef.current.classList.remove('active');

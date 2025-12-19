@@ -22,8 +22,8 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { SalesforceFlow } from './types/FlowMetadata';
-import { FlowParser } from './FlowParser';
+import { SalesforceFlow } from './types/FlowMetadata.js';
+import { FlowParser } from './FlowParser.js';
 
 /**
  * FlowVisualizer implementation for Salesforce flow metadata

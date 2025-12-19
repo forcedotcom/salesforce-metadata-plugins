@@ -1,8 +1,15 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-plugin-prettier';
 import header from '@tony.ganchev/eslint-plugin-header';
 import jest from 'eslint-plugin-jest';
+import globals from 'globals';
 
 export default tseslint.config(
   // Base configs
@@ -21,6 +28,7 @@ export default tseslint.config(
       'commitlint.config.js',
       'scripts/**/*.js', // Ignore CommonJS scripts
       'scripts/**/*.mjs', // Ignore ES module build scripts
+      '**/*.config.cjs', // Ignore CommonJS config files
     ],
   },
 
@@ -55,6 +63,38 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-floating-promises': 'off',
       '@typescript-eslint/no-misused-promises': 'off',
+      'no-console': 'off',
+      'header/header': [
+        'error',
+        'block',
+        [
+          '*',
+          ' * Copyright (c) 2025, Salesforce, Inc.',
+          ' * All rights reserved.',
+          ' * Licensed under the BSD 3-Clause license.',
+          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+          ' *',
+        ],
+      ],
+    },
+  },
+
+  // JavaScript config files (vite.config.mjs, etc.) - Node.js environment
+  {
+    files: ['vite.config.mjs', '*.config.mjs'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      sourceType: 'module',
+      globals: {
+        ...globals.node,
+      },
+    },
+    plugins: {
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
       'no-console': 'off',
       'header/header': [
         'error',

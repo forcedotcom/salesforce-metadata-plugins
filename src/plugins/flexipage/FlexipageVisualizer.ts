@@ -22,8 +22,8 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { SalesforceFlexipage } from './types/FlexipageMetadata';
-import { FlexipageParser } from './FlexipageParser';
+import { SalesforceFlexipage } from './types/FlexipageMetadata.js';
+import { FlexipageParser } from './FlexipageParser.js';
 
 /**
  * FlexipageVisualizer implementation for Salesforce Lightning Page metadata

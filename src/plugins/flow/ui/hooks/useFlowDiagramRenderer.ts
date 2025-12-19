@@ -58,7 +58,9 @@ function applyNodeColors(elements: FlowElement[]) {
 
       // Fallback: check node classes for type hints
       if (!elementType) {
-        const nodeClasses = nodeElement.className.baseVal || nodeElement.className;
+        const nodeClasses =
+          (nodeElement as unknown as SVGElement).className?.baseVal ||
+          (nodeElement.className as string);
         if (typeof nodeClasses === 'string') {
           if (nodeClasses.includes('start')) elementType = 'start';
           else if (nodeClasses.includes('screen')) elementType = 'screen';
@@ -107,7 +109,7 @@ export function useFlowDiagramRenderer({
   const diagramGenerator = diagramGeneratorRef.current;
 
   useEffect(() => {
-    if (!mermaidLoaded || !window.mermaid || diagramRendered.current) return;
+    if (!mermaidLoaded || diagramRendered.current) return;
 
     // Wait for ref to be attached to DOM
     const checkAndRender = () => {
@@ -128,7 +130,9 @@ export function useFlowDiagramRenderer({
           }
 
           diagramRef.current.textContent = flowchart;
-          await window.mermaid.run({ nodes: [diagramRef.current] });
+          if (window.mermaid) {
+            await window.mermaid.run({ nodes: [diagramRef.current] });
+          }
 
           // Apply colors to nodes after rendering to match legend
           applyNodeColors(flow.elements);

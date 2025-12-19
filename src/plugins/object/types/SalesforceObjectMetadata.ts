@@ -23,6 +23,9 @@ export interface SalesforceField {
   scale?: number;
   externalId?: boolean;
   unique?: boolean;
+  // Index signature allows version-specific field properties (e.g., enableLookupFilters, enableFieldHistory)
+  // These are parsed dynamically based on API version
+  [key: string]: any;
 }
 
 export interface SalesforceRelationship {
@@ -40,6 +43,9 @@ export interface SalesforceObject {
   filePath: string;
   fields: SalesforceField[];
   relationships: SalesforceRelationship[];
+  // Index signature allows version-specific object-level fields (e.g., enableBulkApi, enableFeeds, enableHistory)
+  // These are parsed dynamically based on API version
+  [key: string]: any;
 }
 
 /**

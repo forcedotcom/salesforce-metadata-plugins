@@ -5,51 +5,21 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { useState, useEffect } from 'react';
-
-// Declare Mermaid on window
-declare global {
-  interface Window {
-    mermaid: {
-      initialize: (config: Record<string, unknown>) => void;
-      run: (options: { nodes: NodeListOf<Element> | Element[] }) => Promise<void>;
-    };
-  }
-}
+import { useEffect } from 'react';
+import mermaid from 'mermaid';
 
 export function useMermaid() {
-  const [mermaidLoaded, setMermaidLoaded] = useState(false);
-
   useEffect(() => {
-    if (window.mermaid) {
-      setMermaidLoaded(true);
-      initializeMermaid();
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
-    script.onload = () => {
-      setMermaidLoaded(true);
-      initializeMermaid();
-    };
-    script.onerror = () => {
-      console.error('Failed to load Mermaid library');
-    };
-    document.head.appendChild(script);
-
-    return () => {
-      // Cleanup if needed
-    };
+    // Expose mermaid to window for standalone HTML usage
+    (window as any).mermaid = mermaid;
+    initializeMermaid();
   }, []);
 
-  return mermaidLoaded;
+  return true; // Mermaid is always available when imported
 }
 
 function initializeMermaid() {
-  if (!window.mermaid) return;
-
-  window.mermaid.initialize({
+  mermaid.initialize({
     startOnLoad: false,
     theme: 'dark',
     themeVariables: {

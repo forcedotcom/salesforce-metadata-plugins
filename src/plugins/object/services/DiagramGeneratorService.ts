@@ -160,9 +160,6 @@ export class DiagramGeneratorService {
   /**
    * Generate HTML with Mermaid diagram and styling for highlighted object
    */
-  /**
-   * Generate complete HTML (for backward compatibility)
-   */
   public generateHTML(
     mermaidCode: string,
     objects: SalesforceObject[],
@@ -179,7 +176,6 @@ export class DiagramGeneratorService {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Salesforce Metadata Visualizer</title>
-        <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
         <style>${styles}</style>
       </head>
       <body>
@@ -1096,68 +1092,76 @@ ${erdDiagram}
             }, 100);
           }
           
-          mermaid.initialize({ 
-            startOnLoad: false,  // We'll manually initialize
-            theme: 'dark',
-            themeVariables: {
-              primaryColor: '#2d3748',
-              primaryTextColor: '#e0e0e0',
-              primaryBorderColor: '#4a5568',
-              lineColor: '#667eea',
-              secondaryColor: '#1a202c',
-              tertiaryColor: '#2d3748',
-              fontSize: '14px',
-              fontFamily: 'Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif'
-            },
-            er: {
-              fontSize: 14,
-              useMaxWidth: true,
-              diagramPadding: 30,
-              entityPadding: 15,
-              minEntityWidth: 100,
-              minEntityHeight: 75,
-              wrap: true
-            },
-            class: {
-              useMaxWidth: true,
-              wrap: true,
-              diagramPadding: 30
-            }
-          });
-          
-          // Initialize both diagrams on load
-          (async function initializeDiagrams() {
-            try {
-              console.log('Initializing diagrams... (Class Diagram is default)');
-              const classElement = document.getElementById('class-diagram');
-              const erdElement = document.getElementById('erd-diagram');
+          // Wait for mermaid to be available (bundled with React app)
+          (function waitForMermaid() {
+            if (window.mermaid) {
+              window.mermaid.initialize({ 
+                startOnLoad: false,  // We'll manually initialize
+                theme: 'dark',
+                themeVariables: {
+                  primaryColor: '#2d3748',
+                  primaryTextColor: '#e0e0e0',
+                  primaryBorderColor: '#4a5568',
+                  lineColor: '#667eea',
+                  secondaryColor: '#1a202c',
+                  tertiaryColor: '#2d3748',
+                  fontSize: '14px',
+                  fontFamily: 'Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif'
+                },
+                er: {
+                  fontSize: 14,
+                  useMaxWidth: true,
+                  diagramPadding: 30,
+                  entityPadding: 15,
+                  minEntityWidth: 100,
+                  minEntityHeight: 75,
+                  wrap: true
+                },
+                class: {
+                  useMaxWidth: true,
+                  wrap: true,
+                  diagramPadding: 30
+                }
+              });
               
-              // Initialize Class Diagram first (it's visible by default)
-              if (classElement) {
-                await mermaid.run({ nodes: [classElement] });
-                console.log('✓ Class diagram initialized (default/visible)');
-              }
-              
-              // Initialize ERD diagram (hidden initially)
-              if (erdElement) {
-                // Temporarily make visible to render, then hide
-                erdElement.classList.add('active');
-                erdElement.style.visibility = 'hidden';
-                erdElement.style.position = 'absolute';
-                erdElement.style.zIndex = '-1';
-                
-                await mermaid.run({ nodes: [erdElement] });
+              // Initialize both diagrams on load
+              (async function initializeDiagrams() {
+                try {
+                  console.log('Initializing diagrams... (Class Diagram is default)');
+                  const classElement = document.getElementById('class-diagram');
+                  const erdElement = document.getElementById('erd-diagram');
+                  
+                  // Initialize Class Diagram first (it's visible by default)
+                  if (classElement && window.mermaid) {
+                    await window.mermaid.run({ nodes: [classElement] });
+                    console.log('✓ Class diagram initialized (default/visible)');
+                  }
+                  
+                  // Initialize ERD diagram (hidden initially)
+                  if (erdElement && window.mermaid) {
+                    // Temporarily make visible to render, then hide
+                    erdElement.classList.add('active');
+                    erdElement.style.visibility = 'hidden';
+                    erdElement.style.position = 'absolute';
+                    erdElement.style.zIndex = '-1';
+                    
+                    await window.mermaid.run({ nodes: [erdElement] });
                 
                 // Clean up temporary styles
                 erdElement.classList.remove('active');
                 erdElement.style.visibility = '';
                 erdElement.style.position = '';
-                erdElement.style.zIndex = '';
-                
-                console.log('✓ ERD diagram initialized (hidden)');
-              }
-            } catch (error) {
-              console.error('Error initializing diagrams:', error);
+                    erdElement.style.zIndex = '';
+                    
+                    console.log('✓ ERD diagram initialized (hidden)');
+                  }
+                } catch (error) {
+                  console.error('Error initializing diagrams:', error);
+                }
+              })();
+            } else {
+              // Retry after a short delay if mermaid is not yet available
+              setTimeout(waitForMermaid, 100);
             }
           })();
 

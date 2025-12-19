@@ -6,6 +6,7 @@
  **/
 
 import { useEffect, useRef } from 'react';
+import mermaid from 'mermaid';
 import type { SalesforceFlow, FlowElement } from '../../types/FlowMetadata';
 import { FlowDiagramGeneratorService } from '../../services/FlowDiagramGeneratorService';
 
@@ -107,7 +108,7 @@ export function useFlowDiagramRenderer({
   const diagramGenerator = diagramGeneratorRef.current;
 
   useEffect(() => {
-    if (!mermaidLoaded || !window.mermaid || diagramRendered.current) return;
+    if (!mermaidLoaded || diagramRendered.current) return;
 
     // Wait for ref to be attached to DOM
     const checkAndRender = () => {
@@ -128,7 +129,7 @@ export function useFlowDiagramRenderer({
           }
 
           diagramRef.current.textContent = flowchart;
-          await window.mermaid.run({ nodes: [diagramRef.current] });
+          await mermaid.run({ nodes: [diagramRef.current] });
 
           // Apply colors to nodes after rendering to match legend
           applyNodeColors(flow.elements);

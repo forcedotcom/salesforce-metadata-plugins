@@ -32,7 +32,7 @@ import {
   CUSTOM_OBJECT_FIELD_PROPERTY_VERSIONS,
   OBJECT_FIELD_PARSERS,
   getObjectVersionNumber,
-} from './ObjectVersionRegistry.js';
+} from './version/ObjectVersionRegistry.js';
 
 export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
@@ -168,6 +168,33 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
   private extractObjectName(filePath: string): string {
     const fileName = path.basename(filePath);
     return fileName.replace('.object-meta.xml', '');
+  }
+
+  /**
+   * Resolve API version with priority:
+   * 1. versionInfo.packageVersion (from package.xml, includes package.json version) - highest priority
+   * 2. versionInfo.sourceApiVersion (from sfdx-project.json)
+   *
+   * @throws Error if no version is found in versionInfo
+   * @private
+   */
+  private resolveApiVersion(customObject: any, versionInfo: VersionInfo, logger: ILogger): string {
+    // Priority 1: versionInfo.packageVersion (from package.xml, includes package.json version)
+    if (versionInfo.packageVersion) {
+      logger.info(`Using API version from versionInfo: ${versionInfo.packageVersion}`);
+      return versionInfo.packageVersion;
+    }
+
+    // Priority 2: versionInfo.sourceApiVersion (from sfdx-project.json)
+    if (versionInfo.sourceApiVersion) {
+      logger.info(`Using API version from sfdx-project.json: ${versionInfo.sourceApiVersion}`);
+      return versionInfo.sourceApiVersion;
+    }
+
+    // No version found - throw error
+    throw new Error(
+      'No API version found in versionInfo. Ensure package.xml or sfdx-project.json contains version information.'
+    );
   }
 
   /**
@@ -429,9 +456,6 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       const content = readResult.data;
 
-      // Use version from framework (prefer sourceApiVersion, fallback to packageVersion)
-      const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || '61.0';
-
       const parsed = this.xmlParser.parse(content);
 
       if (!parsed.CustomObject) {
@@ -440,6 +464,9 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       }
 
       const customObject = parsed.CustomObject;
+
+      // Resolve API version with priority: XML > versionInfo
+      const apiVersion = this.resolveApiVersion(customObject, versionInfo, logger);
       const objectName = this.extractObjectName(filePath);
       const fields: SalesforceField[] = [];
       const relationships: SalesforceRelationship[] = [];

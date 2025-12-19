@@ -22,8 +22,8 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { SalesforceObjectWithWorkspaceContext } from './types/SalesforceObjectMetadata';
-import { ObjectParser } from './ObjectParser';
+import { SalesforceObjectWithWorkspaceContext } from './types/SalesforceObjectMetadata.js';
+import { ObjectParser } from './ObjectParser.js';
 
 /**
  * ObjectVisualizer implementation for Salesforce object metadata

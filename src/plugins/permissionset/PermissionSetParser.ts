@@ -18,7 +18,7 @@ import {
   ObjectPermission,
   FieldPermission,
   UserPermission,
-} from './types/PermissionSetMetadata';
+} from './types/PermissionSetMetadata.js';
 
 /**
  * PermissionSet Parser
@@ -47,7 +47,13 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('PermissionSetParser');
     logger.info(`Parsing permissionset file: ${filePath}`);
-    logger.debug(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || 'Unknown';
+    const source = versionInfo.sourceApiVersion
+      ? 'sfdx-project.json'
+      : versionInfo.packageVersion
+        ? 'package.xml'
+        : 'Unknown';
+    logger.debug(`Using API version: ${apiVersion} (source: ${source})`);
     // TODO: Implement version-specific parsing for PermissionSet metadata
 
     try {

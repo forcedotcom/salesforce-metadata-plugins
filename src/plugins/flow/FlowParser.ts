@@ -26,7 +26,7 @@ import {
   FlowChoice,
   FlowMetadata,
   SalesforceFlow,
-} from './types/FlowMetadata';
+} from './types/FlowMetadata.js';
 
 export class FlowParser implements IMetadataParser<SalesforceFlow> {
   private platformContext?: IPlatformContext;
@@ -68,7 +68,13 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('FlowParser');
     logger.info(`Parsing flow file: ${filePath}`);
-    logger.debug(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || 'Unknown';
+    const source = versionInfo.sourceApiVersion
+      ? 'sfdx-project.json'
+      : versionInfo.packageVersion
+        ? 'package.xml'
+        : 'Unknown';
+    logger.debug(`Using API version: ${apiVersion} (source: ${source})`);
     // TODO: Implement version-specific parsing for Flow metadata
     return this.parseFlowFile(filePath, this.platformContext, logger);
   }

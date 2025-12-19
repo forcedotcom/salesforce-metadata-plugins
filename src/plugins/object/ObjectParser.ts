@@ -26,13 +26,13 @@ import {
   SalesforceObjectWithWorkspaceContext,
   SalesforceField,
   SalesforceRelationship,
-} from './types/SalesforceObjectMetadata';
+} from './types/SalesforceObjectMetadata.js';
 import {
   CUSTOM_OBJECT_FIELD_VERSIONS,
   CUSTOM_OBJECT_FIELD_PROPERTY_VERSIONS,
   OBJECT_FIELD_PARSERS,
   getObjectVersionNumber,
-} from './ObjectVersionRegistry';
+} from './ObjectVersionRegistry.js';
 
 export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
@@ -78,7 +78,13 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
     logger.info(`Parsing object file with workspace context: ${filePath}`);
-    logger.info(`Using API version: ${versionInfo.apiVersion} (source: ${versionInfo.source})`);
+    const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || 'Unknown';
+    const source = versionInfo.sourceApiVersion
+      ? 'sfdx-project.json'
+      : versionInfo.packageVersion
+        ? 'package.xml'
+        : 'Unknown';
+    logger.info(`Using API version: ${apiVersion} (source: ${source})`);
 
     // 1. Parse the current object with version info
     const currentObject = await this.parseSingle(filePath, versionInfo);
@@ -423,8 +429,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       const content = readResult.data;
 
-      // Use version from framework (always provided)
-      const apiVersion = versionInfo.apiVersion;
+      // Use version from framework (prefer sourceApiVersion, fallback to packageVersion)
+      const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || '61.0';
 
       const parsed = this.xmlParser.parse(content);
 

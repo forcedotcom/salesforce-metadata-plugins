@@ -1,6 +1,7 @@
 {
   "name": "@salesforce/metadata-plugins",
   "version": "1.0.0",
+  "type": "module",
   "description": "Visualizer implementations for Salesforce metadata",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -22,7 +23,7 @@
     "test:flow": "jest src/plugins/flow",
     "test:object": "jest src/plugins/object",
     "test:permissionset": "jest src/plugins/permissionset",
-    "prepare": "husky",
+    "prepare": "husky || true",
     "lint": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts'",
     "lint:fix": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts' --fix",
     "format": "prettier --write \"src/**/*.ts\"",

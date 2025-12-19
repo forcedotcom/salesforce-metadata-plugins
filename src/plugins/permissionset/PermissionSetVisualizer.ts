@@ -11,8 +11,8 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { PermissionSetParser } from './PermissionSetParser';
-import { PermissionSetMetadata } from './types/PermissionSetMetadata';
+import { PermissionSetParser } from './PermissionSetParser.js';
+import { PermissionSetMetadata } from './types/PermissionSetMetadata.js';
 
 /**
  * PermissionSet Visualizer Plugin

@@ -5,6 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+@import '@salesforce/metadata-core-sdk/design-system/styles';
+
 #diagram-container {
   flex: 1;
   overflow: auto;
@@ -72,13 +74,12 @@
 }
 
 .mermaid {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--mv-bg-elevated);
   backdrop-filter: blur(20px);
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.4),
-              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  padding: var(--mv-spacing-lg);
+  border-radius: var(--mv-radius-lg);
+  border: 1px solid var(--mv-border-default);
+  box-shadow: var(--mv-shadow-lg);
   width: 100%;
   max-width: 100%;
   max-height: 100%;
@@ -104,19 +105,19 @@
 
 /* Enhanced Mermaid Diagram Styling - ERD */
 .er.entityBox {
-  fill: #2d3748 !important;
-  stroke: #4a5568 !important;
+  fill: var(--mv-bg-elevated) !important;
+  stroke: var(--mv-border-default) !important;
   stroke-width: 2px !important;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
-  transition: all 0.3s ease;
+  filter: drop-shadow(0 4px 6px var(--mv-shadow-medium));
+  transition: var(--mv-transition-base);
   rx: 8 !important;
   ry: 8 !important;
 }
 
 .er.entityBox:hover {
-  fill: #3d4758 !important;
-  stroke: #5a6678 !important;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4));
+  fill: var(--mv-bg-surface-hover) !important;
+  stroke: var(--mv-border-hover) !important;
+  filter: drop-shadow(0 6px 12px var(--mv-shadow-heavy));
 }
 
 /* Class Diagram Box Styling - Match ERD */
@@ -124,18 +125,18 @@
 #class-diagram svg g.classGroup > rect:not([data-selected]),
 #class-diagram svg g[id*="classId"] > rect:not([data-selected]),
 #class-diagram svg g[id^="classId"] > rect:not([data-selected]) {
-  fill: #2d3748;
-  stroke: #4a5568;
+  fill: var(--mv-bg-elevated);
+  stroke: var(--mv-border-default);
   stroke-width: 2px;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(0 4px 6px var(--mv-shadow-medium));
 }
 
 /* Hover only if not selected */
 #class-diagram svg g.classGroup > rect:not([data-selected]):hover,
 #class-diagram svg g[id*="classId"] > rect:not([data-selected]):hover {
-  fill: #3d4758;
-  stroke: #5a6678;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4));
+  fill: var(--mv-bg-surface-hover);
+  stroke: var(--mv-border-hover);
+  filter: drop-shadow(0 6px 12px var(--mv-shadow-heavy));
 }
 
 /* Selected state - Blue highlight - HIGHEST PRIORITY */
@@ -143,14 +144,14 @@
 #class-diagram svg g[id*="classId"] > rect[data-selected="true"],
 #class-diagram svg rect[data-selected="true"],
 rect[data-selected="true"] {
-  fill: #4a90e2 !important;
-  stroke: #5da3f5 !important;
+  fill: var(--mv-interactive-primary) !important;
+  stroke: var(--mv-interactive-primary) !important;
   stroke-width: 3 !important;
-  filter: drop-shadow(0 0 10px rgba(74, 144, 226, 0.7)) !important;
+  filter: drop-shadow(0 0 10px var(--mv-interactive-primary)) !important;
 }
 
 .er.entityLabel {
-  fill: #e0e0e0 !important;
+  fill: var(--mv-text-primary) !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   text-shadow: none !important;
@@ -160,7 +161,7 @@ rect[data-selected="true"] {
 }
 
 text, tspan {
-  fill: #e0e0e0 !important;
+  fill: var(--mv-text-primary) !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   text-shadow: none !important;
@@ -168,26 +169,26 @@ text, tspan {
 }
 
 .er.relationshipLabel {
-  fill: #a0aec0 !important;
+  fill: var(--mv-text-secondary) !important;
   font-size: 12px !important;
   font-weight: 500 !important;
 }
 
 .er.relationshipLine {
-  stroke: #22d3ee !important;
+  stroke: var(--mv-accent-cyan) !important;
   stroke-width: 2px !important;
-  filter: drop-shadow(0 2px 4px rgba(34, 211, 238, 0.3));
+  filter: drop-shadow(0 2px 4px var(--mv-accent-cyan));
 }
 
 /* Subtle glow animation for highlighted objects */
 @keyframes glow {
   0%, 100% {
-    filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.4)) 
-            drop-shadow(0 0 12px rgba(168, 85, 247, 0.2));
+    filter: drop-shadow(0 0 6px var(--mv-shadow-light))
+            drop-shadow(0 0 12px var(--mv-shadow-light));
   }
   50% {
-    filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.5)) 
-            drop-shadow(0 0 14px rgba(168, 85, 247, 0.3));
+    filter: drop-shadow(0 0 8px var(--mv-shadow-medium))
+            drop-shadow(0 0 14px var(--mv-shadow-medium));
   }
 }
 

@@ -5,15 +5,17 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+@import '@salesforce/metadata-core-sdk/design-system/styles';
+
 .field-item {
   position: relative;
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.6) 100%);
-  border: 1px solid rgba(34, 211, 238, 0.25);
-  border-radius: 12px;
-  padding: 16px 18px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--mv-bg-elevated);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-lg);
+  padding: var(--mv-spacing-md) var(--mv-spacing-lg);
+  transition: var(--mv-transition-base);
   backdrop-filter: blur(10px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--mv-shadow-md);
   overflow: hidden;
 }
 
@@ -24,91 +26,90 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 100%);
+  background: var(--mv-accent-cyan);
   opacity: 0.6;
   transition: opacity 0.3s ease;
 }
 
 .field-item:hover {
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.8) 100%);
-  border-color: rgba(34, 211, 238, 0.5);
-  box-shadow: 0 6px 20px rgba(34, 211, 238, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: var(--mv-bg-surface-hover);
+  border-color: var(--mv-accent-cyan);
+  box-shadow: var(--mv-shadow-lg);
   transform: translateX(4px);
 }
 
 .field-item:hover::before {
   opacity: 1;
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+  box-shadow: 0 0 10px var(--mv-accent-cyan);
 }
 
 .field-name {
   font-size: 17px;
   font-weight: 700;
-  color: #67e8f9;
-  margin-bottom: 8px;
+  color: var(--mv-accent-cyan-light);
+  margin-bottom: var(--mv-spacing-xs);
   display: flex;
   align-items: center;
-  gap: 10px;
-  text-shadow: 0 1px 3px rgba(34, 211, 238, 0.3);
+  gap: var(--mv-spacing-sm);
 }
 
 .field-name .required-badge {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  color: white;
-  padding: 3px 10px;
-  border-radius: 6px;
+  background: var(--mv-status-error);
+  color: var(--mv-text-inverse);
+  padding: 3px var(--mv-spacing-sm);
+  border-radius: var(--mv-radius-md);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
+  box-shadow: var(--mv-shadow-md);
 }
 
 .field-type {
   display: inline-block;
-  background: linear-gradient(135deg, rgba(251, 146, 60, 0.15) 0%, rgba(249, 115, 22, 0.15) 100%);
-  color: #fbbf24;
+  background: var(--mv-bg-elevated);
+  color: var(--mv-interactive-primary);
   font-size: 12px;
   font-weight: 600;
-  margin-bottom: 8px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(251, 146, 60, 0.3);
+  margin-bottom: var(--mv-spacing-xs);
+  padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
+  border-radius: var(--mv-radius-md);
+  border: 1px solid var(--mv-border-default);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .field-detail {
-  color: #cbd5e1;
+  color: var(--mv-text-secondary);
   font-size: 12px;
-  margin: 6px 0;
+  margin: var(--mv-spacing-xs) 0;
   line-height: 1.6;
-  padding-left: 12px;
-  border-left: 2px solid rgba(148, 163, 184, 0.2);
+  padding-left: var(--mv-spacing-sm);
+  border-left: 2px solid var(--mv-border-default);
 }
 
 .field-detail strong {
-  color: #e2e8f0;
+  color: var(--mv-text-primary);
   font-weight: 700;
 }
 
 .relationship-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 100%);
-  color: white;
-  padding: 6px 12px;
-  border-radius: 8px;
+  gap: var(--mv-spacing-xs);
+  background: var(--mv-accent-cyan);
+  color: var(--mv-text-inverse);
+  padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
+  border-radius: var(--mv-radius-md);
   font-size: 12px;
   font-weight: 700;
-  margin-top: 8px;
-  box-shadow: 0 3px 10px rgba(34, 211, 238, 0.3);
-  transition: all 0.3s ease;
+  margin-top: var(--mv-spacing-xs);
+  box-shadow: var(--mv-shadow-md);
+  transition: var(--mv-transition-base);
 }
 
 .relationship-badge:hover {
   transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(34, 211, 238, 0.5);
+  box-shadow: var(--mv-shadow-lg);
 }
 

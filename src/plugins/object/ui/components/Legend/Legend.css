@@ -5,18 +5,20 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+@import '@salesforce/metadata-core-sdk/design-system/styles';
+
 /* Legend - Fixed position, stays unchanged when field panel opens/closes (like top panel) */
 #legend {
-  padding: 10px 15px;
-  background: rgba(255, 255, 255, 0.05);
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md);
+  background: var(--mv-bg-surface);
   backdrop-filter: blur(10px);
-  border-radius: 8px 8px 0 0;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--mv-radius-lg) var(--mv-radius-lg) 0 0;
+  border: 1px solid var(--mv-border-default);
   border-bottom: none;
   position: fixed;
   bottom: 0;
-  left: 10px;
-  right: 10px;
+  left: var(--mv-spacing-sm);
+  right: var(--mv-spacing-sm);
   z-index: 100;
   /* No transitions - stays fixed like the top panel */
 }
@@ -37,9 +39,9 @@
 .legend-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: #b0b0b0;
+  gap: var(--mv-spacing-sm);
+  font-size: var(--mv-font-size-sm);
+  color: var(--mv-text-secondary);
 }
 
 .legend-item span {
@@ -49,27 +51,27 @@
 .legend-line {
   width: 40px;
   height: 3px;
-  background: #22d3ee;
-  border-radius: 2px;
+  background: var(--mv-accent-cyan);
+  border-radius: var(--mv-radius-sm);
 }
 
 .legend-box {
   width: 20px;
   height: 20px;
-  border-radius: 4px;
-  border: 2px solid #4a5568;
-  background: #2d3748;
+  border-radius: var(--mv-radius-md);
+  border: 2px solid var(--mv-border-default);
+  background: var(--mv-bg-secondary);
 }
 
 .legend-box.selected {
-  border: 2px solid #22d3ee;
-  background: #06b6d4;
-  box-shadow: 0 0 6px rgba(34, 211, 238, 0.4);
+  border: 2px solid var(--mv-accent-cyan);
+  background: var(--mv-accent-cyan);
+  box-shadow: 0 0 6px var(--mv-shadow-medium);
 }
 
 .legend-box.highlighted {
-  border: 2px solid #a78bfa;
-  background: #2d3748;
-  box-shadow: 0 0 6px rgba(168, 85, 247, 0.4), 0 0 12px rgba(168, 85, 247, 0.2);
+  border: 2px solid var(--mv-interactive-primary);
+  background: var(--mv-bg-secondary);
+  box-shadow: 0 0 6px var(--mv-shadow-medium), 0 0 12px var(--mv-shadow-light);
 }
 

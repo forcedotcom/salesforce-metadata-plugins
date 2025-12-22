@@ -5,23 +5,24 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+@import '@salesforce/metadata-core-sdk/design-system/styles';
+
 #field-details-panel {
   position: fixed;
   top: 0;
   right: -420px;
   width: 420px;
   height: 100vh;
-  background: linear-gradient(165deg, rgba(26, 26, 46, 1) 0%, rgba(15, 23, 42, 1) 100%);
+  background: var(--mv-bg-secondary);
   backdrop-filter: blur(30px) saturate(180%);
-  border-left: 2px solid transparent;
-  border-image: linear-gradient(180deg, rgba(34, 211, 238, 0.5), rgba(139, 92, 246, 0.5)) 1;
+  border-left: 2px solid var(--mv-border-default);
   overflow-y: auto;
   overflow-x: hidden;
   transition: right 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
   padding: 0;
   opacity: 0;
   z-index: 200;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.8), inset 1px 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: var(--mv-shadow-lg);
 }
 
 #field-details-panel.open {
@@ -34,38 +35,38 @@
   position: sticky;
   top: 0;
   float: right;
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%);
-  border: 2px solid rgba(239, 68, 68, 0.5);
-  color: #fca5a5;
-  padding: 8px 18px;
-  border-radius: 8px;
+  background: var(--mv-bg-elevated);
+  border: 2px solid var(--mv-status-error);
+  color: var(--mv-status-error);
+  padding: var(--mv-spacing-xs) var(--mv-spacing-lg);
+  border-radius: var(--mv-radius-md);
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  margin-bottom: 24px;
+  transition: var(--mv-transition-base);
+  margin-bottom: var(--mv-spacing-xl);
   z-index: 10;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
+  box-shadow: var(--mv-shadow-md);
 }
 
 #field-details-panel .close-button:hover {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.3) 0%, rgba(220, 38, 38, 0.3) 100%);
-  border-color: rgba(239, 68, 68, 0.8);
-  color: #fee2e2;
+  background: var(--mv-status-error);
+  border-color: var(--mv-status-error);
+  color: var(--mv-text-inverse);
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+  box-shadow: var(--mv-shadow-lg);
 }
 
 .panel-header {
   clear: both;
   margin-bottom: 28px;
-  padding: 20px;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%);
-  border: 1px solid rgba(34, 211, 238, 0.2);
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding: var(--mv-spacing-lg);
+  background: var(--mv-bg-elevated);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-lg);
+  box-shadow: var(--mv-shadow-md);
   position: relative;
   overflow: hidden;
 }
@@ -77,21 +78,20 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #22d3ee, transparent);
+  background: var(--mv-accent-cyan);
   opacity: 0.6;
 }
 
 .panel-header h2 {
-  margin: 0 0 8px 0;
-  color: #22d3ee;
+  margin: 0 0 var(--mv-spacing-xs) 0;
+  color: var(--mv-accent-cyan);
   font-size: 26px;
   font-weight: 700;
-  text-shadow: 0 2px 8px rgba(34, 211, 238, 0.3);
   letter-spacing: -0.5px;
 }
 
 .panel-header .object-label {
-  color: #94a3b8;
+  color: var(--mv-text-secondary);
   font-size: 13px;
   font-weight: 500;
   text-transform: uppercase;
@@ -101,22 +101,22 @@
 .field-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--mv-spacing-md);
 }
 
 .no-fields {
   text-align: center;
-  color: #757575;
-  padding: 40px 20px;
+  color: var(--mv-text-muted);
+  padding: var(--mv-spacing-2xl) var(--mv-spacing-lg);
   font-size: 14px;
 }
 
 .standard-object-message {
-  background: rgba(34, 211, 238, 0.1);
-  border: 2px solid rgba(34, 211, 238, 0.3);
-  border-radius: 12px;
-  padding: 30px;
-  margin: 20px 0;
+  background: var(--mv-bg-elevated);
+  border: 2px solid var(--mv-accent-cyan);
+  border-radius: var(--mv-radius-lg);
+  padding: var(--mv-spacing-2xl);
+  margin: var(--mv-spacing-lg) 0;
   text-align: center;
 }
 
@@ -126,32 +126,32 @@
 }
 
 .standard-object-message h3 {
-  color: #22d3ee;
+  color: var(--mv-accent-cyan);
   font-size: 22px;
-  margin: 0 0 15px 0;
+  margin: 0 0 var(--mv-spacing-md) 0;
   font-weight: 600;
 }
 
 .standard-object-message p {
-  color: #e0e0e0;
+  color: var(--mv-text-primary);
   font-size: 15px;
   line-height: 1.6;
-  margin: 12px 0;
+  margin: var(--mv-spacing-sm) 0;
 }
 
 .standard-object-message strong {
-  color: #22d3ee;
+  color: var(--mv-accent-cyan);
   font-weight: 600;
 }
 
 .standard-object-message .help-text {
-  background: rgba(34, 211, 238, 0.1);
-  border-left: 4px solid #22d3ee;
-  padding: 15px;
-  margin-top: 20px;
-  border-radius: 6px;
+  background: var(--mv-bg-elevated);
+  border-left: 4px solid var(--mv-accent-cyan);
+  padding: var(--mv-spacing-md);
+  margin-top: var(--mv-spacing-lg);
+  border-radius: var(--mv-radius-md);
   text-align: left;
-  color: #b0e0f7;
+  color: var(--mv-accent-cyan-light);
   font-size: 14px;
 }
 
@@ -161,15 +161,15 @@
 }
 
 #field-details-panel::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--mv-bg-elevated);
 }
 
 #field-details-panel::-webkit-scrollbar-thumb {
-  background: rgba(34, 211, 238, 0.5);
+  background: var(--mv-accent-cyan);
   border-radius: 4px;
 }
 
 #field-details-panel::-webkit-scrollbar-thumb:hover {
-  background: rgba(34, 211, 238, 0.7);
+  background: var(--mv-accent-cyan-light);
 }
 

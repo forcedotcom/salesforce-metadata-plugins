@@ -5,6 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { colorTokens, resolveTokens } from '@salesforce/metadata-core-sdk/design-system';
+
 /**
  * Highlight selected object in diagrams
  */
@@ -30,13 +32,16 @@ export function highlightSelectedObject(objectName: string) {
       extracted.replace(/_/g, '').toLowerCase() === objectName.replace(/_/g, '').toLowerCase();
 
     if (isMatch) {
+      const tokens = resolveTokens(colorTokens);
+      const interactivePrimary = tokens.interactive.primary;
+
       box.removeAttribute('style');
-      (box as HTMLElement).style.setProperty('fill', '#4a90e2', 'important');
-      (box as HTMLElement).style.setProperty('stroke', '#5da3f5', 'important');
+      (box as HTMLElement).style.setProperty('fill', interactivePrimary, 'important');
+      (box as HTMLElement).style.setProperty('stroke', interactivePrimary, 'important');
       (box as HTMLElement).style.setProperty('stroke-width', '3px', 'important');
       (box as HTMLElement).style.setProperty(
         'filter',
-        'drop-shadow(0 0 10px rgba(74, 144, 226, 0.7))',
+        `drop-shadow(0 0 10px ${interactivePrimary})`,
         'important'
       );
       foundBox = box;
@@ -62,12 +67,15 @@ export function highlightSelectedObject(objectName: string) {
         (extracted + '__c').toLowerCase() === objectName.toLowerCase();
 
       if (isMatch) {
+        const tokens = resolveTokens(colorTokens);
+        const interactivePrimary = tokens.interactive.primary;
+
         box.removeAttribute('style');
         box.removeAttribute('data-selected');
-        box.setAttribute('fill', '#4a90e2');
-        box.setAttribute('stroke', '#5da3f5');
+        box.setAttribute('fill', interactivePrimary);
+        box.setAttribute('stroke', interactivePrimary);
         box.setAttribute('stroke-width', '3');
-        box.setAttribute('filter', 'drop-shadow(0 0 10px rgba(74, 144, 226, 0.7))');
+        box.setAttribute('filter', `drop-shadow(0 0 10px ${interactivePrimary})`);
         box.setAttribute('data-selected', 'true');
         foundBox = box;
         console.log('✓ Selected object highlighted in Class Diagram (blue):', objectName);

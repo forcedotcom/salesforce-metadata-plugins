@@ -7,6 +7,7 @@
 
 import { useCallback, useRef } from 'react';
 import type { SalesforceObject } from '../../types/SalesforceObjectMetadata';
+import { colorTokens, resolveTokens } from '@salesforce/metadata-core-sdk/design-system';
 
 interface UseDiagramHandlersProps {
   objectDataMap: { [key: string]: SalesforceObject };
@@ -237,23 +238,26 @@ function extractClassName(id: string): string | null {
 }
 
 function highlightElement(element: HTMLElement, type: 'current' | 'selected') {
+  const tokens = resolveTokens(colorTokens);
+
   if (type === 'current') {
-    element.style.setProperty('fill', '#2d3748', 'important');
-    element.style.setProperty('stroke', '#a78bfa', 'important');
+    const currentTokens = resolveTokens(colorTokens);
+    element.style.setProperty('fill', currentTokens.backgrounds.elevated, 'important');
+    element.style.setProperty('stroke', currentTokens.accents.cyan, 'important');
     element.style.setProperty('stroke-width', '2px', 'important');
     element.style.setProperty(
       'filter',
-      'drop-shadow(0 0 6px rgba(168, 85, 247, 0.4)) drop-shadow(0 0 12px rgba(168, 85, 247, 0.2))',
+      `drop-shadow(0 0 6px ${currentTokens.shadows.light}) drop-shadow(0 0 12px ${currentTokens.shadows.light})`,
       'important'
     );
     element.style.setProperty('animation', 'glow 3s ease-in-out infinite', 'important');
   } else if (type === 'selected') {
     element.removeAttribute('style');
     element.removeAttribute('data-selected');
-    element.setAttribute('fill', '#4a90e2');
-    element.setAttribute('stroke', '#5da3f5');
+    element.setAttribute('fill', tokens.interactive.primary);
+    element.setAttribute('stroke', tokens.interactive.primaryHover);
     element.setAttribute('stroke-width', '3');
-    element.setAttribute('filter', 'drop-shadow(0 0 10px rgba(74, 144, 226, 0.7))');
+    element.setAttribute('filter', `drop-shadow(0 0 10px ${tokens.interactive.primary})`);
     element.setAttribute('data-selected', 'true');
   }
 }

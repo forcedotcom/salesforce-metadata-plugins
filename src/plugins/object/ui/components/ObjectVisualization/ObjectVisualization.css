@@ -5,6 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+@import '@salesforce/metadata-core-sdk/design-system/styles';
+
 * {
   box-sizing: border-box;
 }
@@ -19,9 +21,9 @@ html, body {
 }
 
 body {
-  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-  color: #e0e0e0;
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background: var(--mv-bg-primary);
+  color: var(--mv-text-primary);
+  font-family: var(--mv-font-family);
   display: flex;
   flex-direction: column;
 }
@@ -37,22 +39,22 @@ body {
   box-sizing: border-box;
 }
 
-/* Scrollbar Styling */
+/* Scrollbar Styling - Using design system tokens */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 5px;
+  background: var(--mv-bg-elevated);
+  border-radius: var(--mv-radius-sm);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 100%);
-  border-radius: 5px;
+  background: var(--mv-accent-cyan);
+  border-radius: var(--mv-radius-sm);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(135deg, #06b6d4 0%, #22d3ee 100%);
+  background: var(--mv-accent-cyan-light);
 }

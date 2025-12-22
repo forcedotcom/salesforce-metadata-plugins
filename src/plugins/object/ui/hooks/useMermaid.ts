@@ -6,6 +6,12 @@
  **/
 
 import { useEffect, useState } from 'react';
+import {
+  colorTokens,
+  fontFamilyTokens,
+  fontSizeTokens,
+  resolveTokens,
+} from '@salesforce/metadata-core-sdk/design-system';
 
 // Declare Mermaid on window
 declare global {
@@ -77,21 +83,26 @@ export function useMermaid() {
     const initializeMermaid = () => {
       if (!window.mermaid) return;
 
+      // Resolve design tokens to actual values
+      const tokens = resolveTokens(colorTokens);
+      const fontTokens = resolveTokens(fontFamilyTokens);
+      const sizeTokens = resolveTokens(fontSizeTokens);
+
       window.mermaid.initialize({
         startOnLoad: false,
         theme: 'dark',
         themeVariables: {
-          primaryColor: '#2d3748',
-          primaryTextColor: '#e0e0e0',
-          primaryBorderColor: '#4a5568',
-          lineColor: '#667eea',
-          secondaryColor: '#1a202c',
-          tertiaryColor: '#2d3748',
-          fontSize: '14px',
-          fontFamily: 'Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
+          primaryColor: tokens.backgrounds.secondary,
+          primaryTextColor: tokens.text.primary,
+          primaryBorderColor: tokens.borders.default,
+          lineColor: tokens.interactive.primary,
+          secondaryColor: tokens.backgrounds.primary,
+          tertiaryColor: tokens.backgrounds.secondary,
+          fontSize: sizeTokens.sm,
+          fontFamily: fontTokens.default,
         },
         er: {
-          fontSize: 14,
+          fontSize: parseInt(sizeTokens.sm, 10) || 14,
           useMaxWidth: true,
           diagramPadding: 30,
           entityPadding: 15,

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import FlexipageVisualization from './components/FlexipageVisualization/FlexipageVisualization';
+import UEMVisualization from '../../../shared/uem/ui/components/UEMVisualization/UEMVisualization';
 
 // Get plugin data from window (injected by HtmlVizGenerator)
 declare global {
@@ -42,7 +42,7 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flexipage-app theme-light">
+        <div className="uem-visualizer theme-light">
           <div className="error-message">
             <h2>Error rendering visualization</h2>
             <p>{this.state.error?.message || 'An unexpected error occurred'}</p>
@@ -99,7 +99,7 @@ function initializeApp() {
     console.error('[FlexiPage React App] No data found in window.__PLUGIN_DATA__');
     // Show error in DOM
     rootElement.innerHTML = `
-      <div class="flexipage-app theme-light">
+      <div class="uem-visualizer theme-light">
         <div class="error-message">
           <h2>Error: No data provided</h2>
           <p>FlexiPage data is missing or invalid.</p>
@@ -118,7 +118,7 @@ function initializeApp() {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <FlexipageVisualization data={currentData} context={currentContext} />
+        <UEMVisualization data={currentData} context={currentContext} />
       </ErrorBoundary>
     </React.StrictMode>
   );
@@ -148,7 +148,7 @@ function waitForDataAndInitialize() {
       const rootElement = document.getElementById('root');
       if (rootElement) {
         rootElement.innerHTML = `
-          <div class="flexipage-app theme-light">
+          <div class="uem-visualizer theme-light">
             <div class="error-message">
               <h2>Error: Data not available</h2>
               <p>FlexiPage data failed to load. Please try again.</p>

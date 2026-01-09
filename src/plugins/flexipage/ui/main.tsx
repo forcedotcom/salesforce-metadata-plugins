@@ -65,7 +65,7 @@ function initializeApp() {
     console.error('[FlexiPage React App] No data found in window.__PLUGIN_DATA__');
     // Show error in DOM
     rootElement.innerHTML = `
-      <div class="flexipage-app theme-light">
+      <div class="uem-visualizer theme-light">
         <div class="error-message">
           <h2>Error: No data provided</h2>
           <p>FlexiPage data is missing or invalid.</p>
@@ -84,7 +84,7 @@ function initializeApp() {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <FlexipageVisualization data={currentData} context={currentContext} />
+        <UEMVisualization data={currentData} context={currentContext} />
       </ErrorBoundary>
     </React.StrictMode>
   );
@@ -114,7 +114,7 @@ function waitForDataAndInitialize() {
       const rootElement = document.getElementById('root');
       if (rootElement) {
         rootElement.innerHTML = `
-          <div class="flexipage-app theme-light">
+          <div class="uem-visualizer theme-light">
             <div class="error-message">
               <h2>Error: Data not available</h2>
               <p>FlexiPage data failed to load. Please try again.</p>

@@ -39,6 +39,15 @@ export type { FlexipageMetadata } from './plugins/flexipage/types/FlexipageMetad
 export type { FlowMetadata } from './plugins/flow/types/FlowMetadata.js';
 export type { SalesforceObject } from './plugins/object/types/SalesforceObject.js';
 export type { PermissionSetMetadata } from './plugins/permissionset/types/PermissionSetMetadata.js';
+export type { UemMetadata } from './shared/uem/types/UemMetadata.js';
+
+// Export transformer infrastructure
+export type { ITransformer, ITransformerRegistry } from './shared/uem/transformer/ITransformer.js';
+export {
+  TransformerRegistry,
+  transformerRegistry,
+} from './shared/uem/transformer/TransformerRegistry.js';
+export { UemBasedVisualizer } from './shared/uem/transformer/UemBasedVisualizer.js';
 
 // Import types for function signature
 import { IVisualizationPlugin } from '@salesforce/metadata-core-sdk';

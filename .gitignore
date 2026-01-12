@@ -8,3 +8,6 @@ coverage/
 .env
 preview-output.html
 .cursorrules
+
+# E2E test temporary files
+tmp/

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>60.0</apiVersion>
+    <description>Test flow for E2E testing</description>
+    <label>Test Flow</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>Flow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>TestDecision</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+    <decisions>
+        <name>TestDecision</name>
+        <label>Test Decision</label>
+        <locationX>200</locationX>
+        <locationY>150</locationY>
+        <defaultConnector>
+            <targetReference>DefaultAction</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Default</defaultConnectorLabel>
+        <rules>
+            <name>TestCondition</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>TestVariable</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>TestValue</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>PositiveAction</targetReference>
+            </connector>
+            <label>Test Condition</label>
+        </rules>
+    </decisions>
+    <recordCreates>
+        <name>PositiveAction</name>
+        <label>Positive Action</label>
+        <locationX>100</locationX>
+        <locationY>300</locationY>
+        <connector>
+            <targetReference>EndFlow</targetReference>
+        </connector>
+        <inputAssignments>
+            <field>Name</field>
+            <value>
+                <stringValue>Test Record</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Account</object>
+    </recordCreates>
+    <recordUpdates>
+        <name>DefaultAction</name>
+        <label>Default Action</label>
+        <locationX>300</locationX>
+        <locationY>300</locationY>
+        <connector>
+            <targetReference>EndFlow</targetReference>
+        </connector>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <stringValue>Updated via flow</stringValue>
+            </value>
+        </inputAssignments>
+        <inputReference>TestVariable</inputReference>
+    </recordUpdates>
+    <screens>
+        <name>EndFlow</name>
+        <label>End Flow</label>
+        <locationX>200</locationX>
+        <locationY>450</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>CompletionMessage</name>
+            <fieldText>&lt;p&gt;Flow completed successfully!&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <variables>
+        <name>TestVariable</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+        <value>
+            <stringValue>DefaultValue</stringValue>
+        </value>
+    </variables>
+</Flow>

@@ -20,7 +20,8 @@
     "src/index.ts",
     "src/plugins/**/*.ts",
     "src/plugins/**/*.json",
-    "src/utils/**/*.ts"
+    "src/utils/**/*.ts",
+    "src/shared/**/*.ts"
   ],
   "exclude": [
     "src/plugins/**/__tests__/**",

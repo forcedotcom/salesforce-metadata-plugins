@@ -1,13 +1,13 @@
 {
   "name": "@salesforce/metadata-plugins",
   "version": "1.0.0",
-  "type": "module",
   "description": "Visualizer implementations for Salesforce metadata",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "engines": {
     "npm": ">=7.0.0",
-    "node": ">=18.0.0"
+    "node": ">=18.0.0",
+    "vscode": "^1.86.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run build:react-apps",
@@ -23,6 +23,15 @@
     "test:flow": "jest src/plugins/flow",
     "test:object": "jest src/plugins/object",
     "test:permissionset": "jest src/plugins/permissionset",
+    "vs:e2e:download": "bash e2e/vscode/setup/scripts/repack-vsix.sh --download",
+    "vs:e2e:repack": "bash e2e/vscode/setup/scripts/repack-vsix.sh",
+    "vs:e2e:setup": "npx extest get-vscode && npx extest get-chromedriver",
+    "vs:e2e:compile": "tsc -p e2e/vscode/tsconfig.json",
+    "vs:e2e:test": "npx extest run-tests e2e/vscode/setup/specs-compiled/specs/*.e2e.js -o e2e/vscode/setup/isolated-settings.json -e e2e/vscode/setup/isolated-extensions",
+    "vs:e2e:run": "npm run vs:e2e:compile && npm run vs:e2e:test",
+    "vs:e2e:update": "npm run build && npm run vs:e2e:repack",
+    "vs:e2e": "npm run build && npm run vs:e2e:setup && npm run vs:e2e:repack && npm run vs:e2e:run",
+    "vs:e2e:clean": "rm -rf e2e/vscode/setup/tmp/ e2e/vscode/setup/specs-compiled/ e2e/vscode/setup/isolated-extensions/*",
     "prepare": "husky || true",
     "lint": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts'",
     "lint:fix": "eslint 'src/plugins/**/*.ts' 'src/**/*.ts' --fix",
@@ -77,7 +86,12 @@
     "ts-node": "^10.9.0",
     "typescript": "^5.0.0",
     "typescript-eslint": "^8.0.0",
-    "vite": "^5.0.0"
+    "vite": "^5.0.0",
+    "vscode-extension-tester": "^8.0.0",
+    "@salesforce/salesforcedx-vscode-test-tools": "^1.0.0",
+    "chai": "^4.3.7",
+    "@types/chai": "^4.3.11",
+    "glob": "^10.3.10"
   },
   "files": [
     "dist",

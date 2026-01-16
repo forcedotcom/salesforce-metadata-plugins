@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <allowInChatterGroups>false</allowInChatterGroups>
+    
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Post-event feedback from and about volunteers</description>
+    <enableActivities>true</enableActivities>
+    <enableBulkApi>true</enableBulkApi>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>true</enableHistory>
+    <enableReports>true</enableReports>
+    <label>Feedback</label>
+    <nameField>
+        <displayFormat>FDB-{00000}</displayFormat>
+        <label>Feedback Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Feedback</pluralLabel>
+    <searchLayouts/>
+    <sharingModel>ReadWrite</sharingModel>
+
+    <fields>
+        <fullName>Event__c</fullName>
+        <label>Event</label>
+        <referenceTo>Event__c</referenceTo>
+        <relationshipLabel>Feedback</relationshipLabel>
+        <relationshipName>Event_Feedback</relationshipName>
+        <required>false</required>
+        <trackHistory>true</trackHistory>
+        <type>Lookup</type>
+        <deleteConstraint>Restrict</deleteConstraint>
+    </fields>
+
+    <fields>
+        <fullName>Shift__c</fullName>
+        <label>Shift</label>
+        <referenceTo>Shift__c</referenceTo>
+        <relationshipLabel>Feedback</relationshipLabel>
+        <relationshipName>Shift_Feedback</relationshipName>
+        <required>false</required>
+        <trackHistory>true</trackHistory>
+        <type>Lookup</type>
+        <deleteConstraint>Restrict</deleteConstraint>
+    </fields>
+
+    <fields>
+        <fullName>Volunteer__c</fullName>
+        <label>Volunteer</label>
+        <referenceTo>Volunteer__c</referenceTo>
+        <relationshipLabel>Feedback</relationshipLabel>
+        <relationshipName>Volunteer_Feedback</relationshipName>
+        <required>false</required>
+        <trackHistory>true</trackHistory>
+        <type>Lookup</type>
+        <deleteConstraint>Restrict</deleteConstraint>
+    </fields>
+
+    <fields>
+        <fullName>From_Type__c</fullName>
+        <label>From Type</label>
+        <type>Picklist</type>
+        <trackHistory>true</trackHistory>
+        <valueSet>
+            <valueSetDefinition>
+                <sorted>false</sorted>
+                <value><fullName>From Volunteer</fullName><default>true</default><label>From Volunteer</label></value>
+                <value><fullName>About Volunteer</fullName><default>false</default><label>About Volunteer</label></value>
+                <value><fullName>Coordinator Note</fullName><default>false</default><label>Coordinator Note</label></value>
+            </valueSetDefinition>
+        </valueSet>
+        <required>true</required>
+    </fields>
+
+    <fields>
+        <fullName>Rating__c</fullName>
+        <label>Rating</label>
+        <precision>3</precision>
+        <scale>0</scale>
+        <required>false</required>
+        <trackHistory>true</trackHistory>
+        <type>Number</type>
+        <description>1-5 rating</description>
+    </fields>
+
+    <fields>
+        <fullName>Comments__c</fullName>
+        <label>Comments</label>
+        <length>32768</length>
+        <required>false</required>
+        <trackHistory>true</trackHistory>
+        <type>LongTextArea</type>
+        <visibleLines>4</visibleLines>
+    </fields>
+
+    <listViews>
+        <fullName>All</fullName>
+        <filterScope>Everything</filterScope>
+        <label>All</label>
+    </listViews>
+</CustomObject>

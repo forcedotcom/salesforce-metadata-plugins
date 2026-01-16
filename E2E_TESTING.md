@@ -2,6 +2,25 @@
 
 This document describes the platform-agnostic E2E testing architecture using VSIX repacking.
 
+## 🚀 Developer Quick Start
+
+| Task                     | Command                                       | Notes                             |
+| ------------------------ | --------------------------------------------- | --------------------------------- |
+| **First time setup**     | `npm run vs:e2e`                              | Complete workflow from scratch    |
+| **After plugin changes** | `npm run vs:e2e:update && npm run vs:e2e:run` | Update plugins and run tests      |
+| **After test changes**   | `npm run vs:e2e:run`                          | Compile and run tests only        |
+| **After clean**          | `npm run vs:e2e:repack && npm run vs:e2e:run` | Reinstall extension and run tests |
+| **Clean restart**        | `npm run vs:e2e:clean && npm run vs:e2e`      | Start fresh                       |
+
+## 📖 Table of Contents
+
+- [Architecture Overview](#architecture-overview)
+- [Directory Structure](#directory-structure)
+- [Quick Start](#quick-start)
+- [Available Commands](#available-commands)
+- [Writing E2E Tests](#writing-e2e-tests)
+- [Troubleshooting](#troubleshooting)
+
 ## Architecture Overview
 
 The E2E testing system is designed with platform separation in mind:
@@ -56,31 +75,39 @@ e2e/
 
 ## Quick Start
 
-### 1. Setup Base VSIX
-
-**Option A - Use existing VSIX file:**
+### Full E2E Test Run (Recommended)
 
 ```bash
-# Place your framework VSIX at:
-e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix
-```
-
-**Option B - Download latest from GitHub:**
-
-```bash
-npm run vs:e2e:getvsix
-```
-
-### 2. Build Plugins
-
-```bash
-npm run build
-```
-
-### 3. Run E2E Tests
-
-```bash
+# Complete workflow: build plugins + setup + run tests
 npm run vs:e2e
+```
+
+### Step-by-Step Setup
+
+1. **Download Base VSIX** (if needed):
+
+   ```bash
+   npm run vs:e2e:download
+   ```
+
+2. **Build Plugins**:
+
+   ```bash
+   npm run build
+   ```
+
+3. **Setup Test Environment**:
+   ```bash
+   npm run vs:e2e:full
+   ```
+
+### Development Workflow
+
+```bash
+# After making plugin changes:
+npm run build
+npm run vs:e2e:repack        # Repack VSIX with new builds
+npm run vs:e2e:run:compile   # Compile tests and run
 ```
 
 ## How It Works
@@ -116,39 +143,175 @@ Uses `vscode-extension-tester` to run tests in real VS Code environment:
 
 ## Available Commands
 
-### VS Code E2E Commands
+### Quick Reference
+
+| Command                 | Description                              | Use Case                      |
+| ----------------------- | ---------------------------------------- | ----------------------------- |
+| `npm run vs:e2e`        | Complete workflow (build + setup + test) | CI/CD, first-time setup       |
+| `npm run vs:e2e:update` | Build + repack (with auto-install)       | After plugin code changes     |
+| `npm run vs:e2e:run`    | Compile + run tests                      | Test iterations & development |
+| `npm run vs:e2e:repack` | Repack VSIX + auto-install               | After clean or manual repack  |
+| `npm run vs:e2e:test`   | Run tests only (no compilation)          | Quick test execution          |
+
+### Core Commands
+
+#### Setup Commands
 
 ```bash
 # Download latest framework VSIX from GitHub releases
-npm run vs:e2e:getvsix
+npm run vs:e2e:download
 
-# Setup VS Code, ChromeDriver and repack VSIX
+# Setup VS Code and ChromeDriver
 npm run vs:e2e:setup
 
-# Repack VSIX only (after source code changes)
+# Repack VSIX with plugins and auto-install
 npm run vs:e2e:repack
+```
 
+#### Development Commands
+
+```bash
 # Compile TypeScript test files
 npm run vs:e2e:compile
 
-# Full cold run: setup + compile + install + run tests
-npm run vs:e2e:coldrun
+# Run tests without compilation
+npm run vs:e2e:test
+```
 
-# Run E2E tests with existing setup
+#### Smart Workflow Commands
+
+```bash
+# Compile and run tests (main development command)
 npm run vs:e2e:run
 
-# Complete E2E workflow (build plugins + cold run)
-npm run vs:e2e
+# Update plugins after code changes (build + repack with auto-install)
+npm run vs:e2e:update
 
+# Complete E2E workflow (build + setup + repack + run)
+npm run vs:e2e
+```
+
+#### Utility Commands
+
+```bash
 # Clean up generated files
 npm run vs:e2e:clean
 ```
+
+### Command Architecture Improvements
+
+The E2E commands have been redesigned with developer workflows in mind:
+
+**✅ Smart Auto-Installation:**
+
+- `vs:e2e:repack` now automatically installs the updated extension
+- No need to manually run install commands
+- Repacking completes its logical workflow
+
+**✅ Intuitive Command Names:**
+
+- `vs:e2e:run` - Smart compile + test (main development command)
+- `vs:e2e:update` - Complete plugin update workflow
+- Removed confusing variants like `run:compile`, `run:install`
+
+**✅ Streamlined Workflows:**
+
+- Fewer commands to remember
+- Each command completes its logical purpose
+- Optimized for common development scenarios
+
+**✅ Developer-Centric Design:**
+
+- Commands match how developers actually work
+- Reduced cognitive load and command chaining
+- Clear separation between setup, development, and testing
 
 ### GitHub Token Support
 
 ```bash
 # Use GitHub token for private repos or to avoid rate limiting
-GITHUB_TOKEN=your_token_here npm run vs:e2e:getvsix
+GITHUB_TOKEN=your_token_here npm run vs:e2e:download
+```
+
+### Command Workflow Examples
+
+#### First Time Setup
+
+```bash
+# Complete setup from scratch
+npm run vs:e2e:download    # Download base VSIX
+npm run build              # Build plugins
+npm run vs:e2e:full        # Setup + repack + install + test
+```
+
+#### Development Iteration
+
+```bash
+# After making plugin changes (streamlined!)
+npm run vs:e2e:update      # Build + repack (auto-installs)
+npm run vs:e2e:run         # Compile and run tests
+```
+
+#### After Clean
+
+```bash
+# After running vs:e2e:clean (extension needs reinstalling)
+npm run vs:e2e:repack      # Repack and auto-install
+npm run vs:e2e:run         # Compile and run tests
+```
+
+#### Test-Only Changes
+
+```bash
+# When only test files (.e2e.ts) changed
+npm run vs:e2e:run         # Just compile and run tests
+```
+
+#### Quick Test Run
+
+```bash
+# If everything is already set up
+npm run vs:e2e:run         # Run tests with existing setup
+```
+
+#### Clean Start
+
+```bash
+npm run vs:e2e:clean       # Clean up previous artifacts
+npm run vs:e2e             # Complete fresh workflow
+```
+
+### ⚠️ Important: Streamlined Workflows
+
+**Extension automatically reinstalls when:**
+
+1. **After `vs:e2e:repack`** - Now includes auto-install!
+
+   ```bash
+   npm run vs:e2e:repack      # Repacks AND installs
+   ```
+
+2. **After plugin code changes** - Use the update workflow
+
+   ```bash
+   npm run vs:e2e:update      # Build + repack (with auto-install)
+   ```
+
+3. **After downloading new base VSIX** - Repack includes install
+   ```bash
+   npm run vs:e2e:download
+   npm run vs:e2e:repack      # Updates and auto-installs
+   ```
+
+**No reinstallation needed when:**
+
+- Only test code changes (`.e2e.ts` files)
+- Just compilation is needed
+- Running existing tests
+
+```bash
+# Test-only changes (no reinstall needed)
+npm run vs:e2e:run         # Just compile and run
 ```
 
 ## Writing E2E Tests
@@ -247,7 +410,7 @@ To add support for a new platform (e.g., web browser, CLI):
    Error: No e2e VSIX found at: e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix
    ```
 
-   **Solution**: Download VSIX with `npm run vs:e2e:getvsix` or place manually at `e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix`
+   **Solution**: Download VSIX with `npm run vs:e2e:download` or place manually at `e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix`
 
 2. **Plugins not built**
 

@@ -30,9 +30,6 @@ export function DiagramToggle({ diagramType, onSwitch }: DiagramToggleProps) {
       >
         📊 Entity Relationship Diagram
       </button>
-      <button>
-        Dummy button
-      </button>
     </div>
   );
 }

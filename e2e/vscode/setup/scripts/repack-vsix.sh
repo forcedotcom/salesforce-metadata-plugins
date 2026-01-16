@@ -171,8 +171,21 @@ if [ -f "$E2E_VSIX" ]; then
     SIZE=$(ls -lh "$E2E_VSIX" | awk '{print $5}')
     echo "✅ Successfully updated: $E2E_VSIX ($SIZE)"
     echo ""
-    echo "🚀 Ready for E2E testing!"
-    echo "   Use: npm run vs:e2e:run"
+    echo "🔄 Installing updated extension..."
+
+    # Auto-install the repacked VSIX
+    cd "$PROJECT_ROOT"
+    npx extest install-vsix -f "$E2E_VSIX" -e e2e/vscode/setup/isolated-extensions
+
+    if [ $? -eq 0 ]; then
+        echo "✅ Extension installed successfully"
+        echo ""
+        echo "🚀 Ready for E2E testing!"
+        echo "   Use: npm run vs:e2e:run"
+    else
+        echo "❌ Error: Failed to install extension"
+        exit 1
+    fi
 else
     echo "❌ Error: Failed to update VSIX"
     exit 1

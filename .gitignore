@@ -8,3 +8,8 @@ coverage/
 .env
 preview-output.html
 .cursorrules
+
+# E2E Testing artifacts
+e2e/vscode/setup/specs-compiled/
+e2e/vscode/setup/tmp/
+.vscode-test/

@@ -199,6 +199,53 @@ export default tseslint.config(
     },
   },
 
+  // E2E test files (use separate tsconfig)
+  {
+    files: ['e2e/**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './e2e/vscode/tsconfig.json',
+        ecmaVersion: 2020,
+        sourceType: 'module',
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          args: 'after-used',
+        },
+      ],
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
+      'no-console': 'off',
+      'header/header': [
+        'error',
+        'block',
+        [
+          '*',
+          ' * Copyright (c) 2025, Salesforce, Inc.',
+          ' * All rights reserved.',
+          ' * Licensed under the BSD 3-Clause license.',
+          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+          ' *',
+        ],
+      ],
+    },
+  },
+
   // Scripts files (not included in tsconfig.json)
   {
     files: ['scripts/**/*.ts'],

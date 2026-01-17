@@ -27,7 +27,7 @@ describe('Object Metadata Visualizer E2E Tests', function () {
   const testFileName = 'TestObject.object-meta.xml';
   const testFilePath = path.resolve(
     __dirname,
-    '../../../../assets/sfdc-proj/force-app/main/default/objects',
+    '../../test-data/sfdc-proj/force-app/main/default/objects',
     testFileName
   );
 

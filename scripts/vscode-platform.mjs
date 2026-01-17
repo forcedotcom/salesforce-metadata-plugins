@@ -1,0 +1,586 @@
+#!/usr/bin/env node
+
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * VS Code Platform Management Script
+ *
+ * Handles development and E2E workflows for VS Code platform.
+ * Provides unified interface for VS Code extension development and testing.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+const PLATFORM = 'vscode'; // For now, only VS Code
+
+const PATHS = {
+  DEV_CONFIG: path.join(PROJECT_ROOT, '.platforms/dev', PLATFORM),
+  E2E_CONFIG: path.join(PROJECT_ROOT, '.platforms/e2e', PLATFORM),
+  INSTALLATION: path.join(PROJECT_ROOT, '.platforms/user-dir', PLATFORM),
+  PACKAGES: path.join(PROJECT_ROOT, '.platforms/user-dir/packages'),
+  TEST_DATA: path.join(PROJECT_ROOT, '.platforms/e2e/test-data'),
+  TEST_RESOURCES: path.join(PROJECT_ROOT, '.platforms/user-dir/test-resources'),
+  DIST: path.join(PROJECT_ROOT, 'dist/plugins')
+};
+
+/**
+ * Ensure VS Code extension is installed
+ */
+async function ensureInstallation() {
+  console.log('📦 Ensuring VS Code extension is installed...');
+
+  // Ensure installation directory exists
+  if (!fs.existsSync(PATHS.INSTALLATION)) {
+    fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
+  }
+
+  // Check if extension is already installed
+  const extensionPath = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
+    dir.startsWith('salesforce.salesforce-metadata-visualizer-vscode')
+  );
+
+  if (extensionPath) {
+    console.log(`✅ Extension found: ${extensionPath}`);
+    return path.join(PATHS.INSTALLATION, extensionPath);
+  }
+
+  // Need to install - check for VSIX
+  if (!fs.existsSync(PATHS.PACKAGES)) {
+    throw new Error('❌ No VSIX packages found. Run: npm run vs:platform setup');
+  }
+
+  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+  if (vsixFiles.length === 0) {
+    throw new Error('❌ No VSIX found. Run: npm run vs:platform setup');
+  }
+
+  const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
+  console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
+
+  // Install using extest
+  const result = spawn('npx', ['extest', 'install-vsix', '-f', vsixPath, '-e', PATHS.INSTALLATION], {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
+  });
+
+  await new Promise((resolve, reject) => {
+    result.on('close', (code) => {
+      if (code === 0) {
+        console.log('✅ Extension installed successfully');
+        resolve();
+      } else {
+        reject(new Error(`❌ Extension installation failed with code ${code}`));
+      }
+    });
+  });
+
+  return path.join(PATHS.INSTALLATION, fs.readdirSync(PATHS.INSTALLATION).find(dir =>
+    dir.startsWith('salesforce.salesforce-metadata-visualizer-vscode')
+  ));
+}
+
+/**
+ * Download VSIX from GitHub
+ */
+async function downloadVSIX() {
+  console.log('📥 Downloading latest VSIX from GitHub...');
+
+  // Ensure packages directory exists
+  if (!fs.existsSync(PATHS.PACKAGES)) {
+    fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
+  }
+
+  // GitHub repository configuration
+  const GITHUB_REPO = "forcedotcom/salesforce-metadata-visualizer";
+  const GITHUB_API = `https://api.github.com/repos/${GITHUB_REPO}`;
+
+  // Check dependencies
+  const dependencies = ['curl', 'jq'];
+  for (const dep of dependencies) {
+    try {
+      await new Promise((resolve, reject) => {
+        const check = spawn('which', [dep], { stdio: 'pipe' });
+        check.on('close', (code) => code === 0 ? resolve() : reject());
+      });
+    } catch {
+      throw new Error(`❌ ${dep} is required for downloading VSIX`);
+    }
+  }
+
+  // Prepare curl headers
+  const curlHeaders = process.env.GITHUB_TOKEN
+    ? ['-H', `Authorization: token ${process.env.GITHUB_TOKEN}`]
+    : [];
+
+  // Get latest release
+  console.log('🔍 Fetching latest release information...');
+  const releaseResult = spawn('curl', ['-s', ...curlHeaders, `${GITHUB_API}/releases/latest`], {
+    stdio: 'pipe'
+  });
+
+  let releaseData = '';
+  releaseResult.stdout.on('data', (data) => {
+    releaseData += data.toString();
+  });
+
+  await new Promise((resolve) => {
+    releaseResult.on('close', resolve);
+  });
+
+  // Extract VSIX URL using jq
+  const jqResult = spawn('jq', ['-r', '.assets[] | select(.name | endswith(".vsix")) | .browser_download_url'], {
+    stdio: 'pipe'
+  });
+
+  jqResult.stdin.write(releaseData);
+  jqResult.stdin.end();
+
+  let vsixUrl = '';
+  jqResult.stdout.on('data', (data) => {
+    vsixUrl += data.toString().trim();
+  });
+
+  await new Promise((resolve) => {
+    jqResult.on('close', resolve);
+  });
+
+  if (!vsixUrl || vsixUrl === 'null') {
+    throw new Error('❌ No VSIX asset found in latest release');
+  }
+
+  // Download VSIX
+  const vsixName = path.basename(vsixUrl);
+  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
+
+  console.log(`📥 Downloading: ${vsixName}`);
+
+  const downloadResult = spawn('curl', ['-L', '-o', vsixPath, vsixUrl], {
+    stdio: 'inherit'
+  });
+
+  await new Promise((resolve, reject) => {
+    downloadResult.on('close', (code) => {
+      if (code === 0 && fs.existsSync(vsixPath) && fs.statSync(vsixPath).size > 0) {
+        console.log(`✅ Downloaded: ${vsixPath}`);
+        resolve();
+      } else {
+        reject(new Error('❌ Download failed'));
+      }
+    });
+  });
+}
+
+/**
+ * Sync plugins to installed extension
+ * @param {string[]} specificPlugins - Optional array of specific plugins to sync
+ */
+async function syncPlugins(specificPlugins = null) {
+  const syncType = specificPlugins ? `${specificPlugins.length} specific plugin(s)` : 'all plugins';
+  console.log(`🔄 Syncing ${syncType} to extension...`);
+
+  if (!fs.existsSync(PATHS.DIST)) {
+    console.log('⚠️  No plugins built. Run: npm run build');
+    return;
+  }
+
+  const extensionPath = await ensureInstallation();
+  const targetPluginsPath = path.join(extensionPath, 'dist/plugins');
+
+  // Get all built plugins
+  const allPlugins = fs.readdirSync(PATHS.DIST).filter(item => {
+    return fs.statSync(path.join(PATHS.DIST, item)).isDirectory();
+  });
+
+  // Filter to specific plugins if requested
+  let plugins;
+  if (specificPlugins) {
+    plugins = allPlugins.filter(plugin => specificPlugins.includes(plugin));
+
+    // Validate that requested plugins exist
+    const missingPlugins = specificPlugins.filter(plugin => !allPlugins.includes(plugin));
+    if (missingPlugins.length > 0) {
+      console.log(`⚠️  Requested plugins not found: ${missingPlugins.join(', ')}`);
+    }
+  } else {
+    plugins = allPlugins;
+  }
+
+  if (plugins.length === 0) {
+    const message = specificPlugins
+      ? `⚠️  No matching plugins found to sync (requested: ${specificPlugins.join(', ')})`
+      : '⚠️  No plugins found to sync';
+    console.log(message);
+    return;
+  }
+
+  console.log(`🔄 Syncing ${plugins.length} plugin(s)...`);
+  console.log(`📂 From: ${PATHS.DIST}`);
+  console.log(`📂 To: ${targetPluginsPath}`);
+
+  // Copy each plugin
+  for (const plugin of plugins) {
+    const srcPath = path.join(PATHS.DIST, plugin);
+    const destPath = path.join(targetPluginsPath, plugin);
+
+    console.log(`   🔄 Syncing ${plugin}...`);
+    console.log(`      📤 Source: ${srcPath}`);
+    console.log(`      📥 Target: ${destPath}`);
+
+    // Remove existing
+    if (fs.existsSync(destPath)) {
+      console.log(`      🗑️  Removing existing: ${destPath}`);
+      fs.rmSync(destPath, { recursive: true, force: true });
+    }
+
+    // Copy new
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    await copyDirectory(srcPath, destPath);
+
+    // Verify copy
+    if (fs.existsSync(destPath)) {
+      const files = fs.readdirSync(destPath);
+      console.log(`      ✅ ${plugin} synced (${files.length} files)`);
+    } else {
+      console.log(`      ❌ ${plugin} sync failed - directory doesn't exist`);
+    }
+  }
+
+  console.log(`✅ Sync complete! Synced: ${plugins.join(', ')}`);
+}
+
+/**
+ * Copy directory recursively
+ */
+async function copyDirectory(src, dest) {
+  if (!fs.existsSync(dest)) {
+    fs.mkdirSync(dest, { recursive: true });
+  }
+
+  const entries = fs.readdirSync(src, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+
+    if (entry.isDirectory()) {
+      await copyDirectory(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+/**
+ * Start watchers for development
+ */
+function startWatchers() {
+  console.log('👀 Starting watchers...');
+
+  const watchers = [
+    // TypeScript watcher
+    spawn('npm', ['run', 'watch'], { stdio: 'inherit', cwd: PROJECT_ROOT }),
+
+    // React watcher
+    spawn('npm', ['run', 'watch:react'], { stdio: 'inherit', cwd: PROJECT_ROOT }),
+
+    // Plugin sync watcher
+    spawn('node', [path.join(__dirname, 'watch-plugins.mjs')], { stdio: 'inherit', cwd: PROJECT_ROOT })
+  ];
+
+  // Handle cleanup
+  process.on('SIGINT', () => {
+    console.log('\n🛑 Stopping watchers...');
+    watchers.forEach(watcher => {
+      if (!watcher.killed) {
+        watcher.kill('SIGTERM');
+      }
+    });
+    process.exit(0);
+  });
+
+  return watchers;
+}
+
+/**
+ * Launch VS Code for development
+ */
+async function launchVSCode(workspace = '.') {
+  const extensionPath = await ensureInstallation();
+  const settingsPath = path.join(PATHS.DEV_CONFIG, 'settings.json');
+  const userDataDir = path.join(PATHS.INSTALLATION, '../user-data');
+
+  console.log('🚀 Launching VS Code for development...');
+  console.log(`📁 Workspace: ${workspace}`);
+  console.log(`🔌 Extension: ${extensionPath}`);
+
+  // Ensure workspace exists
+  const workspacePath = path.resolve(workspace);
+  if (!fs.existsSync(workspacePath)) {
+    throw new Error(`❌ Workspace not found: ${workspacePath}`);
+  }
+
+  // Create user data directory
+  fs.mkdirSync(userDataDir, { recursive: true });
+
+  // Launch VS Code
+  const vscode = spawn('code', [
+    `--extensionDevelopmentPath=${extensionPath}`,
+    `--user-data-dir=${userDataDir}`,
+    workspacePath
+  ], {
+    stdio: 'inherit',
+    detached: true
+  });
+
+  console.log('✅ VS Code launched!');
+  console.log('💡 Tip: Changes will sync automatically if watchers are running');
+}
+
+/**
+ * Run VS Code E2E tests
+ */
+async function runE2ETests() {
+  console.log('🧪 Running VS Code E2E tests...');
+
+  const extensionPath = await ensureInstallation();
+  const settingsPath = path.join(PATHS.E2E_CONFIG, 'settings.json');
+
+  // Ensure E2E tools are installed
+  console.log('🔧 Setting up E2E tools...');
+
+  // Ensure test resources directory exists
+  fs.mkdirSync(PATHS.TEST_RESOURCES, { recursive: true });
+
+  await new Promise((resolve, reject) => {
+    const setup = spawn('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+    setup.on('close', (code) => code === 0 ? resolve() : reject(new Error('E2E setup failed')));
+  });
+
+  await new Promise((resolve, reject) => {
+    const setup = spawn('npx', ['extest', 'get-chromedriver', '--storage', PATHS.TEST_RESOURCES], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+    setup.on('close', (code) => code === 0 ? resolve() : reject(new Error('ChromeDriver setup failed')));
+  });
+
+  // Compile test specs
+  console.log('📦 Compiling test specifications...');
+  await new Promise((resolve, reject) => {
+    const compile = spawn('npx', ['tsc', '-p', '.platforms/e2e/vscode/tsconfig.json'], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+    compile.on('close', (code) => code === 0 ? resolve() : reject(new Error('Test compilation failed')));
+  });
+
+  // Run tests
+  console.log('🧪 Running tests...');
+  const testFiles = '.platforms/e2e/vscode/specs-compiled/*.e2e.js';
+
+  await new Promise((resolve, reject) => {
+    const tests = spawn('npx', [
+      'extest', 'run-tests',
+      testFiles,
+      '--storage', PATHS.TEST_RESOURCES,
+      '-o', settingsPath,
+      '-e', PATHS.INSTALLATION // Use the extension directory directly
+    ], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+
+    tests.on('close', (code) => {
+      if (code === 0) {
+        console.log('✅ E2E tests completed successfully!');
+        resolve();
+      } else {
+        console.log(`❌ E2E tests failed with code ${code}`);
+        reject(new Error('E2E tests failed'));
+      }
+    });
+  });
+}
+
+/**
+ * Clean all platform installations
+ */
+async function cleanAll() {
+  console.log('🧹 Cleaning all platform installations...');
+
+  const pathsToClean = [
+    PATHS.INSTALLATION,
+    PATHS.TEST_RESOURCES,
+    path.join(PATHS.INSTALLATION, '../user-data'),
+    path.join(PROJECT_ROOT, 'e2e/vscode/setup/specs-compiled')
+  ];
+
+  for (const cleanPath of pathsToClean) {
+    if (fs.existsSync(cleanPath)) {
+      console.log(`   🗑️  Removing: ${path.relative(PROJECT_ROOT, cleanPath)}`);
+      fs.rmSync(cleanPath, { recursive: true, force: true });
+    }
+  }
+
+  console.log('✅ Cleanup complete!');
+}
+
+/**
+ * Main workflow handlers
+ */
+const workflows = {
+  async dev() {
+    const workspace = process.argv[3] || '.';
+
+    console.log('🚀 Starting development workflow...\n');
+
+    // 1. Ensure installation
+    await ensureInstallation();
+
+    // 2. Build plugins first
+    console.log('🔨 Building plugins...');
+    await new Promise((resolve, reject) => {
+      const build = spawn('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
+      build.on('close', (code) => code === 0 ? resolve() : reject(new Error('Build failed')));
+    });
+
+    // 3. Sync plugins
+    await syncPlugins();
+
+    // 4. Start watchers in background
+    console.log('\n👀 Starting watchers (TypeScript, React, Plugin sync)...');
+    startWatchers();
+
+    // Give watchers a moment to start
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // 4. Launch VS Code
+    console.log('\n🚀 Launching VS Code...');
+    await launchVSCode(workspace);
+  },
+
+  async e2e() {
+    console.log('🧪 Starting E2E testing workflow...\n');
+
+    // 1. Ensure installation
+    await ensureInstallation();
+
+    // 2. Build plugins first
+    console.log('🔨 Building plugins...');
+    await new Promise((resolve, reject) => {
+      const build = spawn('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
+      build.on('close', (code) => code === 0 ? resolve() : reject(new Error('Build failed')));
+    });
+
+    // 3. Sync plugins
+    await syncPlugins();
+
+    // 4. Run tests
+    console.log('\n🧪 Running E2E tests...');
+    await runE2ETests();
+  },
+
+  async setup() {
+    console.log('📦 Setting up platform...\n');
+
+    // Ensure directories exist
+    fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
+    fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
+
+    // Check if VSIX already exists
+    const existingVsix = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+    if (existingVsix.length > 0) {
+      console.log(`✅ VSIX found: ${existingVsix[0]} - skipping download`);
+    } else {
+      console.log('📥 No VSIX found, downloading from GitHub...');
+      try {
+        await downloadVSIX();
+      } catch (error) {
+        console.log('❌ Download failed. Please manually place a VSIX file in:');
+        console.log(`   ${PATHS.PACKAGES}/`);
+        console.log('   Then run: npm run vs:platform setup');
+        throw error;
+      }
+    }
+
+    // Install extension
+    await ensureInstallation();
+
+    console.log('\n✅ Platform setup complete!');
+  },
+
+  async sync() {
+    console.log('🔄 Syncing plugins...\n');
+    await syncPlugins();
+  },
+
+  async 'sync-plugin'() {
+    const pluginNames = process.argv.slice(3); // Get plugin names from command line
+
+    if (pluginNames.length === 0) {
+      console.log('❌ Please specify plugin name(s) to sync');
+      console.log('Usage: npm run vs:platform sync-plugin <plugin1> [plugin2] ...');
+      console.log('Example: npm run vs:platform sync-plugin myplugin');
+      return;
+    }
+
+    console.log(`🔄 Syncing specific plugins: ${pluginNames.join(', ')}...\n`);
+    await syncPlugins(pluginNames);
+  },
+
+  async clean() {
+    await cleanAll();
+  }
+};
+
+/**
+ * Main execution
+ */
+async function main() {
+  const command = process.argv[2];
+
+  if (!command || !workflows[command]) {
+    console.error('❌ Invalid command');
+    console.error('Usage: npm run vs:platform <command>');
+    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e');
+    console.error('');
+    console.error('Examples:');
+    console.error('  npm run vs:dev                            # Development workflow');
+    console.error('  npm run vs:e2e                            # E2E testing');
+    console.error('  npm run vs:platform setup                 # Setup VS Code extension');
+    console.error('  npm run vs:sync                           # Sync all plugins');
+    console.error('  npm run vs:sync-plugin <plugin1> [plugin2] # Sync specific plugins');
+    console.error('  npm run vs:clean                          # Clean installations');
+    process.exit(1);
+  }
+
+  try {
+    await workflows[command]();
+  } catch (error) {
+    console.error('\n❌ Error:', error.message);
+    process.exit(1);
+  }
+}
+
+// Run if executed directly
+if (import.meta.url.startsWith('file:') && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main();
+}

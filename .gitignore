@@ -9,9 +9,7 @@ coverage/
 preview-output.html
 .cursorrules
 
-# E2E Testing artifacts
-e2e/vscode/setup/specs-compiled/
-e2e/vscode/setup/tmp/
-e2e/vscode/setup/isolated-extensions/*
-!e2e/vscode/setup/isolated-extensions/README.md
-.vscode-test/
+# Generated artifacts for development and testing
+.platforms/e2e/vscode/specs-compiled/
+.platforms/user-dir/*
+!.platforms/user-dir/packages/

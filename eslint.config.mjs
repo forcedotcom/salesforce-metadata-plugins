@@ -29,6 +29,7 @@ export default tseslint.config(
       'scripts/**/*.js', // Ignore CommonJS scripts
       'scripts/**/*.mjs', // Ignore ES module build scripts
       '**/*.config.cjs', // Ignore CommonJS config files
+      '.platforms/**/specs-compiled/**', // Ignore compiled E2E specs
     ],
   },
 
@@ -201,11 +202,11 @@ export default tseslint.config(
 
   // E2E test files (use separate tsconfig)
   {
-    files: ['e2e/**/*.ts'],
+    files: ['.platforms/e2e/**/*.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './e2e/vscode/tsconfig.json',
+        project: './.platforms/e2e/vscode/tsconfig.json',
         ecmaVersion: 2020,
         sourceType: 'module',
       },

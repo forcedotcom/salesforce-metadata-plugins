@@ -27,12 +27,12 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PLATFORM = 'vscode'; // For now, only VS Code
 
 const PATHS = {
-  DEV_CONFIG: path.join(PROJECT_ROOT, '.platforms/dev', PLATFORM),
-  E2E_CONFIG: path.join(PROJECT_ROOT, '.platforms/e2e', PLATFORM),
-  INSTALLATION: path.join(PROJECT_ROOT, '.platforms/user-dir', PLATFORM),
-  PACKAGES: path.join(PROJECT_ROOT, '.platforms/user-dir/packages'),
-  TEST_DATA: path.join(PROJECT_ROOT, '.platforms/e2e/test-data'),
-  TEST_RESOURCES: path.join(PROJECT_ROOT, '.platforms/user-dir/test-resources'),
+  DEV_CONFIG: path.join(PROJECT_ROOT, 'platforms/dev', PLATFORM),
+  E2E_CONFIG: path.join(PROJECT_ROOT, 'platforms/e2e', PLATFORM),
+  INSTALLATION: path.join(PROJECT_ROOT, 'platforms/user-dir', PLATFORM),
+  PACKAGES: path.join(PROJECT_ROOT, 'platforms/user-dir/packages'),
+  TEST_DATA: path.join(PROJECT_ROOT, 'platforms/e2e/test-data'),
+  TEST_RESOURCES: path.join(PROJECT_ROOT, 'platforms/user-dir/test-resources'),
   DIST: path.join(PROJECT_ROOT, 'dist/plugins')
 };
 
@@ -384,7 +384,7 @@ async function runE2ETests() {
   // Compile test specs
   console.log('📦 Compiling test specifications...');
   await new Promise((resolve, reject) => {
-    const compile = spawn('npx', ['tsc', '-p', '.platforms/e2e/vscode/tsconfig.json'], {
+    const compile = spawn('npx', ['tsc', '-p', 'platforms/e2e/vscode/tsconfig.json'], {
       stdio: 'inherit',
       cwd: PROJECT_ROOT
     });
@@ -393,19 +393,44 @@ async function runE2ETests() {
 
   // Run tests
   console.log('🧪 Running tests...');
-  const testFiles = '.platforms/e2e/vscode/specs-compiled/*.e2e.js';
+  const testFiles = 'platforms/e2e/vscode/specs-compiled/specs/*.e2e.js';
+
+  // Check if we're running in debug mode
+  const isDebugMode = process.execArgv.some(arg => arg.startsWith('--inspect'));
+
+  const extestArgs = [
+    'extest', 'run-tests',
+    testFiles,
+    '--storage', PATHS.TEST_RESOURCES,
+    '-o', settingsPath,
+    '-e', PATHS.INSTALLATION
+  ];
+
+  // Add debugging flags if in debug mode
+  if (isDebugMode) {
+    console.log('🐛 Debug mode detected - configuring for debugging...');
+    const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
+    extestArgs.push('-m', mochaConfigPath);
+  }
 
   await new Promise((resolve, reject) => {
-    const tests = spawn('npx', [
-      'extest', 'run-tests',
-      testFiles,
-      '--storage', PATHS.TEST_RESOURCES,
-      '-o', settingsPath,
-      '-e', PATHS.INSTALLATION // Use the extension directory directly
-    ], {
+    const spawnOptions = {
       stdio: 'inherit',
       cwd: PROJECT_ROOT
-    });
+    };
+
+    // Forward Node.js debug flags to ALL child processes
+    if (isDebugMode) {
+      spawnOptions.env = {
+        ...process.env,
+        NODE_OPTIONS: '--inspect=9229 --inspect-publish-uid=http'
+      };
+      console.log('🔍 Debug server will be available on port 9229');
+      console.log('💡 In VS Code: Run "Debug E2E Tests" configuration to attach debugger');
+      console.log('⚠️  Make sure to set breakpoints BEFORE attaching the debugger');
+    }
+
+    const tests = spawn('npx', extestArgs, spawnOptions);
 
     tests.on('close', (code) => {
       if (code === 0) {

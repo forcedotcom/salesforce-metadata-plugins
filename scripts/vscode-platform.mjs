@@ -27,12 +27,12 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PLATFORM = 'vscode'; // For now, only VS Code
 
 const PATHS = {
-  DEV_CONFIG: path.join(PROJECT_ROOT, '.platforms/dev', PLATFORM),
-  E2E_CONFIG: path.join(PROJECT_ROOT, '.platforms/e2e', PLATFORM),
-  INSTALLATION: path.join(PROJECT_ROOT, '.platforms/user-dir', PLATFORM),
-  PACKAGES: path.join(PROJECT_ROOT, '.platforms/user-dir/packages'),
-  TEST_DATA: path.join(PROJECT_ROOT, '.platforms/e2e/test-data'),
-  TEST_RESOURCES: path.join(PROJECT_ROOT, '.platforms/user-dir/test-resources'),
+  DEV_CONFIG: path.join(PROJECT_ROOT, 'platforms/dev', PLATFORM),
+  E2E_CONFIG: path.join(PROJECT_ROOT, 'platforms/e2e', PLATFORM),
+  INSTALLATION: path.join(PROJECT_ROOT, 'platforms/user-dir', PLATFORM),
+  PACKAGES: path.join(PROJECT_ROOT, 'platforms/user-dir/packages'),
+  TEST_DATA: path.join(PROJECT_ROOT, 'platforms/e2e/test-data'),
+  TEST_RESOURCES: path.join(PROJECT_ROOT, 'platforms/user-dir/test-resources'),
   DIST: path.join(PROJECT_ROOT, 'dist/plugins')
 };
 
@@ -351,6 +351,30 @@ async function launchVSCode(workspace = '.') {
 }
 
 /**
+ * Compile E2E test specifications
+ */
+async function compileE2ESpecs() {
+  console.log('📦 Compiling E2E test specifications...');
+  
+  const tsconfigPath = 'platforms/e2e/vscode/tsconfig.json';
+  
+  await new Promise((resolve, reject) => {
+    const compile = spawn('npx', ['tsc', '-p', tsconfigPath], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+    compile.on('close', (code) => {
+      if (code === 0) {
+        console.log('✅ Test specifications compiled successfully!');
+        resolve();
+      } else {
+        reject(new Error('Test compilation failed'));
+      }
+    });
+  });
+}
+
+/**
  * Run VS Code E2E tests
  */
 async function runE2ETests() {
@@ -382,30 +406,51 @@ async function runE2ETests() {
   });
 
   // Compile test specs
-  console.log('📦 Compiling test specifications...');
-  await new Promise((resolve, reject) => {
-    const compile = spawn('npx', ['tsc', '-p', '.platforms/e2e/vscode/tsconfig.json'], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    compile.on('close', (code) => code === 0 ? resolve() : reject(new Error('Test compilation failed')));
-  });
+  await compileE2ESpecs();
 
   // Run tests
   console.log('🧪 Running tests...');
-  const testFiles = '.platforms/e2e/vscode/specs-compiled/*.e2e.js';
+  const testFiles = 'platforms/e2e/vscode/specs-compiled/specs/*.e2e.js';
+
+  // Check if we're running in debug mode
+  const isDebugMode = process.execArgv.some(arg => arg.startsWith('--inspect'));
+
+  // Always use mocha config for timeout and other settings
+  const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
+  console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
+  
+  const extestArgs = [
+    'extest', 'run-tests',
+    testFiles,
+    '--storage', PATHS.TEST_RESOURCES,
+    '-o', settingsPath,
+    '-e', PATHS.INSTALLATION,
+    '-m', mochaConfigPath
+  ];
+
+  // Add debugging info if in debug mode
+  if (isDebugMode) {
+    console.log('🐛 Debug mode detected - configuring for debugging...');
+  }
 
   await new Promise((resolve, reject) => {
-    const tests = spawn('npx', [
-      'extest', 'run-tests',
-      testFiles,
-      '--storage', PATHS.TEST_RESOURCES,
-      '-o', settingsPath,
-      '-e', PATHS.INSTALLATION // Use the extension directory directly
-    ], {
+    const spawnOptions = {
       stdio: 'inherit',
       cwd: PROJECT_ROOT
-    });
+    };
+
+    // Forward Node.js debug flags to ALL child processes
+    if (isDebugMode) {
+      spawnOptions.env = {
+        ...process.env,
+        NODE_OPTIONS: '--inspect=9229 --inspect-publish-uid=http'
+      };
+      console.log('🔍 Debug server will be available on port 9229');
+      console.log('💡 In VS Code: Run "Debug E2E Tests" configuration to attach debugger');
+      console.log('⚠️  Make sure to set breakpoints BEFORE attaching the debugger');
+    }
+
+    const tests = spawn('npx', extestArgs, spawnOptions);
 
     tests.on('close', (code) => {
       if (code === 0) {
@@ -497,6 +542,11 @@ const workflows = {
     await runE2ETests();
   },
 
+  async 'e2e-compile'() {
+    console.log('📦 Compiling E2E test specifications...\n');
+    await compileE2ESpecs();
+  },
+
   async setup() {
     console.log('📦 Setting up platform...\n');
 
@@ -560,11 +610,12 @@ async function main() {
   if (!command || !workflows[command]) {
     console.error('❌ Invalid command');
     console.error('Usage: npm run vs:platform <command>');
-    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e');
+    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e, e2e-compile');
     console.error('');
     console.error('Examples:');
     console.error('  npm run vs:dev                            # Development workflow');
-    console.error('  npm run vs:e2e                            # E2E testing');
+    console.error('  npm run vs:e2e                            # E2E testing (full workflow)');
+    console.error('  npm run vs:e2e:compile                    # Compile E2E test specs only');
     console.error('  npm run vs:platform setup                 # Setup VS Code extension');
     console.error('  npm run vs:sync                           # Sync all plugins');
     console.error('  npm run vs:sync-plugin <plugin1> [plugin2] # Sync specific plugins');

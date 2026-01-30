@@ -10,6 +10,6 @@ preview-output.html
 .cursorrules
 
 # Generated artifacts for development and testing
-.platforms/e2e/vscode/specs-compiled/
-.platforms/user-dir/*
-!.platforms/user-dir/packages/
+platforms/e2e/vscode/specs-compiled/
+platforms/user-dir/*
+!platforms/user-dir/packages/salesforce-metadata-visualizer-vscode-1.0.0.vsix

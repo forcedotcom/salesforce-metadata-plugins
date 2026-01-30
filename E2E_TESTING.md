@@ -1,16 +1,18 @@
 # E2E Testing for Salesforce Metadata Plugins
 
-This document describes the platform-agnostic E2E testing architecture using VSIX repacking.
+**Version:** 2.0.0 • **Framework:** Clean, Platform-Agnostic Architecture
+
+This document describes the E2E testing architecture for Salesforce Metadata Plugins, designed with platform separation and scalability in mind.
 
 ## 🚀 Developer Quick Start
 
-| Task                     | Command                                       | Notes                             |
-| ------------------------ | --------------------------------------------- | --------------------------------- |
-| **First time setup**     | `npm run vs:e2e`                              | Complete workflow from scratch    |
-| **After plugin changes** | `npm run vs:e2e:update && npm run vs:e2e:run` | Update plugins and run tests      |
-| **After test changes**   | `npm run vs:e2e:run`                          | Compile and run tests only        |
-| **After clean**          | `npm run vs:e2e:repack && npm run vs:e2e:run` | Reinstall extension and run tests |
-| **Clean restart**        | `npm run vs:e2e:clean && npm run vs:e2e`      | Start fresh                       |
+| Task                      | Command                      | Notes                             |
+| ------------------------- | ---------------------------- | --------------------------------- |
+| **Complete E2E workflow** | `npm run vs:e2e`             | Build plugins + setup + run tests |
+| **Compile tests only**    | `npm run vs:e2e:compile`     | Fast compilation for test changes |
+| **Debug mode**            | `npm run vs:e2e:debug`       | Run with Node.js debugger         |
+| **Debug with breakpoint** | `npm run vs:e2e:debug-break` | Break on start for debugging      |
+| **Clean up artifacts**    | `npm run vs:clean`           | Remove generated files            |
 
 ## 📖 Table of Contents
 
@@ -21,39 +23,53 @@ This document describes the platform-agnostic E2E testing architecture using VSI
 - [Writing E2E Tests](#writing-e2e-tests)
 - [Troubleshooting](#troubleshooting)
 
-## Architecture Overview
+## 🎨 Architecture Overview
 
-The E2E testing system is designed with platform separation in mind:
+### Framework Philosophy: Clean Separation
 
-- **Platform-Agnostic Assets**: Test metadata files organized by SFDC project structure
-- **Platform-Specific Setup**: VS Code-specific configuration, scripts, and tooling
-- **Scalable Design**: Easy to add support for new platforms (web, CLI, etc.)
+- **🎯 Platform-Agnostic Assets**: Test metadata files shared across all platforms
+- **🔧 Platform-Specific Implementation**: VS Code utilities optimized for extension testing
+- **🚀 Scalable Design**: Easy to add new platforms (web, CLI, Slack, etc.)
+- **🧩 Clean Utilities**: Framework-level only, no content assumptions
+
+### Current Implementation Status
+
+✅ **VS Code Platform**: Fully implemented with clean framework utilities
+🚧 **Web Platform**: Planned
+🚧 **CLI Platform**: Planned
+🚧 **Slack Platform**: Planned
 
 ## Directory Structure
 
 ```
-e2e/
-├── assets/                           # Platform-agnostic test assets
-│   └── sfdc-proj/                   # Salesforce project structure
-│       ├── flow/                    # Flow metadata files
-│       │   └── TestFlow.flow-meta.xml
-│       ├── object/                  # Object metadata files
-│       │   └── TestObject.object-meta.xml
-│       ├── permissionset/           # Permission Set metadata files
-│       │   └── TestPermissionSet.permissionset-meta.xml
-│       └── flexipage/               # FlexiPage metadata files
-│           └── TestFlexiPage.flexipage-meta.xml
-└── vscode/                          # VS Code platform-specific files
-    ├── setup/                       # VS Code setup and configuration
-    │   ├── vsix/                    # VSIX files for VS Code testing
-    │   │   └── e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix  # E2E VSIX (auto-generated or downloaded)
-    │   ├── scripts/                 # VS Code-specific scripts
-    │   │   └── repack-vsix.sh      # VSIX repacking script
-    │   ├── workspace/               # VS Code test workspace
-    │   └── .vscode-test.json       # VS Code test configuration
-    └── specs/                       # VS Code E2E test specifications
-        ├── extension-basic.e2e.ts   # Basic extension tests
-        └── metadata-visualization.e2e.ts  # Visualization tests
+platforms/
+├── e2e/
+│   ├── test-data/                   # Platform-agnostic test assets (shared)
+│   │   └── sfdc-proj/               # Salesforce project structure
+│   │       └── force-app/main/default/
+│   │           ├── flows/           # Flow metadata files
+│   │           │   └── TestFlow.flow-meta.xml
+│   │           ├── objects/         # Object metadata files
+│   │           │   └── TestObject.object-meta.xml
+│   │           ├── permissionsets/  # Permission Set metadata files
+│   │           │   └── TestPermissionSet.permissionset-meta.xml
+│   │           └── flexipages/      # FlexiPage metadata files
+│   │               └── TestFlexiPage.flexipage-meta.xml
+│   └── vscode/                      # VS Code platform-specific files
+│       ├── specs/                   # VS Code E2E test specifications
+│       │   └── object-viz-test.e2e.ts # Visualization tests
+│       ├── utils/                   # VS Code-specific test utilities
+│       │   ├── constants.ts         # Shared constants and timeouts
+│       │   ├── editor-utils.ts      # File and editor operations
+│       │   ├── webview-utils.ts     # Webview interactions
+│       │   ├── visualizer-utils.ts  # Visualizer-specific operations
+│       │   ├── wait-utils.ts        # Wait patterns and retry logic
+│       │   └── index.ts             # Main exports and helpers
+│       └── specs-compiled/          # Compiled JavaScript (auto-generated)
+└── user-dir/                        # Generated test environments and artifacts
+    ├── vscode/                      # VS Code test instance
+    ├── test-resources/              # E2E test artifacts and screenshots
+    └── packages/                    # Extension packages
 ```
 
 ## Prerequisites
@@ -114,14 +130,14 @@ npm run vs:e2e:run:compile   # Compile tests and run
 
 ### Platform-Agnostic Assets
 
-Test metadata files are organized by Salesforce project structure under `e2e/assets/sfdc-proj/`:
+Test metadata files are organized by Salesforce project structure under `platforms/e2e/test-data/sfdc-proj/force-app/main/default/`:
 
-- **flow/**: Flow definitions with decisions, assignments, screens
-- **object/**: Custom objects with fields, relationships, validation rules
-- **permissionset/**: Permission sets with object/field permissions
-- **flexipage/**: Lightning page layouts with components and regions
+- **flows/**: Flow definitions with decisions, assignments, screens
+- **objects/**: Custom objects with fields, relationships, validation rules
+- **permissionsets/**: Permission sets with object/field permissions
+- **flexipages/**: Lightning page layouts with components and regions
 
-This structure mirrors real Salesforce project layouts and can be used by any platform.
+This structure mirrors real Salesforce project layouts and can be used by any platform (VS Code, web, Slack, etc.).
 
 ### VS Code Platform Implementation
 
@@ -145,13 +161,16 @@ Uses `vscode-extension-tester` to run tests in real VS Code environment:
 
 ### Quick Reference
 
-| Command                 | Description                              | Use Case                      |
-| ----------------------- | ---------------------------------------- | ----------------------------- |
-| `npm run vs:e2e`        | Complete workflow (build + setup + test) | CI/CD, first-time setup       |
-| `npm run vs:e2e:update` | Build + repack (with auto-install)       | After plugin code changes     |
-| `npm run vs:e2e:run`    | Compile + run tests                      | Test iterations & development |
-| `npm run vs:e2e:repack` | Repack VSIX + auto-install               | After clean or manual repack  |
-| `npm run vs:e2e:test`   | Run tests only (no compilation)          | Quick test execution          |
+| Command                      | Description                           | Use Case                   |
+| ---------------------------- | ------------------------------------- | -------------------------- |
+| `npm run vs:e2e`             | Complete E2E workflow (build + test)  | CI/CD, first-time setup    |
+| `npm run vs:e2e:compile`     | Compile test specs only               | Fast test development      |
+| `npm run vs:e2e:debug`       | E2E workflow with Node.js debugger    | Debugging test failures    |
+| `npm run vs:e2e:debug-break` | E2E workflow with debugger breakpoint | Step-through debugging     |
+| `npm run vs:clean`           | Clean up generated artifacts          | Reset test environment     |
+| `npm run vs:platform <cmd>`  | Platform management commands          | Setup, sync, maintenance   |
+| `npm run vs:dev`             | Development mode with file watching   | Active development         |
+| `npm run vs:sync`            | Sync plugin changes to VS Code        | After plugin modifications |
 
 ### Core Commands
 
@@ -321,17 +340,17 @@ npm run vs:e2e:run         # Just compile and run
 E2E tests reference assets using relative paths from the platform directory:
 
 ```typescript
-// e2e/vscode/specs/metadata-visualization.e2e.ts
-import * as path from 'path';
+// platforms/e2e/vscode/specs/object-viz-test.e2e.ts
+import { getTestAssetPaths } from '../utils/index.js';
 
-describe('Flow Visualization Tests', () => {
-  const assetsPath = path.resolve(__dirname, '../../assets/sfdc-proj');
+describe('Object Visualization Tests', () => {
+  const testAssets = getTestAssetPaths(__dirname);
 
-  it('should visualize flow metadata', async () => {
-    const flowFile = path.join(assetsPath, 'flow', 'TestFlow.flow-meta.xml');
+  it('should visualize object metadata', async () => {
+    const objectFile = testAssets.object; // Points to platforms/e2e/test-data/sfdc-proj/force-app/main/default/objects/TestObject.object-meta.xml
 
     // Test implementation using VS Code extension tester
-    // - Open flow file
+    // - Open object file
     // - Trigger visualization
     // - Verify UI elements
   });
@@ -342,7 +361,7 @@ describe('Flow Visualization Tests', () => {
 
 Each metadata type has comprehensive test files with realistic complexity:
 
-**Flow Assets** (`e2e/assets/sfdc-proj/flow/TestFlow.flow-meta.xml`):
+**Flow Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/flows/TestFlow.flow-meta.xml`):
 
 - Decision elements with conditions
 - Assignment elements
@@ -350,21 +369,21 @@ Each metadata type has comprehensive test files with realistic complexity:
 - Variable definitions
 - Connector flows between elements
 
-**Object Assets** (`e2e/assets/sfdc-proj/object/TestObject.object-meta.xml`):
+**Object Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/objects/TestObject.object-meta.xml`):
 
 - Text, number, and lookup fields
 - Validation rules with formulas
 - Relationship definitions
 - Object-level metadata
 
-**Permission Set Assets** (`e2e/assets/sfdc-proj/permissionset/TestPermissionSet.permissionset-meta.xml`):
+**Permission Set Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/permissionsets/TestPermissionSet.permissionset-meta.xml`):
 
 - Object permissions (CRUD)
 - Field-level security
 - User permissions
 - Application visibility
 
-**FlexiPage Assets** (`e2e/assets/sfdc-proj/flexipage/TestFlexiPage.flexipage-meta.xml`):
+**FlexiPage Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/flexipages/TestFlexiPage.flexipage-meta.xml`):
 
 - Multiple regions and components
 - Tab-based layouts
@@ -380,12 +399,12 @@ To add support for a new platform (e.g., web browser, CLI):
 1. **Create platform directory**:
 
    ```
-   e2e/web/                    # or e2e/cli/
-   ├── setup/                  # Platform-specific setup
+   platforms/e2e/web/          # or platforms/e2e/cli/
+   ├── utils/                  # Platform-specific utilities
    └── specs/                  # Platform-specific tests
    ```
 
-2. **Reuse assets**: All platforms use the same `e2e/assets/sfdc-proj/` structure
+2. **Reuse assets**: All platforms use the same `platforms/e2e/test-data/` structure
 
 3. **Platform-specific implementation**: Each platform handles:
    - Environment setup (browser, CLI tools, etc.)
@@ -424,18 +443,20 @@ To add support for a new platform (e.g., web browser, CLI):
    ```
    Error: Cannot find asset files
    ```
-   **Solution**: Ensure tests use `path.resolve(__dirname, '../../assets/sfdc-proj')` for asset paths
+   **Solution**: Use the `getTestAssetPaths(__dirname)` utility function for correct asset path resolution
 
 ### Debug Mode
 
 Check asset paths in tests:
 
 ```typescript
-const assetsPath = path.resolve(__dirname, '../../assets/sfdc-proj');
-console.log('Assets path:', assetsPath);
+import { getTestAssetPaths } from '../utils/index.js';
 
-const flowFile = path.join(assetsPath, 'flow', 'TestFlow.flow-meta.xml');
-console.log('Flow file exists:', require('fs').existsSync(flowFile));
+const testAssets = getTestAssetPaths(__dirname);
+console.log('Test assets:', testAssets);
+
+console.log('Object file exists:', require('fs').existsSync(testAssets.object));
+console.log('Flow file exists:', require('fs').existsSync(testAssets.flow));
 ```
 
 Verify VSIX structure:

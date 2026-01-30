@@ -11,9 +11,10 @@
     "moduleResolution": "node",
     "isolatedModules": true,
     "outDir": "./specs-compiled",
-    "rootDir": "./specs",
-    "types": ["vscode", "node", "mocha", "chai"]
+    "sourceMap": true,
+    "inlineSources": true
   },
-  "include": ["specs/**/*.ts", "specs/**/*.e2e.ts"],
-  "exclude": ["specs-compiled/**"]
+  "include": ["specs/**/*.ts", "specs/**/*.e2e.ts", "utils/**/*.ts"],
+  "exclude": ["specs-compiled/**"],
+  "types": ["vscode", "node", "mocha", "chai"]
 }

@@ -175,7 +175,7 @@ npm run vs:e2e
 
 ### Test Assets
 
-E2E tests use metadata files in `.platforms/e2e/test-data/sfdc-proj/`:
+E2E tests use metadata files in `platforms/e2e/test-data/sfdc-proj/`:
 
 - **Flows**: Complex flows with decisions, assignments, screens
 - **Objects**: Custom objects with fields, validation rules
@@ -333,16 +333,16 @@ npm run prepublishOnly
 
 ```
 salesforce-metadata-plugins/
-├── .platforms/                     # Platform-specific configurations and installations
+├── platforms/                      # Platform-specific configurations and installations
 │   ├── dev/vscode/                # Development environment settings
 │   ├── e2e/                      # E2E testing environment
 │   │   ├── vscode/               # VS Code E2E configuration
-│   │   │   ├── settings.json     # E2E test settings (isolated)
+│   │   │   ├── utils/            # E2E utility classes and helpers
 │   │   │   ├── specs/            # E2E test specifications (TypeScript)
 │   │   │   ├── specs-compiled/   # Compiled test files (gitignored)
 │   │   │   └── tsconfig.json     # TypeScript config for E2E tests
-│   │   └── test-data/            # Test metadata files
-│   │       └── sfdc-proj/        # Sample Salesforce project
+│   │   └── test-data/            # Shared test metadata files (platform-independent)
+│   │       └── sfdc-proj/        # Sample Salesforce project structure
 │   └── user-dir/                 # Extension installations and user data
 │       ├── packages/             # Downloaded VSIX files (tracked)
 │       ├── vscode/               # VS Code extension installation (gitignored)
@@ -520,7 +520,7 @@ npm test -- ObjectParser.test.ts
 # Check GitHub token (optional but helps with rate limits)
 GITHUB_TOKEN=your_token npm run vs:platform setup
 
-# Or manually place VSIX file in .platforms/user-dir/packages/
+# Or manually place VSIX file in platforms/user-dir/packages/
 ```
 
 **6. E2E tests fail to start**
@@ -537,13 +537,13 @@ npm run vs:e2e
 Check extension installation:
 
 ```bash
-ls -la .platforms/user-dir/vscode/
+ls -la platforms/user-dir/vscode/
 ```
 
 Check plugin sync:
 
 ```bash
-ls -la .platforms/user-dir/vscode/*/dist/plugins/
+ls -la platforms/user-dir/vscode/*/dist/plugins/
 ```
 
 Check available plugins:

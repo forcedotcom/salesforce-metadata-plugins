@@ -9,6 +9,7 @@ This document describes the E2E testing architecture for Salesforce Metadata Plu
 | Task                      | Command                      | Notes                             |
 | ------------------------- | ---------------------------- | --------------------------------- |
 | **Complete E2E workflow** | `npm run vs:e2e`             | Build plugins + setup + run tests |
+| **Compile tests only**    | `npm run vs:e2e:compile`     | Fast compilation for test changes |
 | **Debug mode**            | `npm run vs:e2e:debug`       | Run with Node.js debugger         |
 | **Debug with breakpoint** | `npm run vs:e2e:debug-break` | Break on start for debugging      |
 | **Clean up artifacts**    | `npm run vs:clean`           | Remove generated files            |
@@ -163,6 +164,7 @@ Uses `vscode-extension-tester` to run tests in real VS Code environment:
 | Command                      | Description                           | Use Case                   |
 | ---------------------------- | ------------------------------------- | -------------------------- |
 | `npm run vs:e2e`             | Complete E2E workflow (build + test)  | CI/CD, first-time setup    |
+| `npm run vs:e2e:compile`     | Compile test specs only               | Fast test development      |
 | `npm run vs:e2e:debug`       | E2E workflow with Node.js debugger    | Debugging test failures    |
 | `npm run vs:e2e:debug-break` | E2E workflow with debugger breakpoint | Step-through debugging     |
 | `npm run vs:clean`           | Clean up generated artifacts          | Reset test environment     |

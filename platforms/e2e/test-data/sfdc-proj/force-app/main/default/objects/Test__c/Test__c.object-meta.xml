@@ -9,7 +9,7 @@
     <enableFeeds>false</enableFeeds>
     <enableHistory>true</enableHistory>
     <enableReports>true</enableReports>
-    <label>Feedback</label>
+    <label>TestObject</label>
     <nameField>
         <displayFormat>FDB-{00000}</displayFormat>
         <label>Feedback Number</label>

@@ -6,7 +6,8 @@
  **/
 
 import { VSBrowser, WebElement, WebView } from 'vscode-extension-tester';
-import { DEFAULT_TIMEOUTS, FRAMEWORK_SELECTORS } from './constants.js';
+import { pause, Duration } from '@salesforce/salesforcedx-vscode-test-tools/lib/src/core/index.js';
+import { DEFAULT_TIMEOUTS } from './constants.js';
 import { WaitUtils } from './wait-utils.js';
 import { EditorUtils } from './editor-utils.js';
 
@@ -45,6 +46,10 @@ export class WebviewUtils {
       throw new Error('Tab name must be provided - utils cannot assume tab names');
     }
     await EditorUtils.waitForEditorTab(tabName, timeout);
+
+    // Allow webview iframe to initialize after tab creation
+    // This prevents race conditions where frame switching fails before iframe is ready
+    await pause(Duration.milliseconds(300));
   }
 
   /**
@@ -83,30 +88,170 @@ export class WebviewUtils {
   }
 
   /**
-   * Access the webview document body element
-   * This provides access to the root of the webview content
+   * Validate a condition within the webview content
+   * Executes a custom validation function inside the webview frame context and returns the result
+   *
+   * @param validator - Function that receives the WebDriver and performs validation, returning boolean
+   * @param timeout - Optional timeout for the validation (not used for simple validation, but available for retry logic)
+   * @returns Promise<boolean> - Result of the validation
+   *
+   * @example
+   * ```typescript
+   * // Check if body is displayed
+   * const isBodyVisible = await WebviewUtils.validateWebviewCondition(
+   *   async (driver) => {
+   *     const body = await driver.findElement({ css: 'body' });
+   *     return await body.isDisplayed();
+   *   }
+   * );
+   * expect(isBodyVisible).to.equal(true);
+   *
+   * // Check if specific element exists
+   * const hasVisualization = await WebviewUtils.validateWebviewCondition(
+   *   async (driver) => {
+   *     const elements = await driver.findElements({ css: '.visualization' });
+   *     return elements.length > 0;
+   *   }
+   * );
+   * ```
    */
-  static async accessWebviewDocument(): Promise<WebElement> {
+  static async validateWebviewCondition(
+    validator: (driver: any) => Promise<boolean>
+  ): Promise<boolean> {
     return this.withWebviewFrame(async () => {
-      await WaitUtils.waitForElementVisible(
-        FRAMEWORK_SELECTORS.WEBVIEW_DOCUMENT_BODY,
-        DEFAULT_TIMEOUTS.CONTENT_LOAD
-      );
-
       const driver = VSBrowser.instance.driver;
-      return await driver.findElement({ css: FRAMEWORK_SELECTORS.WEBVIEW_DOCUMENT_BODY });
+      try {
+        return await validator(driver);
+      } catch {
+        return false;
+      }
     });
   }
 
   /**
-   * Find an element within the webview by selector (content-agnostic)
-   * @param selector - CSS selector (required - no assumptions about content)
+   * Check if an element exists and is displayed in the webview
+   *
+   * @param selector - CSS selector (required)
    * @param timeout - Timeout in milliseconds
+   * @returns Promise<boolean> - True if element exists and is displayed, false otherwise
+   *
+   * @example
+   * ```typescript
+   * const isVisible = await WebviewUtils.isElementVisibleInWebview('body');
+   * expect(isVisible).to.equal(true);
+   * ```
    */
-  static async findElementInWebview(
+  static async isElementVisibleInWebview(selector: string): Promise<boolean> {
+    if (!selector) {
+      return false;
+    }
+
+    return this.withWebviewFrame(async () => {
+      try {
+        const driver = VSBrowser.instance.driver;
+        const element = await driver.findElement({ css: selector });
+        return await element.isDisplayed();
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * Check if an element with specific text exists in the webview
+   *
+   * @param selector - CSS selector (required)
+   * @param expectedText - Expected text content
+   * @param timeout - Timeout in milliseconds
+   * @returns Promise<boolean> - True if element exists with matching text, false otherwise
+   *
+   * @example
+   * ```typescript
+   * const hasTitle = await WebviewUtils.hasElementWithText('h1', 'My Title');
+   * expect(hasTitle).to.equal(true);
+   * ```
+   */
+  static async hasElementWithText(selector: string, expectedText: string): Promise<boolean> {
+    if (!selector) {
+      throw new Error('Selector must be provided - utils cannot assume content selectors');
+    }
+
+    return this.withWebviewFrame(async () => {
+      try {
+        const driver = VSBrowser.instance.driver;
+        const element = await driver.findElement({ css: selector });
+        const text = await element.getText();
+        return text === expectedText;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * Check if elements matching a selector exist in the webview
+   *
+   * @param selector - CSS selector (required)
+   * @param minCount - Minimum number of elements expected (default: 1)
+   * @returns Promise<boolean> - True if at least minCount elements exist, false otherwise
+   *
+   * @example
+   * ```typescript
+   * const hasItems = await WebviewUtils.hasElementsInWebview('.list-item', 3);
+   * expect(hasItems).to.equal(true);
+   * ```
+   */
+  static async hasElementsInWebview(selector: string, minCount: number = 1): Promise<boolean> {
+    if (!selector) {
+      throw false;
+    }
+
+    return this.withWebviewFrame(async () => {
+      try {
+        const driver = VSBrowser.instance.driver;
+        const elements = await driver.findElements({ css: selector });
+        return elements.length >= minCount;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * Execute operations on a single element within the webview
+   * Finds the element and passes it to a callback for custom operations
+   * The element becomes stale after this method returns, so all operations must be done in the callback
+   *
+   * @param selector - CSS selector (required)
+   * @param callback - Function that receives the WebElement and performs operations
+   * @param timeout - Timeout in milliseconds
+   * @returns Result from the callback
+   *
+   * @example
+   * ```typescript
+   * // Get element text
+   * const text = await WebviewUtils.withElement('.title', async (element) => {
+   *   return await element.getText();
+   * });
+   *
+   * // Check multiple properties
+   * const isValid = await WebviewUtils.withElement('.button', async (element) => {
+   *   const isEnabled = await element.isEnabled();
+   *   const isVisible = await element.isDisplayed();
+   *   return isEnabled && isVisible;
+   * });
+   *
+   * // Get attribute value
+   * const dataId = await WebviewUtils.withElement('.entity', async (element) => {
+   *   return await element.getAttribute('data-id');
+   * });
+   * ```
+   */
+  static async withElement<T>(
     selector: string,
+    callback: (element: WebElement) => Promise<T>,
     timeout: number = DEFAULT_TIMEOUTS.ELEMENT_APPEAR
-  ): Promise<WebElement> {
+  ): Promise<T> {
     if (!selector) {
       throw new Error('Selector must be provided - utils cannot assume content selectors');
     }
@@ -114,19 +259,45 @@ export class WebviewUtils {
     return this.withWebviewFrame(async () => {
       await WaitUtils.waitForElementVisible(selector, timeout);
       const driver = VSBrowser.instance.driver;
-      return await driver.findElement({ css: selector });
+      const element = await driver.findElement({ css: selector });
+      return await callback(element);
     });
   }
 
   /**
-   * Find multiple elements within the webview by selector (content-agnostic)
-   * @param selector - CSS selector (required - no assumptions about content)
+   * Execute operations on multiple elements within the webview
+   * Finds all matching elements and passes them to a callback for custom operations
+   * The elements become stale after this method returns, so all operations must be done in the callback
+   *
+   * @param selector - CSS selector (required)
+   * @param callback - Function that receives the WebElement array and performs operations
    * @param timeout - Timeout in milliseconds
+   * @returns Result from the callback
+   *
+   * @example
+   * ```typescript
+   * // Get count of elements
+   * const count = await WebviewUtils.withElements('.item', async (elements) => {
+   *   return elements.length;
+   * });
+   *
+   * // Get all text values
+   * const texts = await WebviewUtils.withElements('.item', async (elements) => {
+   *   return await Promise.all(elements.map(el => el.getText()));
+   * });
+   *
+   * // Check if all elements are visible
+   * const allVisible = await WebviewUtils.withElements('.item', async (elements) => {
+   *   const visibilities = await Promise.all(elements.map(el => el.isDisplayed()));
+   *   return visibilities.every(v => v);
+   * });
+   * ```
    */
-  static async findElementsInWebview(
+  static async withElements<T>(
     selector: string,
+    callback: (elements: WebElement[]) => Promise<T>,
     timeout: number = DEFAULT_TIMEOUTS.ELEMENT_APPEAR
-  ): Promise<WebElement[]> {
+  ): Promise<T> {
     if (!selector) {
       throw new Error('Selector must be provided - utils cannot assume content selectors');
     }
@@ -143,27 +314,8 @@ export class WebviewUtils {
       );
 
       const driver = VSBrowser.instance.driver;
-      return await driver.findElements({ css: selector });
-    });
-  }
-
-  /**
-   * Wait for elements matching specific selectors to appear in the webview
-   * @param selectors - Array of CSS selectors (required - no default selectors)
-   * @param timeout - Timeout in milliseconds
-   */
-  static async waitForElements(
-    selectors: string[],
-    timeout: number = DEFAULT_TIMEOUTS.ELEMENT_APPEAR
-  ): Promise<WebElement[]> {
-    if (!selectors || selectors.length === 0) {
-      throw new Error(
-        'Selectors array must be provided and non-empty - utils cannot assume content selectors'
-      );
-    }
-
-    return this.withWebviewFrame(async () => {
-      return await WaitUtils.waitForElements(selectors, timeout);
+      const elements = await driver.findElements({ css: selector });
+      return await callback(elements);
     });
   }
 
@@ -249,7 +401,7 @@ export class WebviewUtils {
       );
     }
 
-    await this.withWebviewFrame(async () => {
+    this.withWebviewFrame(async () => {
       await WaitUtils.waitForCondition(
         async () => {
           try {
@@ -312,40 +464,6 @@ export class WebviewUtils {
     return this.withWebviewFrame(async () => {
       const driver = VSBrowser.instance.driver;
       return await driver.executeScript(script, ...args);
-    });
-  }
-
-  /**
-   * Get all elements in the webview document (for debugging)
-   * Returns basic element information without content assumptions
-   */
-  static async debugWebviewContent(): Promise<any[]> {
-    return this.withWebviewFrame(async () => {
-      return await this.executeScript(`
-        const elements = [];
-        const walker = document.createTreeWalker(
-          document.body,
-          NodeFilter.SHOW_ELEMENT,
-          null,
-          false
-        );
-
-        let node;
-        while (node = walker.nextNode()) {
-          if (node.tagName) {
-            elements.push({
-              tag: node.tagName.toLowerCase(),
-              id: node.id || '',
-              classes: node.className || '',
-              attributes: Array.from(node.attributes || []).map(attr => ({
-                name: attr.name,
-                value: attr.value
-              }))
-            });
-          }
-        }
-        return elements;
-      `);
     });
   }
 }

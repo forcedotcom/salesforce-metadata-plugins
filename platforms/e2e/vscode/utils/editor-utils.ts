@@ -24,19 +24,21 @@ export class EditorUtils {
   /**
    * Open a file and wait for the editor tab to appear
    *
+   * @param filePath - Absolute path to the file to open
+   * @param timeout - Timeout in milliseconds
+   *
    * @example
    * ```typescript
-   * await EditorUtils.openFileAndWaitForEditor(
-   *   '/path/to/TestObject.object-meta.xml',
-   *   'TestObject.object-meta.xml'
-   * );
+   * await EditorUtils.openFileAndWaitForEditor('/path/to/TestObject.object-meta.xml');
    * ```
    */
   static async openFileAndWaitForEditor(
     filePath: string,
-    expectedFileName: string,
     timeout: number = DEFAULT_TIMEOUTS.EDITOR_OPEN
   ): Promise<void> {
+    // Extract filename from path
+    const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || filePath;
+
     // Open the file using Salesforce test tools
     await openFile(filePath);
 
@@ -48,13 +50,13 @@ export class EditorUtils {
           const workbench = getWorkbench();
           const editorView = workbench.getEditorView();
           const titles = await editorView.getOpenEditorTitles();
-          return titles.includes(expectedFileName);
+          return titles.includes(fileName);
         } catch {
           return false;
         }
       },
       timeout,
-      `Editor for ${expectedFileName} did not open in time`
+      `Editor for ${fileName} did not open in time`
     );
 
     // Verify file is open
@@ -62,8 +64,8 @@ export class EditorUtils {
     const editorView = workbench.getEditorView();
     const titles = await editorView.getOpenEditorTitles();
 
-    if (!titles.includes(expectedFileName)) {
-      throw new Error(`File ${expectedFileName} is not open in editor`);
+    if (!titles.includes(fileName)) {
+      throw new Error(`File ${fileName} is not open in editor`);
     }
 
     // Allow editor to settle
@@ -134,6 +136,10 @@ export class EditorUtils {
     }
 
     await action.click();
+
+    // Allow VS Code command to dispatch and begin execution
+    // This prevents race conditions where polling starts before the command handler runs
+    await pause(Duration.milliseconds(200));
   }
 
   /**

@@ -14,14 +14,17 @@
  *
  * @example Framework-level usage:
  * ```typescript
- * import { EditorUtils, WebviewUtils, CommandUtils } from '../utils';
+ * import { EditorUtils, WebviewUtils, CommandUtils, getTestAssetPath } from '../utils';
+ *
+ * // Get test file path
+ * const filePath = getTestAssetPath('objects', 'TestObject.object-meta.xml');
  *
  * // Open file and execute command (names provided by test)
- * await EditorUtils.openFileAndWaitForEditor('/path/to/file.xml', 'file.xml');
+ * await EditorUtils.openFileAndWaitForEditor(filePath);
  * await CommandUtils.executeCommandAndWaitForTab('MyApp: Show Visualization', 'My Tab');
  *
- * // Access webview document and find elements (selectors provided by test)
- * const myElements = await WebviewUtils.findElementsInWebview('.my-app-selector');
+ * // Validate webview content (selectors provided by test)
+ * const isVisible = await WebviewUtils.isElementVisibleInWebview('.my-app-selector');
  * await WebviewUtils.clickElementInWebview('.my-button');
  * ```
  */
@@ -31,9 +34,20 @@ import { EditorUtils } from './editor-utils.js';
 import { WebviewUtils } from './webview-utils.js';
 import { CommandUtils } from './command-utils.js';
 import { WaitUtils } from './wait-utils.js';
+import { SettingsUtils } from './settings-utils.js';
 import path from 'path';
 
-export { EditorUtils, WebviewUtils, CommandUtils, WaitUtils };
+export { EditorUtils, WebviewUtils, CommandUtils, WaitUtils, SettingsUtils };
+
+// Export timeout utilities
+export {
+  DEFAULT_TIMEOUTS as TEST_TIMEOUTS,
+  applyTimeout,
+  setSuiteTimeout,
+  setTestTimeout,
+  withTimeout,
+  type TimeoutConfig,
+} from './timeout-utils.js';
 
 // Framework-level constants only (no content assumptions)
 export {
@@ -45,31 +59,27 @@ export {
 } from './constants.js';
 
 /**
- * Helper function to get test asset paths for VS Code platform
- * Returns paths to standard test files (content-agnostic)
+ * Helper function to get test asset file path
+ * Constructs path to test metadata files in the standard test data location
+ *
+ * @param metadataFolder - The metadata folder name (e.g., 'objects', 'flow', 'flexipages')
+ * @param filename - The metadata file name (e.g., 'TestObject.object-meta.xml')
+ * @returns Absolute path to the test file
+ *
+ * @example
+ * ```typescript
+ * const objectPath = getTestAssetPath('objects', 'TestObject.object-meta.xml');
+ * const flowPath = getTestAssetPath('flow', 'TestFlow.flow-meta.xml');
+ * ```
  */
-export function getTestAssetPaths(currentDir: string): {
-  flow: string;
-  object: string;
-  permissionSet: string;
-  flexiPage: string;
-} {
-  // Platform-independent test data location
-  const assetsPath = path.resolve(
-    currentDir,
+export function getTestAssetPath(metadataFolder: string, filename: string): string {
+  // Base path to test data - relative to specs directory
+  const baseTestDataPath = path.resolve(
+    __dirname,
     '../../../test-data/sfdc-proj/force-app/main/default'
   );
 
-  return {
-    flow: path.join(assetsPath, 'flow', 'TestFlow.flow-meta.xml'),
-    object: path.join(assetsPath, 'objects', 'TestObject.object-meta.xml'),
-    permissionSet: path.join(
-      assetsPath,
-      'permissionsets',
-      'TestPermissionSet.permissionset-meta.xml'
-    ),
-    flexiPage: path.join(assetsPath, 'flexipages', 'TestFlexiPage.flexipage-meta.xml'),
-  };
+  return path.join(baseTestDataPath, metadataFolder, filename);
 }
 
 /**

@@ -351,6 +351,30 @@ async function launchVSCode(workspace = '.') {
 }
 
 /**
+ * Compile E2E test specifications
+ */
+async function compileE2ESpecs() {
+  console.log('📦 Compiling E2E test specifications...');
+  
+  const tsconfigPath = 'platforms/e2e/vscode/tsconfig.json';
+  
+  await new Promise((resolve, reject) => {
+    const compile = spawn('npx', ['tsc', '-p', tsconfigPath], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
+    });
+    compile.on('close', (code) => {
+      if (code === 0) {
+        console.log('✅ Test specifications compiled successfully!');
+        resolve();
+      } else {
+        reject(new Error('Test compilation failed'));
+      }
+    });
+  });
+}
+
+/**
  * Run VS Code E2E tests
  */
 async function runE2ETests() {
@@ -382,14 +406,7 @@ async function runE2ETests() {
   });
 
   // Compile test specs
-  console.log('📦 Compiling test specifications...');
-  await new Promise((resolve, reject) => {
-    const compile = spawn('npx', ['tsc', '-p', 'platforms/e2e/vscode/tsconfig.json'], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    compile.on('close', (code) => code === 0 ? resolve() : reject(new Error('Test compilation failed')));
-  });
+  await compileE2ESpecs();
 
   // Run tests
   console.log('🧪 Running tests...');
@@ -398,19 +415,22 @@ async function runE2ETests() {
   // Check if we're running in debug mode
   const isDebugMode = process.execArgv.some(arg => arg.startsWith('--inspect'));
 
+  // Always use mocha config for timeout and other settings
+  const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
+  console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
+  
   const extestArgs = [
     'extest', 'run-tests',
     testFiles,
     '--storage', PATHS.TEST_RESOURCES,
     '-o', settingsPath,
-    '-e', PATHS.INSTALLATION
+    '-e', PATHS.INSTALLATION,
+    '-m', mochaConfigPath
   ];
 
-  // Add debugging flags if in debug mode
+  // Add debugging info if in debug mode
   if (isDebugMode) {
     console.log('🐛 Debug mode detected - configuring for debugging...');
-    const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
-    extestArgs.push('-m', mochaConfigPath);
   }
 
   await new Promise((resolve, reject) => {
@@ -522,6 +542,11 @@ const workflows = {
     await runE2ETests();
   },
 
+  async 'e2e-compile'() {
+    console.log('📦 Compiling E2E test specifications...\n');
+    await compileE2ESpecs();
+  },
+
   async setup() {
     console.log('📦 Setting up platform...\n');
 
@@ -585,11 +610,12 @@ async function main() {
   if (!command || !workflows[command]) {
     console.error('❌ Invalid command');
     console.error('Usage: npm run vs:platform <command>');
-    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e');
+    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e, e2e-compile');
     console.error('');
     console.error('Examples:');
     console.error('  npm run vs:dev                            # Development workflow');
-    console.error('  npm run vs:e2e                            # E2E testing');
+    console.error('  npm run vs:e2e                            # E2E testing (full workflow)');
+    console.error('  npm run vs:e2e:compile                    # Compile E2E test specs only');
     console.error('  npm run vs:platform setup                 # Setup VS Code extension');
     console.error('  npm run vs:sync                           # Sync all plugins');
     console.error('  npm run vs:sync-plugin <plugin1> [plugin2] # Sync specific plugins');

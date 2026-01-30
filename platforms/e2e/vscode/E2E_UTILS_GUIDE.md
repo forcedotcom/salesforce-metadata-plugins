@@ -159,7 +159,6 @@ await WebviewUtils.waitForElementClass('.panel', 'open', 10000);
 // Advanced operations
 const screenshot = await WebviewUtils.takeWebviewScreenshot();
 const result = await WebviewUtils.executeScript('return document.title;');
-const debug = await WebviewUtils.debugWebviewContent();
 ```
 
 ### CommandUtils - VS Code Command Execution
@@ -420,9 +419,25 @@ try {
 
 ### 4. Use Appropriate Timeouts for Different Operations
 
+**Global Test Timeout:**
+All E2E tests have a default 60-second timeout configured in `.mocharc.json`. This is automatically applied by the test runner. Most tests don't need any timeout configuration.
+
+**Per-Test Timeout Overrides:**
+
+```typescript
+import { withTimeout } from '../utils';
+
+it('slow operation', async function () {
+  withTimeout(this).long(); // 120 seconds for this test
+  // ... test implementation
+});
+```
+
+**Operation-Level Timeouts:**
+
 ```typescript
 // ✅ Good: Different timeouts for different VS Code operations
-await EditorUtils.openFileAndWaitForEditor(filePath, fileName, 30000); // File operations
+await EditorUtils.openFileAndWaitForEditor(filePath, 30000); // File operations
 await WebviewUtils.verifyWebviewContent('.app', 10000); // Content loading
 await WaitUtils.waitForElementClickable('.btn', 5000); // UI interactions
 ```
@@ -585,10 +600,6 @@ await WebviewUtils.verifyWebviewContent('.app');
 ### Debug Helpers
 
 ```typescript
-// Debug webview content
-const debug = await WebviewUtils.debugWebviewContent();
-console.log('Webview elements:', debug);
-
 // Take screenshot for visual debugging
 const screenshot = await WebviewUtils.takeWebviewScreenshot();
 console.log('Screenshot captured:', screenshot.length, 'bytes');

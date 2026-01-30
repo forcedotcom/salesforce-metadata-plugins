@@ -198,20 +198,29 @@ import {
   EditorUtils,
   WebviewUtils,
   CommandUtils,
-  getTestAssetPaths,
+  getTestAssetPath,
   cleanupAfterTest,
+  withTimeout,
+  TEST_TIMEOUTS,
 } from '../utils';
 
 describe('My Plugin E2E Tests', function () {
-  this.timeout(120000); // E2E operations need longer timeouts
+  // Default timeout (60s) is set in .mocharc.json
+  // Override only if needed: withTimeout(this).long(); // 120s
 
-  const testAssets = getTestAssetPaths(__dirname);
+  const testFilePath = getTestAssetPath('objects', 'TestObject.object-meta.xml');
 
   afterEach(async () => {
     await cleanupAfterTest();
   });
 
   it('should perform visualization workflow', async () => {
+    // Test implementation
+  });
+
+  it('slow operation requiring more time', async function () {
+    // Override timeout for this specific test
+    withTimeout(this).long(); // 120 seconds
     // Test implementation
   });
 });
@@ -295,8 +304,11 @@ describe('Multi-Type Visualization Tests', () => {
 ### Available Commands
 
 ```bash
-# Complete E2E workflow
+# Complete E2E workflow (build, sync, compile, run)
 npm run vs:e2e
+
+# Compile E2E test specs only (useful for development)
+npm run vs:e2e:compile
 
 # Debug mode with Node.js debugger
 npm run vs:e2e:debug
@@ -307,6 +319,37 @@ npm run vs:e2e:debug-break
 # Clean up generated artifacts
 npm run vs:clean
 ```
+
+### Quick Development Workflow
+
+When actively developing tests, you can use the compile-only command for faster iteration:
+
+```bash
+# 1. Full setup (first time only)
+npm run vs:e2e
+
+# 2. Make changes to test files in platforms/e2e/vscode/specs/*.e2e.ts
+
+# 3. Recompile tests only (much faster - skips build, sync, setup)
+npm run vs:e2e:compile
+
+# 4. Run tests again (will use newly compiled specs)
+npm run vs:e2e
+```
+
+**When to use `vs:e2e:compile`:**
+
+- ✅ You're actively developing/debugging test files
+- ✅ You only changed test code (`.e2e.ts` files)
+- ✅ You want faster feedback during test development
+- ✅ Plugins and extension are already built and synced
+
+**When to use full `vs:e2e`:**
+
+- ✅ First time running tests
+- ✅ After changing plugin code
+- ✅ After pulling latest changes
+- ✅ For CI/CD pipelines
 
 ### Test Execution Process
 
@@ -351,6 +394,77 @@ platforms/e2e/test-data/sfdc-proj/force-app/main/default/
 ├── permissionsets/TestPermissionSet.permissionset-meta.xml  # Permission set
 └── flexipages/TestFlexiPage.flexipage-meta.xml # FlexiPage layout
 ```
+
+---
+
+## Timeout Configuration
+
+### Overview
+
+E2E tests have a default timeout of **60 seconds** configured in `.mocharc.json`. This is sufficient for most E2E operations. Tests can override this timeout when needed using the timeout utilities.
+
+### Default Timeout Values
+
+```typescript
+import { TEST_TIMEOUTS } from '../utils';
+
+TEST_TIMEOUTS.QUICK; // 15 seconds - quick operations
+TEST_TIMEOUTS.STANDARD; // 30 seconds - standard operations
+TEST_TIMEOUTS.EXTENDED; // 60 seconds - default for E2E tests
+TEST_TIMEOUTS.LONG; // 120 seconds - slow operations
+```
+
+### Setting Timeouts
+
+**Most tests don't need explicit timeout configuration** - they inherit the 60s default.
+
+**For slow operations, override in individual tests:**
+
+```typescript
+import { withTimeout } from '../utils';
+
+describe('My Tests', function () {
+  // No timeout needed - uses default 60s
+
+  it('standard test', async () => {
+    // Inherits 60s timeout
+  });
+
+  it('slow operation', async function () {
+    // Override for this test only
+    withTimeout(this).long(); // 120 seconds
+    // ... test implementation
+  });
+
+  it('custom timeout', async function () {
+    // Use custom timeout value
+    withTimeout(this).custom(90000); // 90 seconds
+    // ... test implementation
+  });
+});
+```
+
+**For entire test suites:**
+
+```typescript
+describe('Slow Test Suite', function () {
+  // Set timeout for all tests in this suite
+  withTimeout(this).long(); // 120s for all tests
+
+  it('test 1', async () => { ... });
+  it('test 2', async () => { ... });
+});
+```
+
+### Best Practices
+
+✅ **Use default timeout** - 60s is sufficient for most E2E operations
+✅ **Override only when needed** - Use `withTimeout()` for genuinely slow tests
+✅ **Use constants** - Use `TEST_TIMEOUTS` instead of magic numbers
+✅ **Document why** - Add comments explaining why custom timeouts are needed
+
+❌ **Avoid hardcoded values** - Don't use `this.timeout(120000)` directly
+❌ **Don't set unnecessarily high** - Only increase when tests actually need it
 
 ---
 

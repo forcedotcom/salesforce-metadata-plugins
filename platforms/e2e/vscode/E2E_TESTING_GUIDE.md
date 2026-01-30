@@ -1,52 +1,67 @@
-# E2E Testing Guide for Salesforce Metadata Visualizer
+# E2E Testing Guide for VS Code Platform
+
+## Salesforce Metadata Visualizer
+
+**Version:** 2.0.0 \u2022 **Platform:** VS Code \u2022 **Framework:** Clean, Content-Agnostic Utilities
 
 This guide provides comprehensive documentation for writing, running, and understanding E2E tests for the VS Code platform of the Salesforce Metadata Visualizer.
+
+---
 
 ## Table of Contents
 
 1. [Overview](#overview)
 2. [Setup and Installation](#setup-and-installation)
-3. [Available Utilities](#available-utilities)
+3. [Framework Utilities](#framework-utilities)
 4. [Writing Tests](#writing-tests)
 5. [Running Tests](#running-tests)
 6. [Test Structure](#test-structure)
 7. [Best Practices](#best-practices)
 8. [Troubleshooting](#troubleshooting)
 
+---
+
 ## Overview
 
-The E2E testing framework provides utilities for testing metadata visualization features in VS Code. Tests simulate real user interactions like opening files, launching visualizers, and interacting with webview content.
+The E2E testing framework provides **clean, framework-level utilities** for testing metadata visualization features in VS Code. The utilities are designed to be **content-agnostic** and stop at the VS Code editor and webview iframe document level.
+
+### Key Principles
+
+\u2705 **Framework-Level Only**: Utilities handle VS Code UI and webview access
+\u2705 **No Content Assumptions**: All selectors and names must be provided by tests
+\u2705 **Clean Separation**: Framework utilities vs. application-specific test logic
+\u2705 **Parameter-Driven**: Required parameters ensure explicit test requirements
 
 ### Architecture
 
 ```
-platforms/
-├── e2e/
-│   ├── test-data/             # Shared test metadata files (platform-independent)
-│   │   └── sfdc-proj/
-│   │       └── force-app/main/default/
-│   │           ├── objects/
-│   │           ├── flows/
-│   │           ├── permissionsets/
-│   │           └── flexipages/
-│   └── vscode/                # VS Code platform-specific tests
-│       ├── specs/             # Test files (.e2e.ts)
-│       ├── utils/             # Utility classes and helpers
-│       │   ├── constants.ts   # Shared constants and timeouts
-│       │   ├── editor-utils.ts# File and editor operations
-│       │   ├── webview-utils.ts# Webview interactions
-│       │   ├── visualizer-utils.ts# Visualizer-specific operations
-│       │   ├── wait-utils.ts  # Wait patterns and retry logic
-│       │   └── index.ts       # Main exports and helpers
-│       └── specs-compiled/    # Compiled JavaScript (auto-generated)
-└── user-dir/                  # Generated test environments and artifacts
+platforms/e2e/
+├── test-data/              # Platform-agnostic test metadata (shared)
+│   └── sfdc-proj/
+│       └── force-app/main/default/
+│           ├── objects/     # Object metadata files
+│           ├── flows/       # Flow metadata files
+│           ├── permissionsets/  # Permission Set files
+│           └── flexipages/  # FlexiPage files
+└── vscode/                 # VS Code platform implementation
+    ├── utils/              # Clean framework utilities
+    │   ├── index.ts        # Main exports and helpers
+    │   ├── editor-utils.ts # VS Code editor operations
+    │   ├── webview-utils.ts# VS Code webview interactions
+    │   ├── command-utils.ts# Command execution
+    │   ├── wait-utils.ts   # Wait patterns and retry logic
+    │   └── constants.ts    # Framework constants only
+    ├── specs/              # Test specifications (.e2e.ts)
+    └── specs-compiled/     # Compiled JavaScript (auto-generated)
 ```
+
+---
 
 ## Setup and Installation
 
 ### Prerequisites
 
-- Node.js 18+ (22.x recommended for ExTester compatibility)
+- Node.js >= 18.0.0 (22.x recommended for ExTester compatibility)
 - VS Code Extension installed
 - Chrome browser for Selenium WebDriver
 
@@ -56,206 +71,122 @@ platforms/
 # 1. Build the plugins
 npm run build
 
-# 2. Set up VS Code platform
-npm run vs:platform setup
-
-# 3. Run E2E tests
+# 2. Run complete E2E workflow
 npm run vs:e2e
 ```
 
-## Available Utilities
+### Development Setup
 
-### EditorUtils
+```bash
+# Debug mode with Node.js debugger
+npm run vs:e2e:debug
 
-Handles file operations and VS Code editor interactions.
+# Debug with breakpoint on start
+npm run vs:e2e:debug-break
 
-#### Key Methods:
+# Clean up artifacts and start fresh
+npm run vs:clean && npm run vs:e2e
+```
+
+---
+
+## Framework Utilities
+
+### EditorUtils - VS Code Editor Operations
 
 ```typescript
-import { EditorUtils } from '../utils/index.js';
+import { EditorUtils } from '../utils';
 
-// Open a file and wait for editor to load
-await EditorUtils.openFileAndWaitForEditor(filePath, fileName, timeout);
+// File operations (names required)
+await EditorUtils.openFileAndWaitForEditor(filePath, 'TestObject.object-meta.xml');
+await EditorUtils.openFileViaQuickOpen('TestFlow.flow-meta.xml');
 
-// Check if a specific tab is open
-const isOpen = await EditorUtils.isTabOpen('MyFile.xml');
-
-// Get all open editor tabs
+// Tab management (tab names required)
+const isOpen = await EditorUtils.isTabOpen('Visualization');
 const tabs = await EditorUtils.getOpenEditorTabs();
+await EditorUtils.waitForEditorTab('My Custom Tab', 15000);
+await EditorUtils.switchToTab('TestObject.object-meta.xml');
 
-// Wait for a specific tab to appear
-await EditorUtils.waitForEditorTab('Visualization', timeout);
+// Editor actions (action names required)
+await EditorUtils.clickEditorTitleAction('Show Visualizer', 30000);
 
-// Click editor title action buttons
-await EditorUtils.clickEditorTitleAction('Show Visualizer', timeout);
-
-// Close all editors with cleanup
+// Cleanup
 await EditorUtils.closeAllEditorsWithCleanup();
 ```
 
-### WebviewUtils
-
-Manages webview interactions and content verification.
-
-#### Key Methods:
+### WebviewUtils - VS Code Webview Interactions
 
 ```typescript
-import { WebviewUtils } from '../utils/index.js';
+import { WebviewUtils } from '../utils';
 
-// Wait for visualization tab to appear
-await WebviewUtils.waitForVisualizationTab();
-
-// Verify webview content has loaded
-await WebviewUtils.verifyWebviewContent();
-
-// Access webview body element
-const body = await WebviewUtils.accessWebviewBody();
-
-// Execute code within webview frame
-await WebviewUtils.withWebviewFrame(async () => {
+// Frame management (automatic cleanup)
+const result = await WebviewUtils.withWebviewFrame(async () => {
   // Your webview operations here
+  const driver = VSBrowser.instance.driver;
+  return await driver.findElement({ css: '.my-app-root' });
 });
 
-// Find elements in webview
-const element = await WebviewUtils.findElementInWebview('.my-selector');
+// Content verification (selectors required)
+await WebviewUtils.waitForWebviewTab('Visualization');
+await WebviewUtils.verifyWebviewContent('.app-container');
 
-// Wait for visualization elements to appear
-const elements = await WebviewUtils.waitForVisualizationElements();
+// Element operations (selectors required)
+const element = await WebviewUtils.findElementInWebview('.entity-node');
+const elements = await WebviewUtils.findElementsInWebview('.field-item');
+await WebviewUtils.clickElementInWebview('.interactive-button');
 
-// Wait for clickable elements
-const clickableElements = await WebviewUtils.waitForClickableElements();
+// State checking (parameters required)
+const exists = await WebviewUtils.elementExists('.details-panel');
+await WebviewUtils.waitForElementClass('.sidebar', 'open', 10000);
 
-// Access field details panel
-const panel = await WebviewUtils.accessFieldDetailsPanel();
-
-// Wait for panel to open
-await WebviewUtils.waitForFieldDetailsPanelOpen();
+// Advanced operations
+const screenshot = await WebviewUtils.takeWebviewScreenshot();
+const text = await WebviewUtils.getElementText('.title');
 ```
 
-### VisualizerUtils
-
-Handles visualizer-specific operations and commands.
-
-#### Key Methods:
+### CommandUtils - VS Code Command Execution
 
 ```typescript
-import { VisualizerUtils } from '../utils/index.js';
+import { CommandUtils } from '../utils';
 
-// Launch visualizer via command palette
-await VisualizerUtils.launchVisualizerViaCommandPalette();
+// Execute commands (command names required)
+await CommandUtils.executeCommand('MyApp: Show Visualization');
 
-// Launch visualizer via editor button
-await VisualizerUtils.launchVisualizerViaEditorButton();
-
-// Access the "Show Visualizer" button
-const button = await VisualizerUtils.accessShowVisualizerButton();
-
-// Launch and wait for content to load
-await VisualizerUtils.launchAndWaitForContent('commandPalette');
-
-// Click first visualization element
-await VisualizerUtils.clickFirstVisualizationElement();
-
-// Wait for details panel to open
-await VisualizerUtils.waitForDetailsPanel();
-
-// Check if visualization has loaded
-const isLoaded = await VisualizerUtils.isVisualizationLoaded();
-
-// Get visualization information
-const info = await VisualizerUtils.getVisualizationInfo();
+// Execute and wait for result (both names required)
+await CommandUtils.executeCommandAndWaitForTab('MyApp: Show Visualization', 'Visualization');
 ```
 
-### WaitUtils
-
-Provides common wait patterns and retry logic.
-
-#### Key Methods:
+### WaitUtils - Wait Patterns and Retry Logic
 
 ```typescript
-import { WaitUtils } from '../utils/index.js';
+import { WaitUtils } from '../utils';
 
-// Generic wait with retry
-const result = await WaitUtils.waitWithRetry(
-  async () => await someOperation(),
-  timeout,
-  'Operation failed',
-  retryInterval
-);
+// Generic waiting
+const element = await WaitUtils.waitForElementVisible('.my-element');
+const button = await WaitUtils.waitForElementClickable('.submit-btn');
 
-// Wait for condition to be true
-await WaitUtils.waitForCondition(
-  async () => await element.isDisplayed(),
-  timeout,
-  'Element not visible'
-);
+// Condition waiting
+await WaitUtils.waitForCondition(async () => await someCondition(), 10000, 'Custom error message');
 
-// Wait for element to be visible
-const element = await WaitUtils.waitForElementVisible('.my-selector');
-
-// Wait for element to be clickable
-const button = await WaitUtils.waitForElementClickable('.my-button');
-
-// Simple pause
-await WaitUtils.sleep(2000);
-
-// Dismiss dialogs
+// Utility functions
 await WaitUtils.dismissDialogs(3);
+await WaitUtils.sleep(2000);
 ```
 
-### TestHelpers
-
-Pre-configured workflows for common test scenarios.
-
-#### Key Methods:
+### Helper Functions
 
 ```typescript
-import { TestHelpers } from '../utils/index.js';
+import { getTestAssetPaths, cleanupAfterTest } from '../utils';
 
-// Complete file opening and visualizer launch
-await TestHelpers.openFileAndLaunchVisualizer(
-  filePath,
-  fileName,
-  'commandPalette' // or 'editorButton'
-);
-
-// Cleanup after test
-await TestHelpers.cleanupAfterTest();
-
-// Complete interaction test workflow
-await TestHelpers.completeInteractionTest(filePath, fileName);
-```
-
-### Utility Helpers
-
-#### getTestAssetPaths()
-
-Get paths to test metadata files:
-
-```typescript
-import { getTestAssetPaths } from '../utils/index.js';
-
+// Get test asset paths (platform-agnostic)
 const testAssets = getTestAssetPaths(__dirname);
-// Returns:
-// {
-//   object: '/path/to/TestObject.object-meta.xml',
-//   flow: '/path/to/TestFlow.flow-meta.xml',
-//   permissionSet: '/path/to/TestPermissionSet.permissionset-meta.xml',
-//   flexiPage: '/path/to/TestFlexiPage.flexipage-meta.xml'
-// }
+// Returns: { flow: string, object: string, permissionSet: string, flexiPage: string }
+
+// Cleanup (use in afterEach)
+await cleanupAfterTest();
 ```
 
-#### E2EUtils Object
-
-Convenience object for accessing all utilities:
-
-```typescript
-import { E2EUtils } from '../utils/index.js';
-
-await E2EUtils.Editor.openFileAndWaitForEditor(filePath, fileName);
-await E2EUtils.Visualizer.launchVisualizerViaCommandPalette();
-await E2EUtils.Webview.verifyWebviewContent();
-```
+---
 
 ## Writing Tests
 
@@ -266,21 +197,18 @@ import { expect } from 'chai';
 import {
   EditorUtils,
   WebviewUtils,
-  VisualizerUtils,
-  TestHelpers,
+  CommandUtils,
   getTestAssetPaths,
-} from '../utils/index.js';
+  cleanupAfterTest,
+} from '../utils';
 
-describe('My Visualizer Feature Tests', function () {
-  // Increased timeout for E2E operations
-  this.timeout(120000);
+describe('My Plugin E2E Tests', function () {
+  this.timeout(120000); // E2E operations need longer timeouts
 
-  // Get test asset paths
   const testAssets = getTestAssetPaths(__dirname);
 
   afterEach(async () => {
-    // Cleanup after each test
-    await TestHelpers.cleanupAfterTest();
+    await cleanupAfterTest();
   });
 
   it('should perform visualization workflow', async () => {
@@ -292,85 +220,109 @@ describe('My Visualizer Feature Tests', function () {
 ### Complete Test Example
 
 ```typescript
-it('should open file and launch visualizer via command palette', async () => {
-  // 1. Open test file
-  const testFilePath = testAssets.object;
-  const testFileName = 'TestObject.object-meta.xml';
+it('should open file and launch visualizer', async () => {
+  // 1. Open test file (framework level - no assumptions)
+  await EditorUtils.openFileAndWaitForEditor(testAssets.object, 'TestObject.object-meta.xml');
 
-  await EditorUtils.openFileAndWaitForEditor(testFilePath, testFileName);
+  // 2. Verify file is open (tab name provided)
+  const isOpen = await EditorUtils.isTabOpen('TestObject.object-meta.xml');
+  expect(isOpen).to.equal(true);
 
-  // 2. Verify file is open
-  const isOpen = await EditorUtils.isTabOpen(testFileName);
-  expect(isOpen).to.equal(true, `File ${testFileName} should be open`);
+  // 3. Execute command (command name provided by test)
+  await CommandUtils.executeCommandAndWaitForTab(
+    'Metadata Visualizer: Show Visualization',
+    'Visualization'
+  );
 
-  // 3. Launch visualizer
-  await VisualizerUtils.launchVisualizerViaCommandPalette();
+  // 4. Verify webview content (selector provided by test)
+  await WebviewUtils.verifyWebviewContent('.metadata-visualizer-app');
 
-  // 4. Verify visualization tab appears
-  await WebviewUtils.waitForVisualizationTab();
-  const openTabs = await EditorUtils.getOpenEditorTabs();
-  expect(openTabs).to.include('Visualization');
+  // 5. Test interactions (selectors provided by test)
+  const elements = await WebviewUtils.findElementsInWebview('.entity-node');
+  expect(elements.length).to.be.greaterThan(0);
 
-  // 5. Verify webview content loads
-  await WebviewUtils.verifyWebviewContent();
-  await WebviewUtils.waitForVisualizationElements();
-
-  // 6. Test interaction
-  await VisualizerUtils.clickFirstVisualizationElement();
-  await VisualizerUtils.waitForDetailsPanel();
-
-  console.log('✅ Test completed successfully');
+  await WebviewUtils.clickElementInWebview('.entity-node:first-child');
+  await WebviewUtils.waitForElementClass('.details-panel', 'open');
 });
 ```
 
-### Using Helper Methods
+### Testing Different Metadata Types
 
 ```typescript
-it('should complete interaction workflow using helpers', async () => {
-  // Use pre-configured helper for common workflow
-  await TestHelpers.completeInteractionTest(testAssets.object, 'TestObject.object-meta.xml');
+describe('Multi-Type Visualization Tests', () => {
+  const testAssets = getTestAssetPaths(__dirname);
 
-  // Verify final state
-  const info = await VisualizerUtils.getVisualizationInfo();
-  expect(info.hasVisualizationContent).to.equal(true);
-  expect(info.hasClickableElements).to.equal(true);
+  const testCases = [
+    {
+      file: testAssets.flow,
+      name: 'TestFlow.flow-meta.xml',
+      expectedElements: '.flow-element',
+    },
+    {
+      file: testAssets.object,
+      name: 'TestObject.object-meta.xml',
+      expectedElements: '.field-node',
+    },
+    {
+      file: testAssets.permissionSet,
+      name: 'TestPermissionSet.permissionset-meta.xml',
+      expectedElements: '.permission-item',
+    },
+  ];
+
+  testCases.forEach(({ file, name, expectedElements }) => {
+    it(`should visualize ${name}`, async () => {
+      await EditorUtils.openFileAndWaitForEditor(file, name);
+
+      await CommandUtils.executeCommandAndWaitForTab(
+        'Metadata Visualizer: Show Visualization',
+        'Visualization'
+      );
+
+      await WebviewUtils.verifyWebviewContent('.metadata-visualizer-app');
+
+      const elements = await WebviewUtils.findElementsInWebview(expectedElements);
+      expect(elements.length).to.be.greaterThan(0);
+    });
+  });
 });
 ```
+
+---
 
 ## Running Tests
 
-### Available npm Scripts
+### Available Commands
 
 ```bash
-# Run all E2E tests
+# Complete E2E workflow
 npm run vs:e2e
 
-# Clean up generated files
+# Debug mode with Node.js debugger
+npm run vs:e2e:debug
+
+# Debug with breakpoint on start
+npm run vs:e2e:debug-break
+
+# Clean up generated artifacts
 npm run vs:clean
-
-# Set up VS Code platform (first time only)
-npm run vs:platform setup
-
-# Sync plugins during development
-npm run vs:sync
-
-# Development workflow with auto-sync
-npm run vs:dev
 ```
 
 ### Test Execution Process
 
-1. **Build plugins**: `npm run build`
-2. **Sync plugins**: Copies plugins to VS Code extension
-3. **Setup E2E tools**: Downloads VS Code and ChromeDriver
-4. **Compile tests**: TypeScript → JavaScript
-5. **Run tests**: Execute with Selenium WebDriver
+1. **Build plugins**: Compiles plugin TypeScript and React components
+2. **Setup E2E environment**: Configures VS Code and test tools
+3. **Compile tests**: TypeScript test files → JavaScript
+4. **Run tests**: Execute with Selenium WebDriver in VS Code
+5. **Generate reports**: Test results and failure screenshots
 
 ### Test Output
 
-- **Console logs**: Real-time test progress and debugging
+- **Console logs**: Real-time test progress and debugging info
 - **Screenshots**: Failure screenshots in `platforms/user-dir/test-resources/screenshots/`
-- **Test results**: Pass/fail status with detailed error messages
+- **Test results**: Detailed pass/fail status with error messages
+
+---
 
 ## Test Structure
 
@@ -378,188 +330,209 @@ npm run vs:dev
 
 ```
 platforms/e2e/vscode/specs/
-├── object-viz-test.e2e.ts     # Object metadata tests
-├── flow-viz-test.e2e.ts       # Flow metadata tests (future)
-└── common-test.e2e.ts         # Shared functionality tests
+├── *.e2e.ts                   # Test specification files
+└── specs-compiled/            # Auto-generated JavaScript files
 ```
 
 ### Naming Conventions
 
-- Test files: `*.e2e.ts`
-- Test suites: `describe('Feature Name E2E Tests', ...)`
-- Test cases: `it('should perform specific action', ...)`
+- **Test files**: `*.e2e.ts`
+- **Test suites**: `describe('Feature Name E2E Tests', ...)`
+- **Test cases**: `it('should perform specific action', ...)`
 
 ### Test Data
 
-Test metadata files are located in the platform-independent directory:
+Platform-agnostic test metadata files:
 
 ```
 platforms/e2e/test-data/sfdc-proj/force-app/main/default/
-├── objects/TestObject.object-meta.xml
-├── flows/TestFlow.flow-meta.xml
-├── permissionsets/TestPermissionSet.permissionset-meta.xml
-└── flexipages/TestFlexiPage.flexipage-meta.xml
+├── objects/TestObject.object-meta.xml          # Object with fields, relationships
+├── flows/TestFlow.flow-meta.xml                # Flow with decisions, assignments
+├── permissionsets/TestPermissionSet.permissionset-meta.xml  # Permission set
+└── flexipages/TestFlexiPage.flexipage-meta.xml # FlexiPage layout
 ```
 
-**Note**: Test data is shared across all platforms (VS Code, web, Slack) and located outside platform-specific directories to enable reuse.
+---
 
 ## Best Practices
 
-### 1. Use Appropriate Timeouts
+### 1. Framework-Level Testing
 
 ```typescript
-// Use specific timeouts for different operations
-await EditorUtils.openFileAndWaitForEditor(filePath, fileName, 30000); // File operations need longer timeout
-await WebviewUtils.waitForVisualizationElements(10000); // Content loading
-await WaitUtils.waitForElementClickable('.button', 5000); // UI interactions
+// \u2705 Good: Framework-level with required parameters
+await EditorUtils.openFileAndWaitForEditor(filePath, 'MyFile.xml');
+await WebviewUtils.verifyWebviewContent('.my-app-root');
+await CommandUtils.executeCommand('My Plugin: Show Visualization');
+
+// \u274c Avoid: Making assumptions about content
+// Utilities don't know about specific selectors or commands
 ```
 
-### 2. Handle Cleanup Properly
+### 2. Proper Error Handling
+
+```typescript
+// \u2705 Good: Handle potential failures
+try {
+  await WebviewUtils.clickElementInWebview('.primary-button');
+} catch (error) {
+  // Fallback strategy or detailed error reporting
+  console.log('Primary button not found, trying alternative');
+  await WebviewUtils.clickElementInWebview('.alternative-button');
+}
+```
+
+### 3. Use Appropriate Timeouts
+
+```typescript
+// \u2705 Good: Different timeouts for different operations
+await EditorUtils.openFileAndWaitForEditor(filePath, fileName, 30000); // File operations
+await WebviewUtils.verifyWebviewContent('.app', 10000); // Content loading
+await WaitUtils.waitForElementClickable('.btn', 5000); // UI interactions
+```
+
+### 4. Comprehensive Cleanup
 
 ```typescript
 afterEach(async () => {
-  // Always cleanup after each test
-  await TestHelpers.cleanupAfterTest();
+  // Always cleanup to prevent test interference
+  await cleanupAfterTest();
 });
 ```
 
-### 3. Use Descriptive Test Names
+### 5. Descriptive Test Names
 
 ```typescript
-// Good
-it('should open object metadata file and display entity relationship diagram');
+// \u2705 Good: Clear, specific test names
+it('should open object metadata and display entity relationship diagram');
+it('should click field node and show field details panel');
 
-// Bad
+// \u274c Avoid: Vague test names
 it('should work');
+it('should test visualization');
 ```
 
-### 4. Verify State at Each Step
-
-```typescript
-// Verify each operation succeeds before proceeding
-await EditorUtils.openFileAndWaitForEditor(filePath, fileName);
-const isOpen = await EditorUtils.isTabOpen(fileName);
-expect(isOpen).to.equal(true, 'File should be open before launching visualizer');
-```
-
-### 5. Use Helper Methods for Common Workflows
-
-```typescript
-// Use helpers for repetitive operations
-await TestHelpers.openFileAndLaunchVisualizer(filePath, fileName);
-
-// Instead of repeating the same steps in every test
-```
-
-### 6. Test Different Launch Methods
-
-```typescript
-// Test both command palette and button approaches
-it('should launch via command palette', async () => {
-  await VisualizerUtils.launchVisualizerViaCommandPalette();
-});
-
-it('should launch via editor button', async () => {
-  await VisualizerUtils.launchVisualizerViaEditorButton();
-});
-```
+---
 
 ## Troubleshooting
 
 ### Common Issues
 
-#### 1. Chrome/ChromeDriver Problems
+#### 1. Element Not Found Errors
+
+```typescript
+// \u2705 Solution: Use proper wait conditions
+await WaitUtils.waitForElementVisible('.my-element');
+const element = await WebviewUtils.findElementInWebview('.my-element');
+
+// \u274c Problem: Immediate access without waiting
+const element = await WebviewUtils.findElementInWebview('.my-element'); // May fail
+```
+
+#### 2. Webview Frame Issues
+
+```typescript
+// \u2705 Solution: Always use withWebviewFrame for webview operations
+const result = await WebviewUtils.withWebviewFrame(async () => {
+  // All webview operations here
+  return await driver.findElement({ css: '.content' });
+});
+
+// \u274c Problem: Manual frame management (error-prone)
+```
+
+#### 3. Timing Issues
+
+```typescript
+// \u2705 Solution: Strategic waits between operations
+await CommandUtils.executeCommand('Show Visualization');
+await WebviewUtils.waitForWebviewTab('Visualization'); // Wait for tab
+await WebviewUtils.verifyWebviewContent('.app'); // Wait for content
+
+// \u274c Problem: No waits between operations
+```
+
+#### 4. Chrome/ChromeDriver Problems
 
 ```bash
-# Error: Chrome instance exited
-# Solution: Set Chrome path explicitly
+# \u2705 Solution: Set Chrome path explicitly if needed
 export CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 npm run vs:e2e
 ```
 
-#### 2. Element Not Found Errors
-
-```typescript
-// Use proper wait conditions
-await WaitUtils.waitForElementVisible('.my-element');
-// Instead of immediate element access
-```
-
-#### 3. Webview Frame Issues
-
-```typescript
-// Always use webview frame wrapper
-await WebviewUtils.withWebviewFrame(async () => {
-  // Your webview operations here
-});
-```
-
-#### 4. Timing Issues
-
-```typescript
-// Add appropriate waits between operations
-await VisualizerUtils.launchVisualizerViaCommandPalette();
-await WebviewUtils.waitForVisualizationTab(); // Wait for tab
-await WebviewUtils.verifyWebviewContent(); // Wait for content
-```
-
 ### Debugging Tips
 
-1. **Check console output**: Look for error messages and operation logs
-2. **Review screenshots**: Check failure screenshots in test-resources/screenshots/
-3. **Add console.log statements**: Debug intermediate states
-4. **Use longer timeouts**: Increase timeouts if operations are slow
-5. **Verify file paths**: Ensure test data files exist and paths are correct
+1. **Check console output** for detailed error messages
+2. **Review failure screenshots** in `test-resources/screenshots/`
+3. **Use debug mode** with breakpoints: `npm run vs:e2e:debug-break`
+4. **Add logging** to understand test flow
+5. **Verify file paths** using `getTestAssetPaths()`
 
-### Environment Setup
+### Environment Issues
 
-#### Node.js Version
+#### Node.js Version Compatibility
 
-- **Recommended**: Node.js 22.x (latest supported by ExTester)
+- **Recommended**: Node.js 22.x (ExTester compatibility)
 - **Minimum**: Node.js 18.x
-- **Warning**: Node.js 24.x works but shows compatibility warnings
+- **Note**: Node.js 24.x works but may show warnings
 
-#### VS Code Extension
+#### VS Code Extension Requirements
 
-- Extension must be installed before running tests
-- Use `npm run vs:platform setup` to ensure proper installation
+- Extension must be installed and active
+- Use platform scripts to ensure proper setup
 - Extension ID: `salesforce.salesforce-metadata-visualizer-vscode-1.0.0`
+
+---
 
 ## Advanced Usage
 
 ### Custom Wait Conditions
 
 ```typescript
-// Wait for specific application state
+// Wait for complex application state
 await WaitUtils.waitForCondition(
   async () => {
-    const info = await VisualizerUtils.getVisualizationInfo();
-    return info.elementCount > 0 && info.hasClickableElements;
+    const hasContent = await WebviewUtils.elementExists('.visualization-content');
+    const hasElements = await WebviewUtils.elementExists('.interactive-elements');
+    return hasContent && hasElements;
   },
   15000,
-  'Visualization should be fully loaded with clickable elements'
+  'Visualization not fully loaded'
 );
 ```
 
-### Webview DOM Inspection
+### Webview JavaScript Execution
 
 ```typescript
-// Execute custom JavaScript in webview
-const elementCount = await WebviewUtils.withWebviewFrame(async () => {
-  const driver = VSBrowser.instance.driver;
-  return await driver.executeScript('return document.querySelectorAll(".entity").length;');
-});
+// Execute custom JavaScript in webview context
+const elementCount = await WebviewUtils.executeScript(
+  'return document.querySelectorAll(".entity").length;'
+);
+
+const customData = await WebviewUtils.executeScript(`
+  return Array.from(document.querySelectorAll('.field'))
+    .map(el => ({ id: el.id, text: el.textContent }));
+`);
 ```
 
-### Error Handling
+### Error Recovery Patterns
 
 ```typescript
-try {
-  await VisualizerUtils.launchVisualizerViaEditorButton();
-} catch (error) {
-  console.log('Editor button failed, trying command palette');
-  await VisualizerUtils.launchVisualizerViaCommandPalette();
+// Implement retry logic for flaky operations
+async function reliableVisualizationLaunch(retries = 3) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      await CommandUtils.executeCommandAndWaitForTab(
+        'Metadata Visualizer: Show Visualization',
+        'Visualization'
+      );
+      return; // Success
+    } catch (error) {
+      if (i === retries - 1) throw error; // Last attempt failed
+      console.log(`Attempt ${i + 1} failed, retrying...`);
+      await WaitUtils.sleep(2000);
+    }
+  }
 }
 ```
 
-This guide provides everything needed to write, run, and debug E2E tests for the Salesforce Metadata Visualizer VS Code platform. Follow the patterns and best practices outlined here for reliable and maintainable tests.
+This guide provides everything needed to write reliable, maintainable E2E tests for the Salesforce Metadata Visualizer VS Code platform using the clean, framework-level utilities.

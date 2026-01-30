@@ -1,17 +1,22 @@
 # E2E Testing Utilities Developer Guide - VS Code Platform
 
-This comprehensive guide covers the shared E2E testing utilities for Salesforce Metadata Plugins VS Code platform, providing reusable components to streamline test development and reduce code duplication.
+**Version:** 2.0.0 \u2022 **Platform:** VS Code \u2022 **Framework:** Clean, Content-Agnostic Utilities
+
+This comprehensive guide covers the clean framework-level E2E testing utilities for the Salesforce Metadata Plugins VS Code platform, designed with zero content assumptions and maximum reusability.
+
+---
 
 ## 📚 Table of Contents
 
 - [Quick Start](#quick-start)
-- [Architecture Overview](#architecture-overview)
+- [Architecture Philosophy](#architecture-philosophy)
 - [Core Utilities](#core-utilities)
 - [Usage Examples](#usage-examples)
 - [Best Practices](#best-practices)
 - [Advanced Patterns](#advanced-patterns)
-- [Migration Guide](#migration-guide)
 - [Troubleshooting](#troubleshooting)
+
+---
 
 ## 🚀 Quick Start
 
@@ -22,510 +27,610 @@ The E2E utilities are available in the VS Code platform directory at `platforms/
 ### Basic Usage
 
 ```typescript
-// Import utilities in your VS Code E2E test file
+// Import clean framework utilities
 import {
   EditorUtils,
   WebviewUtils,
-  VisualizerUtils,
-  TestHelpers,
+  CommandUtils,
+  WaitUtils,
   getTestAssetPaths,
-} from '../utils/index.js';
+  cleanupAfterTest,
+} from '../utils';
 
 describe('My Plugin E2E Tests', () => {
   const testAssets = getTestAssetPaths(__dirname);
 
   afterEach(async () => {
-    await TestHelpers.cleanupAfterTest();
+    await cleanupAfterTest();
   });
 
   it('should open file and launch visualizer', async () => {
-    // Open file
+    // Open file (framework level - file names required)
     await EditorUtils.openFileAndWaitForEditor(testAssets.object, 'TestObject.object-meta.xml');
 
-    // Launch visualizer
-    await VisualizerUtils.launchVisualizerViaCommandPalette();
+    // Execute command (command names required)
+    await CommandUtils.executeCommandAndWaitForTab('MyApp: Show Visualization', 'Visualization');
 
-    // Verify content
-    await WebviewUtils.verifyWebviewContent();
+    // Verify content (selectors required)
+    await WebviewUtils.verifyWebviewContent('.my-app-root');
   });
 });
 ```
 
-## 🏗️ Architecture Overview
+---
 
-### Platform-Specific Structure
+## 🏗️ Architecture Philosophy
+
+### Clean Framework Design
+
+The utilities follow a **clean, framework-level approach**:
+
+\u2705 **Framework-Level Only**: Stop at VS Code UI and webview iframe document
+\u2705 **Zero Content Assumptions**: No hardcoded selectors, commands, or names
+\u2705 **Parameter-Driven**: All content-specific values must be provided by tests
+\u2705 **Clean Separation**: Framework utilities vs. application test logic
+
+### Directory Structure
 
 ```
 platforms/e2e/vscode/
-├── utils/                    # VS Code E2E utilities
-│   ├── index.ts              # Main exports and convenience helpers
-│   ├── constants.ts          # VS Code-specific timeouts and selectors
-│   ├── wait-utils.ts         # Common wait patterns
+├── utils/                    # Clean framework utilities
+│   ├── index.ts              # Main exports and helper functions
+│   ├── constants.ts          # Framework constants only
 │   ├── editor-utils.ts       # VS Code editor operations
 │   ├── webview-utils.ts      # VS Code webview interactions
-│   └── visualizer-utils.ts   # VS Code visualizer operations
-├── specs/                    # VS Code E2E test files
-├── test-data/               # Platform-agnostic test assets
-└── E2E_UTILS_GUIDE.md       # This guide
+│   ├── command-utils.ts      # Command execution
+│   └── wait-utils.ts         # Wait patterns and retry logic
+├── specs/                    # Test specification files
+└── test-data/               # Platform-agnostic test assets (shared)
 ```
 
 ### Design Principles
 
-1. **🎯 Platform-Specific**: Optimized for VS Code extension testing
-2. **🔧 Utility-First**: Each class focuses on a specific VS Code domain
-3. **🛡️ Robust Error Handling**: Comprehensive timeout and retry logic
-4. **📖 Clear Documentation**: Every method has examples and JSDoc
-5. **🔄 Reusable Patterns**: Common workflows encapsulated as helpers
-6. **⚡ Performance Optimized**: Efficient wait strategies and batched operations
+1. **🎯 Content-Agnostic**: Make zero assumptions about webview content or React apps
+2. **🔧 Parameter-Required**: All selectors, command names, and tab names must be provided
+3. **🛡️ Robust Error Handling**: Clear error messages when parameters are missing
+4. **📖 Explicit Documentation**: Every method requires explicit parameters
+5. **🔄 Clean Abstractions**: Framework utilities handle only VS Code concerns
+6. **⚡ Performance Optimized**: Efficient wait strategies and minimal overhead
+
+---
 
 ## 🛠️ Core Utilities
 
-### EditorUtils
+### EditorUtils - VS Code Editor Operations
 
 Handles VS Code editor operations, tab management, and editor actions.
 
 ```typescript
-// Open file and wait for VS Code editor
-await EditorUtils.openFileAndWaitForEditor(filePath, fileName);
+// File operations (file names required)
+await EditorUtils.openFileAndWaitForEditor('/path/to/file.xml', 'file.xml');
+await EditorUtils.openFileViaQuickOpen('TestObject.object-meta.xml');
 
-// Check if tab is open in VS Code
+// Tab management (tab names required)
 const isOpen = await EditorUtils.isTabOpen('MyFile.xml');
-
-// Click VS Code editor action button
-await EditorUtils.clickEditorTitleAction('Show Visualizer');
-
-// Get all open tabs in VS Code
 const tabs = await EditorUtils.getOpenEditorTabs();
+await EditorUtils.waitForEditorTab('Visualization', 15000);
+await EditorUtils.switchToTab('TestObject.object-meta.xml');
+const activeTab = await EditorUtils.getActiveTab();
 
-// Close all editors with cleanup
+// Editor actions (action names required)
+await EditorUtils.clickEditorTitleAction('Show Visualizer', 30000);
+
+// Editor state
+await EditorUtils.waitForEditorReady('TestFlow.flow-meta.xml');
+
+// Cleanup
+await EditorUtils.closeEditorTab('Visualization');
 await EditorUtils.closeAllEditorsWithCleanup();
 ```
 
-### WebviewUtils
+### WebviewUtils - VS Code Webview Interactions
 
 Manages VS Code webview interactions and content verification.
 
 ```typescript
-// Wait for VS Code visualization tab
-await WebviewUtils.waitForVisualizationTab();
-
-// Verify VS Code webview content loaded
-await WebviewUtils.verifyWebviewContent();
-
-// Execute within VS Code webview frame
+// Frame management (automatic cleanup)
 const result = await WebviewUtils.withWebviewFrame(async () => {
+  // All webview operations here - framework handles frame switching
   const driver = VSBrowser.instance.driver;
-  return await driver.findElement({ css: '.my-element' });
+  return await driver.findElement({ css: '.my-selector' });
 });
 
-// Access VS Code webview body
-const body = await WebviewUtils.accessWebviewBody();
+// Tab and content verification (names/selectors required)
+await WebviewUtils.waitForWebviewTab('Visualization');
+await WebviewUtils.verifyWebviewContent('.app-container');
 
-// Find elements in VS Code webview
-const buttons = await WebviewUtils.findElementsInWebview('.btn');
+// Element access (selectors required)
+const body = await WebviewUtils.accessWebviewDocument();
+const element = await WebviewUtils.findElementInWebview('.my-element');
+const elements = await WebviewUtils.findElementsInWebview('.item');
+const multipleElements = await WebviewUtils.waitForElements(['.btn', '.panel']);
+
+// Interactions (selectors required)
+await WebviewUtils.clickElementInWebview('.interactive-element');
+const text = await WebviewUtils.getElementText('.title');
+await WebviewUtils.scrollToElement('.target-element');
+
+// State checking (selectors required)
+const exists = await WebviewUtils.elementExists('.optional-element');
+await WebviewUtils.waitForElementClass('.panel', 'open', 10000);
+
+// Advanced operations
+const screenshot = await WebviewUtils.takeWebviewScreenshot();
+const result = await WebviewUtils.executeScript('return document.title;');
+const debug = await WebviewUtils.debugWebviewContent();
 ```
 
-### VisualizerUtils
+### CommandUtils - VS Code Command Execution
 
-Provides VS Code visualizer-specific operations and commands.
+Provides VS Code command execution utilities.
 
 ```typescript
-// Launch via VS Code command palette
-await VisualizerUtils.launchVisualizerViaCommandPalette();
+// Command execution (command names required)
+await CommandUtils.executeCommand('MyApp: Show Visualization');
 
-// Launch via VS Code editor button
-await VisualizerUtils.launchVisualizerViaEditorButton();
-
-// Complete launch and content verification
-await VisualizerUtils.launchAndWaitForContent('commandPalette');
-
-// Click first visualization element
-await VisualizerUtils.clickFirstVisualizationElement();
-
-// Wait for VS Code details panel to open
-await VisualizerUtils.waitForDetailsPanel();
-
-// Get visualization info
-const info = await VisualizerUtils.getVisualizationInfo();
-console.log('Element count:', info.elementCount);
+// Execute and wait for result (both names required)
+await CommandUtils.executeCommandAndWaitForTab(
+  'MyApp: Show Visualization',
+  'Visualization',
+  10000, // command timeout
+  15000 // tab timeout
+);
 ```
 
-### WaitUtils
+### WaitUtils - Wait Patterns and Retry Logic
 
-Common wait patterns with robust retry logic for VS Code environments.
+Common wait and retry patterns for E2E tests.
 
 ```typescript
-// Generic wait with retry
+// Generic waiting with custom conditions
 const element = await WaitUtils.waitWithRetry(
   async () => driver.findElement({ css: '.my-element' }),
   10000,
   'Element not found'
 );
 
-// Wait for condition in VS Code
+// Boolean condition waiting
 await WaitUtils.waitForCondition(
   async () => await element.isDisplayed(),
   5000,
   'Element not visible'
 );
 
-// Dismiss VS Code dialogs
-await WaitUtils.dismissDialogs(3, 200);
+// Element-specific waiting
+const visibleElement = await WaitUtils.waitForElementVisible('.selector');
+const clickableElement = await WaitUtils.waitForElementClickable('.button');
+const elements = await WaitUtils.waitForElements(['.item1', '.item2']);
 
-// Wait for VS Code element to be clickable
-const button = await WaitUtils.waitForElementClickable('.submit-btn');
+// Disappearance waiting
+await WaitUtils.waitForElementToDisappear('.loading-spinner');
+
+// Retry with backoff
+const result = await WaitUtils.retryWithBackoff(
+  async () => await someFlakeyOperation(),
+  3, // max retries
+  1000 // initial delay
+);
+
+// Utility functions
+await WaitUtils.dismissDialogs(3, 200);
+await WaitUtils.sleep(2000);
 ```
+
+### Helper Functions
+
+```typescript
+// Test asset path management (platform-agnostic)
+const testAssets = getTestAssetPaths(__dirname);
+// Returns: {
+//   flow: string,           // TestFlow.flow-meta.xml
+//   object: string,         // TestObject.object-meta.xml
+//   permissionSet: string,  // TestPermissionSet.permissionset-meta.xml
+//   flexiPage: string       // TestFlexiPage.flexipage-meta.xml
+// }
+
+// Framework-level cleanup
+await cleanupAfterTest(); // Dismisses dialogs and closes editors
+```
+
+---
 
 ## 📖 Usage Examples
 
-### Example 1: Basic VS Code File Opening and Visualization
+### Example 1: Basic File Opening and Visualization
 
 ```typescript
-describe('VS Code Basic Visualization Tests', () => {
+describe('Basic Visualization Tests', () => {
   const testAssets = getTestAssetPaths(__dirname);
 
-  it('should open flow file and show visualization in VS Code', async () => {
-    // Open flow file in VS Code
+  it('should open object file and show visualization', async () => {
+    // Framework level: Open file (names required)
+    await EditorUtils.openFileAndWaitForEditor(testAssets.object, 'TestObject.object-meta.xml');
+
+    // Framework level: Execute command (command name required)
+    await CommandUtils.executeCommandAndWaitForTab(
+      'Metadata Visualizer: Show Visualization',
+      'Visualization'
+    );
+
+    // Framework level: Verify webview content (selector required)
+    await WebviewUtils.verifyWebviewContent('.metadata-visualizer-app');
+
+    // Application level: Check for specific elements (selectors required)
+    const entities = await WebviewUtils.findElementsInWebview('.entity-node');
+    expect(entities.length).to.be.greaterThan(0);
+  });
+});
+```
+
+### Example 2: Interactive Testing with Detailed Verification
+
+```typescript
+describe('Interactive Visualization Tests', () => {
+  const testAssets = getTestAssetPaths(__dirname);
+
+  it('should click entity and open details panel', async () => {
+    // Setup: Open file and launch visualizer
     await EditorUtils.openFileAndWaitForEditor(testAssets.flow, 'TestFlow.flow-meta.xml');
 
-    // Launch visualizer in VS Code
-    await VisualizerUtils.launchVisualizerViaCommandPalette();
+    await CommandUtils.executeCommand('Flow Visualizer: Show Diagram');
+    await WebviewUtils.waitForWebviewTab('Flow Visualization');
 
-    // Verify visualization loaded in VS Code webview
-    await WebviewUtils.verifyWebviewContent();
-    const elements = await WebviewUtils.waitForVisualizationElements();
+    // Verify content loaded (selector required)
+    await WebviewUtils.verifyWebviewContent('.flow-diagram-container');
 
-    expect(elements.length).to.be.greaterThan(0);
+    // Test interaction (selectors required)
+    await WebviewUtils.clickElementInWebview('.flow-element:first-child');
+
+    // Verify response (selectors required)
+    await WebviewUtils.waitForElementClass('.details-panel', 'open');
+
+    const panelTitle = await WebviewUtils.getElementText('.panel-header .title');
+    expect(panelTitle).to.not.be.empty;
   });
 });
 ```
 
-### Example 2: VS Code Interactive Testing with Panel Verification
+### Example 3: Multi-Platform Test Pattern
 
 ```typescript
-describe('VS Code Interactive Visualization Tests', () => {
-  const testAssets = getTestAssetPaths(__dirname);
-
-  it('should click element and open details panel in VS Code', async () => {
-    // Use complete VS Code workflow helper
-    await TestHelpers.openFileAndLaunchVisualizer(
-      testAssets.object,
-      'TestObject.object-meta.xml',
-      'editorButton'
-    );
-
-    // Interact with visualization in VS Code
-    await VisualizerUtils.clickFirstVisualizationElement();
-
-    // Verify VS Code panel opens
-    await VisualizerUtils.waitForDetailsPanel();
-
-    const panel = await WebviewUtils.accessFieldDetailsPanel();
-    const classes = await panel.getAttribute('class');
-    expect(classes).to.include('open');
-  });
-});
-```
-
-### Example 3: VS Code-Specific Editor Actions
-
-```typescript
-describe('VS Code Editor Action Tests', () => {
-  it('should access VS Code editor actions', async () => {
-    // Setup file in VS Code
-    await EditorUtils.openFileAndWaitForEditor(
-      testAssets.permissionSet,
-      'TestPermissionSet.permissionset-meta.xml'
-    );
-
-    // Access VS Code-specific "Show Visualizer" button
-    const button = await VisualizerUtils.accessShowVisualizerButton();
-    await button.click();
-
-    // Verify VS Code visualization tab opens
-    await WebviewUtils.waitForVisualizationTab();
-
-    const tabs = await EditorUtils.getOpenEditorTabs();
-    expect(tabs).to.include('Visualization');
-  });
-});
-```
-
-### Example 4: VS Code Platform Path Helpers
-
-```typescript
-describe('VS Code Platform Path Tests', () => {
+describe('Cross-Metadata Type Tests', () => {
   const testAssets = getTestAssetPaths(__dirname);
 
   const testCases = [
-    { file: testAssets.flow, name: 'TestFlow.flow-meta.xml', type: 'Flow' },
-    { file: testAssets.object, name: 'TestObject.object-meta.xml', type: 'Object' },
-    { file: testAssets.flexiPage, name: 'TestFlexiPage.flexipage-meta.xml', type: 'FlexiPage' },
+    {
+      file: testAssets.object,
+      name: 'TestObject.object-meta.xml',
+      command: 'Object Visualizer: Show ERD',
+      tabName: 'Object ERD',
+      contentSelector: '.erd-container',
+      elementSelector: '.entity-box',
+    },
+    {
+      file: testAssets.flow,
+      name: 'TestFlow.flow-meta.xml',
+      command: 'Flow Visualizer: Show Diagram',
+      tabName: 'Flow Diagram',
+      contentSelector: '.flow-container',
+      elementSelector: '.flow-node',
+    },
   ];
 
-  testCases.forEach(({ file, name, type }) => {
-    it(`should visualize ${type} metadata in VS Code`, async () => {
+  testCases.forEach(({ file, name, command, tabName, contentSelector, elementSelector }) => {
+    it(`should visualize ${name}`, async () => {
+      // Framework operations (parameters required)
       await EditorUtils.openFileAndWaitForEditor(file, name);
-      await VisualizerUtils.launchAndWaitForContent('commandPalette');
+      await CommandUtils.executeCommandAndWaitForTab(command, tabName);
+      await WebviewUtils.verifyWebviewContent(contentSelector);
 
-      const info = await VisualizerUtils.getVisualizationInfo();
-      expect(info.hasVisualizationContent).to.equal(true);
-      expect(info.elementCount).to.be.greaterThan(0);
+      // Application verification (selectors required)
+      const elements = await WebviewUtils.findElementsInWebview(elementSelector);
+      expect(elements.length).to.be.greaterThan(0);
     });
   });
 });
 ```
 
-## 📋 VS Code Best Practices
+### Example 4: Advanced Webview Operations
 
-### 1. Always Use VS Code Cleanup
+```typescript
+describe('Advanced Webview Tests', () => {
+  it('should handle complex webview interactions', async () => {
+    // Setup visualization
+    await EditorUtils.openFileAndWaitForEditor(
+      testAssets.permissionSet,
+      'TestPS.permissionset-meta.xml'
+    );
+    await CommandUtils.executeCommand('Permission Set Visualizer: Show Matrix');
+
+    // Complex webview operations
+    const interactionResult = await WebviewUtils.withWebviewFrame(async () => {
+      const driver = VSBrowser.instance.driver;
+
+      // Find all permission rows
+      const rows = await driver.findElements({ css: '.permission-row' });
+
+      // Click each row and collect data
+      const results = [];
+      for (const row of rows) {
+        await row.click();
+        await driver.wait(async () => {
+          const details = await driver.findElements({ css: '.row-details.expanded' });
+          return details.length > 0;
+        }, 5000);
+
+        const detailText = await driver.findElement({ css: '.row-details .content' });
+        results.push(await detailText.getText());
+      }
+
+      return results;
+    });
+
+    expect(interactionResult.length).to.be.greaterThan(0);
+  });
+});
+```
+
+---
+
+## 📋 Best Practices
+
+### 1. Always Provide Required Parameters
+
+```typescript
+// ✅ Good: Framework-level with explicit parameters
+await EditorUtils.openFileAndWaitForEditor('/path/to/file.xml', 'MyFile.xml');
+await WebviewUtils.verifyWebviewContent('.my-app-root');
+await CommandUtils.executeCommand('My Plugin: Show Visualization');
+
+// ❌ Avoid: The utilities cannot assume content specifics
+// await EditorUtils.openFile(); // Missing required parameters
+```
+
+### 2. Use Proper Webview Frame Management
+
+```typescript
+// ✅ Good: Use withWebviewFrame for all webview operations
+const result = await WebviewUtils.withWebviewFrame(async () => {
+  // All webview operations here - automatic frame management
+  return await driver.findElement({ css: '.content' });
+});
+
+// ❌ Avoid: Manual frame management (error-prone)
+const webview = new WebView();
+await webview.switchToFrame();
+// ... operations ...
+// Missing switchBack() can cause issues
+```
+
+### 3. Handle Framework Errors Appropriately
+
+```typescript
+// ✅ Good: Handle framework-level errors
+try {
+  await WebviewUtils.clickElementInWebview('.optional-button');
+} catch (error) {
+  if (error.message.includes('Selector must be provided')) {
+    throw new Error('Test configuration error: Missing selector');
+  }
+  // Handle other errors appropriately
+}
+```
+
+### 4. Use Appropriate Timeouts for Different Operations
+
+```typescript
+// ✅ Good: Different timeouts for different VS Code operations
+await EditorUtils.openFileAndWaitForEditor(filePath, fileName, 30000); // File operations
+await WebviewUtils.verifyWebviewContent('.app', 10000); // Content loading
+await WaitUtils.waitForElementClickable('.btn', 5000); // UI interactions
+```
+
+### 5. Always Clean Up After Tests
 
 ```typescript
 afterEach(async () => {
-  await TestHelpers.cleanupAfterTest();
+  // Framework-level cleanup is essential
+  await cleanupAfterTest();
 });
 ```
 
-### 2. Use VS Code Asset Path Helpers
+---
+
+## 🔧 Advanced Patterns
+
+### Custom Framework Extensions
 
 ```typescript
-// Good ✅ - Uses VS Code platform paths
-const testAssets = getTestAssetPaths(__dirname);
-await EditorUtils.openFileAndWaitForEditor(testAssets.object, 'TestObject.object-meta.xml');
+// Extend framework utilities for your specific needs
+class MyPluginTestUtils {
+  static async openAndVerifyMyPlugin(filePath: string, fileName: string): Promise<void> {
+    await EditorUtils.openFileAndWaitForEditor(filePath, fileName);
 
-// Avoid ❌ - Hardcoded paths
-const hardcodedPath = '/path/to/TestObject.object-meta.xml';
-```
+    await CommandUtils.executeCommandAndWaitForTab(
+      'My Plugin: Show Visualization',
+      'My Visualization'
+    );
 
-### 3. Prefer VS Code High-Level Utilities
-
-```typescript
-// Good ✅ - VS Code-optimized utility
-await VisualizerUtils.launchVisualizerViaCommandPalette();
-
-// Avoid ❌ - Manual VS Code implementation
-await executeQuickPick('Visualization: Show Visualizer', Duration.seconds(10));
-await driver.wait(...); // manual wait logic
-```
-
-### 4. Handle VS Code Webview Operations Properly
-
-```typescript
-// Good ✅ - Proper VS Code webview handling
-await WebviewUtils.withWebviewFrame(async () => {
-  const element = await driver.findElement({ css: '.my-element' });
-  return await element.click();
-});
-
-// Avoid ❌ - Manual VS Code webview handling
-const webview = new WebView();
-await webview.switchToFrame();
-await element.click();
-// Missing switchBack() - can cause VS Code issues
-```
-
-### 5. Use VS Code-Specific Selectors
-
-```typescript
-// VS Code constants are optimized for the platform
-import { SELECTORS, TIMEOUTS } from '../utils/constants.js';
-
-await WebviewUtils.waitForElementClass(
-  SELECTORS.FIELD_DETAILS_PANEL,
-  SELECTORS.SIDEBAR_OPEN_CLASS,
-  TIMEOUTS.ELEMENT_APPEAR
-);
-```
-
-## 🔧 VS Code Advanced Patterns
-
-### VS Code Platform Extensions
-
-```typescript
-// Create VS Code-specific utilities
-class VSCodeFlowTestUtils {
-  static async verifyVSCodeFlowDecisionElements(): Promise<void> {
-    return WebviewUtils.withWebviewFrame(async () => {
-      const decisions = await WebviewUtils.findElementsInWebview('.flow-decision');
-      expect(decisions.length).to.be.greaterThan(0, 'No decision elements found in VS Code');
-    });
+    await WebviewUtils.verifyWebviewContent('.my-plugin-root');
   }
 
-  static async navigateToFlowElementInVSCode(elementId: string): Promise<void> {
-    await WebviewUtils.clickElementInWebview(`[data-flow-id="${elementId}"]`);
+  static async interactWithMyPluginElements(selector: string): Promise<number> {
+    return WebviewUtils.withWebviewFrame(async () => {
+      const elements = await WebviewUtils.findElementsInWebview(selector);
+
+      for (const element of elements) {
+        await element.click();
+        await WaitUtils.sleep(100); // Brief pause between clicks
+      }
+
+      return elements.length;
+    });
   }
 }
 ```
 
-### VS Code Configuration Override
+### Complex Wait Conditions
 
 ```typescript
-import { TIMEOUTS } from '../utils/constants.js';
+// Wait for application-specific complex states
+async function waitForVisualizationReady(
+  containerSelector: string,
+  elementSelector: string,
+  minElements: number = 1
+): Promise<void> {
+  await WaitUtils.waitForCondition(
+    async () => {
+      const hasContainer = await WebviewUtils.elementExists(containerSelector);
+      if (!hasContainer) return false;
 
-// Override timeouts for VS Code-specific scenarios
-const vscodeTimeouts = {
-  ...TIMEOUTS,
-  WEBVIEW_LOAD: 30000, // Longer for VS Code webview loading
-  CONTENT_LOAD: 20000,
-};
-
-await WebviewUtils.verifyWebviewContent(undefined, vscodeTimeouts.CONTENT_LOAD);
+      const elements = await WebviewUtils.findElementsInWebview(elementSelector);
+      return elements.length >= minElements;
+    },
+    15000,
+    `Visualization not ready: container=${containerSelector}, elements=${elementSelector}`
+  );
+}
 ```
 
-## 📦 Migration Guide - VS Code Platform
-
-### From Manual VS Code Implementation
-
-**Before:**
+### Error Recovery Patterns
 
 ```typescript
-// Old manual VS Code approach
-await openFile(testFilePath);
-const driver = VSBrowser.instance.driver;
-await driver.wait(async () => {
-  const workbench = getWorkbench();
-  const editorView = workbench.getEditorView();
-  const titles = await editorView.getOpenEditorTitles();
-  return titles.includes(testFileName);
-}, 30000);
-```
+// Implement robust error recovery
+async function robustVisualizationLaunch(
+  command: string,
+  tabName: string,
+  contentSelector: string,
+  retries: number = 3
+): Promise<void> {
+  let lastError: Error | undefined;
 
-**After:**
+  for (let attempt = 0; attempt < retries; attempt++) {
+    try {
+      await CommandUtils.executeCommandAndWaitForTab(command, tabName);
+      await WebviewUtils.verifyWebviewContent(contentSelector);
+      return; // Success
+    } catch (error) {
+      lastError = error as Error;
 
-```typescript
-// New VS Code utility approach
-await EditorUtils.openFileAndWaitForEditor(testFilePath, testFileName);
-```
+      if (attempt < retries - 1) {
+        console.log(`Visualization launch attempt ${attempt + 1} failed, retrying...`);
 
-### Updating VS Code Test Structure
-
-**Before:**
-
-```typescript
-// Manual VS Code cleanup
-afterEach(async () => {
-  try {
-    const driver = VSBrowser.instance.driver;
-    for (let i = 0; i < 3; i++) {
-      await driver.actions().sendKeys('\uE00C').perform();
-      await pause(Duration.milliseconds(200));
+        // Cleanup before retry
+        await cleanupAfterTest();
+        await WaitUtils.sleep(2000);
+      }
     }
-    const workbench = getWorkbench();
-    const editorView = workbench.getEditorView();
-    await editorView.closeAllEditors();
-    await pause(Duration.seconds(2));
-  } catch (error) {
-    console.log('Cleanup warning:', error);
   }
+
+  throw new Error(`Visualization launch failed after ${retries} attempts: ${lastError?.message}`);
+}
+```
+
+---
+
+## 🔍 Troubleshooting
+
+### Common Framework Issues
+
+#### 1. Missing Required Parameters
+
+```typescript
+// ❌ Problem: Framework utilities require explicit parameters
+await WebviewUtils.verifyWebviewContent(); // Error: contentSelector required
+
+// ✅ Solution: Always provide required parameters
+await WebviewUtils.verifyWebviewContent('.my-app-root');
+```
+
+#### 2. Webview Frame Management
+
+```typescript
+// ❌ Problem: Manual frame management
+const webview = new WebView();
+await webview.switchToFrame();
+// ... operations ...
+// Missing switchBack() causes issues
+
+// ✅ Solution: Use framework's withWebviewFrame
+await WebviewUtils.withWebviewFrame(async () => {
+  // Framework handles frame switching automatically
 });
 ```
 
-**After:**
+#### 3. Incorrect Test Asset Paths
 
 ```typescript
-// VS Code utility cleanup
-afterEach(async () => {
-  await TestHelpers.cleanupAfterTest();
-});
+// ❌ Problem: Hardcoded paths won't work across environments
+const filePath = '/hardcoded/path/TestObject.object-meta.xml';
+
+// ✅ Solution: Use framework's path helper
+const testAssets = getTestAssetPaths(__dirname);
+const filePath = testAssets.object;
 ```
 
-## 🔍 VS Code Troubleshooting
-
-### Common VS Code Issues
-
-#### 1. VS Code Import Path Errors
+#### 4. Timing Issues
 
 ```typescript
-// ❌ Wrong - not relative to VS Code specs
-import { EditorUtils } from '../../utils/index.js';
+// ❌ Problem: Not waiting for operations to complete
+await CommandUtils.executeCommand('Show Visualization');
+await WebviewUtils.verifyWebviewContent('.app'); // May fail - tab not ready
 
-// ✅ Correct - relative to VS Code specs directory
-import { EditorUtils } from '../utils/index.js';
+// ✅ Solution: Use proper sequencing
+await CommandUtils.executeCommandAndWaitForTab('Show Visualization', 'Visualization');
+await WebviewUtils.verifyWebviewContent('.app');
 ```
 
-#### 2. VS Code Webview Frame Issues
+### Debug Helpers
 
 ```typescript
-// Always use withWebviewFrame for VS Code webview operations
-const result = await WebviewUtils.withWebviewFrame(async () => {
-  // Your VS Code webview operations here
-  return await someOperation();
-});
+// Debug webview content
+const debug = await WebviewUtils.debugWebviewContent();
+console.log('Webview elements:', debug);
 
-// Don't manually manage VS Code webview frames - it's error-prone
-```
-
-#### 3. VS Code Platform Asset Paths
-
-```typescript
-// Use the VS Code platform asset helper
-const assets = getTestAssetPaths(__dirname);
-
-// VS Code platform paths point to: platforms/e2e/test-data/sfdc-proj/...
-console.log('VS Code Object path:', assets.object);
-```
-
-### VS Code Debug Helpers
-
-```typescript
-// Take VS Code webview screenshot
+// Take screenshot for visual debugging
 const screenshot = await WebviewUtils.takeWebviewScreenshot();
-console.log('VS Code screenshot taken:', screenshot);
+console.log('Screenshot captured:', screenshot.length, 'bytes');
 
-// Log VS Code editor state
+// Check editor state
 const tabs = await EditorUtils.getOpenEditorTabs();
-console.log('VS Code open tabs:', tabs);
+console.log('Open tabs:', tabs);
 
-const info = await VisualizerUtils.getVisualizationInfo();
-console.log('VS Code visualization info:', info);
+const activeTab = await EditorUtils.getActiveTab();
+console.log('Active tab:', activeTab);
 ```
 
-### VS Code Performance Tips
+### Performance Tips
 
-1. **Use TestHelpers for VS Code workflows** - Optimized for VS Code performance
-2. **Batch VS Code webview operations** - Minimize frame switching overhead
-3. **Reuse VS Code editor sessions** - Don't reopen files unnecessarily
-4. **VS Code cleanup is critical** - Always use cleanup utilities
+1. **Batch webview operations** - Use `withWebviewFrame()` for multiple operations
+2. **Use appropriate timeouts** - Match timeouts to operation complexity
+3. **Minimize frame switching** - Group webview operations together
+4. **Clean up properly** - Always use `cleanupAfterTest()` to prevent interference
 
-## 📊 VS Code Utility Coverage Matrix
+---
 
-| Feature                    | EditorUtils | WebviewUtils | VisualizerUtils | WaitUtils | TestHelpers |
-| -------------------------- | ----------- | ------------ | --------------- | --------- | ----------- |
-| VS Code File Opening       | ✅          | ❌           | ❌              | ❌        | ✅          |
-| VS Code Tab Management     | ✅          | ❌           | ❌              | ❌        | ❌          |
-| VS Code Webview Access     | ❌          | ✅           | ❌              | ❌        | ❌          |
-| VS Code Frame Switching    | ❌          | ✅           | ❌              | ❌        | ❌          |
-| VS Code Visualizer Launch  | ❌          | ❌           | ✅              | ❌        | ✅          |
-| VS Code Element Clicking   | ❌          | ✅           | ✅              | ❌        | ❌          |
-| VS Code Wait Patterns      | ❌          | ❌           | ❌              | ✅        | ❌          |
-| VS Code Cleanup            | ✅          | ❌           | ❌              | ✅        | ✅          |
-| VS Code Complete Workflows | ❌          | ❌           | ✅              | ❌        | ✅          |
+## 🌐 Framework Capabilities Summary
 
-## 🎯 Next Steps for VS Code Platform
+| Capability         | EditorUtils | WebviewUtils | CommandUtils | WaitUtils |
+| ------------------ | ----------- | ------------ | ------------ | --------- |
+| File Operations    | ✅          | ❌           | ❌           | ❌        |
+| Tab Management     | ✅          | ❌           | ❌           | ❌        |
+| Webview Access     | ❌          | ✅           | ❌           | ❌        |
+| Frame Management   | ❌          | ✅           | ❌           | ❌        |
+| Command Execution  | ❌          | ❌           | ✅           | ❌        |
+| Wait Patterns      | ❌          | ❌           | ❌           | ✅        |
+| Element Finding    | ❌          | ✅           | ❌           | ✅        |
+| Cleanup Operations | ✅          | ❌           | ❌           | ✅        |
 
-1. **Start with TestHelpers** for common VS Code scenarios
-2. **Use individual utilities** for specific VS Code operations
-3. **Extend utilities** as needed for your plugin's VS Code requirements
-4. **Contribute improvements** back to the shared VS Code utilities
-5. **Follow VS Code best practices** for maintainable tests
+---
 
-## 🌐 Cross-Platform Notes
+## 🎯 Next Steps
 
-This is the **VS Code platform** implementation of the E2E utilities. Other platforms will have their own implementations:
+1. **Start with framework utilities** - Use the clean, parameter-driven approach
+2. **Build application-specific helpers** - Layer your test logic on top of framework utilities
+3. **Follow best practices** - Always provide required parameters and clean up properly
+4. **Extend as needed** - Create custom utilities that use the framework utilities as building blocks
+5. **Contribute improvements** - Help improve the framework utilities for everyone
 
-- **Web Platform**: `platforms/e2e/web/utils/`
-- **Slack Platform**: `platforms/e2e/slack/utils/`
-- **CLI Platform**: `platforms/e2e/cli/utils/`
-
-Each platform provides the same high-level API but with platform-specific implementations optimized for that environment.
-
-## 📞 Support
-
-For questions or issues with VS Code E2E utilities:
-
-1. Check this VS Code guide first
-2. Look at existing VS Code test examples in `platforms/e2e/vscode/specs/`
-3. Review VS Code utility source code in `platforms/e2e/vscode/utils/`
-4. Create an issue in the project repository
-
-Happy VS Code testing! 🚀
+This framework provides the clean foundation needed for reliable, maintainable E2E tests while keeping content concerns separate from framework concerns.

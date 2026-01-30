@@ -1,16 +1,17 @@
 # E2E Testing for Salesforce Metadata Plugins
 
-This document describes the platform-agnostic E2E testing architecture using VSIX repacking.
+**Version:** 2.0.0 • **Framework:** Clean, Platform-Agnostic Architecture
+
+This document describes the E2E testing architecture for Salesforce Metadata Plugins, designed with platform separation and scalability in mind.
 
 ## 🚀 Developer Quick Start
 
-| Task                     | Command                                       | Notes                             |
-| ------------------------ | --------------------------------------------- | --------------------------------- |
-| **First time setup**     | `npm run vs:e2e`                              | Complete workflow from scratch    |
-| **After plugin changes** | `npm run vs:e2e:update && npm run vs:e2e:run` | Update plugins and run tests      |
-| **After test changes**   | `npm run vs:e2e:run`                          | Compile and run tests only        |
-| **After clean**          | `npm run vs:e2e:repack && npm run vs:e2e:run` | Reinstall extension and run tests |
-| **Clean restart**        | `npm run vs:e2e:clean && npm run vs:e2e`      | Start fresh                       |
+| Task                      | Command                      | Notes                             |
+| ------------------------- | ---------------------------- | --------------------------------- |
+| **Complete E2E workflow** | `npm run vs:e2e`             | Build plugins + setup + run tests |
+| **Debug mode**            | `npm run vs:e2e:debug`       | Run with Node.js debugger         |
+| **Debug with breakpoint** | `npm run vs:e2e:debug-break` | Break on start for debugging      |
+| **Clean up artifacts**    | `npm run vs:clean`           | Remove generated files            |
 
 ## 📖 Table of Contents
 
@@ -21,13 +22,21 @@ This document describes the platform-agnostic E2E testing architecture using VSI
 - [Writing E2E Tests](#writing-e2e-tests)
 - [Troubleshooting](#troubleshooting)
 
-## Architecture Overview
+## 🎨 Architecture Overview
 
-The E2E testing system is designed with platform separation in mind:
+### Framework Philosophy: Clean Separation
 
-- **Platform-Agnostic Assets**: Test metadata files organized by SFDC project structure
-- **Platform-Specific Setup**: VS Code-specific configuration, scripts, and tooling
-- **Scalable Design**: Easy to add support for new platforms (web, CLI, etc.)
+- **🎯 Platform-Agnostic Assets**: Test metadata files shared across all platforms
+- **🔧 Platform-Specific Implementation**: VS Code utilities optimized for extension testing
+- **🚀 Scalable Design**: Easy to add new platforms (web, CLI, Slack, etc.)
+- **🧩 Clean Utilities**: Framework-level only, no content assumptions
+
+### Current Implementation Status
+
+✅ **VS Code Platform**: Fully implemented with clean framework utilities
+🚧 **Web Platform**: Planned
+🚧 **CLI Platform**: Planned
+🚧 **Slack Platform**: Planned
 
 ## Directory Structure
 
@@ -151,13 +160,15 @@ Uses `vscode-extension-tester` to run tests in real VS Code environment:
 
 ### Quick Reference
 
-| Command                 | Description                              | Use Case                      |
-| ----------------------- | ---------------------------------------- | ----------------------------- |
-| `npm run vs:e2e`        | Complete workflow (build + setup + test) | CI/CD, first-time setup       |
-| `npm run vs:e2e:update` | Build + repack (with auto-install)       | After plugin code changes     |
-| `npm run vs:e2e:run`    | Compile + run tests                      | Test iterations & development |
-| `npm run vs:e2e:repack` | Repack VSIX + auto-install               | After clean or manual repack  |
-| `npm run vs:e2e:test`   | Run tests only (no compilation)          | Quick test execution          |
+| Command                      | Description                           | Use Case                   |
+| ---------------------------- | ------------------------------------- | -------------------------- |
+| `npm run vs:e2e`             | Complete E2E workflow (build + test)  | CI/CD, first-time setup    |
+| `npm run vs:e2e:debug`       | E2E workflow with Node.js debugger    | Debugging test failures    |
+| `npm run vs:e2e:debug-break` | E2E workflow with debugger breakpoint | Step-through debugging     |
+| `npm run vs:clean`           | Clean up generated artifacts          | Reset test environment     |
+| `npm run vs:platform <cmd>`  | Platform management commands          | Setup, sync, maintenance   |
+| `npm run vs:dev`             | Development mode with file watching   | Active development         |
+| `npm run vs:sync`            | Sync plugin changes to VS Code        | After plugin modifications |
 
 ### Core Commands
 

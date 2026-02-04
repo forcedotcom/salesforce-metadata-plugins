@@ -31,16 +31,16 @@ export default tseslint.config(
     ],
   },
 
-  // Config files (vite.config.ts, etc.) - use tsconfig.node.json (must come before **/*.ts)
+  // TypeScript config files (vite.config.ts, etc.)
   {
     files: ['vite.config.ts', '*.config.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './tsconfig.node.json',
         ecmaVersion: 2020,
         sourceType: 'module',
       },
+      globals: { ...globals.node },
     },
     plugins: {
       '@typescript-eslint': tseslint.plugin,

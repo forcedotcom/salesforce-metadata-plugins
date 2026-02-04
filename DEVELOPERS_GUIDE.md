@@ -186,7 +186,7 @@ E2E tests use metadata files in `platforms/e2e/test-data/sfdc-proj/`:
 
 ### Linting (ESLint)
 
-**Configuration:** `eslint.config.mjs` (ESLint 9 flat config format)
+**Configuration:** `eslint.config.js` (ESLint 9 flat config format)
 
 **Run linting:**
 
@@ -349,10 +349,10 @@ salesforce-metadata-plugins/
 │       ├── test-resources/       # E2E test resources (gitignored)
 │       └── user-data/            # VS Code user data (gitignored)
 ├── scripts/                      # Build and platform management scripts
-│   ├── build-react-apps.mjs     # Build all React UIs
-│   ├── watch-react-apps.mjs     # Watch React UIs for changes
-│   ├── vscode-platform.mjs      # Main VS Code platform management
-│   └── watch-plugins.mjs        # Watch and sync plugin changes
+│   ├── build-react-apps.js     # Build all React UIs
+│   ├── watch-react-apps.js     # Watch React UIs for changes
+│   ├── vscode-platform.js      # Main VS Code platform management
+│   └── watch-plugins.js        # Watch and sync plugin changes
 ├── src/                          # Source code
 │   ├── plugins/                  # Plugin implementations
 │   │   ├── flow/                 # Flow metadata plugin

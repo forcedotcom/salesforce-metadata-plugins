@@ -450,13 +450,14 @@ To add support for a new platform (e.g., web browser, CLI):
 Check asset paths in tests:
 
 ```typescript
+import fs from 'fs';
 import { getTestAssetPaths } from '../utils/index.js';
 
 const testAssets = getTestAssetPaths(__dirname);
 console.log('Test assets:', testAssets);
 
-console.log('Object file exists:', require('fs').existsSync(testAssets.object));
-console.log('Flow file exists:', require('fs').existsSync(testAssets.flow));
+console.log('Object file exists:', fs.existsSync(testAssets.object));
+console.log('Flow file exists:', fs.existsSync(testAssets.flow));
 ```
 
 Verify VSIX structure:

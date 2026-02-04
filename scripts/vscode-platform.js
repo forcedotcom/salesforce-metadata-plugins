@@ -298,7 +298,7 @@ function startWatchers() {
     spawn('npm', ['run', 'watch:react'], { stdio: 'inherit', cwd: PROJECT_ROOT }),
 
     // Plugin sync watcher
-    spawn('node', [path.join(__dirname, 'watch-plugins.mjs')], { stdio: 'inherit', cwd: PROJECT_ROOT })
+    spawn('node', [path.join(__dirname, 'watch-plugins.js')], { stdio: 'inherit', cwd: PROJECT_ROOT })
   ];
 
   // Handle cleanup
@@ -355,9 +355,10 @@ async function launchVSCode(workspace = '.') {
  */
 async function compileE2ESpecs() {
   console.log('📦 Compiling E2E test specifications...');
-  
+
   const tsconfigPath = 'platforms/e2e/vscode/tsconfig.json';
-  
+  const specsCompiledDir = path.join(PROJECT_ROOT, 'platforms/e2e/vscode/specs-compiled');
+
   await new Promise((resolve, reject) => {
     const compile = spawn('npx', ['tsc', '-p', tsconfigPath], {
       stdio: 'inherit',
@@ -372,6 +373,14 @@ async function compileE2ESpecs() {
       }
     });
   });
+
+  // Ensure specs-compiled is treated as CommonJS so Mocha's require() works (repo has "type": "module")
+  // Special case: Since we are using vscode-extension-tester, we need to ensure the specs-compiled directory is treated as CommonJS.
+  fs.mkdirSync(specsCompiledDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(specsCompiledDir, 'package.json'),
+    JSON.stringify({ type: 'commonjs' }, null, 2)
+  );
 }
 
 /**
@@ -418,7 +427,7 @@ async function runE2ETests() {
   // Always use mocha config for timeout and other settings
   const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
   console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
-  
+
   const extestArgs = [
     'extest', 'run-tests',
     testFiles,

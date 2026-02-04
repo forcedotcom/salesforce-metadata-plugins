@@ -80,7 +80,7 @@ function handleChange(pluginId, eventType) {
     console.log(`🔄 Triggering plugin sync...`);
 
     // Sync only the changed plugin
-    const sync = spawn('node', [path.join(__dirname, 'vscode-platform.mjs'), 'sync-plugin', pluginId], {
+    const sync = spawn('node', [path.join(__dirname, 'vscode-platform.js'), 'sync-plugin', pluginId], {
       stdio: 'pipe',
       cwd: PROJECT_ROOT
     });

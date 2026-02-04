@@ -26,23 +26,21 @@ export default tseslint.config(
       '**/ui/**', // Ignore React UI directories (compiled by Vite)
       'src/__mocks__/**',
       'commitlint.config.js',
-      'scripts/**/*.js', // Ignore CommonJS scripts
-      'scripts/**/*.mjs', // Ignore ES module build scripts
-      '**/*.config.cjs', // Ignore CommonJS config files
+      'scripts/**/*.js', // Ignore ESM scripts
       'platforms/**/specs-compiled/**', // Ignore compiled E2E specs
     ],
   },
 
-  // Config files (vite.config.ts, etc.) - use tsconfig.node.json (must come before **/*.ts)
+  // TypeScript config files (vite.config.ts, etc.)
   {
     files: ['vite.config.ts', '*.config.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './tsconfig.node.json',
         ecmaVersion: 2020,
         sourceType: 'module',
       },
+      globals: { ...globals.node },
     },
     plugins: {
       '@typescript-eslint': tseslint.plugin,
@@ -80,9 +78,9 @@ export default tseslint.config(
     },
   },
 
-  // JavaScript config files (vite.config.mjs, etc.) - Node.js environment
+  // JavaScript config files (vite.config.js, etc.) - Node.js environment
   {
-    files: ['vite.config.mjs', '*.config.mjs'],
+    files: ['vite.config.js', '*.config.js'],
     languageOptions: {
       ecmaVersion: 2020,
       sourceType: 'module',

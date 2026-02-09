@@ -154,7 +154,7 @@
 }
 
 .tree-node.selected .expand-button {
-  color: var(--mv-text-inverse) !important;
+  color: var(--mv-interactive-primary) !important;
   background: var(--mv-bg-surface) !important;
 }
 

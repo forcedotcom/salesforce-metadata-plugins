@@ -365,7 +365,6 @@ function DetailsPanel({ selectedNode }: DetailsPanelProps) {
   };
 
   const hasAttributes = selectedNode.attributes && Object.keys(selectedNode.attributes).length > 0;
-  const hasChildren = selectedNode.children && selectedNode.children.length > 0;
 
   return (
     <div className="details-panel">
@@ -394,16 +393,7 @@ function DetailsPanel({ selectedNode }: DetailsPanelProps) {
           </div>
         )}
 
-        {hasChildren && (
-          <div className="details-section">
-            <h5>Children</h5>
-            <div className="children-count">
-              {selectedNode.children!.length} child{selectedNode.children!.length !== 1 ? 'ren' : ''}
-            </div>
-          </div>
-        )}
-
-        {!hasAttributes && !hasChildren && (
+        {!hasAttributes && (
           <div className="details-section">
             <p className="no-details">No additional details available</p>
           </div>

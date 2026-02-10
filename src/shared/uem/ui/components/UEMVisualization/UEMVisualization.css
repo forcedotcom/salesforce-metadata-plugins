@@ -443,16 +443,6 @@
   }
 }
 
-.children-count {
-  font-size: var(--mv-font-size-sm);
-  color: var(--mv-text-secondary);
-  padding: var(--mv-spacing-md);
-  background: var(--mv-bg-secondary);
-  border-radius: var(--mv-radius-md);
-  text-align: center;
-  font-weight: var(--mv-font-weight-semibold);
-}
-
 .no-details {
   color: var(--mv-text-secondary);
   font-style: italic;

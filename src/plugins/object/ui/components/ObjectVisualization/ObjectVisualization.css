@@ -49,7 +49,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--mv-accent-data);
+  background: var(--mv-interactive-primary);
   border-radius: var(--mv-radius-sm);
 }
 

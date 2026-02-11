@@ -68,7 +68,7 @@
 }
 
 .legend-box.highlighted {
-  border: 2px solid var(--mv-accent-data);
+  border: 2px solid var(--mv-border-focus);
   background: var(--mv-node-bg-hover);
   box-shadow: 0 0 6px var(--mv-shadow-medium), 0 0 12px var(--mv-shadow-light);
 }

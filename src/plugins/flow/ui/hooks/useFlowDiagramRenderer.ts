@@ -10,22 +10,65 @@ import type { SalesforceFlow, FlowElement } from '../../types/FlowMetadata';
 import { FlowDiagramGeneratorService } from '../../services/FlowDiagramGeneratorService';
 
 /**
+ * Get CSS variable value from the document
+ */
+function getCSSVariable(varName: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+}
+
+/**
+ * Create a semi-transparent fill color from a CSS variable
+ */
+function createFillColor(cssVar: string): string {
+  const color = getCSSVariable(cssVar);
+  // Use color-mix if supported, otherwise return the color as-is
+  return `color-mix(in srgb, ${color} 20%, transparent)`;
+}
+
+/**
  * Apply colors to Mermaid nodes based on element type to match legend
  */
 function applyNodeColors(elements: FlowElement[]) {
-  // Color mapping matching legend
+  // Color mapping using design system tokens
   const colorMap: { [key: string]: { fill: string; stroke: string } } = {
-    start: { fill: 'rgba(16, 185, 129, 0.2)', stroke: '#10b981' },
-    screen: { fill: 'rgba(59, 130, 246, 0.2)', stroke: '#3b82f6' },
-    decision: { fill: 'rgba(245, 158, 11, 0.2)', stroke: '#f59e0b' },
-    recordCreate: { fill: 'rgba(139, 92, 246, 0.2)', stroke: '#8b5cf6' },
-    recordUpdate: { fill: 'rgba(139, 92, 246, 0.2)', stroke: '#8b5cf6' },
-    recordDelete: { fill: 'rgba(139, 92, 246, 0.2)', stroke: '#8b5cf6' },
-    recordLookup: { fill: 'rgba(139, 92, 246, 0.2)', stroke: '#8b5cf6' },
-    assignment: { fill: 'rgba(6, 182, 212, 0.2)', stroke: '#06b6d4' },
-    loop: { fill: 'rgba(236, 72, 153, 0.2)', stroke: '#ec4899' },
-    wait: { fill: 'rgba(168, 85, 247, 0.2)', stroke: '#a855f7' },
-    apex: { fill: 'rgba(239, 68, 68, 0.2)', stroke: '#ef4444' },
+    start: {
+      fill: createFillColor('--mv-status-positive'),
+      stroke: getCSSVariable('--mv-status-positive'),
+    },
+    screen: { fill: createFillColor('--mv-accent-ui'), stroke: getCSSVariable('--mv-accent-ui') },
+    decision: {
+      fill: createFillColor('--mv-status-warning'),
+      stroke: getCSSVariable('--mv-status-warning'),
+    },
+    recordCreate: {
+      fill: createFillColor('--mv-accent-data'),
+      stroke: getCSSVariable('--mv-accent-data'),
+    },
+    recordUpdate: {
+      fill: createFillColor('--mv-accent-data'),
+      stroke: getCSSVariable('--mv-accent-data'),
+    },
+    recordDelete: {
+      fill: createFillColor('--mv-accent-data'),
+      stroke: getCSSVariable('--mv-accent-data'),
+    },
+    recordLookup: {
+      fill: createFillColor('--mv-accent-data'),
+      stroke: getCSSVariable('--mv-accent-data'),
+    },
+    assignment: {
+      fill: createFillColor('--mv-accent-logic'),
+      stroke: getCSSVariable('--mv-accent-logic'),
+    },
+    loop: {
+      fill: createFillColor('--mv-accent-system'),
+      stroke: getCSSVariable('--mv-accent-system'),
+    },
+    wait: { fill: createFillColor('--mv-status-info'), stroke: getCSSVariable('--mv-status-info') },
+    apex: {
+      fill: createFillColor('--mv-status-negative'),
+      stroke: getCSSVariable('--mv-status-negative'),
+    },
   };
 
   // Create a map of element labels to types (for matching by label text)

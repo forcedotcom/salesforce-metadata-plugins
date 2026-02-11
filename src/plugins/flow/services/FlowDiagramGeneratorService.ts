@@ -15,16 +15,8 @@ export class FlowDiagramGeneratorService {
   public generateMermaidFlowchart(flow: SalesforceFlow): string {
     let mermaid = 'flowchart TD\n';
 
-    // Define class styles matching legend colors
-    mermaid += '    classDef start fill:#10b98120,stroke:#10b981,stroke-width:2px\n';
-    mermaid += '    classDef screen fill:#3b82f620,stroke:#3b82f6,stroke-width:2px\n';
-    mermaid += '    classDef decision fill:#f59e0b20,stroke:#f59e0b,stroke-width:2px\n';
-    mermaid += '    classDef record fill:#8b5cf620,stroke:#8b5cf6,stroke-width:2px\n';
-    mermaid += '    classDef assignment fill:#06b6d420,stroke:#06b6d4,stroke-width:2px\n';
-    mermaid += '    classDef loop fill:#ec489920,stroke:#ec4899,stroke-width:2px\n';
-    mermaid += '    classDef wait fill:#a855f720,stroke:#a855f7,stroke-width:2px\n';
-    mermaid += '    classDef apex fill:#ef444420,stroke:#ef4444,stroke-width:2px\n';
-    mermaid += '\n';
+    // Note: Node styling is handled by external CSS using semantic design system tokens
+    // CSS selectors like .mermaid .node.start will apply the appropriate colors
 
     // Ensure elements array exists
     const elements = flow?.elements || [];

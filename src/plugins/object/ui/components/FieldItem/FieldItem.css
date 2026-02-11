@@ -7,7 +7,7 @@
 
 .field-item {
   position: relative;
-  background: var(--mv-node-bg);
+  background: var(--mv-bg-elevated);
   border: 1px solid var(--mv-node-border);
   border-radius: var(--mv-radius-lg);
   padding: var(--mv-spacing-md) var(--mv-spacing-lg);
@@ -24,27 +24,25 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--mv-accent-data);
+  background: var(--mv-node-border);
   opacity: 0.6;
   transition: opacity 0.3s ease;
 }
 
 .field-item:hover {
   background: var(--mv-node-bg-hover);
-  border-color: var(--mv-accent-data);
-  box-shadow: var(--mv-shadow-lg);
-  transform: translateX(4px);
+  border-color: var(--mv-border-hover);
+  transform: translateX(2px);
 }
 
 .field-item:hover::before {
   opacity: 1;
-  box-shadow: 0 0 10px var(--mv-accent-data);
 }
 
 .field-name {
   font-size: 17px;
   font-weight: 700;
-  color: var(--mv-accent-data);
+  color: var(--mv-text-primary);
   margin-bottom: var(--mv-spacing-xs);
   display: flex;
   align-items: center;
@@ -66,7 +64,7 @@
 .field-type {
   display: inline-block;
   background: var(--mv-bg-elevated);
-  color: var(--mv-accent-data);
+  color: var(--mv-text-secondary);
   font-size: 12px;
   font-weight: 600;
   margin-bottom: var(--mv-spacing-xs);
@@ -95,7 +93,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--mv-spacing-xs);
-  background: var(--mv-accent-data);
+  background: var(--mv-interactive-primary);
   color: var(--mv-text-inverse);
   padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
   border-radius: var(--mv-radius-md);
@@ -107,7 +105,6 @@
 }
 
 .relationship-badge:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--mv-shadow-lg);
+  transform: translateY(-1px);
 }
 

@@ -46,21 +46,33 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       const error = this.state.error;
       return (
-        <div style={{ padding: '20px', color: '#f1f5f9', fontFamily: 'monospace' }}>
+        <div style={{ 
+          padding: 'var(--mv-spacing-lg)', 
+          color: 'var(--mv-text-primary)', 
+          fontFamily: 'var(--mv-font-family-mono)' 
+        }}>
           <h2>Error rendering Flow visualization</h2>
           <p><strong>Error:</strong> {error?.message || 'Unknown error occurred'}</p>
           {error?.stack && (
-            <details style={{ marginTop: '10px' }}>
-              <summary style={{ cursor: 'pointer', color: '#22d3ee' }}>Stack Trace</summary>
-              <pre style={{ fontSize: '11px', overflow: 'auto', marginTop: '5px' }}>
+            <details style={{ marginTop: 'var(--mv-spacing-sm)' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--mv-interactive-primary)' }}>Stack Trace</summary>
+              <pre style={{ 
+                fontSize: 'var(--mv-font-size-xs)', 
+                overflow: 'auto', 
+                marginTop: 'var(--mv-spacing-xs)' 
+              }}>
                 {error.stack}
               </pre>
             </details>
           )}
           {window.__PLUGIN_DATA__ && (
-            <details style={{ marginTop: '10px' }}>
-              <summary style={{ cursor: 'pointer', color: '#22d3ee' }}>Plugin Data</summary>
-              <pre style={{ fontSize: '11px', overflow: 'auto', marginTop: '5px' }}>
+            <details style={{ marginTop: 'var(--mv-spacing-sm)' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--mv-interactive-primary)' }}>Plugin Data</summary>
+              <pre style={{ 
+                fontSize: 'var(--mv-font-size-xs)', 
+                overflow: 'auto', 
+                marginTop: 'var(--mv-spacing-xs)' 
+              }}>
                 {JSON.stringify(window.__PLUGIN_DATA__, null, 2)}
               </pre>
             </details>
@@ -80,7 +92,7 @@ function App() {
 
   if (!pluginData) {
     return (
-      <div style={{ padding: '20px', color: '#f1f5f9' }}>
+      <div style={{ padding: 'var(--mv-spacing-lg)', color: 'var(--mv-text-primary)' }}>
         <p>Loading Flow visualization...</p>
       </div>
     );
@@ -90,10 +102,10 @@ function App() {
   if (!pluginData.metadata || !pluginData.elements) {
     console.error('Invalid Flow data structure:', pluginData);
     return (
-      <div style={{ padding: '20px', color: '#f1f5f9' }}>
+      <div style={{ padding: 'var(--mv-spacing-lg)', color: 'var(--mv-text-primary)' }}>
         <h2>Error: Invalid Flow Data</h2>
         <p>The Flow data structure is missing required properties.</p>
-        <pre style={{ fontSize: '12px', overflow: 'auto' }}>{JSON.stringify(pluginData, null, 2)}</pre>
+        <pre style={{ fontSize: 'var(--mv-font-size-sm)', overflow: 'auto' }}>{JSON.stringify(pluginData, null, 2)}</pre>
       </div>
     );
   }

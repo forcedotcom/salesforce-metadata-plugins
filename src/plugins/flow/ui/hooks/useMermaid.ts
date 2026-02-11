@@ -6,6 +6,12 @@
  **/
 
 import { useEffect, useState } from 'react';
+import {
+  colorTokens,
+  fontFamilyTokens,
+  fontSizeTokens,
+  resolveTokens,
+} from '@salesforce/metadata-core-sdk/design-system';
 
 // Declare Mermaid on window
 declare global {
@@ -77,24 +83,43 @@ export function useMermaid() {
     const initializeMermaid = () => {
       if (!window.mermaid) return;
 
+      // Resolve design tokens to actual values
+      const tokens = resolveTokens(colorTokens);
+      const fontTokens = resolveTokens(fontFamilyTokens);
+      const sizeTokens = resolveTokens(fontSizeTokens);
+
       window.mermaid.initialize({
         startOnLoad: false,
-        theme: 'dark',
+        theme: 'base',
         themeVariables: {
-          primaryColor: '#2d3748',
-          primaryTextColor: '#e0e0e0',
-          primaryBorderColor: '#4a5568',
-          lineColor: '#22d3ee',
-          secondaryColor: '#1a202c',
-          tertiaryColor: '#2d3748',
-          fontSize: '14px',
-          fontFamily: 'Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
-          // Node type colors matching legend
-          startColor: '#10b981',
-          screenColor: '#3b82f6',
-          decisionColor: '#f59e0b',
-          recordColor: '#8b5cf6',
-          assignmentColor: '#06b6d4',
+          // Primary node styling using node tokens
+          primaryColor: tokens.node.bg,
+          primaryTextColor: tokens.node.fg,
+          primaryBorderColor: tokens.node.border,
+
+          // Secondary colors for variations
+          secondaryColor: tokens.backgrounds.elevated,
+          tertiaryColor: tokens.backgrounds.surface,
+
+          // Text colors
+          mainBkg: tokens.node.bg,
+          textColor: tokens.text.primary,
+          labelTextColor: tokens.text.primary,
+          lineColor: tokens.edge.neutral,
+
+          // Borders and strokes
+          border1: tokens.node.border,
+          border2: tokens.borders.default,
+
+          // Accent for data entities (objects are persistence layer)
+          accentColor: tokens.functionalAccents.data,
+
+          // Additional customization
+          background: tokens.backgrounds.primary,
+
+          // Font configuration
+          fontSize: sizeTokens.sm,
+          fontFamily: fontTokens.default,
         },
         flowchart: {
           useMaxWidth: true,

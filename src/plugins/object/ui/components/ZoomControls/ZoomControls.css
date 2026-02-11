@@ -20,7 +20,7 @@
   width: 48px;
   height: 48px;
   background: var(--mv-bg-elevated);
-  border: 2px solid var(--mv-accent-data);
+  border: 2px solid var(--mv-border-default);
   border-radius: var(--mv-radius-md);
   color: var(--mv-text-primary);
   font-size: 22px;
@@ -35,9 +35,8 @@
 
 .zoom-btn:hover {
   background: var(--mv-node-bg-hover);
-  border-color: var(--mv-interactive-primary-hover);
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: var(--mv-shadow-lg);
+  border-color: var(--mv-border-hover);
+  transform: translateY(-2px) scale(1.02);
 }
 
 .zoom-btn:active {
@@ -48,9 +47,9 @@
   width: 48px;
   height: 36px;
   background: var(--mv-bg-elevated);
-  border: 2px solid var(--mv-accent-data);
+  border: 2px solid var(--mv-border-default);
   border-radius: var(--mv-radius-sm);
-  color: var(--mv-accent-data);
+  color: var(--mv-text-primary);
   font-size: 12px;
   font-weight: 800;
   display: flex;

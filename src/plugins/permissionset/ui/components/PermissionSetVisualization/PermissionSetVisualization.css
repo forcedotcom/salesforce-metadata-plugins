@@ -36,22 +36,74 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--mv-accent-cyan);
+  background: var(--mv-interactive-primary);
   border-radius: var(--mv-radius-sm);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--mv-accent-cyan-light);
+  background: var(--mv-interactive-primary-hover);
 }
 
 /* Component Styles */
 .permissionset-app {
+  position: relative;
   width: 100%;
   height: 100%;
   max-width: var(--mv-container-max-width);
   margin: 0 auto;
   padding: var(--mv-spacing-lg) var(--mv-spacing-md);
   box-sizing: border-box;
+  min-height: 100%;
+}
+
+/* Gradient background (form/list container - no node tokens) */
+.permissionset-app::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(
+      135deg,
+      var(--mv-bg-secondary) 0%,
+      var(--mv-canvas-bg) 100%
+    );
+  opacity: 0.95;
+}
+
+@supports (background: color-mix(in srgb, red, blue)) {
+  .permissionset-app::before {
+    background:
+      radial-gradient(
+        ellipse 800px 600px at 10% 10%,
+        color-mix(in srgb, var(--mv-border-default) 8%, transparent) 0%,
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 700px 500px at 90% 90%,
+        color-mix(in srgb, var(--mv-border-default) 5%, transparent) 0%,
+        transparent 60%
+      ),
+      radial-gradient(
+        circle 600px at 50% 50%,
+        color-mix(in srgb, var(--mv-region-zone) 12%, transparent) 0%,
+        transparent 50%
+      ),
+      linear-gradient(
+        135deg,
+        var(--mv-bg-secondary) 0%,
+        var(--mv-canvas-bg) 100%
+      );
+  }
+}
+
+.permissionset-app > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* Header Section */
@@ -75,7 +127,7 @@ body {
 .permissionset-app-header h1 {
   font-size: var(--mv-font-size-2xl);
   font-weight: var(--mv-font-weight-bold);
-  color: var(--mv-accent-cyan);
+  color: var(--mv-text-primary);
   margin: 0;
   display: flex;
   align-items: center;
@@ -104,7 +156,7 @@ body {
   margin: var(--mv-spacing-sm) 0 0 0;
   padding: var(--mv-spacing-sm) var(--mv-spacing-md);
   background: var(--mv-bg-elevated);
-  border-left: 3px solid var(--mv-accent-cyan);
+  border-left: 3px solid var(--mv-border-default);
   border-radius: var(--mv-radius-md);
 }
 
@@ -132,11 +184,11 @@ body {
 }
 
 .summary-value {
-  color: var(--mv-accent-cyan-light);
+  color: var(--mv-text-primary);
   font-weight: var(--mv-font-weight-semibold);
 }
 
-/* Section Styling - Cyan/Sky Blue Theme */
+/* Section Styling */
 .permission-section {
   margin-bottom: var(--mv-spacing-2xl);
   background: var(--mv-bg-surface);
@@ -171,8 +223,8 @@ body {
 
 .count-badge {
   margin-left: auto;
-  background: var(--mv-accent-cyan);
-  color: var(--mv-text-inverse);
+  background: var(--mv-interactive-primary);
+  color: var(--mv-button-primary-fg);
   padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
   border-radius: var(--mv-radius-full);
   font-size: var(--mv-font-size-xs);
@@ -191,7 +243,7 @@ body {
 .permission-card {
   background: var(--mv-bg-surface);
   backdrop-filter: blur(20px);
-  border: 1px solid var(--mv-border-default);
+  border: 1px solid var(--mv-panel-border);
   border-radius: var(--mv-radius-lg);
   transition: var(--mv-transition-base);
   overflow: hidden;
@@ -205,9 +257,9 @@ body {
 }
 
 .card-header {
-  background: var(--mv-bg-elevated);
+  background: var(--mv-panel-bg);
   padding: var(--mv-spacing-sm) var(--mv-spacing-md);
-  border-bottom: 1px solid var(--mv-border-default);
+  border-bottom: 1px solid var(--mv-panel-border);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -216,7 +268,7 @@ body {
 .object-name {
   font-size: var(--mv-font-size-base);
   font-weight: var(--mv-font-weight-semibold);
-  color: var(--mv-accent-cyan);
+  color: var(--mv-text-primary);
   margin: 0;
 }
 
@@ -227,7 +279,8 @@ body {
 }
 
 .card-body {
-  padding: 12px 15px;
+  background: var(--mv-bg-surface);
+  padding: var(--mv-spacing-md) var(--mv-spacing-lg);
 }
 
 /* Permission Grid (for CRUD operations) */
@@ -291,7 +344,7 @@ body {
 
 .field-permission-row:hover {
   background: var(--mv-bg-surface-hover);
-  border-color: var(--mv-accent-cyan);
+  border-color: var(--mv-border-hover);
 }
 
 .field-name-col {

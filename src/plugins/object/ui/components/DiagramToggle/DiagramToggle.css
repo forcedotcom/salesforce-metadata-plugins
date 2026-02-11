@@ -38,16 +38,16 @@
 
 .toggle-btn:hover {
   background: var(--mv-node-bg-hover);
-  border-color: var(--mv-accent-data);
+  border-color: var(--mv-border-hover);
   color: var(--mv-node-fg);
 }
 
-/* Active state - Data Theme (both are data layer representations) */
+/* Active state - selected button */
 .toggle-btn[data-diagram="class"].active,
 .toggle-btn[data-diagram="erd"].active {
-  background: var(--mv-accent-data);
-  border-color: var(--mv-accent-data);
-  color: var(--mv-text-inverse);
+  background: var(--mv-button-primary-bg);
+  border-color: var(--mv-border-focus);
+  color: var(--mv-button-primary-fg);
 }
 
 /* Click feedback - subtle scale */

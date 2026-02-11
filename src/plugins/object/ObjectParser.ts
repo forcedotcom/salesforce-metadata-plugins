@@ -18,8 +18,8 @@ import {
   IPlatformContext,
   ILogger,
   VersionInfo,
+  VizDependentPathsHelper,
 } from '@salesforce/metadata-core-sdk';
-import * as fs from 'fs';
 import * as path from 'path';
 import {
   SalesforceObject,
@@ -129,29 +129,27 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Get visualization-dependent file paths
    *
    * Returns additional file paths whose changes should trigger re-visualization.
+   * Uses VizDependentPathsHelper for common file pattern operations.
    */
   getVizDependentFilePaths(filePath: string): string[] {
+    // If this is a field file, find the parent object file and get its dependencies
     if (filePath.endsWith('.field-meta.xml')) {
-      const parentDir = path.dirname(filePath);
-      const objectDir = path.dirname(parentDir);
-      const objectFiles = fs
-        .readdirSync(objectDir)
-        .filter((file) => file.endsWith('.object-meta.xml'));
-      const objectFilePath = path.join(objectDir, objectFiles[0]);
-      return this.getVizDependentFilePaths(objectFilePath);
-    }
-    if (filePath.endsWith('.object-meta.xml')) {
-      const objectDir = path.dirname(filePath);
-      const fieldsFolder = path.join(objectDir, 'fields');
-      if (!fs.existsSync(fieldsFolder)) {
-        return [filePath];
+      const parentFile = VizDependentPathsHelper.findParentFile(filePath, '*.object-meta.xml');
+      if (parentFile) {
+        return this.getVizDependentFilePaths(parentFile);
       }
-      const fieldFiles = fs
-        .readdirSync(fieldsFolder)
-        .filter((file) => file.endsWith('.field-meta.xml'));
-
-      return fieldFiles.map((fieldFile) => path.join(fieldsFolder, fieldFile)).concat(filePath);
     }
+
+    // If this is an object file, find all field files in the fields/ directory
+    if (filePath.endsWith('.object-meta.xml')) {
+      return VizDependentPathsHelper.findFilesInSiblingDirectory(
+        filePath,
+        'fields',
+        '*.field-meta.xml'
+      );
+    }
+
+    // Default: only watch the main file
     return [filePath];
   }
 

@@ -90,14 +90,37 @@ export function useMermaid() {
 
       window.mermaid.initialize({
         startOnLoad: false,
-        theme: 'dark',
+        theme: 'base',
         themeVariables: {
-          primaryColor: tokens.backgrounds.secondary,
-          primaryTextColor: tokens.text.primary,
-          primaryBorderColor: tokens.borders.default,
-          lineColor: tokens.interactive.primary,
-          secondaryColor: tokens.backgrounds.primary,
-          tertiaryColor: tokens.backgrounds.secondary,
+          // Primary node styling using node tokens
+          primaryColor: tokens.node.bg,
+          primaryTextColor: tokens.node.fg,
+          primaryBorderColor: tokens.node.border,
+
+          // Secondary colors for variations
+          secondaryColor: tokens.backgrounds.elevated,
+          tertiaryColor: tokens.backgrounds.surface,
+
+          // Text colors
+          mainBkg: tokens.node.bg,
+          textColor: tokens.text.primary,
+          labelTextColor: tokens.text.primary,
+          lineColor: tokens.edge.neutral,
+
+          // Borders and strokes
+          border1: tokens.node.border,
+          border2: tokens.borders.default,
+
+          // Accent for data entities (objects are persistence layer)
+          accentColor: tokens.functionalAccents.data,
+
+          // Class diagram specific
+          classText: tokens.text.primary,
+
+          // Additional customization
+          background: tokens.backgrounds.primary,
+
+          // Font configuration
           fontSize: sizeTokens.sm,
           fontFamily: fontTokens.default,
         },

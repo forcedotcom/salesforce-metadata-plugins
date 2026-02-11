@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SalesforceObject } from '../../types/SalesforceObjectMetadata';
 import { colorTokens, resolveTokens } from '@salesforce/metadata-core-sdk/design-system';
 
@@ -15,15 +15,46 @@ interface UseDiagramHandlersProps {
   onObjectSelect: (objectName: string) => void;
 }
 
+const ZOOM_STEP = 0.1;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.0;
+
 export function useDiagramHandlers({
   objectDataMap,
   highlightedObject,
   onObjectSelect,
 }: UseDiagramHandlersProps) {
+  const [zoomLevel, setZoomLevel] = useState(1.0);
   const clickHandlerAttached = useRef<{ class: boolean; erd: boolean }>({
     class: false,
     erd: false,
   });
+
+  const zoomIn = useCallback(() => {
+    setZoomLevel((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
+  }, []);
+
+  const zoomOut = useCallback(() => {
+    setZoomLevel((prev) => Math.max(prev - ZOOM_STEP, MIN_ZOOM));
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    setZoomLevel(1.0);
+  }, []);
+
+  // Apply zoom to both diagram containers
+  useEffect(() => {
+    const classDiagram = document.getElementById('class-diagram');
+    const erdDiagram = document.getElementById('erd-diagram');
+    if (classDiagram) {
+      classDiagram.style.transform = `scale(${zoomLevel})`;
+      classDiagram.style.transformOrigin = 'top left';
+    }
+    if (erdDiagram) {
+      erdDiagram.style.transform = `scale(${zoomLevel})`;
+      erdDiagram.style.transformOrigin = 'top left';
+    }
+  }, [zoomLevel]);
 
   const attachClickHandlers = useCallback(
     (diagramType: 'class' | 'erd') => {
@@ -55,7 +86,13 @@ export function useDiagramHandlers({
     [objectDataMap, highlightedObject, onObjectSelect]
   );
 
-  return { attachClickHandlers };
+  return {
+    attachClickHandlers,
+    zoomLevel,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+  };
 }
 
 function attachERDHandlers(
@@ -241,23 +278,24 @@ function highlightElement(element: HTMLElement, type: 'current' | 'selected') {
   const tokens = resolveTokens(colorTokens);
 
   if (type === 'current') {
-    const currentTokens = resolveTokens(colorTokens);
-    element.style.setProperty('fill', currentTokens.backgrounds.elevated, 'important');
-    element.style.setProperty('stroke', currentTokens.accents.cyan, 'important');
-    element.style.setProperty('stroke-width', '2px', 'important');
+    // Using node and data accent tokens for theme-aware highlighting
+    element.style.setProperty('fill', tokens.node.bg, 'important');
+    element.style.setProperty('stroke', tokens.edge.active, 'important');
+    element.style.setProperty('stroke-width', '5px', 'important');
     element.style.setProperty(
       'filter',
-      `drop-shadow(0 0 6px ${currentTokens.shadows.light}) drop-shadow(0 0 12px ${currentTokens.shadows.light})`,
+      `drop-shadow(0 0 6px ${tokens.shadows.light}) drop-shadow(0 0 12px ${tokens.shadows.light})`,
       'important'
     );
     element.style.setProperty('animation', 'glow 3s ease-in-out infinite', 'important');
   } else if (type === 'selected') {
     element.removeAttribute('style');
     element.removeAttribute('data-selected');
-    element.setAttribute('fill', tokens.interactive.primary);
-    element.setAttribute('stroke', tokens.interactive.primaryHover);
+    // Using node selected state tokens
+    element.setAttribute('fill', tokens.node.bgSelected);
+    element.setAttribute('stroke', tokens.interactive.focusBorder);
     element.setAttribute('stroke-width', '3');
-    element.setAttribute('filter', `drop-shadow(0 0 10px ${tokens.interactive.primary})`);
+    element.setAttribute('filter', `drop-shadow(0 0 10px ${tokens.interactive.focus})`);
     element.setAttribute('data-selected', 'true');
   }
 }

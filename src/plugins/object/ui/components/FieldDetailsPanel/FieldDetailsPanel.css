@@ -5,24 +5,22 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-@import '@salesforce/metadata-core-sdk/design-system/styles';
-
 #field-details-panel {
   position: fixed;
   top: 0;
   right: -420px;
   width: 420px;
   height: 100vh;
-  background: var(--mv-bg-secondary);
+  background: var(--mv-panel-bg);
   backdrop-filter: blur(30px) saturate(180%);
-  border-left: 2px solid var(--mv-border-default);
+  border-left: 2px solid var(--mv-panel-border);
   overflow-y: auto;
   overflow-x: hidden;
   transition: right 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
   padding: 0;
   opacity: 0;
   z-index: 200;
-  box-shadow: var(--mv-shadow-lg);
+  box-shadow: var(--mv-panel-shadow);
 }
 
 #field-details-panel.open {
@@ -35,9 +33,9 @@
   position: sticky;
   top: 0;
   float: right;
-  background: var(--mv-bg-elevated);
-  border: 2px solid var(--mv-status-error);
-  color: var(--mv-status-error);
+  background: var(--mv-node-bg);
+  border: 2px solid var(--mv-status-negative);
+  color: var(--mv-status-negative);
   padding: var(--mv-spacing-xs) var(--mv-spacing-lg);
   border-radius: var(--mv-radius-md);
   cursor: pointer;
@@ -52,8 +50,8 @@
 }
 
 #field-details-panel .close-button:hover {
-  background: var(--mv-status-error);
-  border-color: var(--mv-status-error);
+  background: var(--mv-status-negative);
+  border-color: var(--mv-status-negative);
   color: var(--mv-text-inverse);
   transform: translateY(-2px);
   box-shadow: var(--mv-shadow-lg);
@@ -63,8 +61,8 @@
   clear: both;
   margin-bottom: 28px;
   padding: var(--mv-spacing-lg);
-  background: var(--mv-bg-elevated);
-  border: 1px solid var(--mv-border-default);
+  background: var(--mv-node-bg);
+  border: 1px solid var(--mv-node-border);
   border-radius: var(--mv-radius-lg);
   box-shadow: var(--mv-shadow-md);
   position: relative;
@@ -78,20 +76,20 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: var(--mv-accent-cyan);
+  background: var(--mv-accent-data);
   opacity: 0.6;
 }
 
 .panel-header h2 {
   margin: 0 0 var(--mv-spacing-xs) 0;
-  color: var(--mv-accent-cyan);
+  color: var(--mv-accent-data);
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.5px;
 }
 
 .panel-header .object-label {
-  color: var(--mv-text-secondary);
+  color: var(--mv-node-fg-secondary);
   font-size: 13px;
   font-weight: 500;
   text-transform: uppercase;
@@ -112,8 +110,8 @@
 }
 
 .standard-object-message {
-  background: var(--mv-bg-elevated);
-  border: 2px solid var(--mv-accent-cyan);
+  background: var(--mv-node-bg);
+  border: 2px solid var(--mv-status-info);
   border-radius: var(--mv-radius-lg);
   padding: var(--mv-spacing-2xl);
   margin: var(--mv-spacing-lg) 0;
@@ -126,32 +124,32 @@
 }
 
 .standard-object-message h3 {
-  color: var(--mv-accent-cyan);
+  color: var(--mv-status-info);
   font-size: 22px;
   margin: 0 0 var(--mv-spacing-md) 0;
   font-weight: 600;
 }
 
 .standard-object-message p {
-  color: var(--mv-text-primary);
+  color: var(--mv-node-fg);
   font-size: 15px;
   line-height: 1.6;
   margin: var(--mv-spacing-sm) 0;
 }
 
 .standard-object-message strong {
-  color: var(--mv-accent-cyan);
+  color: var(--mv-accent-data);
   font-weight: 600;
 }
 
 .standard-object-message .help-text {
   background: var(--mv-bg-elevated);
-  border-left: 4px solid var(--mv-accent-cyan);
+  border-left: 4px solid var(--mv-status-info);
   padding: var(--mv-spacing-md);
   margin-top: var(--mv-spacing-lg);
   border-radius: var(--mv-radius-md);
   text-align: left;
-  color: var(--mv-accent-cyan-light);
+  color: var(--mv-status-info);
   font-size: 14px;
 }
 
@@ -165,11 +163,11 @@
 }
 
 #field-details-panel::-webkit-scrollbar-thumb {
-  background: var(--mv-accent-cyan);
+  background: var(--mv-accent-data);
   border-radius: 4px;
 }
 
 #field-details-panel::-webkit-scrollbar-thumb:hover {
-  background: var(--mv-accent-cyan-light);
+  background: var(--mv-interactive-primary-hover);
 }
 

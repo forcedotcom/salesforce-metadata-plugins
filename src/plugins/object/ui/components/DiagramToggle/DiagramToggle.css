@@ -5,15 +5,13 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-@import '@salesforce/metadata-core-sdk/design-system/styles';
-
 /* Diagram Toggle Buttons */
 #diagram-toggle {
   display: flex;
   gap: var(--mv-spacing-sm);
   padding: var(--mv-spacing-lg) var(--mv-spacing-xl);
-  background: var(--mv-bg-secondary);
-  border-bottom: 1px solid var(--mv-border-default);
+  background: var(--mv-panel-bg);
+  border-bottom: 1px solid var(--mv-panel-border);
   box-shadow: var(--mv-shadow-md);
   z-index: 10;
   flex-shrink: 0;
@@ -22,89 +20,38 @@
 
 .toggle-btn {
   position: relative;
-  padding: var(--mv-spacing-sm) var(--mv-spacing-xl);
-  background: var(--mv-bg-elevated);
-  border: 2px solid var(--mv-border-default);
+  padding: var(--mv-spacing-sm) var(--mv-spacing-sm);
+  background: var(--mv-node-bg);
+  border: 2px solid var(--mv-node-border);
   border-radius: var(--mv-radius-lg);
-  color: var(--mv-text-secondary);
+  color: var(--mv-node-fg-secondary);
   font-size: var(--mv-font-size-sm);
-  font-weight: var(--mv-font-weight-bold);
+  font-weight: var(--mv-font-weight-semibold);
   cursor: pointer;
-  transition: var(--mv-transition-base);
+  transition: all var(--mv-transition-fast);
   display: flex;
   align-items: center;
   gap: var(--mv-spacing-xs);
-  overflow: hidden;
-  letter-spacing: 0.5px;
-  box-shadow: var(--mv-shadow-md);
-  text-shadow: var(--mv-shadow-text);
-}
-
-.toggle-btn::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: var(--mv-bg-elevated);
-  transition: left 0.5s ease;
+  letter-spacing: 0.3px;
+  box-shadow: none;
 }
 
 .toggle-btn:hover {
-  background: var(--mv-bg-surface-hover);
-  border-color: var(--mv-interactive-primary);
-  color: var(--mv-text-primary);
-  transform: translateY(-2px);
-  box-shadow: var(--mv-shadow-lg);
+  background: var(--mv-node-bg-hover);
+  border-color: var(--mv-accent-data);
+  color: var(--mv-node-fg);
 }
 
-.toggle-btn:hover::before {
-  left: 100%;
-}
-
-/* Class Diagram Button - Cyan Theme */
-.toggle-btn[data-diagram="class"].active {
-  background: var(--mv-accent-cyan);
-  border: 2px solid var(--mv-accent-cyan);
-  color: var(--mv-text-inverse);
-  box-shadow: var(--mv-shadow-lg);
-  transform: translateY(0);
-  text-shadow: var(--mv-shadow-text);
-}
-
-/* ERD Button - Interactive Theme */
+/* Active state - Data Theme (both are data layer representations) */
+.toggle-btn[data-diagram="class"].active,
 .toggle-btn[data-diagram="erd"].active {
-  background: var(--mv-interactive-primary);
-  border: 2px solid var(--mv-interactive-primary);
+  background: var(--mv-accent-data);
+  border-color: var(--mv-accent-data);
   color: var(--mv-text-inverse);
-  box-shadow: var(--mv-shadow-lg);
-  transform: translateY(0);
-  text-shadow: var(--mv-shadow-text);
 }
 
-.toggle-btn.active::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60%;
-  height: 3px;
-  background: var(--mv-bg-surface-hover);
-  border-radius: 2px 2px 0 0;
-}
-
-.toggle-btn.active::before {
-  animation: none;
-}
-
-@keyframes shimmer {
-  0% { left: -100%; }
-  50%, 100% { left: 100%; }
-}
-
+/* Click feedback - subtle scale */
 .toggle-btn:active {
-  transform: translateY(1px) scale(0.98);
+  transform: scale(0.98);
 }
 

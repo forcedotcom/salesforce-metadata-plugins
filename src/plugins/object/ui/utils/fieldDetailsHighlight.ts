@@ -33,19 +33,19 @@ export function highlightSelectedObject(objectName: string) {
 
     if (isMatch) {
       const tokens = resolveTokens(colorTokens);
-      const interactivePrimary = tokens.interactive.primary;
 
       box.removeAttribute('style');
-      (box as HTMLElement).style.setProperty('fill', interactivePrimary, 'important');
-      (box as HTMLElement).style.setProperty('stroke', interactivePrimary, 'important');
+      // Using node selected state tokens for theme-aware highlighting
+      (box as HTMLElement).style.setProperty('fill', tokens.node.bgSelected, 'important');
+      (box as HTMLElement).style.setProperty('stroke', tokens.interactive.focusBorder, 'important');
       (box as HTMLElement).style.setProperty('stroke-width', '3px', 'important');
       (box as HTMLElement).style.setProperty(
         'filter',
-        `drop-shadow(0 0 10px ${interactivePrimary})`,
+        `drop-shadow(0 0 10px ${tokens.interactive.focus})`,
         'important'
       );
       foundBox = box;
-      console.log('✓ Selected object highlighted in ERD (blue):', objectName);
+      console.log('✓ Selected object highlighted in ERD:', objectName);
       break;
     }
   }
@@ -68,17 +68,17 @@ export function highlightSelectedObject(objectName: string) {
 
       if (isMatch) {
         const tokens = resolveTokens(colorTokens);
-        const interactivePrimary = tokens.interactive.primary;
 
         box.removeAttribute('style');
         box.removeAttribute('data-selected');
-        box.setAttribute('fill', interactivePrimary);
-        box.setAttribute('stroke', interactivePrimary);
+        // Using node selected state tokens for theme-aware highlighting
+        box.setAttribute('fill', tokens.node.bgSelected);
+        box.setAttribute('stroke', tokens.interactive.focusBorder);
         box.setAttribute('stroke-width', '3');
-        box.setAttribute('filter', `drop-shadow(0 0 10px ${interactivePrimary})`);
+        box.setAttribute('filter', `drop-shadow(0 0 10px ${tokens.interactive.focus})`);
         box.setAttribute('data-selected', 'true');
         foundBox = box;
-        console.log('✓ Selected object highlighted in Class Diagram (blue):', objectName);
+        console.log('✓ Selected object highlighted in Class Diagram:', objectName);
         break;
       }
     }

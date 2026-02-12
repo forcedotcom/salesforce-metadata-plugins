@@ -16,7 +16,7 @@ import { PLUGINS_DIST_DIR, PLUGINS_DIR, REACT_UI_DIR_NAME } from '@salesforce/me
  *
  * Flow:
  * 1. Plugin processes index.html during build
- * 2. Injects <link rel="stylesheet" href="../../../design-system/platform.css"> into head
+ * 2. Injects <link rel="stylesheet" href="@dist/design-system/platform.css"> into head
  * 3. Host environment serves the actual platform.css from design-system/ directory
  *
  * @returns Vite plugin configuration
@@ -33,7 +33,11 @@ function injectPlatformStyles(): Plugin {
             tag: 'link',
             attrs: {
               rel: 'stylesheet',
-              href: '../../../design-system/platform.css',
+              /**
+               * "@dist" is a placeholder namespace which will be replaced by respective platform's packaged structure to dist folder
+               * This helps in keeping path to the styles as per the packaging requirements
+               */
+              href: '@dist/design-system/platform.css',
               'data-platform-styles': 'true',
             },
             injectTo: 'head',

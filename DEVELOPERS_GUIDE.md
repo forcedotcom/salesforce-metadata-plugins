@@ -333,8 +333,8 @@ npm run prepublishOnly
 
 ```
 salesforce-metadata-plugins/
-├── platforms/                      # Platform-specific configurations and installations
-│   ├── dev/vscode/                # Development environment settings
+├── platforms/                    # Platform-specific configurations and installations
+│   ├── dev/vscode/               # Development environment settings
 │   ├── e2e/                      # E2E testing environment
 │   │   ├── vscode/               # VS Code E2E configuration
 │   │   │   ├── utils/            # E2E utility classes and helpers

@@ -298,7 +298,6 @@ Platform styles are automatically injected during build:
 - **Design tokens**: Use design system tokens for consistent styling
 
 ```typescript
-import { colorTokens, spacingTokens } from '@salesforce/metadata-core-sdk/design-system';
 
 const MyComponent = () => (
   <div style={{

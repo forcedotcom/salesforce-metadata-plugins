@@ -17,12 +17,13 @@ const PLATFORM_STYLES_ID = '@platform-styles.css';
  * Platform CSS virtual module plugin
  *
  * Creates a virtual module '@platform-styles.css' that can be imported in plugin code.
- * This generates a CSS file that will be replaced with actual platform CSS by the VSCode extension.
+ * This generates a CSS file placeholder that will be replaced with actual platform-specific
+ * CSS by the host environment at runtime.
  *
  * Flow:
  * 1. Plugins import '@platform-styles.css'
  * 2. Vite builds this as a CSS chunk with fixed name 'platform-styles.css'
- * 3. VSCode extension replaces references to this file with actual platform.css
+ * 3. Host environment replaces references to this file with actual platform.css
  *
  * @returns Vite plugin configuration
  */
@@ -39,8 +40,8 @@ function platformStyles(): Plugin {
     },
     load(id: string): string | null {
       if (id === resolvedVirtualModuleId) {
-        // Return CSS content - placeholder that will be replaced by VSCode extension
-        return `/* Platform styles placeholder - replaced by VSCode extension with actual platform.css */`;
+        // Return CSS content - placeholder that will be replaced by host environment
+        return `/* Platform styles placeholder - replaced by host environment with actual platform.css */`;
       }
       return null;
     },
@@ -89,7 +90,7 @@ export default defineConfig(({ mode: _mode }) => {
   return {
     root: absoluteUiDir, // UI directory is the root for this build
     plugins: [react(), platformStyles()],
-    base: './', // Critical: Relative paths for webview/ui
+    base: './', // Critical: Relative paths for embedded UI rendering
     resolve: {
       alias: {
         // No aliases needed - HtmlVizGenerator is imported via package exports
@@ -107,7 +108,7 @@ export default defineConfig(({ mode: _mode }) => {
         output: {
           assetFileNames: (assetInfo): string => {
             // Use fixed name for platform-styles CSS (no hash for predictable naming)
-            // This allows VSCode extension to reliably detect and replace platform-styles references
+            // This allows the host environment to reliably detect and replace platform-styles references
             if (assetInfo.name === 'platform-styles.css') {
               return 'assets/platform-styles.css';
             }
@@ -116,7 +117,7 @@ export default defineConfig(({ mode: _mode }) => {
           },
           manualChunks(id: string): string | null {
             // Create separate chunk for platform styles virtual module
-            // This ensures platform-styles gets its own CSS file that can be replaced
+            // This ensures platform-styles gets its own CSS file that can be replaced by the host
             if (id === VIRTUAL_MODULE_PREFIX + PLATFORM_STYLES_ID) {
               return 'platform-styles';
             }

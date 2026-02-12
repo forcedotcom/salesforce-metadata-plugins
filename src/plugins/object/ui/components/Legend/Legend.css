@@ -5,15 +5,13 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-@import '@salesforce/metadata-core-sdk/design-system/styles';
-
 /* Legend - Fixed position, stays unchanged when field panel opens/closes (like top panel) */
 #legend {
   padding: var(--mv-spacing-sm) var(--mv-spacing-md);
-  background: var(--mv-bg-surface);
+  background: var(--mv-panel-bg);
   backdrop-filter: blur(10px);
   border-radius: var(--mv-radius-lg) var(--mv-radius-lg) 0 0;
-  border: 1px solid var(--mv-border-default);
+  border: 1px solid var(--mv-panel-border);
   border-bottom: none;
   position: fixed;
   bottom: 0;
@@ -41,7 +39,7 @@
   align-items: center;
   gap: var(--mv-spacing-sm);
   font-size: var(--mv-font-size-sm);
-  color: var(--mv-text-secondary);
+  color: var(--mv-node-fg-secondary);
 }
 
 .legend-item span {
@@ -51,7 +49,7 @@
 .legend-line {
   width: 40px;
   height: 3px;
-  background: var(--mv-accent-cyan);
+  background: var(--mv-edge-active);
   border-radius: var(--mv-radius-sm);
 }
 
@@ -59,19 +57,19 @@
   width: 20px;
   height: 20px;
   border-radius: var(--mv-radius-md);
-  border: 2px solid var(--mv-border-default);
-  background: var(--mv-bg-secondary);
+  border: 2px solid var(--mv-node-border);
+  background: var(--mv-node-bg);
 }
 
 .legend-box.selected {
-  border: 2px solid var(--mv-accent-cyan);
-  background: var(--mv-accent-cyan);
+  border: 2px solid var(--mv-interactive-focus-border);
+  background: var(--mv-node-bg-selected);
   box-shadow: 0 0 6px var(--mv-shadow-medium);
 }
 
 .legend-box.highlighted {
-  border: 2px solid var(--mv-interactive-primary);
-  background: var(--mv-bg-secondary);
+  border: 2px solid var(--mv-border-focus);
+  background: var(--mv-node-bg-hover);
   box-shadow: 0 0 6px var(--mv-shadow-medium), 0 0 12px var(--mv-shadow-light);
 }
 

@@ -5,12 +5,10 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-@import '@salesforce/metadata-core-sdk/design-system/styles';
-
 .field-item {
   position: relative;
   background: var(--mv-bg-elevated);
-  border: 1px solid var(--mv-border-default);
+  border: 1px solid var(--mv-node-border);
   border-radius: var(--mv-radius-lg);
   padding: var(--mv-spacing-md) var(--mv-spacing-lg);
   transition: var(--mv-transition-base);
@@ -26,27 +24,25 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--mv-accent-cyan);
+  background: var(--mv-node-border);
   opacity: 0.6;
   transition: opacity 0.3s ease;
 }
 
 .field-item:hover {
-  background: var(--mv-bg-surface-hover);
-  border-color: var(--mv-accent-cyan);
-  box-shadow: var(--mv-shadow-lg);
-  transform: translateX(4px);
+  background: var(--mv-node-bg-hover);
+  border-color: var(--mv-border-hover);
+  transform: translateX(2px);
 }
 
 .field-item:hover::before {
   opacity: 1;
-  box-shadow: 0 0 10px var(--mv-accent-cyan);
 }
 
 .field-name {
   font-size: 17px;
   font-weight: 700;
-  color: var(--mv-accent-cyan-light);
+  color: var(--mv-text-primary);
   margin-bottom: var(--mv-spacing-xs);
   display: flex;
   align-items: center;
@@ -54,7 +50,7 @@
 }
 
 .field-name .required-badge {
-  background: var(--mv-status-error);
+  background: var(--mv-status-negative);
   color: var(--mv-text-inverse);
   padding: 3px var(--mv-spacing-sm);
   border-radius: var(--mv-radius-md);
@@ -68,28 +64,28 @@
 .field-type {
   display: inline-block;
   background: var(--mv-bg-elevated);
-  color: var(--mv-interactive-primary);
+  color: var(--mv-text-secondary);
   font-size: 12px;
   font-weight: 600;
   margin-bottom: var(--mv-spacing-xs);
   padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
   border-radius: var(--mv-radius-md);
-  border: 1px solid var(--mv-border-default);
+  border: 1px solid var(--mv-node-border);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .field-detail {
-  color: var(--mv-text-secondary);
+  color: var(--mv-node-fg-secondary);
   font-size: 12px;
   margin: var(--mv-spacing-xs) 0;
   line-height: 1.6;
   padding-left: var(--mv-spacing-sm);
-  border-left: 2px solid var(--mv-border-default);
+  border-left: 2px solid var(--mv-separator);
 }
 
 .field-detail strong {
-  color: var(--mv-text-primary);
+  color: var(--mv-node-fg);
   font-weight: 700;
 }
 
@@ -97,7 +93,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--mv-spacing-xs);
-  background: var(--mv-accent-cyan);
+  background: var(--mv-interactive-primary);
   color: var(--mv-text-inverse);
   padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
   border-radius: var(--mv-radius-md);
@@ -109,7 +105,6 @@
 }
 
 .relationship-badge:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--mv-shadow-lg);
+  transform: translateY(-1px);
 }
 

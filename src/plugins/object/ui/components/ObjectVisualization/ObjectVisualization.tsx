@@ -12,6 +12,7 @@ import { DiagramToggle } from '../DiagramToggle/DiagramToggle';
 import { DiagramContainer } from '../DiagramContainer/DiagramContainer';
 import { FieldDetailsPanel } from '../FieldDetailsPanel/FieldDetailsPanel';
 import { Legend } from '../Legend/Legend';
+import { ZoomControls } from '../ZoomControls/ZoomControls';
 import { useMermaid } from '../../hooks/useMermaid';
 import { useDiagramRenderer } from '../../hooks/useDiagramRenderer';
 import { useDiagramHandlers } from '../../hooks/useDiagramHandlers';
@@ -76,8 +77,14 @@ export default function ObjectVisualization({ data }: VisualizationProps) {
     [objectDataMap]
   );
 
-  // Attach click handlers hook
-  const { attachClickHandlers } = useDiagramHandlers({
+  // Attach click handlers and zoom hook
+  const {
+    attachClickHandlers,
+    zoomLevel,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+  } = useDiagramHandlers({
     objectDataMap,
     highlightedObject,
     onObjectSelect: showFieldDetails,
@@ -118,6 +125,20 @@ export default function ObjectVisualization({ data }: VisualizationProps) {
     clearSelectionHighlights();
   }, []);
 
+  const handlePanStart = useCallback(() => {
+    const container = document.getElementById('diagram-container');
+    if (container) {
+      container.classList.add('panning');
+    }
+  }, []);
+
+  const handlePanEnd = useCallback(() => {
+    const container = document.getElementById('diagram-container');
+    if (container) {
+      container.classList.remove('panning');
+    }
+  }, []);
+
   return (
     <div id="main-container">
       <DiagramToggle diagramType={diagramType} onSwitch={switchDiagram} />
@@ -127,6 +148,15 @@ export default function ObjectVisualization({ data }: VisualizationProps) {
         hasSelectedObject={!!selectedObject}
         classDiagramRef={classDiagramRef}
         erdDiagramRef={erdDiagramRef}
+        onPanStart={handlePanStart}
+        onPanEnd={handlePanEnd}
+      />
+
+      <ZoomControls
+        zoomLevel={zoomLevel}
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onResetZoom={resetZoom}
       />
 
       <FieldDetailsPanel selectedObject={selectedObject} onClose={closeFieldDetails} />

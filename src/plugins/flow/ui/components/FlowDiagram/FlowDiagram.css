@@ -1,3 +1,10 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 #diagram-container {
   flex: 1;
   overflow: auto;
@@ -8,10 +15,10 @@
   justify-content: center;
   align-items: flex-start;
   padding: 50px;
-  transition: width 0.3s ease;
+  transition: width var(--mv-transition-base);
   position: relative;
   cursor: grab;
-  background: radial-gradient(circle at center, rgba(34, 211, 238, 0.03) 0%, transparent 70%);
+  background: var(--mv-canvas-bg);
 }
 
 /* Custom scrollbar styling */
@@ -21,31 +28,18 @@
 }
 
 #diagram-container::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
+  background: var(--mv-bg-elevated);
+  border-radius: var(--mv-radius-md);
 }
 
 #diagram-container::-webkit-scrollbar-thumb {
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.5) 0%, rgba(6, 182, 212, 0.5) 100%);
-  border-radius: 6px;
-  border: 2px solid rgba(15, 23, 42, 0.5);
+  background: var(--mv-interactive-primary);
+  border-radius: var(--mv-radius-md);
+  border: 2px solid var(--mv-border-default);
 }
 
 #diagram-container::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.7) 0%, rgba(6, 182, 212, 0.7) 100%);
-}
-
-#diagram-container::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 80%;
-  height: 80%;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.05) 0%, transparent 70%);
-  border-radius: 50%;
-  pointer-events: none;
+  background: var(--mv-interactive-primary-hover);
 }
 
 #diagram-container.panning {
@@ -78,12 +72,7 @@
 
 /* Enhanced SVG styling for Mermaid nodes */
 .mermaid svg {
-  font-family:
-    'Segoe UI',
-    -apple-system,
-    BlinkMacSystemFont,
-    Roboto,
-    sans-serif !important;
+  font-family: var(--mv-font-family) !important;
   max-width: 100%;
   height: auto;
   display: block;
@@ -95,8 +84,8 @@
 .mermaid .node ellipse,
 .mermaid .node polygon,
 .mermaid .node path {
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4)) drop-shadow(0 2px 4px rgba(34, 211, 238, 0.1));
-  transition: filter 0.3s ease;
+  filter: drop-shadow(0 4px 12px var(--mv-shadow-heavy)) drop-shadow(0 2px 4px var(--mv-shadow-light));
+  transition: filter var(--mv-transition-base);
   stroke-width: 2px;
 }
 
@@ -105,38 +94,34 @@
 .mermaid .node:hover ellipse,
 .mermaid .node:hover polygon,
 .mermaid .node:hover path {
-  filter: drop-shadow(0 6px 20px rgba(34, 211, 238, 0.4)) drop-shadow(0 3px 10px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 6px 20px var(--mv-shadow-heavy)) drop-shadow(0 3px 10px var(--mv-shadow-medium));
 }
 
 /* Ensure proper padding inside nodes */
 .mermaid .nodeLabel {
   padding: 20px 28px !important;
-  font-weight: 600 !important;
+  font-weight: var(--mv-font-weight-semibold) !important;
   letter-spacing: 0.3px !important;
 }
 
 .mermaid .edgeLabel {
-  background: linear-gradient(
-    135deg,
-    rgba(15, 23, 42, 0.95) 0%,
-    rgba(30, 41, 59, 0.95) 100%
-  ) !important;
-  color: #f1f5f9 !important;
+  background: var(--mv-bg-elevated) !important;
+  color: var(--mv-text-primary) !important;
   padding: 6px 12px !important;
-  border-radius: 8px !important;
-  font-weight: 700 !important;
-  font-size: 11px !important;
-  border: 2px solid rgba(34, 211, 238, 0.4) !important;
+  border-radius: var(--mv-radius-lg) !important;
+  font-weight: var(--mv-font-weight-bold) !important;
+  font-size: var(--mv-font-size-xs) !important;
+  border: 2px solid var(--mv-border-focus) !important;
   backdrop-filter: blur(10px) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+  box-shadow: var(--mv-shadow-md) !important;
   letter-spacing: 0.5px !important;
 }
 
 .mermaid .flowchart-link,
 .mermaid path.path {
   stroke-width: 2.5px;
-  stroke: #22d3ee;
-  filter: drop-shadow(0 2px 4px rgba(34, 211, 238, 0.3));
+  stroke: var(--mv-edge-active);
+  filter: drop-shadow(0 2px 4px var(--mv-shadow-light));
 }
 
 .mermaid .node {
@@ -150,34 +135,34 @@
 
 .mermaid .node rect {
   transition:
-    stroke-width 0.2s ease,
-    filter 0.2s ease;
+    stroke-width var(--mv-transition-fast),
+    filter var(--mv-transition-fast);
 }
 
 .mermaid .node polygon {
   transition:
-    stroke-width 0.2s ease,
-    filter 0.2s ease;
+    stroke-width var(--mv-transition-fast),
+    filter var(--mv-transition-fast);
 }
 
 .mermaid .node:hover rect {
   stroke-width: 3px;
-  filter: drop-shadow(0 6px 16px rgba(102, 126, 234, 0.6));
+  filter: drop-shadow(0 6px 16px var(--mv-shadow-heavy));
 }
 
 .mermaid .node:hover polygon {
   stroke-width: 3px;
-  filter: drop-shadow(0 6px 16px rgba(102, 126, 234, 0.6));
+  filter: drop-shadow(0 6px 16px var(--mv-shadow-heavy));
 }
 
 /* Node type-specific colors matching legend */
-/* Mermaid applies classes directly to the node element when using :::className syntax */
+/* Using semantic design system tokens */
 .mermaid .node.start rect,
 .mermaid .node.start polygon,
 .mermaid .node.start circle,
 .mermaid .node.start ellipse {
-  fill: rgba(16, 185, 129, 0.2) !important;
-  stroke: #10b981 !important;
+  fill: color-mix(in srgb, var(--mv-status-positive) 20%, transparent) !important;
+  stroke: var(--mv-status-positive) !important;
   stroke-width: 2px !important;
 }
 
@@ -185,8 +170,8 @@
 .mermaid .node.screen polygon,
 .mermaid .node.screen circle,
 .mermaid .node.screen ellipse {
-  fill: rgba(59, 130, 246, 0.2) !important;
-  stroke: #3b82f6 !important;
+  fill: color-mix(in srgb, var(--mv-accent-ui) 20%, transparent) !important;
+  stroke: var(--mv-accent-ui) !important;
   stroke-width: 2px !important;
 }
 
@@ -194,8 +179,8 @@
 .mermaid .node.decision polygon,
 .mermaid .node.decision circle,
 .mermaid .node.decision ellipse {
-  fill: rgba(245, 158, 11, 0.2) !important;
-  stroke: #f59e0b !important;
+  fill: color-mix(in srgb, var(--mv-status-warning) 20%, transparent) !important;
+  stroke: var(--mv-status-warning) !important;
   stroke-width: 2px !important;
 }
 
@@ -203,8 +188,8 @@
 .mermaid .node.record polygon,
 .mermaid .node.record circle,
 .mermaid .node.record ellipse {
-  fill: rgba(139, 92, 246, 0.2) !important;
-  stroke: #8b5cf6 !important;
+  fill: color-mix(in srgb, var(--mv-accent-data) 20%, transparent) !important;
+  stroke: var(--mv-accent-data) !important;
   stroke-width: 2px !important;
 }
 
@@ -212,8 +197,8 @@
 .mermaid .node.assignment polygon,
 .mermaid .node.assignment circle,
 .mermaid .node.assignment ellipse {
-  fill: rgba(6, 182, 212, 0.2) !important;
-  stroke: #06b6d4 !important;
+  fill: color-mix(in srgb, var(--mv-accent-logic) 20%, transparent) !important;
+  stroke: var(--mv-accent-logic) !important;
   stroke-width: 2px !important;
 }
 
@@ -221,8 +206,8 @@
 .mermaid .node.loop polygon,
 .mermaid .node.loop circle,
 .mermaid .node.loop ellipse {
-  fill: rgba(236, 72, 153, 0.2) !important;
-  stroke: #ec4899 !important;
+  fill: color-mix(in srgb, var(--mv-accent-system) 20%, transparent) !important;
+  stroke: var(--mv-accent-system) !important;
   stroke-width: 2px !important;
 }
 
@@ -230,8 +215,8 @@
 .mermaid .node.wait polygon,
 .mermaid .node.wait circle,
 .mermaid .node.wait ellipse {
-  fill: rgba(168, 85, 247, 0.2) !important;
-  stroke: #a855f7 !important;
+  fill: color-mix(in srgb, var(--mv-status-info) 20%, transparent) !important;
+  stroke: var(--mv-status-info) !important;
   stroke-width: 2px !important;
 }
 
@@ -239,8 +224,8 @@
 .mermaid .node.apex polygon,
 .mermaid .node.apex circle,
 .mermaid .node.apex ellipse {
-  fill: rgba(239, 68, 68, 0.2) !important;
-  stroke: #ef4444 !important;
+  fill: color-mix(in srgb, var(--mv-status-negative) 20%, transparent) !important;
+  stroke: var(--mv-status-negative) !important;
   stroke-width: 2px !important;
 }
 

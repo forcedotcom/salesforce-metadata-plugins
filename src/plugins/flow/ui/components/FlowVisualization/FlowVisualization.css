@@ -1,85 +1,59 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 * {
-  margin: 0;
-  padding: 0;
   box-sizing: border-box;
 }
 
-html,
-body {
+html, body {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overflow-x: hidden;
 }
 
 body {
-  font-family:
-    'Segoe UI',
-    -apple-system,
-    BlinkMacSystemFont,
-    Roboto,
-    Oxygen,
-    Ubuntu,
-    Cantarell,
-    sans-serif;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 30%, #334155 60%, #1e293b 100%);
-  color: #e0e0e0;
+  background: var(--mv-bg-primary);
+  color: var(--mv-text-primary);
+  font-family: var(--mv-font-family);
   display: flex;
   flex-direction: column;
-  position: relative;
-  overflow: hidden;
-}
-
-body::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image:
-    radial-gradient(circle at 20% 20%, rgba(34, 211, 238, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, rgba(139, 92, 246, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.05) 0%, transparent 50%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-body::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      transparent 1px,
-      transparent 40px,
-      rgba(255, 255, 255, 0.02) 41px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      transparent 1px,
-      transparent 40px,
-      rgba(255, 255, 255, 0.02) 41px
-    );
-  pointer-events: none;
-  z-index: 0;
 }
 
 #main-container {
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   flex: 1;
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  z-index: 1;
+  box-sizing: border-box;
+}
+
+/* Scrollbar Styling - Using design system tokens */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--mv-bg-elevated);
+  border-radius: var(--mv-radius-sm);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--mv-interactive-primary);
+  border-radius: var(--mv-radius-sm);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--mv-interactive-primary-hover);
 }
 

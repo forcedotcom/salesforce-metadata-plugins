@@ -5,8 +5,6 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-@import '@salesforce/metadata-core-sdk/design-system/styles';
-
 * {
   box-sizing: border-box;
 }
@@ -51,10 +49,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--mv-accent-cyan);
+  background: var(--mv-interactive-primary);
   border-radius: var(--mv-radius-sm);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--mv-accent-cyan-light);
+  background: var(--mv-interactive-primary-hover);
 }

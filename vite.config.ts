@@ -9,41 +9,38 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { PLUGINS_DIST_DIR, PLUGINS_DIR, REACT_UI_DIR_NAME } from '@salesforce/metadata-core-sdk';
 
-// Constants for platform-styles virtual module
-const VIRTUAL_MODULE_PREFIX = '\0'; // Vite convention: '\0' prefix marks resolved virtual modules
-const PLATFORM_STYLES_ID = '@platform-styles.css';
-
 /**
- * Platform CSS virtual module plugin
+ * Platform CSS injection plugin
  *
- * Creates a virtual module '@platform-styles.css' that can be imported in plugin code.
- * This generates a CSS file placeholder that will be replaced with actual platform-specific
- * CSS by the host environment at runtime.
+ * Injects a link tag to platform.css directly into the HTML during build time.
+ * This eliminates the need for virtual modules and runtime path remapping.
  *
  * Flow:
- * 1. Plugins import '@platform-styles.css'
- * 2. Vite builds this as a CSS chunk with fixed name 'platform-styles.css'
- * 3. Host environment replaces references to this file with actual platform.css
+ * 1. Plugin processes index.html during build
+ * 2. Injects <link rel="stylesheet" href="../../../design-system/platform.css"> into head
+ * 3. Host environment serves the actual platform.css from design-system/ directory
  *
  * @returns Vite plugin configuration
  */
-function platformStyles(): Plugin {
-  const resolvedVirtualModuleId = VIRTUAL_MODULE_PREFIX + PLATFORM_STYLES_ID;
-
+function injectPlatformStyles(): Plugin {
   return {
-    name: 'platform-styles',
-    resolveId(id: string): string | null {
-      if (id === PLATFORM_STYLES_ID) {
-        return resolvedVirtualModuleId;
-      }
-      return null;
-    },
-    load(id: string): string | null {
-      if (id === resolvedVirtualModuleId) {
-        // Return CSS content - placeholder that will be replaced by host environment
-        return `/* Platform styles placeholder - replaced by host environment with actual platform.css */`;
-      }
-      return null;
+    name: 'inject-platform-styles',
+    transformIndexHtml(html): {
+      tags: Array<{ tag: string; attrs: Record<string, string>; injectTo: string }>;
+    } {
+      return {
+        tags: [
+          {
+            tag: 'link',
+            attrs: {
+              rel: 'stylesheet',
+              href: '../../../design-system/platform.css',
+              'data-platform-styles': 'true',
+            },
+            injectTo: 'head',
+          },
+        ],
+      };
     },
   };
 }
@@ -89,7 +86,7 @@ export default defineConfig(({ mode: _mode }) => {
 
   return {
     root: absoluteUiDir, // UI directory is the root for this build
-    plugins: [react(), platformStyles()],
+    plugins: [react(), injectPlatformStyles()],
     base: './', // Critical: Relative paths for embedded UI rendering
     resolve: {
       alias: {
@@ -106,23 +103,8 @@ export default defineConfig(({ mode: _mode }) => {
       },
       rollupOptions: {
         output: {
-          assetFileNames: (assetInfo): string => {
-            // Use fixed name for platform-styles CSS (no hash for predictable naming)
-            // This allows the host environment to reliably detect and replace platform-styles references
-            if (assetInfo.name === 'platform-styles.css') {
-              return 'assets/platform-styles.css';
-            }
-            // Keep default naming with hash for other assets (cache busting)
-            return 'assets/[name]-[hash][extname]';
-          },
-          manualChunks(id: string): string | null {
-            // Create separate chunk for platform styles virtual module
-            // This ensures platform-styles gets its own CSS file that can be replaced by the host
-            if (id === VIRTUAL_MODULE_PREFIX + PLATFORM_STYLES_ID) {
-              return 'platform-styles';
-            }
-            return null;
-          },
+          // Keep default naming with hash for all assets (cache busting)
+          assetFileNames: 'assets/[name]-[hash][extname]',
         },
       },
     },

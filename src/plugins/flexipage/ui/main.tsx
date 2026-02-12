@@ -7,7 +7,6 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@platform-styles.css';
 import FlexipageVisualization from './components/FlexipageVisualization/FlexipageVisualization';
 
 // Get plugin data from window (injected by HtmlVizGenerator)

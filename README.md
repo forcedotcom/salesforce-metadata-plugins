@@ -289,6 +289,28 @@ Plugins can include React-based UIs:
 3. Framework auto-detects React builds in `dist/plugins/<id>/ui/`
 4. Use `HtmlVizGenerator` from SDK to inject plugin data
 
+#### Platform Styles Integration
+
+Platform styles are automatically injected during build:
+
+- **Automatic injection**: Build system adds platform CSS link tags to plugin HTML
+- **Theme integration**: React UIs adapt to VS Code Light, Dark, and High Contrast themes
+- **Design tokens**: Use design system tokens for consistent styling
+
+```typescript
+import { colorTokens, spacingTokens } from '@salesforce/metadata-core-sdk/design-system';
+
+const MyComponent = () => (
+  <div style={{
+    backgroundColor: 'var(--mv-bg-surface)',
+    padding: 'var(--mv-spacing-md)',
+    color: 'var(--mv-text-primary)'
+  }}>
+    Content
+  </div>
+);
+```
+
 ## Contributing
 
 Each team maintains their own plugin folder containing visualization implementations.

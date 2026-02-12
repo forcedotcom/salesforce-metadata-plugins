@@ -7,7 +7,6 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@platform-styles.css';
 import PermissionSetVisualization from './components/PermissionSetVisualization/PermissionSetVisualization';
 
 // Get plugin data from window (injected by HtmlVizGenerator)

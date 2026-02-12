@@ -13,7 +13,6 @@ import { PLUGINS_DIST_DIR, PLUGINS_DIR, REACT_UI_DIR_NAME } from '@salesforce/me
  * Platform CSS injection plugin
  *
  * Injects a link tag to platform.css directly into the HTML during build time.
- * This eliminates the need for virtual modules and runtime path remapping.
  *
  * Flow:
  * 1. Plugin processes index.html during build
@@ -86,8 +85,8 @@ export default defineConfig(({ mode: _mode }) => {
 
   return {
     root: absoluteUiDir, // UI directory is the root for this build
+    base: './', // Critical: Relative paths for webview/ui
     plugins: [react(), injectPlatformStyles()],
-    base: './', // Critical: Relative paths for embedded UI rendering
     resolve: {
       alias: {
         // No aliases needed - HtmlVizGenerator is imported via package exports

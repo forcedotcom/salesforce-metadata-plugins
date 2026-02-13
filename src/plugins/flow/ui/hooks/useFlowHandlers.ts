@@ -6,7 +6,7 @@
  **/
 
 import { useState, useCallback, useEffect } from 'react';
-import type { FlowElement } from '../../types/FlowMetadata';
+import type { FlowElement } from '../../types/FlowMetadata.js';
 
 interface UseFlowHandlersProps {
   flowElements: FlowElement[];

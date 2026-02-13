@@ -6,8 +6,8 @@
  **/
 
 import { useEffect, useRef } from 'react';
-import type { SalesforceObject } from '../../types/SalesforceObjectMetadata';
-import { DiagramGeneratorService } from '../../services/DiagramGeneratorService';
+import type { SalesforceObject } from '../../types/SalesforceObjectMetadata.js';
+import { DiagramGeneratorService } from '../../services/DiagramGeneratorService.js';
 
 interface UseDiagramRendererProps {
   mermaidLoaded: boolean;

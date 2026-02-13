@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import type { SalesforceFlow, FlowElement } from '../types/FlowMetadata';
+import type { SalesforceFlow, FlowElement } from '../types/FlowMetadata.js';
 
 export class FlowDiagramGeneratorService {
   /**

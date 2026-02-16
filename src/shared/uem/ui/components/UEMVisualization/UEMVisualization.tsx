@@ -52,7 +52,6 @@ function convertToTreeNode(node: any, parentId = ''): TreeNode {
 
 export default function UEMVisualization({ data, context }: VisualizationProps) {
   const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
-  const theme: 'light' | 'dark' = 'light'; // Can be made configurable later
 
   const handleSelectNode = useCallback((node: TreeNode | null) => {
     setSelectedNode(node);
@@ -68,7 +67,7 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
     const metadata = data.metadata;
 
   return (
-    <div className={`uem-visualizer ${theme}`}>
+    <div className="uem-visualizer">
       <OverviewPanel 
         fragment={fragment} 
         metadata={metadata}
@@ -81,7 +80,6 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
         />
         <DetailsPanel 
           selectedNode={selectedNode}
-          theme={theme}
         />
       </div>
     </div>
@@ -344,10 +342,9 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, onSelectNode }: T
 
 interface DetailsPanelProps {
   selectedNode: TreeNode | null;
-  theme?: 'light' | 'dark';
 }
 
-function DetailsPanel({ selectedNode, theme = 'light' }: DetailsPanelProps) {
+function DetailsPanel({ selectedNode }: DetailsPanelProps) {
   const emptyMessage = 'Select a node to view details';
   
   if (!selectedNode) {
@@ -368,7 +365,6 @@ function DetailsPanel({ selectedNode, theme = 'light' }: DetailsPanelProps) {
   };
 
   const hasAttributes = selectedNode.attributes && Object.keys(selectedNode.attributes).length > 0;
-  const hasChildren = selectedNode.children && selectedNode.children.length > 0;
 
   return (
     <div className="details-panel">
@@ -391,23 +387,13 @@ function DetailsPanel({ selectedNode, theme = 'light' }: DetailsPanelProps) {
                   name={key}
                   value={value}
                   depth={0}
-                  theme={theme}
                 />
               ))}
             </div>
           </div>
         )}
 
-        {hasChildren && (
-          <div className="details-section">
-            <h5>Children</h5>
-            <div className="children-count">
-              {selectedNode.children!.length} child{selectedNode.children!.length !== 1 ? 'ren' : ''}
-            </div>
-          </div>
-        )}
-
-        {!hasAttributes && !hasChildren && (
+        {!hasAttributes && (
           <div className="details-section">
             <p className="no-details">No additional details available</p>
           </div>

@@ -17,7 +17,12 @@ export default {
   testTimeout: 10000,
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
+    '^@salesforce/metadata-core-sdk/test-helpers$':
+      '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',
   },
+  transformIgnorePatterns: [
+    '/node_modules/(?!@salesforce/metadata-core-sdk/src/)',
+  ],
   transform: {
     '^.+\\.ts$': [
       'ts-jest',

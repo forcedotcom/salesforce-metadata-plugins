@@ -6,7 +6,7 @@
  **/
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SalesforceObject } from '../../types/SalesforceObjectMetadata';
+import type { SalesforceObject } from '../../types/SalesforceObjectMetadata.js';
 import { colorTokens, resolveTokens } from '@salesforce/metadata-core-sdk/design-system';
 
 interface UseDiagramHandlersProps {

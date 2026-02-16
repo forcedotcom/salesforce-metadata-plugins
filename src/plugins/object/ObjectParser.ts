@@ -272,8 +272,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     }
 
     const fieldFiles = findResult.data
-      .filter((filePath) => path.dirname(filePath) === fieldsFolder)
-      .map((filePath) => path.basename(filePath));
+      .filter((filePath: string) => path.dirname(filePath) === fieldsFolder)
+      .map((filePath: string) => path.basename(filePath));
     logger.info(`Found ${fieldFiles.length} field files in ${fieldsFolder}`);
 
     for (const fieldFile of fieldFiles) {
@@ -425,7 +425,9 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
         throw new Error(`Error finding object files in parent directory: ${objectDir}`);
       }
 
-      const objectFiles = findResult.data.filter((file) => path.dirname(file) === objectDir);
+      const objectFiles = findResult.data.filter(
+        (file: string) => path.dirname(file) === objectDir
+      );
 
       if (objectFiles.length === 0) {
         throw new Error(`No object-meta.xml file found in parent directory: ${objectDir}`);

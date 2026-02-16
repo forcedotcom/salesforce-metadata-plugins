@@ -6,8 +6,8 @@
  **/
 
 import { useEffect, useRef } from 'react';
-import type { SalesforceFlow, FlowElement } from '../../types/FlowMetadata';
-import { FlowDiagramGeneratorService } from '../../services/FlowDiagramGeneratorService';
+import type { SalesforceFlow, FlowElement } from '../../types/FlowMetadata.js';
+import { FlowDiagramGeneratorService } from '../../services/FlowDiagramGeneratorService.js';
 
 /**
  * Get CSS variable value from the document

@@ -5,8 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import type { SalesforceObject } from '../../types/SalesforceObjectMetadata';
-import { DiagramGeneratorService } from '../../services/DiagramGeneratorService';
+import type { SalesforceObject } from '../../types/SalesforceObjectMetadata.js';
+import { DiagramGeneratorService } from '../../services/DiagramGeneratorService.js';
 
 /**
  * Create a lookup map for objects with multiple key variations

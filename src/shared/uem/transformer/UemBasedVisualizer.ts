@@ -62,7 +62,7 @@ export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMeta
   async initialize(context: IPlatformContext): Promise<void> {
     // Auto-register transformer for all file patterns (only once)
     if (!this.transformerRegistered) {
-      this.pluginMetadata.filePatterns.forEach((pattern) => {
+      this.pluginMetadata.filePatterns.forEach((pattern: string) => {
         transformerRegistry.register(pattern, this.transformer);
       });
       this.transformerRegistered = true;

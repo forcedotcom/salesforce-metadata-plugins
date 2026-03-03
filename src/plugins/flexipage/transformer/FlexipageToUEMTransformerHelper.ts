@@ -175,38 +175,27 @@ export class FlexipageToUEMTransformerHelper {
    */
   transform(xmlContent: string): UEMView {
     if (!xmlContent || !xmlContent.trim()) {
-      throw new Error('Flexipage XML content is empty or blank');
+      throw new Error('Invalid Flexipage XML');
     }
 
     let parsed: ParsedXml;
     try {
       parsed = this.parser.parse(xmlContent) as ParsedXml;
-    } catch (parseError) {
-      const message = parseError instanceof Error ? parseError.message : String(parseError);
-      throw new Error(`Failed to parse Flexipage XML: ${message}`);
+    } catch {
+      throw new Error('Invalid Flexipage XML');
     }
 
     const flexiPage = parsed.FlexiPage;
 
-    if (!flexiPage) {
-      throw new Error('Invalid Flexipage XML: missing <FlexiPage> root element');
-    }
-    if (!flexiPage.type) {
-      throw new Error('Invalid Flexipage XML: missing <type> element');
-    }
-    if (!flexiPage.template) {
-      throw new Error('Invalid Flexipage XML: missing <template> element');
-    }
-    if (!flexiPage.template.name) {
-      throw new Error('Invalid Flexipage XML: <template> is missing its <name> child element');
+    if (!flexiPage || !flexiPage.type || !flexiPage.template || !flexiPage.template.name) {
+      throw new Error('Invalid Flexipage XML');
     }
 
     let allRegions: XmlFlexiPageRegion[];
     try {
       allRegions = flexiPage.flexiPageRegions ? this.ensureArray(flexiPage.flexiPageRegions) : [];
-    } catch (regionError) {
-      const message = regionError instanceof Error ? regionError.message : String(regionError);
-      throw new Error(`Failed to read <flexiPageRegions> from Flexipage XML: ${message}`);
+    } catch {
+      throw new Error('Invalid Flexipage XML');
     }
 
     // Index every Facet region by its name so components can look them up
@@ -219,10 +208,8 @@ export class FlexipageToUEMTransformerHelper {
     let rootView: BlockType;
     try {
       rootView = this.transformTemplate(flexiPage.template);
-    } catch (templateError) {
-      const message =
-        templateError instanceof Error ? templateError.message : String(templateError);
-      throw new Error(`Failed to transform <template> in Flexipage XML: ${message}`);
+    } catch {
+      throw new Error('Invalid Flexipage XML');
     }
 
     // Only process top-level Region type regions as direct children of root
@@ -233,9 +220,8 @@ export class FlexipageToUEMTransformerHelper {
         const regionBlock = this.transformRegion(region, facetByName, embeddedFacets);
         rootView.children = rootView.children ?? [];
         rootView.children.push(regionBlock);
-      } catch (regionError) {
-        const message = regionError instanceof Error ? regionError.message : String(regionError);
-        throw new Error(`Failed to transform region "${region.name}" in Flexipage XML: ${message}`);
+      } catch {
+        throw new Error('Invalid Flexipage XML');
       }
     }
 

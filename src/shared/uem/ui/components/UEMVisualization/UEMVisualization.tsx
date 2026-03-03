@@ -69,7 +69,6 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   return (
     <div className="uem-visualizer">
       <OverviewPanel 
-        fragment={fragment} 
         metadata={metadata}
       />
       <div className="visualizer-main">
@@ -87,44 +86,47 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
 }
 
 interface OverviewPanelProps {
-  fragment: UEMFragment;
   metadata: TransformMetadata;
 }
 
-function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
-  // Get root node attributes
-  const rootAttributes = fragment.attributes || {};
-  const allFields = Object.entries(rootAttributes);
+interface OverviewField {
+  label: string;
+  value: string | number | undefined;
+}
 
-  // If no attributes, show metadata info
-  if (allFields.length === 0) {
-    return (
-      <div className="overview-panel">
-        <h3>Overview</h3>
-        <div className="overview-fields">
-          <div className="overview-field">
-            <label>Source Type</label>
-            <span>{metadata.sourceType}</span>
-          </div>
-          <div className="overview-field">
-            <label>Components</label>
-            <span>{metadata.blockCount}</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
+function OverviewPanel({ metadata }: OverviewPanelProps) {
+  const fields: OverviewField[] = [
+    { label: 'Master Label', value: metadata.masterLabel },
+    { label: 'Source Type', value: metadata.sourceType },
+    { label: 'Type', value: metadata.pageType },
+    { label: 'Template', value: metadata.template },
+    { label: 'Regions', value: metadata.regionCount },
+    { label: 'Components', value: metadata.blockCount },
+    { label: 'sObject Type', value: metadata.sobjectType },
+    { label: 'Description', value: metadata.description },
+  ];
+
+  const visibleFields = fields.filter(
+    (f) => f.value !== undefined && f.value !== null && f.value !== ''
+  );
 
   return (
     <div className="overview-panel">
       <h3>Overview</h3>
       <div className="overview-fields">
-        {allFields.map(([key, value]) => (
-          <div key={key} className="overview-field">
-            <label>{formatFieldLabel(key)}</label>
-            <span>{formatFieldValue(value)}</span>
+        {visibleFields.length > 0 ? (
+          visibleFields.map((f) => (
+            <div key={f.label} className="overview-field">
+              <label>{f.label}</label>
+              <span>{String(f.value)}</span>
+            </div>
+          ))
+        ) : (
+          <div className="overview-field">
+            <label>Source Type</label>
+            <span>{metadata.sourceType}</span>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

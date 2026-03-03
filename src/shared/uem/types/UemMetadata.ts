@@ -80,6 +80,24 @@ export interface TransformMetadata {
   /** Number of blocks in UEM */
   blockCount: number;
 
+  /** Human-readable label declared in the source metadata */
+  masterLabel?: string;
+
+  /** FlexiPage type (e.g. AppPage, RecordPage, HomePage) */
+  pageType?: string;
+
+  /** Template component definition name used by the page */
+  template?: string;
+
+  /** Number of regions in the page */
+  regionCount?: number;
+
+  /** Description declared in the source metadata */
+  description?: string;
+
+  /** SObject API name the page is scoped to (e.g. Contact, Account) */
+  sobjectType?: string;
+
   /** Any warnings during transformation */
   warnings?: TransformWarning[];
 }

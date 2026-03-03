@@ -36,6 +36,7 @@
 .overview-field {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .overview-field label {
@@ -52,6 +53,9 @@
   font-weight: var(--mv-font-weight-bold);
   color: var(--mv-text-primary);
   text-shadow: var(--mv-shadow-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .visualizer-main {
@@ -73,6 +77,11 @@
   border: 1px solid var(--mv-border-default);
 }
 
+.structure-tree {
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
 .structure-tree h3,
 .details-panel h3 {
   font-size: var(--mv-font-size-base);
@@ -88,6 +97,7 @@
 
 .tree-content {
   font-size: 13px;
+  min-width: max-content;
 }
 
 .data-providers-section {

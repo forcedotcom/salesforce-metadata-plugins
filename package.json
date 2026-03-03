@@ -53,6 +53,7 @@
     "url": "https://github.com/forcedotcom/salesforce-metadata-plugins"
   },
   "dependencies": {
+    "fast-xml-parser": "^5.3.7",
     "mermaid": "^10.9.5"
   },
   "peerDependencies": {

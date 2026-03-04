@@ -11,6 +11,8 @@ import {
   SalesforceXMLParser,
   IPlatformContext,
   VersionInfo,
+  ErrorCategory,
+  ErrorBuilder,
 } from '@salesforce/metadata-core-sdk';
 import {
   PermissionSetMetadata,
@@ -164,7 +166,15 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
       return result;
     } catch (error) {
       logger.error(`Error parsing ${filePath}:`, error);
-      throw error;
+
+      // Create structured error using ErrorBuilder
+      const pluginError = ErrorBuilder.fromError(this.categorizeParseError(error), error, {
+        filePath,
+        permissionSetName: this.extractPermissionSetName(filePath),
+      }).build();
+
+      // Throw the structured error (framework will catch and report it)
+      throw pluginError;
     }
   }
 
@@ -241,5 +251,30 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
     });
 
     return grouped;
+  }
+
+  /**
+   * Categorize parse error based on error message
+   * @private
+   */
+  private categorizeParseError(error: unknown): ErrorCategory {
+    if (error instanceof Error) {
+      const message = error.message.toLowerCase();
+
+      if (message.includes('xml') || message.includes('parse')) {
+        return ErrorCategory.Parsing;
+      }
+      if (message.includes('not found') || message.includes('enoent')) {
+        return ErrorCategory.Dependency;
+      }
+      if (message.includes('permission') || message.includes('eacces')) {
+        return ErrorCategory.Permission;
+      }
+      if (message.includes('invalid') || message.includes('validation')) {
+        return ErrorCategory.Validation;
+      }
+    }
+
+    return ErrorCategory.Runtime;
   }
 }

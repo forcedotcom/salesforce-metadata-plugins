@@ -52,9 +52,7 @@
     "type": "git",
     "url": "https://github.com/forcedotcom/salesforce-metadata-plugins"
   },
-  "dependencies": {
-    "mermaid": "^10.9.5"
-  },
+  "dependencies": {},
   "peerDependencies": {
     "@salesforce/metadata-core-sdk": "^1.0.0"
   },

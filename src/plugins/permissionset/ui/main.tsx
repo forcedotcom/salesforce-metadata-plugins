@@ -8,6 +8,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import PermissionSetVisualization from './components/PermissionSetVisualization/PermissionSetVisualization';
+import { ErrorBoundary, ErrorBuilder, ErrorCategory, setupErrorHandlers } from '@salesforce/metadata-core-sdk';
+
+// Report uncaught errors and unhandled rejections to extension via window.getHostApi()
+setupErrorHandlers();
 
 // Get plugin data from window (injected by HtmlVizGenerator)
 declare global {
@@ -18,44 +22,6 @@ declare global {
       fileName: string;
     };
     __FILE_ID__?: string;
-  }
-}
-
-// Error boundary component
-class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error?: Error }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('React app error:', error, errorInfo);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="permissionset-app theme-light">
-          <div className="error-message">
-            <h2>Error rendering visualization</h2>
-            <p>{this.state.error?.message || 'An unexpected error occurred'}</p>
-            <details>
-              <summary>Error details</summary>
-              <pre>{this.state.error?.stack}</pre>
-            </details>
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
   }
 }
 
@@ -97,6 +63,17 @@ function initializeApp() {
 
   if (!currentData) {
     console.error('[PermissionSet React App] No data found in window.__PLUGIN_DATA__');
+    
+    // Report error to framework
+    ErrorBuilder.create()
+      .category(ErrorCategory.Rendering)
+      .message('Permission set data is missing or invalid')
+      .context({
+        filePath: currentContext.filePath,
+        reason: 'No data in PLUGIN_DATA variable',
+      })
+      .send();
+    
     // Show error in DOM
     rootElement.innerHTML = `
       <div class="permissionset-app theme-light">
@@ -145,6 +122,18 @@ function waitForDataAndInitialize() {
     } else if (retries >= maxRetries) {
       clearInterval(checkInterval);
       console.error('[PermissionSet React App] Timeout waiting for plugin data');
+      
+      // Report timeout error to framework
+      ErrorBuilder.create()
+        .category(ErrorCategory.Timeout)
+        .message('Timeout waiting for permission set data to load')
+        .context({
+          retriesAttempted: retries,
+          maxRetries,
+          waitTimeMs: retries * 100,
+        })
+        .send();
+      
       const rootElement = document.getElementById('root');
       if (rootElement) {
         rootElement.innerHTML = `

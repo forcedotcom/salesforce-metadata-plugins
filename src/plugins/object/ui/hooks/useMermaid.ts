@@ -12,6 +12,7 @@ import {
   fontSizeTokens,
   resolveTokens,
 } from '@salesforce/metadata-core-sdk/design-system';
+import { ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
 
 // Declare Mermaid on window
 declare global {
@@ -55,6 +56,16 @@ export function useMermaid() {
       };
       script.onerror = () => {
         console.error('Failed to load Mermaid from CDN');
+
+        // Report network error to framework
+        ErrorBuilder.create()
+          .category(ErrorCategory.Network)
+          .message('Failed to load Mermaid library from CDN')
+          .context({
+            cdnUrl: script.src,
+            reason: 'Script load error',
+          })
+          .send();
       };
       document.head.appendChild(script);
     };
@@ -73,6 +84,16 @@ export function useMermaid() {
           setTimeout(checkMermaid, 100);
         } else {
           console.error('Mermaid failed to load after maximum attempts');
+
+          // Report timeout error to framework
+          ErrorBuilder.create()
+            .category(ErrorCategory.Timeout)
+            .message('Mermaid library failed to initialize after maximum attempts')
+            .context({
+              attemptsCount: maxAttempts,
+              waitTimeMs: maxAttempts * 100,
+            })
+            .send();
         }
       };
 

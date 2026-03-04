@@ -8,6 +8,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import FlexipageVisualization from './components/FlexipageVisualization/FlexipageVisualization';
+import { ErrorBoundary, setupErrorHandlers } from '@salesforce/metadata-core-sdk';
+
+// Report uncaught errors and unhandled rejections to extension via window.getHostApi()
+setupErrorHandlers();
 
 // Get plugin data from window (injected by HtmlVizGenerator)
 declare global {
@@ -18,44 +22,6 @@ declare global {
       fileName: string;
     };
     __FILE_ID__?: string;
-  }
-}
-
-// Error boundary component
-class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error?: Error }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('React app error:', error, errorInfo);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flexipage-app theme-light">
-          <div className="error-message">
-            <h2>Error rendering visualization</h2>
-            <p>{this.state.error?.message || 'An unexpected error occurred'}</p>
-            <details>
-              <summary>Error details</summary>
-              <pre>{this.state.error?.stack}</pre>
-            </details>
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
   }
 }
 

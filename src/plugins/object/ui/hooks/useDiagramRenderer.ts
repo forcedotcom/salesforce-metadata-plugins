@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import type { SalesforceObject } from '../../types/SalesforceObjectMetadata.js';
 import { DiagramGeneratorService } from '../../services/DiagramGeneratorService.js';
+import { ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
 
 interface UseDiagramRendererProps {
   mermaidLoaded: boolean;
@@ -83,6 +84,20 @@ export function useDiagramRenderer({
         }
       } catch (error) {
         console.error('Error rendering diagrams:', error);
+
+        // Report rendering error to framework
+        ErrorBuilder.create()
+          .category(ErrorCategory.Rendering)
+          .message(
+            `Failed to render object diagrams: ${error instanceof Error ? error.message : String(error)}`
+          )
+          .stackTrace(error instanceof Error ? error.stack : undefined)
+          .context({
+            objectCount: allObjects.length,
+            highlightedObject,
+            mermaidLoaded,
+          })
+          .send();
       }
     };
 

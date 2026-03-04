@@ -19,6 +19,8 @@ import {
   ILogger,
   VersionInfo,
   VizDependentPathsHelper,
+  ErrorCategory,
+  ErrorBuilder,
 } from '@salesforce/metadata-core-sdk';
 import * as path from 'path';
 import {
@@ -119,10 +121,50 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
   /**
    * Validate parsed data
    */
-  validate?(_data: SalesforceObject): ValidationResult {
+  validate(data: SalesforceObject): ValidationResult {
+    const errors: string[] = [];
+
+    // Validate object name
+    if (!data.name || data.name.trim() === '') {
+      errors.push('Object name is required');
+    }
+
+    // Validate object label
+    if (!data.label || data.label.trim() === '') {
+      errors.push('Object label is required');
+    }
+
+    // Check for duplicate field names
+    const fieldNames = new Set<string>();
+    data.fields.forEach((field) => {
+      if (fieldNames.has(field.fullName)) {
+        errors.push(`Duplicate field name: ${field.fullName}`);
+      }
+      fieldNames.add(field.fullName);
+    });
+
+    // Validate field types
+    data.fields.forEach((field) => {
+      if (!field.type || field.type.trim() === '') {
+        errors.push(`Field '${field.fullName}' is missing a type`);
+      }
+    });
+
+    // Validate relationships
+    data.relationships.forEach((rel) => {
+      if (!rel.toObject || rel.toObject.trim() === '') {
+        errors.push(`Relationship field '${rel.fieldName}' is missing target object`);
+      }
+      if (!rel.fieldName || rel.fieldName.trim() === '') {
+        errors.push('Relationship is missing fieldName');
+      }
+    });
+
     return {
-      valid: true,
-    } as ValidationResult;
+      valid: errors.length === 0,
+      errors,
+      warnings: [],
+    };
   }
 
   /**
@@ -544,7 +586,37 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       return result;
     } catch (error) {
       logger.error(`Error parsing ${filePath}:`, error);
-      throw new Error(`Failed to parse object file: ${error}`);
+
+      // Create structured error using ErrorBuilder
+      const pluginError = ErrorBuilder.fromError(this.categorizeParseError(error), error, {
+        filePath,
+        objectName: path.basename(filePath, '.object-meta.xml'),
+      }).build();
+
+      // Throw the structured error (framework will catch and report it)
+      throw pluginError;
     }
+  }
+
+  /**
+   * Categorize parse error based on error message
+   * @private
+   */
+  private categorizeParseError(error: unknown): ErrorCategory {
+    if (error instanceof Error) {
+      const message = error.message.toLowerCase();
+
+      if (message.includes('xml') || message.includes('parse')) {
+        return ErrorCategory.Parsing;
+      }
+      if (message.includes('not found') || message.includes('enoent')) {
+        return ErrorCategory.Dependency;
+      }
+      if (message.includes('permission') || message.includes('eacces')) {
+        return ErrorCategory.Permission;
+      }
+    }
+
+    return ErrorCategory.Runtime;
   }
 }

@@ -12,6 +12,10 @@
     "isolatedModules": true,
     "outDir": "./dist",
     "rootDir": "./src",
+    "baseUrl": "./src",
+    "paths": {
+      "@shared/*": ["shared/*"]
+    },
     "types": ["vscode", "node", "jest"],
     "declaration": true,
     "declarationMap": true

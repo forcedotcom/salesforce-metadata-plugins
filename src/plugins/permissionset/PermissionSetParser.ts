@@ -4,7 +4,6 @@
  * Licensed under the BSD 3-Clause license.
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
-import * as path from 'path';
 import {
   ValidationResult,
   IMetadataParser,
@@ -183,7 +182,10 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
    * e.g., "Recruitment_Screening_Flow_Execute.permissionset-meta.xml" -> "Recruitment_Screening_Flow_Execute"
    */
   private extractPermissionSetName(filePath: string): string {
-    const fileName = path.basename(filePath);
+    if (!this.platformContext) {
+      throw new Error('PermissionSetParser not initialized with platform context');
+    }
+    const fileName = this.platformContext.fileSystem.basename(filePath);
     return fileName.replace('.permissionset-meta.xml', '');
   }
 

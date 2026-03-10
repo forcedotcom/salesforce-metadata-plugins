@@ -18,11 +18,13 @@ import {
   IPlatformContext,
   ILogger,
   VersionInfo,
-  VizDependentPathsHelper,
   ErrorCategory,
   ErrorBuilder,
 } from '@salesforce/metadata-core-sdk';
-import * as path from 'path';
+import {
+  findFilesInSiblingDirectory,
+  findParentFile,
+} from '@shared/utils/vizDependentPathsUtils.js';
 import {
   SalesforceObject,
   SalesforceObjectWithWorkspaceContext,
@@ -171,12 +173,17 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Get visualization-dependent file paths
    *
    * Returns additional file paths whose changes should trigger re-visualization.
-   * Uses VizDependentPathsHelper for common file pattern operations.
+   * Uses shared viz-dependent path utils with platform file system.
    */
-  getVizDependentFilePaths(filePath: string): string[] {
+  async getVizDependentFilePaths(filePath: string): Promise<string[]> {
+    if (!this.platformContext) {
+      return [filePath];
+    }
+    const fileSystem = this.platformContext.fileSystem;
+
     // If this is a field file, find the parent object file and get its dependencies
     if (filePath.endsWith('.field-meta.xml')) {
-      const parentFile = VizDependentPathsHelper.findParentFile(filePath, '*.object-meta.xml');
+      const parentFile = await findParentFile(fileSystem, filePath, '*.object-meta.xml');
       if (parentFile) {
         return this.getVizDependentFilePaths(parentFile);
       }
@@ -184,11 +191,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
     // If this is an object file, find all field files in the fields/ directory
     if (filePath.endsWith('.object-meta.xml')) {
-      return VizDependentPathsHelper.findFilesInSiblingDirectory(
-        filePath,
-        'fields',
-        '*.field-meta.xml'
-      );
+      return findFilesInSiblingDirectory(fileSystem, filePath, 'fields', '*.field-meta.xml');
     }
 
     // Default: only watch the main file
@@ -206,7 +209,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * @private
    */
   private extractObjectName(filePath: string): string {
-    const fileName = path.basename(filePath);
+    if (!this.platformContext) {
+      throw new Error('ObjectParser not initialized with platform context');
+    }
+    const fileName = this.platformContext.fileSystem.basename(filePath);
     return fileName.replace('.object-meta.xml', '');
   }
 
@@ -314,13 +320,15 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     }
 
     const fieldFiles = findResult.data
-      .filter((filePath: string) => path.dirname(filePath) === fieldsFolder)
-      .map((filePath: string) => path.basename(filePath));
+      .filter(
+        (filePath: string) => this.platformContext!.fileSystem.dirname(filePath) === fieldsFolder
+      )
+      .map((filePath: string) => this.platformContext!.fileSystem.basename(filePath));
     logger.info(`Found ${fieldFiles.length} field files in ${fieldsFolder}`);
 
     for (const fieldFile of fieldFiles) {
       try {
-        const fieldFilePath = path.join(fieldsFolder, fieldFile);
+        const fieldFilePath = this.platformContext.fileSystem.join(fieldsFolder, fieldFile);
         const readResult = await this.platformContext.fileSystem.readFile(fieldFilePath);
         if (!readResult.success || !readResult.data) {
           logger.error(`Error reading field file ${fieldFile}:`, readResult.error);
@@ -458,8 +466,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     // If this is a field file, find and parse the parent object instead
     if (filePath.endsWith('.field-meta.xml')) {
       logger.info(`Detected field file, looking for parent object: ${filePath}`);
-      const parentDir = path.dirname(filePath); // This is the 'fields' folder
-      const objectDir = path.dirname(parentDir); // This is the object folder
+      const parentDir = this.platformContext.fileSystem.dirname(filePath); // This is the 'fields' folder
+      const objectDir = this.platformContext.fileSystem.dirname(parentDir); // This is the object folder
 
       // Find the object-meta.xml file in the parent directory using fileSystem
       const findResult = await this.platformContext.fileSystem.findFiles('**/*.object-meta.xml');
@@ -468,7 +476,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       }
 
       const objectFiles = findResult.data.filter(
-        (file: string) => path.dirname(file) === objectDir
+        (file: string) => this.platformContext!.fileSystem.dirname(file) === objectDir
       );
 
       if (objectFiles.length === 0) {
@@ -477,7 +485,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       if (objectFiles.length > 1) {
         logger.warn(
-          `Multiple object files found in ${objectDir}, using first one: ${path.basename(objectFiles[0])}`
+          `Multiple object files found in ${objectDir}, using first one: ${this.platformContext.fileSystem.basename(objectFiles[0])}`
         );
       }
 
@@ -557,8 +565,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       }
 
       // Check for fields folder and parse individual field files
-      const objectDir = path.dirname(filePath);
-      const fieldsFolder = path.join(objectDir, 'fields');
+      const objectDir = this.platformContext.fileSystem.dirname(filePath);
+      const fieldsFolder = this.platformContext.fileSystem.join(objectDir, 'fields');
       await this.parseFieldFiles(
         fieldsFolder,
         objectName,
@@ -590,7 +598,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       // Create structured error using ErrorBuilder
       const pluginError = ErrorBuilder.fromError(this.categorizeParseError(error), error, {
         filePath,
-        objectName: path.basename(filePath, '.object-meta.xml'),
+        objectName: this.platformContext.fileSystem.basename(filePath, '.object-meta.xml'),
       }).build();
 
       // Throw the structured error (framework will catch and report it)

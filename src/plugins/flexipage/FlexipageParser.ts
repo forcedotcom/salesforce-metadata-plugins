@@ -18,6 +18,8 @@ import {
   IPlatformContext,
   ILogger,
   VersionInfo,
+  ErrorBuilder,
+  ErrorCategory,
 } from '@salesforce/metadata-core-sdk';
 import {
   FlexipageComponent,
@@ -54,7 +56,10 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
   /** Parse a Salesforce FlexiPage XML file - main entry point for SDK */
   async parse(filePath: string, versionInfo: VersionInfo): Promise<SalesforceFlexipage> {
     if (!this.platformContext) {
-      throw new Error('FlexipageParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('FlexipageParser not initialized with platform context')
+        .build();
     }
 
     // Create child logger for this component
@@ -85,7 +90,12 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
     try {
       const readResult = await this.platformContext!.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
-        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath })
+          .build();
       }
 
       const xmlContent = readResult.data;
@@ -93,7 +103,11 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
       const result = this.xmlParser.parse(xmlContent);
       const flexi = result.FlexiPage || result.flexipage || result.flexiPage;
       if (!flexi) {
-        throw new Error('Invalid FlexiPage XML: Root FlexiPage element not found');
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message('Invalid FlexiPage XML: Root FlexiPage element not found')
+          .context({ filePath })
+          .build();
       }
 
       const metadata: FlexipageMetadata = {
@@ -113,7 +127,12 @@ export class FlexipageParser implements IMetadataParser<SalesforceFlexipage> {
       return { metadata, regions };
     } catch (error) {
       logger.error('Error parsing FlexiPage file:', error);
-      throw new Error(`Failed to parse FlexiPage file: ${error}`);
+      const msg = error instanceof Error ? error.message : String(error);
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Parsing)
+        .message(`Failed to parse FlexiPage file: ${msg}`)
+        .context({ filePath })
+        .build();
     }
   }
 

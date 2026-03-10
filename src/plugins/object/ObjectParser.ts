@@ -77,7 +77,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     versionInfo: VersionInfo
   ): Promise<SalesforceObjectWithWorkspaceContext> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
@@ -210,7 +213,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   private extractObjectName(filePath: string): string {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
     const fileName = this.platformContext.fileSystem.basename(filePath);
     return fileName.replace('.object-meta.xml', '');
@@ -238,9 +244,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     }
 
     // No version found - throw error
-    throw new Error(
-      'No API version found in versionInfo. Ensure package.xml or sfdx-project.json contains version information.'
-    );
+    throw ErrorBuilder.create()
+      .category(ErrorCategory.Configuration)
+      .message(
+        'No API version found in versionInfo. Ensure package.xml or sfdx-project.json contains version information.'
+      )
+      .build();
   }
 
   /**
@@ -304,7 +313,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     apiVersion: string
   ): Promise<void> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const exists = await this.platformContext.fileSystem.exists(fieldsFolder);
@@ -394,7 +406,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     versionInfo: VersionInfo
   ): Promise<SalesforceObject[]> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
@@ -424,7 +439,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   private async findAllObjectFiles(logger: ILogger): Promise<string[]> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     try {
@@ -456,7 +474,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   private async parseSingle(filePath: string, versionInfo: VersionInfo): Promise<SalesforceObject> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     // Create child logger for this component
@@ -472,7 +493,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       // Find the object-meta.xml file in the parent directory using fileSystem
       const findResult = await this.platformContext.fileSystem.findFiles('**/*.object-meta.xml');
       if (!findResult.success || !findResult.data) {
-        throw new Error(`Error finding object files in parent directory: ${objectDir}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Error finding object files in parent directory: ${objectDir}`)
+          .context({ filePath, objectDir })
+          .build();
       }
 
       const objectFiles = findResult.data.filter(
@@ -480,7 +505,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       );
 
       if (objectFiles.length === 0) {
-        throw new Error(`No object-meta.xml file found in parent directory: ${objectDir}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`No object-meta.xml file found in parent directory: ${objectDir}`)
+          .context({ filePath, objectDir })
+          .build();
       }
 
       if (objectFiles.length > 1) {
@@ -501,7 +530,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     try {
       const readResult = await this.platformContext.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
-        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath })
+          .build();
       }
 
       const content = readResult.data;
@@ -510,7 +544,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       if (!parsed.CustomObject) {
         logger.warn(`No CustomObject found in ${filePath}`);
-        throw new Error(`Invalid Object XML: Root CustomObject element not found in ${filePath}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message(`Invalid Object XML: Root CustomObject element not found in ${filePath}`)
+          .context({ filePath })
+          .build();
       }
 
       const customObject = parsed.CustomObject;

@@ -5,9 +5,20 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import type { IFileSystem } from '@salesforce/metadata-core-sdk';
+import { type IFileSystem, ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
 
 type DirEntry = { name: string; isFile: boolean };
+
+function requireFileSystem(
+  fileSystem: IFileSystem | null | undefined
+): asserts fileSystem is IFileSystem {
+  if (!fileSystem) {
+    throw ErrorBuilder.create()
+      .category(ErrorCategory.Configuration)
+      .message('fileSystem is required')
+      .build();
+  }
+}
 
 /**
  * Check if a filename matches a pattern.
@@ -45,6 +56,7 @@ export async function findFilesInSiblingDirectory(
   siblingDirName: string,
   siblingFilePattern: string
 ): Promise<string[]> {
+  requireFileSystem(fileSystem);
   const mainDir = fileSystem.dirname(filePath);
   const siblingDir = fileSystem.join(mainDir, siblingDirName);
 
@@ -83,6 +95,7 @@ export async function findParentFile(
   filePath: string,
   parentPattern: string
 ): Promise<string | null> {
+  requireFileSystem(fileSystem);
   const parsed = fileSystem.parse(filePath);
   let currentDir = fileSystem.dirname(filePath);
   const rootPath = parsed.root;

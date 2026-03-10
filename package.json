@@ -32,6 +32,7 @@
     "vs:sync-plugin": "node scripts/vscode-platform.js sync-plugin",
     "watch:react": "node scripts/watch-react-apps.js",
     "vs:clean": "node scripts/vscode-platform.js clean",
+    "bundle-size": "node scripts/bundle-size.js",
     "prepare": "husky || true",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",

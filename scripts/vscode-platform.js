@@ -71,8 +71,13 @@ async function ensureInstallation() {
   const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
   console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
 
-  // Install using extest
-  const result = spawn('npx', ['extest', 'install-vsix', '-f', vsixPath, '-e', PATHS.INSTALLATION], {
+  // Install using extest (use same storage as get-vscode so it finds the VS Code binary)
+  const result = spawn('npx', [
+    'extest', 'install-vsix',
+    '-s', PATHS.TEST_RESOURCES,
+    '-f', vsixPath,
+    '-e', PATHS.INSTALLATION
+  ], {
     stdio: 'inherit',
     cwd: PROJECT_ROOT
   });
@@ -88,9 +93,15 @@ async function ensureInstallation() {
     });
   });
 
-  return path.join(PATHS.INSTALLATION, fs.readdirSync(PATHS.INSTALLATION).find(dir =>
+  const extensionDir = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
     dir.startsWith('salesforce.salesforce-metadata-visualizer-vscode')
-  ));
+  );
+  if (!extensionDir) {
+    throw new Error(
+      '❌ Extension was not found after install. Run: npm run vs:platform clean && npm run vs:platform setup'
+    );
+  }
+  return path.join(PATHS.INSTALLATION, extensionDir);
 }
 
 /**
@@ -428,13 +439,18 @@ async function runE2ETests() {
   const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
   console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
 
+  // Open workspace that contains sfdx-project.json so the extension activates (workspaceContains:sfdx-project.json)
+  // and the "Show Visualizer" command appears in the command palette (when: sf.metadata.viz.ctx.showVisualizationButton).
+  const e2eWorkspacePath = path.join(PATHS.TEST_DATA, 'sfdc-proj');
+
   const extestArgs = [
     'extest', 'run-tests',
     testFiles,
     '--storage', PATHS.TEST_RESOURCES,
     '-o', settingsPath,
     '-e', PATHS.INSTALLATION,
-    '-m', mochaConfigPath
+    '-m', mochaConfigPath,
+    '-r', e2eWorkspacePath
   ];
 
   // Add debugging info if in debug mode
@@ -562,6 +578,17 @@ const workflows = {
     // Ensure directories exist
     fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
     fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
+    fs.mkdirSync(PATHS.TEST_RESOURCES, { recursive: true });
+
+    // extest install-vsix needs a VS Code binary in storage; download it if not present
+    console.log('🔧 Ensuring VS Code for extension install...');
+    await new Promise((resolve, reject) => {
+      const getCode = spawn('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
+        stdio: 'inherit',
+        cwd: PROJECT_ROOT
+      });
+      getCode.on('close', (code) => (code === 0 ? resolve() : reject(new Error('VS Code download/setup failed'))));
+    });
 
     // Check if VSIX already exists
     const existingVsix = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));

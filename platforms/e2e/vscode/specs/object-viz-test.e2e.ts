@@ -15,9 +15,9 @@ import {
 } from '../utils/index.js';
 
 // Application-specific constants (test knows these, utils don't)
-const APP_COMMAND = 'Visualization: Show Visualizer';
+const APP_COMMAND = 'Visualization: Visualize';
 const APP_TAB_NAME = 'Visualization';
-const APP_ACTION_NAME = 'Show Visualizer';
+const APP_ACTION_NAME = 'Visualize';
 const APP_SELECTORS = {
   visualizationElements: 'svg, .mermaidTooltip, [id^="entity-"], .er',
   clickableObjectElement: 'g[data-id="Test__c"]',
@@ -44,8 +44,8 @@ describe('Object Metadata Visualizer E2E Tests', function () {
     const isOpen = await EditorUtils.isTabOpen(testFileName);
     expect(isOpen).to.equal(true, `File ${testFileName} should be open in editor`);
 
-    // 2. Click the "Show Visualizer" button - test provides action name
-    console.log('Clicking Show Visualizer button in editor title');
+    // 2. Click the "Visualize" button - test provides action name
+    console.log('Clicking Visualize button in editor title');
     await EditorUtils.clickEditorTitleAction(APP_ACTION_NAME);
 
     // 3. Verify the visualization tab is open - test provides tab name
@@ -72,7 +72,7 @@ describe('Object Metadata Visualizer E2E Tests', function () {
     expect(isOpen).to.equal(true, `File ${testFileName} should be open in editor`);
 
     // 2. Use command palette to launch visualizer - test provides command name
-    console.log('Executing Show Visualizer command via command palette');
+    console.log('Executing Visualize command via command palette');
     await CommandUtils.executeCommandAndWaitForTab(APP_COMMAND, APP_TAB_NAME);
 
     // 3. Verify visualization tab and content

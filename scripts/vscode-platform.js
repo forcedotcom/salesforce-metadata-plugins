@@ -440,7 +440,7 @@ async function runE2ETests() {
   console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
 
   // Open workspace that contains sfdx-project.json so the extension activates (workspaceContains:sfdx-project.json)
-  // and the "Show Visualizer" command appears in the command palette (when: sf.metadata.viz.ctx.showVisualizationButton).
+  // and the "Visualize" command appears in the command palette (when: sf.metadata.viz.ctx.showVisualizationButton).
   const e2eWorkspacePath = path.join(PATHS.TEST_DATA, 'sfdc-proj');
 
   const extestArgs = [

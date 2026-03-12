@@ -18,11 +18,10 @@ import {
   IPlatformContext,
   ILogger,
   VersionInfo,
-  VizDependentPathsHelper,
   ErrorCategory,
   ErrorBuilder,
 } from '@salesforce/metadata-core-sdk';
-import * as path from 'path';
+import { VizDependentPathsHelper } from '../../shared/utils/vizDependentPathsHelper.js';
 import {
   SalesforceObject,
   SalesforceObjectWithWorkspaceContext,
@@ -38,6 +37,7 @@ import {
 
 export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
+  private vizDependentPathsHelper?: VizDependentPathsHelper;
 
   readonly xmlParser = new SalesforceXMLParser();
 
@@ -46,6 +46,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
+    this.vizDependentPathsHelper = new VizDependentPathsHelper(context.fileSystem);
   }
 
   // ============================================================================
@@ -75,7 +76,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     versionInfo: VersionInfo
   ): Promise<SalesforceObjectWithWorkspaceContext> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
@@ -171,12 +175,19 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Get visualization-dependent file paths
    *
    * Returns additional file paths whose changes should trigger re-visualization.
-   * Uses VizDependentPathsHelper for common file pattern operations.
+   * Uses VizDependentPathsHelper with platform file system (set at init).
    */
-  getVizDependentFilePaths(filePath: string): string[] {
+  async getVizDependentFilePaths(filePath: string): Promise<string[]> {
+    if (!this.vizDependentPathsHelper) {
+      return [filePath];
+    }
+
     // If this is a field file, find the parent object file and get its dependencies
     if (filePath.endsWith('.field-meta.xml')) {
-      const parentFile = VizDependentPathsHelper.findParentFile(filePath, '*.object-meta.xml');
+      const parentFile = await this.vizDependentPathsHelper.findParentFile(
+        filePath,
+        '*.object-meta.xml'
+      );
       if (parentFile) {
         return this.getVizDependentFilePaths(parentFile);
       }
@@ -184,7 +195,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
     // If this is an object file, find all field files in the fields/ directory
     if (filePath.endsWith('.object-meta.xml')) {
-      return VizDependentPathsHelper.findFilesInSiblingDirectory(
+      return this.vizDependentPathsHelper.findFilesInSiblingDirectory(
         filePath,
         'fields',
         '*.field-meta.xml'
@@ -206,7 +217,13 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * @private
    */
   private extractObjectName(filePath: string): string {
-    const fileName = path.basename(filePath);
+    if (!this.platformContext) {
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
+    }
+    const fileName = this.platformContext.fileSystem.basename(filePath);
     return fileName.replace('.object-meta.xml', '');
   }
 
@@ -232,9 +249,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     }
 
     // No version found - throw error
-    throw new Error(
-      'No API version found in versionInfo. Ensure package.xml or sfdx-project.json contains version information.'
-    );
+    throw ErrorBuilder.create()
+      .category(ErrorCategory.Configuration)
+      .message(
+        'No API version found in versionInfo. Ensure package.xml or sfdx-project.json contains version information.'
+      )
+      .build();
   }
 
   /**
@@ -298,7 +318,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     apiVersion: string
   ): Promise<void> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const exists = await this.platformContext.fileSystem.exists(fieldsFolder);
@@ -314,13 +337,15 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     }
 
     const fieldFiles = findResult.data
-      .filter((filePath: string) => path.dirname(filePath) === fieldsFolder)
-      .map((filePath: string) => path.basename(filePath));
+      .filter(
+        (filePath: string) => this.platformContext!.fileSystem.dirname(filePath) === fieldsFolder
+      )
+      .map((filePath: string) => this.platformContext!.fileSystem.basename(filePath));
     logger.info(`Found ${fieldFiles.length} field files in ${fieldsFolder}`);
 
     for (const fieldFile of fieldFiles) {
       try {
-        const fieldFilePath = path.join(fieldsFolder, fieldFile);
+        const fieldFilePath = this.platformContext.fileSystem.join(fieldsFolder, fieldFile);
         const readResult = await this.platformContext.fileSystem.readFile(fieldFilePath);
         if (!readResult.success || !readResult.data) {
           logger.error(`Error reading field file ${fieldFile}:`, readResult.error);
@@ -386,7 +411,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     versionInfo: VersionInfo
   ): Promise<SalesforceObject[]> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     const logger = this.platformContext.logger.createChild('ObjectParser');
@@ -416,7 +444,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   private async findAllObjectFiles(logger: ILogger): Promise<string[]> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     try {
@@ -448,7 +479,10 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   private async parseSingle(filePath: string, versionInfo: VersionInfo): Promise<SalesforceObject> {
     if (!this.platformContext) {
-      throw new Error('ObjectParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('ObjectParser not initialized with platform context')
+        .build();
     }
 
     // Create child logger for this component
@@ -458,26 +492,34 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     // If this is a field file, find and parse the parent object instead
     if (filePath.endsWith('.field-meta.xml')) {
       logger.info(`Detected field file, looking for parent object: ${filePath}`);
-      const parentDir = path.dirname(filePath); // This is the 'fields' folder
-      const objectDir = path.dirname(parentDir); // This is the object folder
+      const parentDir = this.platformContext.fileSystem.dirname(filePath); // This is the 'fields' folder
+      const objectDir = this.platformContext.fileSystem.dirname(parentDir); // This is the object folder
 
       // Find the object-meta.xml file in the parent directory using fileSystem
       const findResult = await this.platformContext.fileSystem.findFiles('**/*.object-meta.xml');
       if (!findResult.success || !findResult.data) {
-        throw new Error(`Error finding object files in parent directory: ${objectDir}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Error finding object files in parent directory: ${objectDir}`)
+          .context({ filePath, objectDir })
+          .build();
       }
 
       const objectFiles = findResult.data.filter(
-        (file: string) => path.dirname(file) === objectDir
+        (file: string) => this.platformContext!.fileSystem.dirname(file) === objectDir
       );
 
       if (objectFiles.length === 0) {
-        throw new Error(`No object-meta.xml file found in parent directory: ${objectDir}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`No object-meta.xml file found in parent directory: ${objectDir}`)
+          .context({ filePath, objectDir })
+          .build();
       }
 
       if (objectFiles.length > 1) {
         logger.warn(
-          `Multiple object files found in ${objectDir}, using first one: ${path.basename(objectFiles[0])}`
+          `Multiple object files found in ${objectDir}, using first one: ${this.platformContext.fileSystem.basename(objectFiles[0])}`
         );
       }
 
@@ -493,7 +535,12 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
     try {
       const readResult = await this.platformContext.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
-        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath })
+          .build();
       }
 
       const content = readResult.data;
@@ -502,7 +549,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
       if (!parsed.CustomObject) {
         logger.warn(`No CustomObject found in ${filePath}`);
-        throw new Error(`Invalid Object XML: Root CustomObject element not found in ${filePath}`);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message(`Invalid Object XML: Root CustomObject element not found in ${filePath}`)
+          .context({ filePath })
+          .build();
       }
 
       const customObject = parsed.CustomObject;
@@ -557,8 +608,8 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       }
 
       // Check for fields folder and parse individual field files
-      const objectDir = path.dirname(filePath);
-      const fieldsFolder = path.join(objectDir, 'fields');
+      const objectDir = this.platformContext.fileSystem.dirname(filePath);
+      const fieldsFolder = this.platformContext.fileSystem.join(objectDir, 'fields');
       await this.parseFieldFiles(
         fieldsFolder,
         objectName,
@@ -590,7 +641,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
       // Create structured error using ErrorBuilder
       const pluginError = ErrorBuilder.fromError(this.categorizeParseError(error), error, {
         filePath,
-        objectName: path.basename(filePath, '.object-meta.xml'),
+        objectName: this.platformContext.fileSystem.basename(filePath, '.object-meta.xml'),
       }).build();
 
       // Throw the structured error (framework will catch and report it)

@@ -31,6 +31,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--mv-spacing-md);
+  min-width: 0;
 }
 
 .overview-field {
@@ -52,6 +53,9 @@
   font-weight: var(--mv-font-weight-bold);
   color: var(--mv-text-primary);
   text-shadow: var(--mv-shadow-sm);
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .visualizer-main {
@@ -86,8 +90,14 @@
   border-bottom: 2px solid var(--mv-border-default);
 }
 
+.structure-tree {
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
 .tree-content {
   font-size: 13px;
+  min-width: max-content;
 }
 
 .data-providers-section {

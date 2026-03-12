@@ -16,7 +16,6 @@ export default {
   verbose: true,
   testTimeout: 10000,
   moduleNameMapper: {
-    '^@shared/(.*)$': '<rootDir>/src/shared/$1',
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':
       '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',

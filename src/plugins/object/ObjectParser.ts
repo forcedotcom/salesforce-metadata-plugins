@@ -24,7 +24,7 @@ import {
 import {
   findFilesInSiblingDirectory,
   findParentFile,
-} from '@shared/utils/vizDependentPathsUtils.js';
+} from '../../shared/utils/vizDependentPathsUtils.js';
 import {
   SalesforceObject,
   SalesforceObjectWithWorkspaceContext,

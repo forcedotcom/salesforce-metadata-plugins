@@ -21,10 +21,7 @@ import {
   ErrorCategory,
   ErrorBuilder,
 } from '@salesforce/metadata-core-sdk';
-import {
-  findFilesInSiblingDirectory,
-  findParentFile,
-} from '../../shared/utils/vizDependentPathsUtils.js';
+import { VizDependentPathsHelper } from '../../shared/utils/vizDependentPathsHelper.js';
 import {
   SalesforceObject,
   SalesforceObjectWithWorkspaceContext,
@@ -40,6 +37,7 @@ import {
 
 export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspaceContext> {
   private platformContext?: IPlatformContext;
+  private vizDependentPathsHelper?: VizDependentPathsHelper;
 
   readonly xmlParser = new SalesforceXMLParser();
 
@@ -48,6 +46,7 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    */
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
+    this.vizDependentPathsHelper = new VizDependentPathsHelper(context.fileSystem);
   }
 
   // ============================================================================
@@ -176,17 +175,19 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
    * Get visualization-dependent file paths
    *
    * Returns additional file paths whose changes should trigger re-visualization.
-   * Uses shared viz-dependent path utils with platform file system.
+   * Uses VizDependentPathsHelper with platform file system (set at init).
    */
   async getVizDependentFilePaths(filePath: string): Promise<string[]> {
-    if (!this.platformContext) {
+    if (!this.vizDependentPathsHelper) {
       return [filePath];
     }
-    const fileSystem = this.platformContext.fileSystem;
 
     // If this is a field file, find the parent object file and get its dependencies
     if (filePath.endsWith('.field-meta.xml')) {
-      const parentFile = await findParentFile(fileSystem, filePath, '*.object-meta.xml');
+      const parentFile = await this.vizDependentPathsHelper.findParentFile(
+        filePath,
+        '*.object-meta.xml'
+      );
       if (parentFile) {
         return this.getVizDependentFilePaths(parentFile);
       }
@@ -194,7 +195,11 @@ export class ObjectParser implements IMetadataParser<SalesforceObjectWithWorkspa
 
     // If this is an object file, find all field files in the fields/ directory
     if (filePath.endsWith('.object-meta.xml')) {
-      return findFilesInSiblingDirectory(fileSystem, filePath, 'fields', '*.field-meta.xml');
+      return this.vizDependentPathsHelper.findFilesInSiblingDirectory(
+        filePath,
+        'fields',
+        '*.field-meta.xml'
+      );
     }
 
     // Default: only watch the main file

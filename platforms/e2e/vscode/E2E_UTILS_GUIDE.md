@@ -115,7 +115,7 @@ await EditorUtils.switchToTab('TestObject.object-meta.xml');
 const activeTab = await EditorUtils.getActiveTab();
 
 // Editor actions (action names required)
-await EditorUtils.clickEditorTitleAction('Show Visualizer', 30000);
+await EditorUtils.clickEditorTitleAction('Visualize', 30000);
 
 // Editor state
 await EditorUtils.waitForEditorReady('TestFlow.flow-meta.xml');

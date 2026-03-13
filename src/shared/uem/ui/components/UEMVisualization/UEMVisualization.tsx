@@ -8,6 +8,7 @@
 import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
+import { convertToTreeNode, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
 import './UEMVisualization.css';
 import '../PropertyRenderer/PropertyRenderer.css';
 
@@ -26,29 +27,6 @@ interface NodeTypeLabels {
   dataProvider?: string | ((node: TreeNode) => string);
 }
 
-interface TreeNode {
-  id: string;
-  type: 'block' | 'region' | 'dataProvider' | 'field';
-  definition?: string;
-  name?: string;
-  attributes?: Record<string, unknown>;
-  children?: TreeNode[];
-}
-
-function convertToTreeNode(node: any, parentId = ''): TreeNode {
-  const id = `${parentId}-${node.definition || node.name || node.type}-${Math.random()}`;
-  
-  return {
-    id,
-    type: node.type,
-    definition: node.definition,
-    name: node.name,
-    attributes: node.attributes,
-    children: node.children?.map((child: any, index: number) => 
-      convertToTreeNode(child, `${id}-${index}`)
-    )
-  };
-}
 
 export default function UEMVisualization({ data, context }: VisualizationProps) {
   const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
@@ -130,25 +108,6 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
   );
 }
 
-function formatFieldLabel(key: string): string {
-  // Convert camelCase or snake_case to Title Case
-  return key
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/_/g, ' ')
-    .replace(/^./, str => str.toUpperCase())
-    .trim();
-}
-
-function formatFieldValue(value: unknown): string {
-  if (value === null || value === undefined) return '-';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (typeof value === 'object') return JSON.stringify(value);
-  if (typeof value === 'string' && value.includes('{!$')) {
-    // It's a data binding
-    return value;
-  }
-  return String(value);
-}
 
 interface StructureTreeProps {
   fragment: UEMFragment;
@@ -158,7 +117,6 @@ interface StructureTreeProps {
 
 function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreeProps) {
   const treeContainerRef = useRef<HTMLDivElement>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 
   // Memoize tree structure to prevent recreating node objects
   const rootNode = useMemo(() => convertToTreeNode(fragment, 'root'), [fragment]);
@@ -175,26 +133,10 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
     [fragment.dataProviders]
   );
 
-  const findNodeById = useCallback((nodeId: string): { node: TreeNode | null; parent: TreeNode | null } => {
-    const search = (current: TreeNode, parent: TreeNode | null = null): { node: TreeNode | null; parent: TreeNode | null } => {
-      if (current.id === nodeId) {
-        return { node: current, parent };
-      }
-      if (current.children) {
-        for (const child of current.children) {
-          const result = search(child, current);
-          if (result.node) return result;
-        }
-      }
-      return { node: null, parent: null };
-    };
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 
-    for (const dpNode of dataProviderNodes) {
-      const result = search(dpNode);
-      if (result.node) return result;
-    }
-
-    return search(rootNode);
+  const findNodeByIdInTree = useCallback((nodeId: string): { node: TreeNode | null; parent: TreeNode | null } => {
+    return findNodeById(nodeId, [...dataProviderNodes, rootNode]);
   }, [dataProviderNodes, rootNode]);
 
   const getTreeItems = useCallback((): HTMLElement[] => {
@@ -267,7 +209,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         // If focus is on the last node -> do nothing
         e.preventDefault();
         if (focusedNodeId && currentItem) {
-          const { node } = findNodeById(focusedNodeId);
+          const { node } = findNodeByIdInTree(focusedNodeId);
           const hasChildren = !!(node && node.children && node.children.length > 0);
           if (hasChildren) {
             const isExpanded = currentItem.getAttribute('aria-expanded') === 'true';
@@ -296,7 +238,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         // If focus is on a root node that is also either an end node or a closed node -> do nothing.
         e.preventDefault();
         if (focusedNodeId && currentItem) {
-          const { node, parent } = findNodeById(focusedNodeId);
+          const { node, parent } = findNodeByIdInTree(focusedNodeId);
           const hasChildren = !!(node && node.children && node.children.length > 0);
           if (hasChildren) {
             const isExpanded = currentItem.getAttribute('aria-expanded') === 'true';
@@ -318,7 +260,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         // Perform default action (select node)
         e.preventDefault();
         if (focusedNodeId) {
-          const { node } = findNodeById(focusedNodeId);
+          const { node } = findNodeByIdInTree(focusedNodeId);
           if (node) {
             onSelectNode(node);
           }
@@ -332,7 +274,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
           if (selectedNode?.id === focusedNodeId) {
             onSelectNode(null);
           } else {
-            const { node } = findNodeById(focusedNodeId);
+            const { node } = findNodeByIdInTree(focusedNodeId);
             if (node) {
               onSelectNode(node);
             }
@@ -340,7 +282,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         }
         break;
     }
-  }, [focusedNodeId, getTreeItems, findNodeById, onSelectNode, selectedNode]);
+  }, [focusedNodeId, getTreeItems, findNodeByIdInTree, onSelectNode, selectedNode]);
 
   return (
     <div className="structure-tree">
@@ -405,8 +347,7 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
   const isFocused = node.id === focusedNodeId;
   const nodeRef = useRef<HTMLDivElement>(null);
 
-  // When isFocused flips to true due to state change, 
-  // programmatically move browser focus to this element.
+  // Auto-focus when this becomes the focused node
   useEffect(() => {
     if (isFocused && nodeRef.current) {
       nodeRef.current.focus();

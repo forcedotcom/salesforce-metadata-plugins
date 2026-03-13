@@ -136,10 +136,27 @@
   transition:
     background 0.15s ease,
     box-shadow 0.15s ease,
-    border-color 0.15s ease;
+    border-color 0.15s ease,
+    outline 0.15s ease;
   border-left: 4px solid transparent;
   background: transparent;
   position: relative;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.tree-node:focus {
+  outline: 2px solid var(--mv-interactive-primary);
+  outline-offset: 2px;
+}
+
+.tree-node:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tree-node.focused {
+  outline: 2px solid var(--mv-interactive-primary);
+  outline-offset: 2px;
 }
 
 .tree-node:hover:not(.selected) {
@@ -153,6 +170,10 @@
   border-left-color: var(--mv-interactive-primary);
   color: var(--mv-text-inverse);
   box-shadow: var(--mv-shadow-lg);
+}
+
+.tree-node.selected.focused {
+  outline-color: var(--mv-accent-yellow);
 }
 
 .tree-node.selected .node-icon,

@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useState, memo, useCallback, useMemo } from 'react';
+import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
 import './UEMVisualization.css';
@@ -157,11 +157,14 @@ interface StructureTreeProps {
 }
 
 function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreeProps) {
+  const treeContainerRef = useRef<HTMLDivElement>(null);
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+
   // Memoize tree structure to prevent recreating node objects
   const rootNode = useMemo(() => convertToTreeNode(fragment, 'root'), [fragment]);
-  
+
   // Memoize data provider nodes to prevent recreating objects
-  const dataProviderNodes = useMemo(() => 
+  const dataProviderNodes = useMemo(() =>
     (fragment.dataProviders || []).map((dp, index) => ({
       id: `dp-${index}`,
       type: 'dataProvider' as const,
@@ -172,10 +175,207 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
     [fragment.dataProviders]
   );
 
+  const findNodeById = useCallback((nodeId: string): { node: TreeNode | null; parent: TreeNode | null } => {
+    const search = (current: TreeNode, parent: TreeNode | null = null): { node: TreeNode | null; parent: TreeNode | null } => {
+      if (current.id === nodeId) {
+        return { node: current, parent };
+      }
+      if (current.children) {
+        for (const child of current.children) {
+          const result = search(child, current);
+          if (result.node) return result;
+        }
+      }
+      return { node: null, parent: null };
+    };
+
+    for (const dpNode of dataProviderNodes) {
+      const result = search(dpNode);
+      if (result.node) return result;
+    }
+
+    return search(rootNode);
+  }, [dataProviderNodes, rootNode]);
+
+  const getTreeItems = useCallback((): HTMLElement[] => {
+    if (!treeContainerRef.current) return [];
+    return Array.from(treeContainerRef.current.querySelectorAll('[role="treeitem"]')) as HTMLElement[];
+  }, []);
+
+  // Keep one node at a time in the tab order, all others with tabIndex={-1} 
+  // so that we can focus programatically
+  useEffect(() => {
+    const treeItems = getTreeItems();
+    if (treeItems.length === 0) {
+      if (focusedNodeId !== null) {
+        setFocusedNodeId(null);
+      }
+      return;
+    }
+
+    if (!focusedNodeId) {
+      const firstId = treeItems[0].getAttribute('data-node-id');
+      if (firstId) {
+        setFocusedNodeId(firstId);
+      }
+      return;
+    }
+
+    const stillVisible = treeItems.some(item => item.getAttribute('data-node-id') === focusedNodeId);
+    if (!stillVisible) {
+      const firstId = treeItems[0].getAttribute('data-node-id');
+      if (firstId) {
+        setFocusedNodeId(firstId);
+      }
+    }
+  }, [focusedNodeId, dataProviderNodes, rootNode, getTreeItems]);
+
+  // Handle keyboard navigation based on W3C ARIA Tree View Pattern
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    const treeItems = getTreeItems();
+    const currentIndex = focusedNodeId
+      ? treeItems.findIndex(item => item.getAttribute('data-node-id') === focusedNodeId)
+      : -1;
+    const currentItem = currentIndex >= 0 ? treeItems[currentIndex] : null;
+
+    switch (e.key) {
+      case 'ArrowDown':
+        // Move focus to next focusable node without changing expansion
+        e.preventDefault();
+        if (currentIndex >= 0 && currentIndex < treeItems.length - 1) {
+          const nextId = treeItems[currentIndex + 1].getAttribute('data-node-id');
+          if (!nextId) break;
+          setFocusedNodeId(nextId);
+          treeItems[currentIndex + 1].focus();
+        }
+        break;
+
+      case 'ArrowUp':
+        // Move focus to previous focusable node without changing expansion
+        e.preventDefault();
+        if (currentIndex > 0) {
+          const prevId = treeItems[currentIndex - 1].getAttribute('data-node-id');
+          if (!prevId) break;
+          setFocusedNodeId(prevId);
+          treeItems[currentIndex - 1].focus();
+        }
+        break;
+
+      case 'ArrowRight':
+        // If focus is on a closed node -> open node (focus stays)
+        // If focus is on an open node -> move focus to first child
+        // If focus is on the last node -> do nothing
+        e.preventDefault();
+        if (focusedNodeId && currentItem) {
+          const { node } = findNodeById(focusedNodeId);
+          const hasChildren = !!(node && node.children && node.children.length > 0);
+          if (hasChildren) {
+            const isExpanded = currentItem.getAttribute('aria-expanded') === 'true';
+            if (!isExpanded) {
+              const expandBtn = currentItem.querySelector('.expand-button') as HTMLButtonElement | null;
+              expandBtn?.click();
+            } else {
+              const currentLevel = Number(currentItem.getAttribute('aria-level') || '0');
+              const nextItem = treeItems[currentIndex + 1];
+              if (!nextItem) break;
+              const nextLevel = Number(nextItem.getAttribute('aria-level') || '0');
+              if (nextLevel === currentLevel + 1) {
+                const childId = nextItem.getAttribute('data-node-id');
+                if (!childId) break;
+                setFocusedNodeId(childId);
+                nextItem.focus();
+              }
+            }
+          }
+        }
+        break;
+
+      case 'ArrowLeft':
+        // If focus is on an open node -> close node
+        // If focus is on a child node that is also either an end node or a closed node -> moves focus to its parent node.
+        // If focus is on a root node that is also either an end node or a closed node -> do nothing.
+        e.preventDefault();
+        if (focusedNodeId && currentItem) {
+          const { node, parent } = findNodeById(focusedNodeId);
+          const hasChildren = !!(node && node.children && node.children.length > 0);
+          if (hasChildren) {
+            const isExpanded = currentItem.getAttribute('aria-expanded') === 'true';
+            if (isExpanded) {
+              const expandBtn = currentItem.querySelector('.expand-button') as HTMLButtonElement | null;
+              expandBtn?.click();
+              break;
+            }
+          }
+          if (parent) {
+            setFocusedNodeId(parent.id);
+            const parentElement = treeContainerRef.current?.querySelector(`[data-node-id="${parent.id}"]`);
+            (parentElement as HTMLElement)?.focus();
+          }
+        }
+        break;
+
+      case 'Home':
+        // Move to first node
+        e.preventDefault();
+        if (treeItems.length > 0) {
+          const firstId = treeItems[0].getAttribute('data-node-id');
+          if (!firstId) break;
+          setFocusedNodeId(firstId);
+          treeItems[0].focus();
+        }
+        break;
+
+      case 'End':
+        // Move to last visible/focusable node
+        e.preventDefault();
+        if (treeItems.length > 0) {
+          const lastItem = treeItems[treeItems.length - 1];
+          const lastId = lastItem.getAttribute('data-node-id');
+          if (!lastId) break;
+          setFocusedNodeId(lastId);
+          lastItem.focus();
+        }
+        break;
+
+      case 'Enter':
+        // Perform default action (select node)
+        e.preventDefault();
+        if (focusedNodeId) {
+          const { node } = findNodeById(focusedNodeId);
+          if (node) {
+            onSelectNode(node);
+          }
+        }
+        break;
+
+      case ' ':
+        // Toggle selection state of focused node
+        e.preventDefault();
+        if (focusedNodeId) {
+          if (selectedNode?.id === focusedNodeId) {
+            onSelectNode(null);
+          } else {
+            const { node } = findNodeById(focusedNodeId);
+            if (node) {
+              onSelectNode(node);
+            }
+          }
+        }
+        break;
+    }
+  }, [focusedNodeId, getTreeItems, findNodeById, onSelectNode, selectedNode]);
+
   return (
     <div className="structure-tree">
       <h3>Structure</h3>
-      <div className="tree-content">
+      
+      <div
+        className="tree-content"
+        ref={treeContainerRef}
+        onKeyDown={handleKeyDown}
+        role="tree"
+        aria-label="Component structure tree"
+      >
         {dataProviderNodes.length > 0 && (
           <div className="data-providers-section">
             <div className="section-header">
@@ -192,7 +392,9 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
                 node={node}
                 depth={1}
                 selectedNodeId={selectedNode?.id || null}
+                focusedNodeId={focusedNodeId}
                 onSelectNode={onSelectNode}
+                onFocusNode={setFocusedNodeId}
               />
             ))}
           </div>
@@ -201,7 +403,9 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
           node={rootNode}
           depth={0}
           selectedNodeId={selectedNode?.id || null}
+          focusedNodeId={focusedNodeId}
           onSelectNode={onSelectNode}
+          onFocusNode={setFocusedNodeId}
         />
       </div>
     </div>
@@ -212,13 +416,24 @@ interface TreeNodeComponentProps {
   node: TreeNode;
   depth: number;
   selectedNodeId: string | null;
+  focusedNodeId: string | null;
   onSelectNode: (node: TreeNode) => void;
+  onFocusNode: (nodeId: string) => void;
 }
 
-const TreeNodeComponent = memo(({ node, depth, selectedNodeId, onSelectNode }: TreeNodeComponentProps) => {
+const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, onSelectNode, onFocusNode }: TreeNodeComponentProps) => {
   const [isExpanded, setIsExpanded] = useState(depth < 2);
   const hasChildren = node.children && node.children.length > 0;
   const isSelected = node.id === selectedNodeId;
+  const isFocused = node.id === focusedNodeId;
+  const nodeRef = useRef<HTMLDivElement>(null);
+
+  // Auto-focus when this becomes the focused node
+  useEffect(() => {
+    if (isFocused && nodeRef.current) {
+      nodeRef.current.focus();
+    }
+  }, [isFocused]);
 
   const getIcon = () => {
     switch (node.type) {
@@ -272,23 +487,39 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, onSelectNode }: T
 
   const handleClick = useCallback(() => {
     onSelectNode(node);
-  }, [node, onSelectNode]);
+    onFocusNode(node.id);
+  }, [node, onSelectNode, onFocusNode]);
 
   const handleToggle = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     setIsExpanded(prev => !prev);
   }, []);
 
+  const handleFocus = useCallback(() => {
+    onFocusNode(node.id);
+  }, [node.id, onFocusNode]);
+
   return (
     <div className="tree-node-wrapper" style={{ paddingLeft: depth * 16 }}>
       <div
-        className={`tree-node ${isSelected ? 'selected' : ''}`}
+        ref={nodeRef}
+        className={`tree-node ${isSelected ? 'selected' : ''} ${isFocused ? 'focused' : ''}`}
         onClick={handleClick}
+        onFocus={handleFocus}
+        tabIndex={isFocused ? 0 : -1}
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-selected={isSelected}
+        aria-expanded={hasChildren ? isExpanded : undefined}
+        aria-label={`${getLabel()} (${node.type})`}
+        data-node-id={node.id}
       >
         {hasChildren && (
           <button
             className="expand-button"
             onClick={handleToggle}
+            tabIndex={-1}
+            aria-label={isExpanded ? 'Collapse' : 'Expand'}
           >
             {isExpanded ? (
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -302,21 +533,23 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, onSelectNode }: T
           </button>
         )}
         {!hasChildren && <span className="expand-spacer" />}
-        
+
         <span className="node-icon">{getIcon()}</span>
         <span className="node-label">{getLabel()}</span>
         <span className={`node-type-badge ${node.type}`}>{node.type}</span>
       </div>
-      
+
       {hasChildren && isExpanded && (
-        <div className="tree-children">
+        <div className="tree-children" role="group">
           {node.children!.map((child) => (
             <TreeNodeComponent
               key={child.id}
               node={child}
               depth={depth + 1}
               selectedNodeId={selectedNodeId}
+              focusedNodeId={focusedNodeId}
               onSelectNode={onSelectNode}
+              onFocusNode={onFocusNode}
             />
           ))}
         </div>
@@ -324,20 +557,24 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, onSelectNode }: T
     </div>
   );
 }, (prevProps, nextProps) => {
-  // Check if this specific node's selection state changed
+  // Check if this specific node's selection or focus state changed
   const wasSelected = prevProps.selectedNodeId === prevProps.node.id;
   const isNowSelected = nextProps.selectedNodeId === nextProps.node.id;
-  
-  // Re-render if this node's selection state changed
-  if (wasSelected !== isNowSelected) {
+  const wasFocused = prevProps.focusedNodeId === prevProps.node.id;
+  const isNowFocused = nextProps.focusedNodeId === nextProps.node.id;
+
+  // Re-render if this node's selection or focus state changed
+  if (wasSelected !== isNowSelected || wasFocused !== isNowFocused) {
     return false;
   }
-  
+
   // Otherwise, only re-render if node data changed
-  return prevProps.node === nextProps.node && 
+  return prevProps.node === nextProps.node &&
          prevProps.depth === nextProps.depth &&
          prevProps.selectedNodeId === nextProps.selectedNodeId &&
-         prevProps.onSelectNode === nextProps.onSelectNode;
+         prevProps.focusedNodeId === nextProps.focusedNodeId &&
+         prevProps.onSelectNode === nextProps.onSelectNode &&
+         prevProps.onFocusNode === nextProps.onFocusNode;
 });
 
 interface DetailsPanelProps {

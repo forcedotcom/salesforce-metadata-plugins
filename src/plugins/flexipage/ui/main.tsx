@@ -9,6 +9,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import FlexipageVisualization from './components/FlexipageVisualization/FlexipageVisualization';
 import { ErrorBoundary, setupErrorHandlers } from '@salesforce/metadata-core-sdk';
+import UEMVisualization from '../../../shared/uem/ui/components/UEMVisualization/UEMVisualization';
 
 // Report uncaught errors and unhandled rejections to extension via window.getHostApi()
 setupErrorHandlers();

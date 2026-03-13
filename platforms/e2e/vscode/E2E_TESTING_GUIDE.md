@@ -108,7 +108,7 @@ await EditorUtils.waitForEditorTab('My Custom Tab', 15000);
 await EditorUtils.switchToTab('TestObject.object-meta.xml');
 
 // Editor actions (action names required)
-await EditorUtils.clickEditorTitleAction('Show Visualizer', 30000);
+await EditorUtils.clickEditorTitleAction('Visualize', 30000);
 
 // Cleanup
 await EditorUtils.closeAllEditorsWithCleanup();

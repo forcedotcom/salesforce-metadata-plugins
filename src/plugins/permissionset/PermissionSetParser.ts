@@ -4,7 +4,6 @@
  * Licensed under the BSD 3-Clause license.
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
-import * as path from 'path';
 import {
   ValidationResult,
   IMetadataParser,
@@ -43,7 +42,10 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
 
   async parse(filePath: string, versionInfo: VersionInfo): Promise<PermissionSetMetadata> {
     if (!this.platformContext) {
-      throw new Error('PermissionSetParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('PermissionSetParser not initialized with platform context')
+        .build();
     }
 
     // Create child logger for this component
@@ -61,7 +63,12 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
     try {
       const readResult = await this.platformContext.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
-        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath })
+          .build();
       }
 
       const content = readResult.data;
@@ -69,7 +76,11 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
 
       if (!parsed.PermissionSet) {
         logger.warn(`No PermissionSet found in ${filePath}`);
-        throw new Error('Invalid PermissionSet XML');
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message('Invalid PermissionSet XML')
+          .context({ filePath })
+          .build();
       }
 
       const permSet = parsed.PermissionSet;
@@ -183,7 +194,13 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetMetadat
    * e.g., "Recruitment_Screening_Flow_Execute.permissionset-meta.xml" -> "Recruitment_Screening_Flow_Execute"
    */
   private extractPermissionSetName(filePath: string): string {
-    const fileName = path.basename(filePath);
+    if (!this.platformContext) {
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('PermissionSetParser not initialized with platform context')
+        .build();
+    }
+    const fileName = this.platformContext.fileSystem.basename(filePath);
     return fileName.replace('.permissionset-meta.xml', '');
   }
 

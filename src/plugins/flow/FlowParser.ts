@@ -18,6 +18,8 @@ import {
   IPlatformContext,
   ILogger,
   VersionInfo,
+  ErrorBuilder,
+  ErrorCategory,
 } from '@salesforce/metadata-core-sdk';
 import {
   FlowElement,
@@ -70,7 +72,10 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
   /** Parse a Salesforce Flow XML file - main entry point for SDK */
   async parse(filePath: string, versionInfo: VersionInfo): Promise<SalesforceFlow> {
     if (!this.platformContext) {
-      throw new Error('FlowParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('FlowParser not initialized with platform context')
+        .build();
     }
 
     // Create child logger for this component
@@ -163,7 +168,12 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       }
       const readResult = await this.platformContext!.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
-        throw new Error(`Failed to read file: ${readResult.error?.message || 'Unknown error'}`);
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath })
+          .build();
       }
 
       let xmlContent = readResult.data;
@@ -216,7 +226,12 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
       };
     } catch (error) {
       logger.error('Error parsing flow file:', error);
-      throw new Error(`Failed to parse flow file: ${error}`);
+      const msg = error instanceof Error ? error.message : String(error);
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Parsing)
+        .message(`Failed to parse flow file: ${msg}`)
+        .context({ filePath })
+        .build();
     }
   }
 

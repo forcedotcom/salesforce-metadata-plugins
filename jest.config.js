@@ -1,3 +1,10 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 export default {
   preset: 'ts-jest',
   testEnvironment: 'node',
@@ -19,17 +26,17 @@ export default {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':
       '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',
+    '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  transformIgnorePatterns: [
-    '/node_modules/(?!@salesforce/metadata-core-sdk/src/)',
-  ],
+  transformIgnorePatterns: ['/node_modules/(?!@salesforce/metadata-core-sdk/)'],
   transform: {
-    '^.+\\.ts$': [
+    '^.+\\.(ts|js)x?$': [
       'ts-jest',
       {
         tsconfig: {
           esModuleInterop: true,
           allowSyntheticDefaultImports: true,
+          allowJs: true,
         },
       },
     ],

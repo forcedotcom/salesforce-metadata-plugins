@@ -14,64 +14,28 @@
  *
  * @author FlexiPage Team
  */
-
-import {
-  IVisualizationPlugin,
-  MetadataPluginInfo,
-  IMetadataParser,
-  IPlatformContext,
-  ILogger,
-} from '@salesforce/metadata-core-sdk';
-import { SalesforceFlexipage } from './types/FlexipageMetadata.js';
+import { MetadataPluginInfo } from '@salesforce/metadata-core-sdk';
+import { UemBasedVisualizer } from '../../shared/uem/transformer/UemBasedVisualizer.js';
 import { FlexipageParser } from './FlexipageParser.js';
+import { FlexipageToUemTransformer } from './transformer/FlexipageToUemTransformer.js';
 
 /**
  * FlexipageVisualizer implementation for Salesforce Lightning Page metadata
+ * Uses transformer to convert Flexipage XML to UEM format and visualizes using UEM visualizer
  */
-export class FlexipageVisualizer implements IVisualizationPlugin<SalesforceFlexipage> {
-  private readonly pluginMetadata: MetadataPluginInfo = {
-    id: 'flexipage',
-    name: 'Salesforce FlexiPage Visualizer',
-    description: 'Visualize Salesforce FlexiPages with responsive layout preview',
-    author: 'FlexiPage Team',
-    filePatterns: ['.flexipage-meta.xml'],
-  };
-
-  readonly parser: IMetadataParser<SalesforceFlexipage>;
-
-  private logger?: ILogger;
+export class FlexipageVisualizer extends UemBasedVisualizer {
+  protected readonly transformer = new FlexipageToUemTransformer();
+  public readonly parser: FlexipageParser;
 
   constructor() {
-    this.parser = new FlexipageParser();
-  }
-
-  /**
-   * Get plugin metadata information.
-   * Framework calls this during plugin registration.
-   */
-  getMetadataPluginInfo(): MetadataPluginInfo {
-    return this.pluginMetadata;
-  }
-
-  canHandle(filePath: string): boolean {
-    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
-      if (pattern.startsWith('*')) {
-        return filePath.endsWith(pattern.slice(1));
-      }
-      return filePath === pattern || filePath.endsWith(pattern);
-    });
-  }
-
-  async initialize(context: IPlatformContext): Promise<void> {
-    // Setup visualizer-specific logger
-    this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
-    this.logger.info('FlexiPage visualizer initialized with responsive preview');
-
-    // Pass context to parser
-    (this.parser as any).setPlatformContext(context);
-  }
-
-  dispose?(): void {
-    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
+    const metadata: MetadataPluginInfo = {
+      id: 'flexipage',
+      name: 'Salesforce FlexiPage Visualizer',
+      description: 'Visualize Salesforce FlexiPages using UEM transformer',
+      author: 'FlexiPage Team',
+      filePatterns: ['.flexipage-meta.xml'],
+    };
+    super(metadata);
+    this.parser = new FlexipageParser(metadata);
   }
 }

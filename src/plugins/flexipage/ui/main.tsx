@@ -7,8 +7,8 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import FlexipageVisualization from './components/FlexipageVisualization/FlexipageVisualization';
-import { ErrorBoundary, setupErrorHandlers } from '@salesforce/metadata-core-sdk';
+import UEMVisualization from '../../../shared/uem/ui/components/UEMVisualization/UEMVisualization';
+import { ErrorBoundary, setupErrorHandlers, ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
 
 // Report uncaught errors and unhandled rejections to extension via window.getHostApi()
 setupErrorHandlers();
@@ -63,9 +63,20 @@ function initializeApp() {
 
   if (!currentData) {
     console.error('[FlexiPage React App] No data found in window.__PLUGIN_DATA__');
+
+    // Report error to framework
+    ErrorBuilder.create()
+      .category(ErrorCategory.Rendering)
+      .message('Flexipage data is missing or invalid')
+      .context({
+        filePath: currentContext.filePath,
+        reason: 'No data in window.__PLUGIN_DATA__',
+      })
+      .send();
+
     // Show error in DOM
     rootElement.innerHTML = `
-      <div class="flexipage-app theme-light">
+      <div class="uem-visualizer theme-light">
         <div class="error-message">
           <h2>Error: No data provided</h2>
           <p>FlexiPage data is missing or invalid.</p>
@@ -84,7 +95,7 @@ function initializeApp() {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <FlexipageVisualization data={currentData} context={currentContext} />
+        <UEMVisualization data={currentData} context={currentContext} />
       </ErrorBoundary>
     </React.StrictMode>
   );
@@ -111,10 +122,22 @@ function waitForDataAndInitialize() {
     } else if (retries >= maxRetries) {
       clearInterval(checkInterval);
       console.error('[FlexiPage React App] Timeout waiting for plugin data');
+
+      // Report timeout error to framework
+      ErrorBuilder.create()
+        .category(ErrorCategory.Timeout)
+        .message('Timeout waiting for FlexiPage data to load')
+        .context({
+          retriesAttempted: retries,
+          maxRetries,
+          waitTimeMs: retries * 100,
+        })
+        .send();
+
       const rootElement = document.getElementById('root');
       if (rootElement) {
         rootElement.innerHTML = `
-          <div class="flexipage-app theme-light">
+          <div class="uem-visualizer theme-light">
             <div class="error-message">
               <h2>Error: Data not available</h2>
               <p>FlexiPage data failed to load. Please try again.</p>

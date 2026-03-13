@@ -9,36 +9,68 @@
  * Type definitions for Salesforce FlexiPage metadata
  */
 
-export interface FlexipageComponent {
+export interface SalesforceFlexipage {
+  FlexiPage: FlexipageMetadata;
+}
+
+export interface FlexipageMetadata {
+  type: string;
+  sobjectType?: string;
+  masterLabel?: string;
+  description?: string;
+  template: Template;
+  flexiPageRegions?: FlexiPageRegion | FlexiPageRegion[];
+}
+
+export interface Template {
+  name: string;
+  properties?: TemplateProperty | TemplateProperty[];
+}
+
+export interface TemplateProperty {
+  name: string;
+  value: string;
+}
+
+export interface FlexiPageRegion {
+  name: string;
+  type?: string;
+  mode?: string;
+  itemInstances?: ItemInstance | ItemInstance[];
+}
+
+export interface ItemInstance {
+  componentInstance?: ComponentInstance;
+  fieldInstance?: FieldInstance;
+}
+
+export interface ComponentInstance {
   componentName: string;
   identifier: string;
-  componentInstanceProperties: ComponentInstanceProperty[];
-  visibility?: FlexipageVisibility;
+  componentInstanceProperties?: ComponentInstanceProperty | ComponentInstanceProperty[];
+  visibilityRule?: VisibilityRule;
 }
 
 export interface ComponentInstanceProperty {
   name: string;
-  type?: string;
   value: string;
+  type?: string;
+  valueList?: ValueList;
 }
 
-export interface FlexipageRegion {
-  name: string;
-  mode?: string;
-  type: string;
-  itemInstances: ItemInstance[];
-  componentInstances: FlexipageComponent[];
+export interface ValueList {
+  valueListItems: ValueListItem | ValueListItem[];
 }
 
-export interface ItemInstance {
-  componentInstance: FlexipageComponent;
-  fieldInstance: FieldInstance;
+export interface ValueListItem {
+  value: string | string[];
 }
 
 export interface FieldInstance {
-  fieldInstanceProperties: FieldInstanceProperty[];
   fieldItem: string;
   identifier: string;
+  visibilityRule?: VisibilityRule;
+  fieldInstanceProperties?: FieldInstanceProperty | FieldInstanceProperty[];
 }
 
 export interface FieldInstanceProperty {
@@ -46,33 +78,13 @@ export interface FieldInstanceProperty {
   value: string;
 }
 
-export interface FlexipageMetadata {
-  label: string;
-  masterLabel: string;
-  type: string;
-  apiVersion: string;
-  template: FlexiPageTemplate;
-  sobjectType?: string;
-  flexiPageRegions?: FlexipageRegion[];
+export interface VisibilityRule {
+  booleanFilter?: string;
+  criteria: VisibilityRuleCriteria[];
 }
 
-export interface FlexiPageTemplate {
-  name: string;
-  properties: ComponentInstanceProperty[];
-}
-
-export interface SalesforceFlexipage {
-  metadata: FlexipageMetadata;
-  regions: FlexipageRegion[];
-}
-
-export interface FlexipageVisibilityCondition {
-  leftValue?: string;
-  operator?: string;
-  rightValue?: string;
-}
-
-export interface FlexipageVisibility {
-  conditionLogic?: string;
-  conditions: FlexipageVisibilityCondition[];
+export interface VisibilityRuleCriteria {
+  leftValue: string;
+  operator: string;
+  rightValue: string;
 }

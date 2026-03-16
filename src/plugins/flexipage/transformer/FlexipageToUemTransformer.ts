@@ -22,10 +22,17 @@ import {
   Template,
   FlexiPageRegion,
   ComponentInstance,
-  VisibilityRule,
-  ComponentInstanceProperty,
   FieldInstance,
 } from '../types/FlexipageMetadata.js';
+
+import {
+  transformVisibilityRule,
+  resolvePropertyValue,
+  buildFacetIndex,
+  denormalizeFqn,
+  ensureArray,
+  extractApiName,
+} from './FlexipageTransformerUtils.js';
 
 /**
  * Comprehensive FlexiPage to UEM transformer that correctly handles:
@@ -77,9 +84,9 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     this.warnings = [];
     this.blockCount = 0;
 
-    let parsed: SalesforceFlexipage;
+    let parsedFlexipage: SalesforceFlexipage;
     try {
-      parsed = this.parser.parse(xmlContent) as SalesforceFlexipage;
+      parsedFlexipage = this.parser.parse(xmlContent) as SalesforceFlexipage;
     } catch (error) {
       const pluginError = ErrorBuilder.fromError(ErrorCategory.Parsing, error, {
         filePath,
@@ -87,7 +94,16 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
       throw pluginError;
     }
 
-    const flexiPage = parsed?.FlexiPage;
+    if (!parsedFlexipage) {
+      const pluginError = ErrorBuilder.fromError(
+        ErrorCategory.Parsing,
+        new Error('Failed to parse FlexiPage XML: parsed result is null'),
+        { filePath }
+      ).build();
+      throw pluginError;
+    }
+
+    const flexiPage = parsedFlexipage.FlexiPage;
 
     if (!flexiPage || !flexiPage.template || !flexiPage.type) {
       const pluginError = ErrorBuilder.fromError(
@@ -100,13 +116,11 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
 
     try {
       // Extract API name from file path
-      const apiName = this.extractApiName(filePath);
+      const apiName = extractApiName(filePath);
 
       // Build index of Facet regions for property-based embedding
-      const allRegions = flexiPage.flexiPageRegions
-        ? this.ensureArray(flexiPage.flexiPageRegions)
-        : [];
-      const facetByName = this.buildFacetIndex(allRegions);
+      const allRegions = flexiPage.flexiPageRegions ? ensureArray(flexiPage.flexiPageRegions) : [];
+      const facetByName = buildFacetIndex(allRegions);
       const embeddedFacets = new Set<string>();
 
       // Transform root template to UEM block
@@ -161,7 +175,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     flexiPage: FlexipageMetadata,
     apiName?: string
   ): UEMFragment {
-    const definition = this.denormalizeFqn(template.name);
+    const definition = denormalizeFqn(template.name);
 
     const attributes: Record<string, unknown> = {};
 
@@ -223,7 +237,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     }
 
     const children: (Block | Field)[] = [];
-    const items = region.itemInstances ? this.ensureArray(region.itemInstances) : [];
+    const items = region.itemInstances ? ensureArray(region.itemInstances) : [];
 
     for (const item of items) {
       if (item?.componentInstance) {
@@ -246,7 +260,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     // denormalize region name
     return {
       type: 'region',
-      name: this.denormalizeFqn(region.name),
+      name: denormalizeFqn(region.name),
       children: children.length > 0 ? children : undefined,
     };
   }
@@ -272,16 +286,16 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
       return null;
     }
 
-    const definition = this.denormalizeFqn(instance.componentName);
+    const definition = denormalizeFqn(instance.componentName);
 
     // Extract properties as attributes
     const rawProps = instance.componentInstanceProperties
-      ? this.ensureArray(instance.componentInstanceProperties)
+      ? ensureArray(instance.componentInstanceProperties)
       : [];
 
     const attributes: Record<string, unknown> = {};
     for (const prop of rawProps) {
-      attributes[prop.name] = this.resolvePropertyValue(prop);
+      attributes[prop.name] = resolvePropertyValue(prop);
     }
 
     // ── FieldBlockType detection ────────────────────────────────────────────
@@ -301,7 +315,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
       };
 
       if (instance.visibilityRule) {
-        field.visibilityRule = this.transformVisibilityRule(instance.visibilityRule);
+        field.visibilityRule = transformVisibilityRule(instance.visibilityRule);
       }
 
       return field;
@@ -343,7 +357,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     }
 
     if (instance.visibilityRule) {
-      block.visibilityRule = this.transformVisibilityRule(instance.visibilityRule);
+      block.visibilityRule = transformVisibilityRule(instance.visibilityRule);
     }
 
     // Clean up empty children array
@@ -373,7 +387,7 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
 
     // Extract field instance properties (e.g., uiBehavior)
     const fieldProps = instance.fieldInstanceProperties
-      ? this.ensureArray(instance.fieldInstanceProperties)
+      ? ensureArray(instance.fieldInstanceProperties)
       : [];
 
     const attributes: Record<string, unknown> = { fieldItem: instance.fieldItem };
@@ -393,87 +407,9 @@ export class FlexipageToUemTransformer implements ITransformer<string> {
     };
 
     if (instance.visibilityRule) {
-      field.visibilityRule = this.transformVisibilityRule(instance.visibilityRule);
+      field.visibilityRule = transformVisibilityRule(instance.visibilityRule);
     }
 
     return field;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Helper methods
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Transform <visibilityRule> to VisibilityRule
-   */
-  private transformVisibilityRule(raw: VisibilityRule): VisibilityRule {
-    // Parser ensures criteria is always an array (see line 147)
-    return {
-      booleanFilter: raw.booleanFilter,
-      criteria: raw.criteria.map((c) => ({
-        leftValue: String(c.leftValue),
-        operator: String(c.operator),
-        rightValue: String(c.rightValue),
-      })),
-    };
-  }
-
-  /**
-   * Resolve a single <componentInstanceProperties> entry to a value
-   */
-  private resolvePropertyValue(prop: ComponentInstanceProperty): unknown {
-    if (prop.valueList !== undefined) {
-      // <valueList> → string[] (flatten all valueListItems)
-      const items = this.ensureArray(prop.valueList.valueListItems);
-      return items.flatMap((item) => this.ensureArray(item.value as string | string[]));
-    }
-    return prop.value !== undefined ? String(prop.value) : undefined;
-  }
-
-  /**
-   * Build map of Facet region name → region object
-   * Facets can be embedded as nested children when referenced by component properties
-   */
-  private buildFacetIndex(regions: FlexiPageRegion[]): Map<string, FlexiPageRegion> {
-    const map = new Map<string, FlexiPageRegion>();
-    for (const region of regions) {
-      if (region.type?.toLowerCase() === 'facet') {
-        map.set(region.name, region);
-      }
-    }
-    return map;
-  }
-
-  /**
-   * Denormalize FQN: "flexipage:recentItems" → "flexipage/recentItems"
-   */
-  private denormalizeFqn(definition: string): string {
-    if (!definition) {
-      return definition;
-    }
-    return definition.replace(/:/g, '/');
-  }
-
-  /**
-   * Ensure value is an array (for consistent handling of single vs multiple elements)
-   */
-  private ensureArray<T>(value: T | T[]): T[] {
-    return Array.isArray(value) ? value : [value];
-  }
-
-  /**
-   * Extract API name from file path
-   * Example: "/path/to/MyPage.flexipage-meta.xml" → "MyPage"
-   */
-  private extractApiName(filePath: string): string | undefined {
-    if (!filePath) {
-      return undefined;
-    }
-    const filename = filePath.split('/').pop() || filePath.split('\\').pop();
-    if (!filename) {
-      return undefined;
-    }
-    // Remove .flexipage-meta.xml or .flexipage extension
-    return filename.replace(/\.flexipage(-meta)?\.xml$/i, '');
   }
 }

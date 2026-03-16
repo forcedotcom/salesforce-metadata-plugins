@@ -41,20 +41,32 @@ export type { SalesforceObject } from './plugins/object/types/SalesforceObject.j
 export type { PermissionSetMetadata } from './plugins/permissionset/types/PermissionSetMetadata.js';
 
 // Import types for function signature
-import { IVisualizationPlugin } from '@salesforce/metadata-core-sdk';
+import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sdk';
 
 /**
  * Get all visualization plugins
  *
  * Returns instances of all visualization plugins (static visualization only).
+ * When a PluginConfig is provided, plugins can be disabled via
+ * pluginSettings['<pluginId>'] = false. All plugins are enabled by default.
  *
+ * @param config - Optional configuration for filtering plugins
  * @returns Array of visualization plugin instances
  */
-export function getAllVisualizers(): IVisualizationPlugin[] {
-  return [
+export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[] {
+  const all: IVisualizationPlugin[] = [
     new FlexipageVisualizer(),
     new FlowVisualizer(),
     new ObjectVisualizer(),
     new PermissionSetVisualizer(),
   ];
+
+  if (!config?.pluginSettings) {
+    return all;
+  }
+
+  return all.filter((plugin) => {
+    const id = plugin.getMetadataPluginInfo().id;
+    return config.pluginSettings![id] !== false;
+  });
 }

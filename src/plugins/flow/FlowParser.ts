@@ -32,6 +32,7 @@ import {
 
 export class FlowParser implements IMetadataParser<SalesforceFlow> {
   private platformContext?: IPlatformContext;
+  private debugEnabled = false;
 
   readonly xmlParser = new SalesforceXMLParser({
     ignoreAttributes: false,
@@ -48,6 +49,13 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
    */
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
+  }
+
+  /**
+   * Set debug logging enabled/disabled (called by visualizer during initialize)
+   */
+  setDebugEnabled(enabled: boolean): void {
+    this.debugEnabled = enabled;
   }
 
   validate?(_data: SalesforceFlow): ValidationResult {
@@ -72,14 +80,18 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
     // Create child logger for this component
     const logger = this.platformContext.logger.createChild('FlowParser');
-    logger.info(`Parsing flow file: ${filePath}`);
+    if (this.debugEnabled) {
+      logger.info(`Parsing flow file: ${filePath}`);
+    }
     const apiVersion = versionInfo.sourceApiVersion || versionInfo.packageVersion || 'Unknown';
     const source = versionInfo.sourceApiVersion
       ? 'sfdx-project.json'
       : versionInfo.packageVersion
         ? 'package.xml'
         : 'Unknown';
-    logger.debug(`Using API version: ${apiVersion} (source: ${source})`);
+    if (this.debugEnabled) {
+      logger.debug(`Using API version: ${apiVersion} (source: ${source})`);
+    }
     // TODO: Implement version-specific parsing for Flow metadata
     return this.parseFlowFile(filePath, this.platformContext, logger);
   }
@@ -151,7 +163,9 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
     logger: ILogger
   ): Promise<SalesforceFlow> {
     try {
-      logger.info('Reading flow file:', filePath);
+      if (this.debugEnabled) {
+        logger.info('Reading flow file:', filePath);
+      }
       const readResult = await this.platformContext!.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {
         const msg = readResult.error?.message ?? 'Unknown error';
@@ -164,15 +178,21 @@ export class FlowParser implements IMetadataParser<SalesforceFlow> {
 
       let xmlContent = readResult.data;
 
-      logger.debug('Preprocessing XML for Flow-specific content...');
+      if (this.debugEnabled) {
+        logger.debug('Preprocessing XML for Flow-specific content...');
+      }
       // Apply comprehensive Flow-specific preprocessing
       xmlContent = this.preprocessFlowXml(xmlContent);
 
-      logger.debug('Parsing XML with Flow-configured parser...');
+      if (this.debugEnabled) {
+        logger.debug('Parsing XML with Flow-configured parser...');
+      }
 
       // Use the flow-configured XML parser
       const result = this.xmlParser.parse(xmlContent);
-      logger.debug('XML parsed successfully');
+      if (this.debugEnabled) {
+        logger.debug('XML parsed successfully');
+      }
 
       const flow = result.Flow;
 

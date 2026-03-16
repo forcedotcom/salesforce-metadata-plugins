@@ -40,6 +40,7 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   readonly parser: IMetadataParser<SalesforceFlow>;
 
   private logger?: ILogger;
+  private debugEnabled = false;
 
   constructor() {
     this.parser = new FlowParser();
@@ -65,13 +66,22 @@ export class FlowVisualizer implements IVisualizationPlugin<SalesforceFlow> {
   async initialize(context: IPlatformContext): Promise<void> {
     // Setup visualizer-specific logger
     this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
-    this.logger.info('Flow visualizer initialized with interactive diagrams');
+    // Example to show the usage of featue-flag/advanced settings. Plugins team
+    // can define a key in Users settings.json in "salesforce.metadataVisualizer.advanced" and use it here
+    this.debugEnabled = context.pluginSettings?.['flow.debug'] === true;
+
+    if (this.debugEnabled) {
+      this.logger.info('Flow visualizer initialized with interactive diagrams');
+    }
 
     // Pass context to parser
     (this.parser as any).setPlatformContext(context);
+    (this.parser as any).setDebugEnabled(this.debugEnabled);
   }
 
   dispose?(): void {
-    this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
+    if (this.debugEnabled) {
+      this.logger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
+    }
   }
 }

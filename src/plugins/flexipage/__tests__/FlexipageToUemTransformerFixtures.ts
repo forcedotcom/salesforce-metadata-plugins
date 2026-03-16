@@ -1,4 +1,15 @@
-<?xml version="1.0" encoding="UTF-8"?>
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+// ---------------------------------------------------------------------------
+// Basic Transformation test fixtures
+// ---------------------------------------------------------------------------
+
+export const MANAGE_EXPENSE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
     <flexiPageRegions>
         <itemInstances>
@@ -83,4 +94,6 @@
         <name>home:desktopTemplate</name>
     </template>
     <type>HomePage</type>
-</FlexiPage>
+</FlexiPage>`;
+
+export const MANAGE_EXPENSE_FILE_PATH = '/test/sample/ManageExpense.flexipage-meta.xml';

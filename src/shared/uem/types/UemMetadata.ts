@@ -45,6 +45,8 @@ export interface Block {
   id?: string;
   attributes?: Record<string, unknown>;
   children?: (Block | Region | Field)[];
+  /** Optional: Visibility rule for conditional rendering */
+  visibilityRule?: Record<string, any>;
 }
 
 export interface Region {
@@ -62,6 +64,8 @@ export interface Field {
   id?: string;
   attributes?: Record<string, unknown>;
   children?: (Block | Region | Field)[];
+  /** Optional: Visibility rule for conditional rendering */
+  visibilityRule?: Record<string, any>;
 }
 
 export interface DataProvider {

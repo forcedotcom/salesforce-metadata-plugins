@@ -1,0 +1,97 @@
+/**
+ * Copyright (c) 2025, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * Type definitions for Schema (Data Model) ERD visualization.
+ *
+ * SchemaERDData is the top-level data structure produced by SchemaParser
+ * and consumed by SchemaRenderer to generate an interactive ERD diagram.
+ */
+
+/**
+ * A single field on an object, enriched with relationship and "new" metadata.
+ */
+export interface SchemaField {
+  /** API name of the field, e.g. "Asset__c" */
+  apiName: string;
+  /** Human-readable label */
+  label: string;
+  /** Display type string, e.g. "Lookup", "MasterDetail", "Text(255)", "Date" */
+  dataType: string;
+  /** Whether this field is a relationship (Lookup or MasterDetail) */
+  isRelationship: boolean;
+  /** For relationship fields: the target object API name */
+  referenceTo?: string;
+  /** For relationship fields: "Lookup" | "MasterDetail" */
+  relationshipType?: 'Lookup' | 'MasterDetail';
+  /** Whether this field is new (custom, not yet deployed) */
+  isNew: boolean;
+  /** Optional description from the XML */
+  description?: string;
+  /** Optional help text from the XML */
+  helpText?: string;
+  /** Whether the field is required */
+  required?: boolean;
+  /** Field length for text fields */
+  length?: number;
+}
+
+/**
+ * A single object node in the ERD.
+ */
+export interface ObjectNode {
+  /** API name, e.g. "Maintenance_Plan__c" or "Account" */
+  apiName: string;
+  /** Human-readable label */
+  label: string;
+  /** "standard" or "custom" */
+  type: 'standard' | 'custom';
+  /** Whether this object is new (custom, not yet deployed) */
+  isNew: boolean;
+  /** Name field type: "Text" or "AutoNumber" */
+  nameFieldType: 'Text' | 'AutoNumber';
+  /** Custom + relationship fields parsed from XML */
+  fields: SchemaField[];
+  /** Count of standard fields (shown as collapsed accordion) */
+  standardFieldCount: number;
+}
+
+/**
+ * A relationship edge in the ERD.
+ */
+export interface RelationshipEdge {
+  /** Source object API name (the object that has the field) */
+  sourceObject: string;
+  /** Target object API name (the object being referenced) */
+  targetObject: string;
+  /** The field API name that creates this relationship */
+  fieldApiName: string;
+  /** "Lookup" or "MasterDetail" */
+  type: 'Lookup' | 'MasterDetail';
+}
+
+/**
+ * Top-level data structure for the Schema ERD visualization.
+ * Produced by SchemaParser.parse(), consumed by SchemaRenderer.render().
+ */
+export interface SchemaERDData {
+  /** All object nodes to display */
+  objects: ObjectNode[];
+  /** All relationship edges to display */
+  relationships: RelationshipEdge[];
+  /** Metadata about the parse */
+  metadata: {
+    /** Total object count */
+    objectCount: number;
+    /** Total relationship count */
+    relationshipCount: number;
+    /** Root directory of the objects folder */
+    objectsRoot: string;
+    /** Timestamp of the parse */
+    parsedAt: string;
+  };
+}

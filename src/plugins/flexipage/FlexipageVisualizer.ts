@@ -14,7 +14,7 @@
  *
  * @author FlexiPage Team
  */
-import { MetadataPluginInfo } from '@salesforce/metadata-core-sdk';
+import { MetadataPluginInfo, IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
 import { UemBasedVisualizer } from '../../shared/uem/transformer/UemBasedVisualizer.js';
 import { FlexipageParser } from './FlexipageParser.js';
 import { FlexipageToUemTransformer } from './transformer/FlexipageToUemTransformer.js';
@@ -27,6 +27,9 @@ export class FlexipageVisualizer extends UemBasedVisualizer {
   protected readonly transformer = new FlexipageToUemTransformer();
   public readonly parser: FlexipageParser;
 
+  private flexipageLogger?: ILogger;
+  private debugEnabled = false;
+
   constructor() {
     const metadata: MetadataPluginInfo = {
       id: 'flexipage',
@@ -37,5 +40,22 @@ export class FlexipageVisualizer extends UemBasedVisualizer {
     };
     super(metadata);
     this.parser = new FlexipageParser(metadata);
+  }
+
+  async initialize(context: IPlatformContext): Promise<void> {
+    await super.initialize(context);
+
+    this.flexipageLogger = context.logger.createChild(this.getMetadataPluginInfo().id);
+    this.debugEnabled = context.pluginSettings?.['flexipage.debug'] === true;
+
+    if (this.debugEnabled) {
+      this.flexipageLogger.info('FlexiPage visualizer initialized with debug mode enabled');
+    }
+  }
+
+  dispose?(): void {
+    if (this.debugEnabled) {
+      this.flexipageLogger?.info(`Disposing ${this.getMetadataPluginInfo().name}`);
+    }
   }
 }

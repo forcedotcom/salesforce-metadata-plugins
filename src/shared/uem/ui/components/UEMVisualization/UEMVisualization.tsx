@@ -171,13 +171,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
       return;
     }
 
-    if (!focusedNodeId) {
-      const firstId = treeItems[0].getAttribute('data-node-id');
-      if (firstId) {
-        setFocusedNodeId(firstId);
-      }
-      return;
-    }
+    if (!focusedNodeId) return;
 
     const stillVisible = treeItems.some(item => item.getAttribute('data-node-id') === focusedNodeId);
     if (!stillVisible) {
@@ -293,6 +287,25 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
     setCollapseKey(prev => prev + 1);
   }, []);
 
+  const handleTreeFocus = useCallback(() => {
+    if (focusedNodeId) return;
+
+    const treeItems = getTreeItems();
+    if (treeItems.length === 0) return;
+
+    const firstId = treeItems[0].getAttribute('data-node-id');
+    if (firstId) {
+      setFocusedNodeId(firstId);
+    }
+  }, [focusedNodeId, getTreeItems]);
+
+  const handleTreeBlur = useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    const nextTarget = e.relatedTarget as Node | null;
+    if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
+      setFocusedNodeId(null);
+    }
+  }, []);
+
   return (
     <div className="structure-tree">
       <div className="structure-tree-header">
@@ -311,8 +324,11 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         className="tree-content"
         ref={treeContainerRef}
         onKeyDown={handleKeyDown}
+        onFocus={handleTreeFocus}
+        onBlur={handleTreeBlur}
         role="tree"
         aria-label="Component structure tree"
+        tabIndex={0}
       >
         {dataProviderNodes.length > 0 && (
           <div className="data-providers-section">

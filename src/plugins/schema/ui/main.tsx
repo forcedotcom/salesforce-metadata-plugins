@@ -8,7 +8,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import SchemaVisualization from './components/SchemaVisualization/SchemaVisualization';
-import { ErrorBoundary, setupErrorHandlers } from '@salesforce/metadata-core-sdk';
+import {
+  ErrorBoundary,
+  setupErrorHandlers,
+  ErrorBuilder,
+  ErrorCategory,
+} from '@salesforce/metadata-core-sdk';
 import { SchemaERDData } from '../types/SchemaERDData';
 
 setupErrorHandlers();
@@ -26,26 +31,32 @@ declare global {
 
 function App() {
   const pluginData = window.__PLUGIN_DATA__ as SchemaERDData;
+  const currentContext = window.__PLUGIN_CONTEXT__ || { filePath: '', fileName: '' };
 
   if (!pluginData) {
-    return (
-      <div style={{ padding: 'var(--mv-spacing-lg)', color: 'var(--mv-text-primary)' }}>
-        <p>Loading Schema visualization...</p>
-      </div>
-    );
+    ErrorBuilder.create()
+      .category(ErrorCategory.Rendering)
+      .message('Schema data is missing or invalid')
+      .context({
+        filePath: currentContext.filePath,
+        reason: 'Failed to receive plugin data from host',
+      })
+      .send();
+    return null;
   }
 
   if (!pluginData.objects || !pluginData.relationships) {
-    console.error('Invalid Schema data structure:', pluginData);
-    return (
-      <div style={{ padding: 'var(--mv-spacing-lg)', color: 'var(--mv-text-primary)' }}>
-        <h2>Error: Invalid Schema Data</h2>
-        <p>The Schema data structure is missing required properties.</p>
-        <pre style={{ fontSize: 'var(--mv-font-size-sm)', overflow: 'auto' }}>
-          {JSON.stringify(pluginData, null, 2)}
-        </pre>
-      </div>
-    );
+    console.error('[Schema React App] Invalid data structure:', pluginData);
+    ErrorBuilder.create()
+      .category(ErrorCategory.Rendering)
+      .message('Schema data structure is missing required properties (objects or relationships)')
+      .context({
+        filePath: currentContext.filePath,
+        hasObjects: String(!!pluginData.objects),
+        hasRelationships: String(!!pluginData.relationships),
+      })
+      .send();
+    return null;
   }
 
   return (

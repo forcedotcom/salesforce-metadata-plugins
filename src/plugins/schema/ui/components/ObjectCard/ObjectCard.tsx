@@ -2,8 +2,6 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
-import { NewBadge } from '../NewBadge/NewBadge';
-import { StandardFieldAccordion } from '../StandardFieldAccordion/StandardFieldAccordion';
 
 interface ObjectCardProps {
   data: ObjectNode;
@@ -21,7 +19,6 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
     apiName: 'Name',
     label: 'Name',
     dataType: data.nameFieldType === 'AutoNumber' ? 'Auto-Number' : 'Text (255)',
-    isNew: false,
     isRelationship: false,
   };
 
@@ -51,7 +48,6 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
         }}
       >
         <span style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>{data.apiName}</span>
-        {data.isNew && <NewBadge />}
       </div>
 
       {/* Label subtitle */}
@@ -73,9 +69,6 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
       {customNonRelFields.map((f) => (
         <FieldRow key={f.apiName} field={f} />
       ))}
-
-      {/* Standard fields accordion */}
-      <StandardFieldAccordion count={data.standardFieldCount} />
 
       {/* React Flow handles */}
       <Handle type="target" position={Position.Left} style={{ background: colors.header, width: 8, height: 8 }} />

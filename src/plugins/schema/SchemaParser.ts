@@ -20,7 +20,7 @@
  * - Inline fields in .object-meta.xml (flat format)
  * - Standard objects (Account, Asset, etc.) and custom objects (*__c)
  * - Lookup and MasterDetail relationship resolution
- * - "New" metadata detection (custom objects/fields not yet deployed)
+ * - Full transitive BFS traversal of related objects
  * - Platform limit validation (max 2 Master-Detail per object)
  *
  * @author Schema Team
@@ -32,62 +32,29 @@ import {
   ValidationResult,
   IPlatformContext,
   ILogger,
+  ITelemetry,
   VersionInfo,
+  ErrorBuilder,
+  ErrorCategory,
 } from '@salesforce/metadata-core-sdk';
 import { SchemaERDData, ObjectNode, SchemaField, RelationshipEdge } from './types/SchemaERDData.js';
-
-/** Standard Salesforce objects that are never "new" */
-const _STANDARD_OBJECTS = new Set([
-  'Account',
-  'Contact',
-  'Lead',
-  'Opportunity',
-  'Case',
-  'Asset',
-  'Campaign',
-  'Contract',
-  'Order',
-  'Product2',
-  'Pricebook2',
-  'Task',
-  'Event',
-  'User',
-  'ContentDocument',
-  'ContentVersion',
-]);
-
-/** Standard fields that exist on every object */
-const STANDARD_FIELD_NAMES = new Set([
-  'Id',
-  'Name',
-  'CreatedDate',
-  'CreatedById',
-  'LastModifiedDate',
-  'LastModifiedById',
-  'SystemModstamp',
-  'IsDeleted',
-  'OwnerId',
-  'RecordTypeId',
-  'CurrencyIsoCode',
-]);
 
 /** Internal structure for discovered object directories */
 interface DiscoveredObject {
   objectName: string;
-  objectMetaPath: string;
+  objectMetaPath?: string;
   fieldMetaPaths: string[];
 }
 
 export class SchemaParser implements IMetadataParser<SchemaERDData> {
   private platformContext?: IPlatformContext;
+  private telemetry?: ITelemetry;
 
   readonly xmlParser = new SalesforceXMLParser();
 
-  /**
-   * Set platform context (called by visualizer during initialize)
-   */
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
+    this.telemetry = context.telemetry.createChild({ component: 'SchemaParser' });
   }
 
   /**
@@ -97,71 +64,125 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    */
   async parse(filePath: string, _versionInfo: VersionInfo): Promise<SchemaERDData> {
     if (!this.platformContext) {
-      throw new Error('SchemaParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('SchemaParser not initialized with platform context')
+        .build();
     }
 
-    const logger = this.platformContext.logger.createChild('SchemaParser');
-    logger.info(`Parsing schema from trigger file: ${filePath}`);
+    return this.telemetry!.withSpan(
+      'schema.parse',
+      async (span) => {
+        const logger = this.platformContext!.logger.createChild('SchemaParser');
+        const triggerFileName = this.platformContext!.fileSystem.basename(filePath);
+        logger.info(`Parsing schema from trigger file: ${filePath}`);
+        span.setAttribute('triggerFile', triggerFileName);
 
-    // Save trigger file path before any loops (webpack minification can shadow the parameter)
-    const triggerFilePath = filePath;
+        try {
+          const triggerFilePath = filePath;
 
-    // Find the objects root directory
-    const objectsRoot = this.findObjectsRoot(triggerFilePath);
-    if (!objectsRoot) {
-      throw new Error(`Cannot determine objects root from path: ${triggerFilePath}`);
-    }
-    logger.info(`Objects root: ${objectsRoot}`);
+          const objectsRoot = this.findObjectsRoot(triggerFilePath);
+          if (!objectsRoot) {
+            throw ErrorBuilder.create()
+              .category(ErrorCategory.Dependency)
+              .message(`Cannot determine objects root from path: ${triggerFileName}`)
+              .context({ filePath })
+              .build();
+          }
+          logger.info(`Objects root: ${objectsRoot}`);
 
-    // Discover all objects in the project
-    const discovered = await this.discoverObjects(objectsRoot, logger);
-    logger.info(`Discovered ${discovered.length} objects`);
+          const discovered = await this.discoverObjects(objectsRoot, logger);
+          logger.info(`Discovered ${discovered.length} objects`);
 
-    // Parse each object
-    const allObjects: ObjectNode[] = [];
-    const allRelationships: RelationshipEdge[] = [];
+          this.telemetry!.sendEvent(
+            'schema.discovery_complete',
+            {
+              pluginId: 'schema',
+            },
+            {
+              discoveredObjectCount: discovered.length,
+              fieldOnlyObjectCount: discovered.filter((d) => !d.objectMetaPath).length,
+            }
+          );
 
-    for (const disc of discovered) {
-      try {
-        const { objectNode, rels } = await this.parseObject(disc, logger);
-        allObjects.push(objectNode);
-        allRelationships.push(...rels);
-      } catch (error) {
-        logger.error(`Failed to parse ${disc.objectName}:`, error);
-      }
-    }
+          const allObjects: ObjectNode[] = [];
+          const allRelationships: RelationshipEdge[] = [];
+          let parseFailures = 0;
 
-    // Determine the trigger object (the one the user clicked on)
-    const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
-    logger.info(`Trigger object: ${triggerObjectName}`);
+          for (const disc of discovered) {
+            try {
+              const { objectNode, rels } = await this.parseObject(disc, logger);
+              allObjects.push(objectNode);
+              allRelationships.push(...rels);
+            } catch (error) {
+              parseFailures++;
+              logger.error(`Failed to parse ${disc.objectName}:`, error);
+              this.telemetry!.sendException('schema.object_parse_error', error, {
+                pluginId: 'schema',
+                objectName: disc.objectName,
+                hasObjectMeta: String(!!disc.objectMetaPath),
+              });
+            }
+          }
 
-    // Filter to only the trigger object and its related objects (BFS over relationships)
-    const relatedNames = this.findRelatedObjects(
-      triggerObjectName,
-      allObjects,
-      allRelationships,
-      logger
-    );
-    const objects = allObjects.filter((o) => relatedNames.has(o.apiName));
-    const objectNames = new Set(objects.map((o) => o.apiName));
-    const validRelationships = allRelationships.filter(
-      (r) => objectNames.has(r.sourceObject) && objectNames.has(r.targetObject)
-    );
+          const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
+          logger.info(`Trigger object: ${triggerObjectName}`);
+          span.setAttribute('triggerObject', triggerObjectName);
 
-    logger.info(
-      `Filtered to ${objects.length} related objects (from ${allObjects.length} total), ${validRelationships.length} relationships`
-    );
+          const relatedNames = this.findRelatedObjects(
+            triggerObjectName,
+            allObjects,
+            allRelationships,
+            logger
+          );
+          const objects = allObjects.filter((o) => relatedNames.has(o.apiName));
+          const objectNames = new Set(objects.map((o) => o.apiName));
+          const validRelationships = allRelationships.filter(
+            (r) => objectNames.has(r.sourceObject) && objectNames.has(r.targetObject)
+          );
 
-    return {
-      objects,
-      relationships: validRelationships,
-      metadata: {
-        objectCount: objects.length,
-        relationshipCount: validRelationships.length,
-        objectsRoot,
-        parsedAt: new Date().toISOString(),
+          logger.info(
+            `Filtered to ${objects.length} related objects (from ${allObjects.length} total), ${validRelationships.length} relationships`
+          );
+
+          span.setAttribute('totalObjectsDiscovered', allObjects.length);
+          span.setAttribute('objectsRendered', objects.length);
+          span.setAttribute('relationshipsRendered', validRelationships.length);
+          span.setAttribute('parseFailures', parseFailures);
+
+          return {
+            objects,
+            relationships: validRelationships,
+            metadata: {
+              objectCount: objects.length,
+              relationshipCount: validRelationships.length,
+              objectsRoot,
+              parsedAt: new Date().toISOString(),
+            },
+          };
+        } catch (error) {
+          logger.error('Schema parsing failed:', error);
+
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            'category' in error &&
+            Object.values(ErrorCategory).includes(
+              (error as { category: string }).category as ErrorCategory
+            )
+          ) {
+            throw error;
+          }
+
+          const pluginError = ErrorBuilder.fromError(this.categorizeParseError(error), error, {
+            filePath,
+            objectName: triggerFileName,
+          }).build();
+          throw pluginError;
+        }
       },
-    };
+      { pluginId: 'schema' }
+    );
   }
 
   /**
@@ -290,32 +311,47 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
   }
 
   /**
-   * Find objects directly related to the trigger object (1-hop only).
-   * Includes objects the trigger points to (via Lookup/MasterDetail)
-   * and objects that point to the trigger. Does NOT walk transitively.
+   * Find all objects transitively related to the trigger object via BFS.
+   * Walks the full relationship graph: if A→B→C, triggering from A
+   * includes B and C (and anything reachable from them).
    */
   private findRelatedObjects(
     triggerName: string,
-    allObjects: ObjectNode[],
+    _allObjects: ObjectNode[],
     allRelationships: RelationshipEdge[],
     logger: ILogger
   ): Set<string> {
-    const related = new Set<string>();
-    related.add(triggerName);
-
+    const adjacency = new Map<string, Set<string>>();
     for (const rel of allRelationships) {
-      // Trigger object has a field pointing to another object
-      if (rel.sourceObject === triggerName) {
-        related.add(rel.targetObject);
+      if (!adjacency.has(rel.sourceObject)) {
+        adjacency.set(rel.sourceObject, new Set());
       }
-      // Another object has a field pointing to the trigger object
-      if (rel.targetObject === triggerName) {
-        related.add(rel.sourceObject);
+      if (!adjacency.has(rel.targetObject)) {
+        adjacency.set(rel.targetObject, new Set());
+      }
+      adjacency.get(rel.sourceObject)!.add(rel.targetObject);
+      adjacency.get(rel.targetObject)!.add(rel.sourceObject);
+    }
+
+    const visited = new Set<string>();
+    const queue = [triggerName];
+    visited.add(triggerName);
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const neighbors = adjacency.get(current);
+      if (neighbors) {
+        for (const neighbor of neighbors) {
+          if (!visited.has(neighbor)) {
+            visited.add(neighbor);
+            queue.push(neighbor);
+          }
+        }
       }
     }
 
-    logger.info(`Related objects for ${triggerName} (1-hop): ${Array.from(related).join(', ')}`);
-    return related;
+    logger.info(`Related objects for ${triggerName} (full BFS): ${Array.from(visited).join(', ')}`);
+    return visited;
   }
 
   /**
@@ -324,7 +360,10 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    */
   private async discoverObjects(objectsRoot: string, logger: ILogger): Promise<DiscoveredObject[]> {
     if (!this.platformContext) {
-      throw new Error('SchemaParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('SchemaParser not initialized with platform context')
+        .build();
     }
 
     const discovered: DiscoveredObject[] = [];
@@ -348,6 +387,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
         : [];
 
     const pfs = this.platformContext.fileSystem;
+    const discoveredNames = new Set<string>();
 
     for (const objectMetaPath of objectFiles) {
       const objectDir = pfs.dirname(objectMetaPath);
@@ -357,6 +397,23 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       const fieldMetaPaths = allFieldFiles.filter((fp) => fp.startsWith(fieldsDir + pfs.separator));
 
       discovered.push({ objectName, objectMetaPath, fieldMetaPaths });
+      discoveredNames.add(objectName);
+    }
+
+    // Standard objects (Account, Contact, etc.) often have only a fields/
+    // subdirectory with no .object-meta.xml in SFDX source. Discover those
+    // by finding field files whose parent object wasn't already discovered.
+    for (const fieldPath of allFieldFiles) {
+      const fieldsDir = pfs.dirname(fieldPath);
+      const objectDir = pfs.dirname(fieldsDir);
+      const objectName = pfs.basename(objectDir);
+      if (discoveredNames.has(objectName) || pfs.basename(fieldsDir) !== 'fields') {
+        continue;
+      }
+      const fieldMetaPaths = allFieldFiles.filter((fp) => fp.startsWith(fieldsDir + pfs.separator));
+      discovered.push({ objectName, fieldMetaPaths });
+      discoveredNames.add(objectName);
+      logger.info(`Discovered field-only object (no .object-meta.xml): ${objectName}`);
     }
 
     return discovered;
@@ -370,54 +427,50 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     logger: ILogger
   ): Promise<{ objectNode: ObjectNode; rels: RelationshipEdge[] }> {
     if (!this.platformContext) {
-      throw new Error('SchemaParser not initialized with platform context');
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Configuration)
+        .message('SchemaParser not initialized with platform context')
+        .build();
     }
 
     const { objectName, objectMetaPath, fieldMetaPaths } = disc;
     const isCustom = objectName.endsWith('__c');
-    const isStandard = !isCustom;
 
     logger.info(`Parsing: ${objectName} (${isCustom ? 'custom' : 'standard'})`);
 
-    // Read and parse the .object-meta.xml
-    const readResult = await this.platformContext.fileSystem.readFile(objectMetaPath);
-    if (!readResult.success || !readResult.data) {
-      throw new Error(`Failed to read ${objectMetaPath}: ${readResult.error?.message}`);
-    }
-
-    const parsed = this.xmlParser.parse(readResult.data);
-    const customObject = parsed.CustomObject || {};
-
-    // Determine name field type
+    let customObject: any = {};
     let nameFieldType: 'Text' | 'AutoNumber' = 'Text';
-    if (customObject.nameField?.type === 'AutoNumber') {
-      nameFieldType = 'AutoNumber';
+
+    if (objectMetaPath) {
+      const readResult = await this.platformContext.fileSystem.readFile(objectMetaPath);
+      if (!readResult.success || !readResult.data) {
+        const msg = readResult.error?.message ?? 'Unknown error';
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Dependency)
+          .message(`Failed to read file: ${msg}`)
+          .context({ filePath: objectMetaPath, objectName })
+          .build();
+      }
+      const parsed = this.xmlParser.parse(readResult.data);
+      customObject = parsed.CustomObject || {};
+      if (customObject.nameField?.type === 'AutoNumber') {
+        nameFieldType = 'AutoNumber';
+      }
     }
 
     const fields: SchemaField[] = [];
     const rels: RelationshipEdge[] = [];
-    // Standard fields (Id, OwnerId, CreatedDate, etc.) are never in SFDX XML files
-    // but always exist on every object. Base count = 10:
-    // Id, CreatedDate, CreatedById, LastModifiedDate, LastModifiedById,
-    // SystemModstamp, IsDeleted, OwnerId, RecordTypeId, CurrencyIsoCode
-    // (Name is rendered separately in the UI, so not counted here)
-    let standardFieldCount = 10;
 
-    // Parse inline fields from the .object-meta.xml (flat format)
     let inlineFields = customObject.fields;
     if (inlineFields) {
       if (!Array.isArray(inlineFields)) {
         inlineFields = [inlineFields];
       }
       for (const f of inlineFields) {
-        const result = this.parseFieldXml(f, objectName, isStandard);
-        if (result.isStandardField) {
-          standardFieldCount++;
-        } else {
-          fields.push(result.field);
-        }
-        if (result.rel) {
-          rels.push(result.rel);
+        const { field, rel } = this.parseFieldXml(f, objectName);
+        fields.push(field);
+        if (rel) {
+          rels.push(rel);
         }
       }
     }
@@ -444,17 +497,18 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
             .replace('.field-meta.xml', '');
         }
 
-        const result = this.parseFieldXml(fieldXml, objectName, isStandard);
-        if (result.isStandardField) {
-          standardFieldCount++;
-        } else {
-          fields.push(result.field);
-        }
-        if (result.rel) {
-          rels.push(result.rel);
+        const { field, rel } = this.parseFieldXml(fieldXml, objectName);
+        fields.push(field);
+        if (rel) {
+          rels.push(rel);
         }
       } catch (error) {
         logger.error(`Error parsing field ${fieldPath}:`, error);
+        this.telemetry?.sendException('schema.field_parse_error', error, {
+          pluginId: 'schema',
+          objectName,
+          fieldFile: this.platformContext.fileSystem.basename(fieldPath),
+        });
       }
     }
 
@@ -462,10 +516,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       apiName: objectName,
       label: customObject.label || objectName,
       type: isCustom ? 'custom' : 'standard',
-      isNew: isCustom,
       nameFieldType,
       fields,
-      standardFieldCount,
     };
 
     return { objectNode, rels };
@@ -476,21 +528,15 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    */
   private parseFieldXml(
     fieldXml: any,
-    objectName: string,
-    isStandardObject: boolean
+    objectName: string
   ): {
     field: SchemaField;
     rel: RelationshipEdge | null;
-    isStandardField: boolean;
   } {
     const apiName: string = fieldXml.fullName || '';
     const rawType: string = fieldXml.type || 'Text';
     const isRelationship = rawType === 'Lookup' || rawType === 'MasterDetail';
     const referenceTo: string | undefined = fieldXml.referenceTo;
-
-    // Determine if this is a standard field
-    const isStandardField =
-      STANDARD_FIELD_NAMES.has(apiName) || (isStandardObject && !apiName.endsWith('__c'));
 
     // Build display type string
     let dataType = rawType;
@@ -513,7 +559,6 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       isRelationship,
       referenceTo: isRelationship ? referenceTo : undefined,
       relationshipType: isRelationship ? (rawType as 'Lookup' | 'MasterDetail') : undefined,
-      isNew: !isStandardField,
       description: fieldXml.description,
       helpText: fieldXml.inlineHelpText,
       required:
@@ -531,6 +576,24 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       };
     }
 
-    return { field, rel, isStandardField };
+    return { field, rel };
+  }
+
+  private categorizeParseError(error: unknown): ErrorCategory {
+    if (error instanceof Error) {
+      const message = error.message.toLowerCase();
+
+      if (message.includes('xml') || message.includes('parse')) {
+        return ErrorCategory.Parsing;
+      }
+      if (message.includes('not found') || message.includes('enoent')) {
+        return ErrorCategory.Dependency;
+      }
+      if (message.includes('permission') || message.includes('eacces')) {
+        return ErrorCategory.Permission;
+      }
+    }
+
+    return ErrorCategory.Runtime;
   }
 }

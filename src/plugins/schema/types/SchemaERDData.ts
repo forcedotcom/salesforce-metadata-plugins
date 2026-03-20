@@ -13,7 +13,7 @@
  */
 
 /**
- * A single field on an object, enriched with relationship and "new" metadata.
+ * A single field on an object, enriched with relationship metadata.
  */
 export interface SchemaField {
   /** API name of the field, e.g. "Asset__c" */
@@ -28,8 +28,6 @@ export interface SchemaField {
   referenceTo?: string;
   /** For relationship fields: "Lookup" | "MasterDetail" */
   relationshipType?: 'Lookup' | 'MasterDetail';
-  /** Whether this field is new (custom, not yet deployed) */
-  isNew: boolean;
   /** Optional description from the XML */
   description?: string;
   /** Optional help text from the XML */
@@ -50,14 +48,10 @@ export interface ObjectNode {
   label: string;
   /** "standard" or "custom" */
   type: 'standard' | 'custom';
-  /** Whether this object is new (custom, not yet deployed) */
-  isNew: boolean;
   /** Name field type: "Text" or "AutoNumber" */
   nameFieldType: 'Text' | 'AutoNumber';
   /** Custom + relationship fields parsed from XML */
   fields: SchemaField[];
-  /** Count of standard fields (shown as collapsed accordion) */
-  standardFieldCount: number;
 }
 
 /**

@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { SchemaField } from '../../../types/SchemaERDData';
-import { NewBadge } from '../NewBadge/NewBadge';
 
 interface FieldRowProps {
-  field: Pick<SchemaField, 'apiName' | 'label' | 'dataType' | 'isNew' | 'isRelationship' | 'description' | 'helpText'>;
+  field: Pick<SchemaField, 'apiName' | 'label' | 'dataType' | 'isRelationship' | 'description' | 'helpText'>;
   isNameField?: boolean;
 }
 
@@ -42,7 +41,6 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField }) => {
         >
           {field.apiName}
         </span>
-        {field.isNew && <NewBadge />}
       </div>
       <span
         style={{

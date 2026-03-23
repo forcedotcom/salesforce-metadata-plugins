@@ -24,6 +24,7 @@ export default {
   testTimeout: 10000,
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
+    '\\?raw$': '<rootDir>/src/__mocks__/rawAsset.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':
       '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',

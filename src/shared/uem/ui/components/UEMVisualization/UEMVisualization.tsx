@@ -580,7 +580,7 @@ function DetailsPanel({ selectedNode }: DetailsPanelProps) {
       <div className="details-panel-header">
         <h3>Details</h3>
         <div className="details-badge">
-          <span className="badge-value">{getNodeTitle()}</span>
+          <span className="badge-value mv-truncate">{getNodeTitle()}</span>
         </div>
       </div>
       <div className="details-content-filled">

@@ -58,13 +58,7 @@ import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sd
  * @returns Array of visualization plugin instances
  */
 export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[] {
-  const all: IVisualizationPlugin[] = [
-    new FlexipageVisualizer(),
-    new FlowVisualizer(),
-    new ObjectVisualizer(),
-    new PermissionSetVisualizer(),
-    new SchemaVisualizer(),
-  ];
+  const all: IVisualizationPlugin[] = [new FlexipageVisualizer(), new SchemaVisualizer()];
 
   if (!config?.pluginSettings) {
     return all;

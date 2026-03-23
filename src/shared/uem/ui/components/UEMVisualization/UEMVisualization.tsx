@@ -85,7 +85,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
     return (
       <div className="overview-panel" role="banner">
         <div className="overview-header-left">
-          <span className="codicon codicon-layout header-icon" aria-hidden="true"></span>
+          <svg className="header-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="9" x2="9" y2="21" /></svg>
           <div className="overview-identity-stack">
             <h2 className="overview-main-title">FlexiPage Visualization</h2>
             <p className="overview-subtitle">{metadata.sourceType}</p>
@@ -104,7 +104,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
   return (
     <div className="overview-panel" role="banner">
       <div className="overview-header-left">
-        <span className="codicon codicon-layout header-icon" aria-hidden="true"></span>
+        <svg className="header-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="9" x2="9" y2="21" /></svg>
         <div className="overview-identity-stack">
           <h2 className="overview-main-title">{label || apiName || 'FlexiPage'}</h2>
           {label && apiName && label !== apiName && (
@@ -316,7 +316,7 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
           data-tooltip="Collapse all nodes"
           aria-label="Collapse all nodes"
         >
-          <span className="codicon codicon-collapse-all" aria-hidden="true"></span>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9 9H4v1h5V9z" /><path fillRule="evenodd" clipRule="evenodd" d="M5 3l1-1h7l1 1v7l-1 1h-2v2l-1 1H3l-1-1V6l1-1h2V3zm1 2h4l1 1v4h2V3H6v2zm4 1H3v7h7V6z" /></svg>
         </button>
       </div>
 

@@ -79,7 +79,6 @@ export const PropertyRenderer: React.FC<PropertyRendererProps> = ({
         // Inline layout for primitives: "key: value" on same line
         <div className="property-inline">
           <span className="property-name">{name}</span>
-          <span className="property-colon">:</span>
           <div className="property-value-inline">
             {renderValue()}
           </div>

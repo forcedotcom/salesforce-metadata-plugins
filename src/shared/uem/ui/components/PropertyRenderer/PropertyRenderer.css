@@ -118,8 +118,7 @@
 }
 
 .value-number {
-  color: var(--mv-status-info);
-  font-weight: var(--mv-font-weight-semibold);
+  color: var(--mv-text-primary);
 }
 
 .value-string {

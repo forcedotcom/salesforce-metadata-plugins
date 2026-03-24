@@ -1,0 +1,291 @@
+# =============================================================================
+# Release Package Workflow
+# =============================================================================
+# Full release pipeline triggered when a release/* or hotfix/* PR is merged
+# to main, or via manual workflow_dispatch.
+#
+# Phases:
+#   1. detect       — Extract version from branch name or package.json
+#   2. validate     — Verify version bump and CHANGELOG entry
+#   3. build-and-test — Build and run unit tests
+#   4. integration-test — Build full VSIX to confirm compatibility
+#   5. tag-and-release — Create git tag and GitHub Release
+#   6. npm-publish   — Publish to npm (gated by NPM_PUBLISHING_ENABLED)
+#   7. notify-upstream — Notify visualizer repo of new release (Phase A)
+# =============================================================================
+
+name: Release Package
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Dry run (skip publishing)'
+        required: false
+        default: false
+        type: boolean
+
+# =============================================================================
+# Jobs
+# =============================================================================
+jobs:
+  # ===========================================================================
+  # Phase 1: Detect version
+  # ===========================================================================
+  detect:
+    name: Detect Version
+    runs-on: ubuntu-latest
+    if: >
+      (github.event_name == 'workflow_dispatch') ||
+      (github.event.pull_request.merged == true &&
+       (startsWith(github.event.pull_request.head.ref, 'release/') ||
+        startsWith(github.event.pull_request.head.ref, 'hotfix/')))
+    outputs:
+      version: ${{ steps.extract.outputs.version || steps.pkg-version.outputs.version }}
+    steps:
+      - name: Extract version from branch
+        if: github.event_name != 'workflow_dispatch'
+        id: extract
+        run: |
+          BRANCH="${{ github.event.pull_request.head.ref }}"
+          VERSION=$(echo "$BRANCH" | sed 's|^release/v||;s|^hotfix/v||')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Checkout
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+
+      - name: Read version from package.json
+        if: github.event_name == 'workflow_dispatch'
+        id: pkg-version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+  # ===========================================================================
+  # Phase 2: Validate
+  # ===========================================================================
+  validate:
+    name: Validate Release
+    needs: [detect]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Verify version is bumped
+        run: |
+          VERSION="${{ needs.detect.outputs.version }}"
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+          LATEST_VERSION="${LATEST_TAG#v}"
+          echo "Current version: $VERSION"
+          echo "Latest tag version: $LATEST_VERSION"
+          if [ "$VERSION" = "$LATEST_VERSION" ]; then
+            echo "::error::Version $VERSION has not been bumped from latest tag $LATEST_TAG"
+            exit 1
+          fi
+
+      - name: Verify CHANGELOG entry
+        run: |
+          VERSION="${{ needs.detect.outputs.version }}"
+          if ! grep -q "$VERSION" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md does not contain an entry for version $VERSION"
+            exit 1
+          fi
+
+  # ===========================================================================
+  # Phase 3: Build and Test
+  # ===========================================================================
+  build-and-test:
+    name: Build and Test
+    needs: [detect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout plugins
+        uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+
+      - name: Checkout visualizer (for file dependencies)
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          path: salesforce-metadata-visualizer
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure Git for private repo access
+        run: |
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+
+      - name: Build core-sdk first
+        working-directory: salesforce-metadata-visualizer
+        run: |
+          npm install --legacy-peer-deps
+          npm run build:core-sdk
+
+      - name: Install and build plugins
+        working-directory: salesforce-metadata-plugins
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Run tests
+        working-directory: salesforce-metadata-plugins
+        run: npm test
+
+  # ===========================================================================
+  # Phase 4: Integration Test
+  # ===========================================================================
+  integration-test:
+    name: Integration Test
+    needs: [build-and-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout plugins
+        uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+
+      - name: Checkout visualizer
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          path: salesforce-metadata-visualizer
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure Git for private repo access
+        run: |
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+
+      - name: Build full extension
+        run: |
+          cd salesforce-metadata-plugins && npm install --legacy-peer-deps
+          cd ../salesforce-metadata-visualizer && npm install --legacy-peer-deps
+          npm run build:core-sdk
+          cd ../salesforce-metadata-plugins && npm run build
+          cd ../salesforce-metadata-visualizer
+          npm run build:framework
+          npm run build:visualizer
+          npm run package:visualizer
+
+      - name: Verify VSIX was created
+        run: |
+          ls salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix
+          echo "VSIX built successfully — plugins are compatible"
+
+  # ===========================================================================
+  # Phase 5: Tag and Release
+  # ===========================================================================
+  tag-and-release:
+    name: Tag and Release
+    needs: [detect, integration-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - uses: ./.github/actions/gitConfig
+
+      - name: Create and push tag
+        run: |
+          TAG_NAME="v${{ needs.detect.outputs.version }}"
+          if git ls-remote --tags origin | grep -q "refs/tags/$TAG_NAME$"; then
+            echo "::error::Tag $TAG_NAME already exists"
+            exit 1
+          fi
+          git tag $TAG_NAME
+          git push origin $TAG_NAME
+        env:
+          HUSKY: 0
+
+      - name: Create GitHub Release
+        run: |
+          TAG_NAME="v${{ needs.detect.outputs.version }}"
+          gh release create $TAG_NAME \
+            --title "Release $TAG_NAME" \
+            --notes-file CHANGELOG.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+
+  # ===========================================================================
+  # Phase 6: npm Publish (once final approaval is ready)
+  # ===========================================================================
+  npm-publish:
+    name: Publish to npm
+    needs: [detect, tag-and-release]
+    if: vars.NPM_PUBLISHING_ENABLED == 'true'
+    uses: salesforcecli/github-workflows/.github/workflows/npmPublish.yml@main
+    with:
+      githubTag: v${{ needs.detect.outputs.version }}
+      packageManager: npm
+      nodeVersion: '20'
+      packagePath: .
+      prerelease: false
+    secrets:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # ===========================================================================
+  # Phase 7: Notify Upstream
+  # ===========================================================================
+  notify-upstream:
+    name: Notify Upstream
+    needs: [detect, tag-and-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Determine if major release
+        id: check-major
+        run: |
+          VERSION="${{ needs.detect.outputs.version }}"
+          MAJOR=$(echo "$VERSION" | cut -d. -f1)
+          PREV_TAG=$(git ls-remote --tags origin "refs/tags/v*" | awk '{print $2}' | sed 's|refs/tags/v||' | sort -V | tail -2 | head -1)
+          PREV_MAJOR=$(echo "$PREV_TAG" | cut -d. -f1)
+          if [ "$MAJOR" != "$PREV_MAJOR" ]; then
+            echo "is_major=true" >> $GITHUB_OUTPUT
+          else
+            echo "is_major=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Notify visualizer repo
+        run: |
+          curl -X POST \
+            -H "Authorization: token ${{ secrets.IDEE_GH_TOKEN }}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            https://api.github.com/repos/forcedotcom/salesforce-metadata-visualizer/dispatches \
+            -d '{
+              "event_type": "plugins-released",
+              "client_payload": {
+                "version": "${{ needs.detect.outputs.version }}",
+                "is_major": ${{ steps.check-major.outputs.is_major }}
+              }
+            }'

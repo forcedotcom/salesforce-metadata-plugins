@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SchemaField } from '../../../types/SchemaERDData';
+import './FieldRow.css';
 
 interface FieldRowProps {
   field: Pick<SchemaField, 'apiName' | 'label' | 'dataType' | 'isRelationship' | 'description' | 'helpText'>;
@@ -8,83 +10,57 @@ interface FieldRowProps {
 
 export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField }) => {
   const [showTooltip, setShowTooltip] = useState(false);
+  const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
+  const rowRef = useRef<HTMLDivElement>(null);
   const hasTooltip = field.description || field.helpText;
+
+  const handleMouseEnter = () => {
+    if (!hasTooltip || !rowRef.current) return;
+    const rect = rowRef.current.getBoundingClientRect();
+    setTooltipPos({
+      top: rect.top,
+      left: rect.left + rect.width / 2,
+    });
+    setShowTooltip(true);
+  };
+
+  const rowClass = [
+    'field-row',
+    hasTooltip ? 'field-row--hoverable' : '',
+    showTooltip ? 'field-row--hovered' : '',
+  ].filter(Boolean).join(' ');
 
   return (
     <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '4px 12px',
-        fontSize: 12,
-        borderBottom: '1px solid #f0f0f0',
-        position: 'relative',
-        cursor: hasTooltip ? 'help' : 'default',
-        background: showTooltip ? '#f8f9fa' : 'transparent',
-        transition: 'background 0.15s',
-      }}
-      onMouseEnter={() => hasTooltip && setShowTooltip(true)}
+      ref={rowRef}
+      className={rowClass}
+      onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
-        {isNameField && <span style={{ fontSize: 11 }}>🔑</span>}
-        {field.isRelationship && <span style={{ fontSize: 10, color: '#706e6b' }}>🔗</span>}
-        <span
-          style={{
-            color: '#3e3e3c',
-            fontWeight: field.isRelationship ? 500 : 400,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
+      <div className="field-row__name">
+        <span className={`field-row__api-name ${field.isRelationship ? 'field-row__api-name--relationship' : ''}`}>
           {field.apiName}
         </span>
+        {isNameField && <span className="field-row__icon">🔑</span>}
+        {field.isRelationship && <span className="field-row__icon--rel">🔗</span>}
       </div>
-      <span
-        style={{
-          color: '#706e6b',
-          fontSize: 11,
-          flexShrink: 0,
-          marginLeft: 8,
-        }}
-      >
-        {field.dataType}
-      </span>
+      <span className="field-row__type">{field.dataType}</span>
 
-      {/* Tooltip */}
-      {showTooltip && hasTooltip && (
+      {showTooltip && hasTooltip && createPortal(
         <div
-          style={{
-            position: 'absolute',
-            bottom: '100%',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: '#032d60',
-            color: '#fff',
-            padding: '8px 12px',
-            borderRadius: 6,
-            fontSize: 11,
-            lineHeight: 1.5,
-            maxWidth: 280,
-            zIndex: 1000,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-            pointerEvents: 'none',
-            whiteSpace: 'normal',
-          }}
+          className="field-row__tooltip"
+          style={{ top: tooltipPos.top, left: tooltipPos.left }}
         >
           {field.description && (
-            <div>
-              <strong>Description:</strong> {field.description}
-            </div>
+            <div><strong>Description:</strong> {field.description}</div>
           )}
           {field.helpText && (
             <div style={{ marginTop: field.description ? 4 : 0 }}>
               <strong>Help Text:</strong> {field.helpText}
             </div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

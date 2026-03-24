@@ -1,0 +1,190 @@
+.filter-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: var(--mv-spacing-xs);
+  width: 280px;
+  background: var(--mv-panel-bg);
+  border: 1px solid var(--mv-panel-border);
+  border-radius: var(--mv-radius-lg);
+  box-shadow: var(--mv-shadow-lg);
+  z-index: 100;
+  overflow: hidden;
+}
+
+.filter-panel__header {
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md);
+  font-size: var(--mv-font-size-xs);
+  font-weight: var(--mv-font-weight-semibold);
+  color: var(--mv-text-secondary);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--mv-separator);
+}
+
+.filter-panel__body {
+  padding: var(--mv-spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-md);
+}
+
+.filter-panel__section-title {
+  font-size: var(--mv-font-size-sm);
+  font-weight: var(--mv-font-weight-semibold);
+  color: var(--mv-text-primary);
+  margin-bottom: var(--mv-spacing-sm);
+}
+
+.filter-panel__search {
+  position: relative;
+}
+
+.filter-panel__search-input {
+  width: 100%;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md);
+  padding-right: 36px;
+  background: var(--mv-bg-input);
+  border: 1px solid var(--mv-border-input);
+  border-radius: var(--mv-radius-md);
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-sm);
+  font-family: var(--mv-font-family);
+  outline: none;
+  transition: border-color var(--mv-transition-fast);
+}
+
+.filter-panel__search-input::placeholder {
+  color: var(--mv-text-muted);
+}
+
+.filter-panel__search-input:focus {
+  border-color: var(--mv-border-focus);
+}
+
+.filter-panel__search-icon {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--mv-text-muted);
+  pointer-events: none;
+}
+
+.filter-panel__checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-sm);
+}
+
+.filter-panel__checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm);
+  font-size: var(--mv-font-size-sm);
+  color: var(--mv-text-primary);
+  cursor: pointer;
+}
+
+.filter-panel__checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--mv-interactive-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.filter-panel__info-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--mv-radius-full);
+  border: 1px solid var(--mv-text-muted);
+  font-size: 10px;
+  color: var(--mv-text-muted);
+  margin-left: var(--mv-spacing-xs);
+  cursor: help;
+}
+
+.filter-panel__toggles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-md);
+  padding-top: var(--mv-spacing-sm);
+  border-top: 1px solid var(--mv-separator);
+}
+
+.filter-panel__toggle-row {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm);
+}
+
+.filter-panel__toggle {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.filter-panel__toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.filter-panel__toggle-track {
+  position: absolute;
+  inset: 0;
+  background: var(--mv-text-muted);
+  border-radius: var(--mv-radius-full);
+  cursor: pointer;
+  transition: background var(--mv-transition-fast);
+}
+
+.filter-panel__toggle input:checked + .filter-panel__toggle-track {
+  background: var(--mv-interactive-primary);
+}
+
+.filter-panel__toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: var(--mv-radius-full);
+  transition: transform var(--mv-transition-fast);
+  pointer-events: none;
+  box-shadow: var(--mv-shadow-sm);
+}
+
+.filter-panel__toggle input:checked ~ .filter-panel__toggle-knob {
+  transform: translateX(20px);
+}
+
+.filter-panel__toggle-label {
+  font-size: var(--mv-font-size-sm);
+  color: var(--mv-text-primary);
+  cursor: pointer;
+}
+
+.filter-panel__footer {
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md) var(--mv-spacing-md);
+}
+
+.filter-panel__clear {
+  background: none;
+  border: none;
+  color: var(--mv-interactive-primary);
+  font-size: var(--mv-font-size-sm);
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--mv-font-family);
+}
+
+.filter-panel__clear:hover {
+  text-decoration: underline;
+}

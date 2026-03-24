@@ -1,0 +1,500 @@
+---
+name: plugin-review
+description: Analyze plugin implementations for compliance with Metadata Visualizer framework contracts, onboarding guidelines, and TypeScript best practices. Invoke with a plugin name to review a specific plugin, or without arguments to review all plugins.
+---
+
+# Plugin Review Skill
+
+Review plugin implementations in `src/plugins/` for compliance with the Metadata Visualizer framework contracts, onboarding guidelines, and TypeScript best practices from the Salesforce Extension Pack (salesforcedx-vscode).
+
+## Arguments
+
+- `$ARGUMENTS` — Optional plugin name (e.g., `flow`, `object`, `flexipage`, `permissionset`). If omitted, review ALL plugins under `src/plugins/`.
+
+## Workflow
+
+### Step 1: Identify Target Plugins and Plugin Type
+
+```bash
+# If $ARGUMENTS is provided, validate the plugin folder exists
+ls src/plugins/$ARGUMENTS 2>/dev/null
+
+# If $ARGUMENTS is empty, list all plugin folders
+ls src/plugins/
+```
+
+For each target plugin, **first determine its type**:
+
+- **UEM-based plugin** — Visualizer extends `UemBasedVisualizer` from `src/shared/uem/transformer/UemBasedVisualizer.ts`. These plugins also have a `transformer/` directory and implement `ITransformer`. Their UI delegates to the shared `UEMVisualization` component in `src/shared/uem/ui/`.
+- **Direct implementation plugin** — Visualizer directly implements `IVisualizationPlugin` from `@salesforce/metadata-core-sdk`. These plugins have their own custom UI components.
+
+Check the Visualizer file for `extends UemBasedVisualizer` to determine the type. This distinction affects several checks below (directory structure, UI compliance, contract compliance).
+
+For each target plugin, run ALL checks below and produce a compliance report.
+
+### Step 2: Directory Structure Check
+
+**For direct implementation plugins**, every plugin MUST have this structure:
+
+```
+src/plugins/<pluginId>/
+  __tests__/
+    <PluginId>Parser.test.ts
+  types/
+    <PluginId>Metadata.ts
+  <PluginId>Parser.ts
+  <PluginId>Visualizer.ts
+  ui/
+    components/
+      <PluginId>Visualization/
+        <PluginId>Visualization.tsx
+        <PluginId>Visualization.css
+    index.html
+    main.tsx
+```
+
+**For UEM-based plugins**, the structure differs — they delegate UI rendering to the shared `UEMVisualization` component and add a `transformer/` directory:
+
+```
+src/plugins/<pluginId>/
+  __tests__/
+    <PluginId>Parser.test.ts
+    <PluginId>ToUemTransformer.test.ts    # Transformer tests
+  types/
+    <PluginId>Metadata.ts
+  transformer/
+    <PluginId>ToUemTransformer.ts          # ITransformer implementation
+    <PluginId>TransformerUtils.ts           # Optional transformer utilities
+  <PluginId>Parser.ts
+  <PluginId>Visualizer.ts
+  ui/
+    main.tsx                                # Bootstraps shared UEMVisualization
+    index.html
+```
+
+UEM-based plugins do NOT need plugin-specific `ui/components/<PluginId>Visualization/` directories — they use the shared `src/shared/uem/ui/components/UEMVisualization/` component instead. This is expected and correct.
+
+**Check:** Verify each required file/directory exists for the appropriate plugin type. Report missing items as errors.
+
+### Step 3: Plugin Contract Compliance (IVisualizationPlugin)
+
+Read the Visualizer file (`<PluginId>Visualizer.ts`) and verify:
+
+**For direct implementation plugins:**
+
+1. **Implements IVisualizationPlugin<T>** — The class must explicitly implement `IVisualizationPlugin` from `@salesforce/metadata-core-sdk`
+2. **getMetadataPluginInfo()** returns a `MetadataPluginInfo` object with required fields:
+   - `id` (string) — MUST match the plugin folder name exactly
+   - `name` (string) — Display name
+   - `author` (string) — Team name
+   - `filePatterns` (string[]) — File patterns to handle (e.g., `['.object-meta.xml']`)
+   - `description?` (string) — Plugin description (optional)
+   - `priority?` (number) — Higher values = higher priority, default 0 (optional)
+3. **parser** property — Must be `readonly` and typed as `IMetadataParser<T>`
+4. **canHandle(filePath: string): boolean** — Must be implemented, should use `filePatterns` from metadata
+5. **initialize(context: IPlatformContext): Promise<void>** — Must:
+   - Create a child logger: `context.logger.createChild(pluginId)`
+   - Pass platform context to parser via `setPlatformContext(context)`
+6. **dispose?()** — Optional but recommended for cleanup
+
+**For UEM-based plugins:**
+
+1. **Extends `UemBasedVisualizer`** from `src/shared/uem/transformer/UemBasedVisualizer.ts` — which implements `IVisualizationPlugin<UemMetadata>`
+2. **Constructor passes `MetadataPluginInfo`** to `super(metadata)` with ALL required fields (same as above — id must match folder name)
+3. **`protected readonly transformer`** — Must be an instance of an `ITransformer` implementation
+4. **`public readonly parser`** — Must be the plugin's parser instance
+5. The base class (`UemBasedVisualizer`) handles `getMetadataPluginInfo()`, `canHandle()`, `initialize()`, and `dispose()` — the plugin does NOT need to re-implement these. Verify they are NOT overridden unless there's a specific reason.
+6. The base class's `initialize()` auto-registers the transformer with `transformerRegistry`, creates a child logger, and passes context to the parser. Verify the plugin is NOT duplicating this logic.
+
+**Import check (both types):** Visualizer must import ONLY from:
+
+- `@salesforce/metadata-core-sdk`
+- Local plugin files (relative imports)
+- `src/shared/` (shared utilities, UEM base classes)
+
+NO imports from:
+
+- `@salesforce/metadata-visualizer-core` (framework)
+- `salesforce-metadata-visualizer-vscode` (vscode extension)
+- `vscode` module
+- `fs`, `node:fs`, `path`, `node:path` (Node.js built-ins)
+
+### Step 4: Parser Contract Compliance (IMetadataParser)
+
+Read the Parser file (`<PluginId>Parser.ts`) and verify:
+
+1. **Implements IMetadataParser<T>** from `@salesforce/metadata-core-sdk`
+   - For UEM-based plugins, `T` is `UemMetadata` (from `src/shared/uem/types/UemMetadata.ts`)
+   - For direct plugins, `T` is the plugin's own metadata type
+2. **parse(filePath: string, versionInfo: VersionInfo): Promise<T>** — Required method that:
+   - Checks `this.platformContext` is set (throw if not initialized)
+   - Creates a child logger: `this.platformContext.logger.createChild('<PluginId>Parser')`
+   - Reads files via `this.platformContext.fileSystem.readFile(filePath)` (NOT Node.js `fs`)
+   - Uses `SalesforceXMLParser` from core-sdk for XML parsing
+   - Returns properly typed metadata
+3. **setPlatformContext(context: IPlatformContext): void** — Must store the context
+4. **validate?(data: T): ValidationResult** — Optional but recommended. Note: `ValidationResult` requires `errors: string[]` and `warnings: string[]` (NOT optional — always provide arrays, even empty `[]`)
+5. **getVizDependentFilePaths?(filePath: string): Promise<string[]>** — Optional, for multi-file plugins. Note: return type is `Promise<string[]>` (async), NOT `string[]`
+
+**For UEM-based plugins additionally check:**
+
+- Parser should call the transformer's `transform()` method to convert parsed XML into UEM format
+- The parser returns `UemMetadata` (with `fragment`, `metadata`, `filePath`, `name` fields)
+
+**Platform-agnostic file operations:** The parser MUST use `context.fileSystem` methods, NOT Node.js. The `IFileSystem` interface provides full path manipulation and file I/O:
+
+File I/O (returns `Result<T>` wrapper — check `.success` before using `.data`):
+
+- `fileSystem.readFile(filePath)` instead of `fs.readFileSync()`
+- `fileSystem.writeFile(filePath, content)` instead of `fs.writeFileSync()`
+- `fileSystem.exists(filePath)` instead of `fs.existsSync()`
+- `fileSystem.findFiles(pattern, maxResults?)` instead of `glob` or `fs.readdirSync()`
+- `fileSystem.readDirectory(dirPath)` instead of `fs.readdirSync()`
+- `fileSystem.getMetadata(filePath)` for file metadata
+
+Path manipulation (synchronous, replaces Node.js `path` module):
+
+- `fileSystem.basename(filePath, ext?)` instead of `path.basename()`
+- `fileSystem.dirname(filePath)` instead of `path.dirname()`
+- `fileSystem.join(...segments)` instead of `path.join()`
+- `fileSystem.extname(filePath)` instead of `path.extname()`
+- `fileSystem.resolve(...segments)` instead of `path.resolve()`
+- `fileSystem.relative(from, to)` instead of `path.relative()`
+- `fileSystem.parse(filePath)` instead of `path.parse()`
+- `fileSystem.isAbsolute(filePath)` instead of `path.isAbsolute()`
+- `fileSystem.normalizePath(filePath)` instead of `path.normalize()`
+- `fileSystem.separator` instead of `path.sep`
+- `fileSystem.getWorkspaceRoot()` instead of `process.cwd()`
+
+**Note:** In transformer utility code where `IPlatformContext` is not available (e.g., pure transformation functions), string operations like `filePath.split('/')` for path extraction are acceptable but should be noted as a minor limitation.
+
+### Step 5: Transformer Compliance (UEM-based plugins only)
+
+If the plugin is UEM-based, read the transformer files under `transformer/` and verify:
+
+1. **Implements `ITransformer<TSource>`** from `src/shared/uem/transformer/ITransformer.ts`
+2. **`transform(source, filePath)` method** returns `{ fragment: UEMFragment, metadata: TransformMetadata }`
+3. **UEMFragment structure** — Root must have `type: 'block'`, valid `definition`, and proper children hierarchy (`Block | Region | Field`)
+4. **TransformMetadata** — Must include `sourceType`, `transformedAt`, `blockCount`
+5. **Error handling** — Uses `ErrorBuilder` from core-sdk with appropriate `ErrorCategory`
+6. **No Node.js built-in imports** in transformer code
+
+### Step 6: Type Definitions Check
+
+Read `types/<PluginId>Metadata.ts` and verify:
+
+1. **Exports typed interfaces** for the parsed metadata structure
+2. **No `any` types** — Use `unknown` and narrow, or define proper interfaces
+3. **No type assertions** (`as Foo`, `as unknown as Foo`) — Use type guards instead
+4. **Prefer `undefined` over `null`** — Unless external API requires null
+5. **Use `readonly` where appropriate** for immutable data
+6. **Array type syntax** — Use `type[]` not `Array<type>`
+
+For UEM-based plugins, also check the shared UEM types (`src/shared/uem/types/UemMetadata.ts`) at a lighter level — note any `any` types but mark as shared infrastructure concern, not plugin-specific.
+
+### Step 7: React UI Compliance
+
+Read `ui/main.tsx` and verify the bootstrap pattern:
+
+**Current standard pattern** (all plugins currently use this):
+
+1. **Calls `setupErrorHandlers()`** from `@salesforce/metadata-core-sdk` at the top
+2. **Declares `window.__PLUGIN_DATA__`** global for data injection
+3. **Manages React root lifecycle** — Creates `ReactDOM.createRoot`, handles unmount on file change
+4. **Polls for data availability** — Uses `setInterval` to wait for `__PLUGIN_DATA__` to be set
+5. **Wraps rendering in `<React.StrictMode>` and `<ErrorBoundary>`**
+6. **Reports errors via `ErrorBuilder.create().send()`** when data is missing or timeout occurs
+7. **Does NOT import platform.css** — The build pipeline injects it automatically
+
+**For UEM-based plugins specifically:**
+
+- `main.tsx` should import and render the shared `UEMVisualization` component from `src/shared/uem/ui/components/UEMVisualization/UEMVisualization`
+- Plugin does NOT need its own visualization component
+
+**For direct implementation plugins:**
+
+- `main.tsx` should import and render the plugin's own visualization component from `ui/components/`
+
+**UI Error handling nuance:**
+
+- Inline HTML error rendering (e.g., `rootElement.innerHTML = '<div>Error...</div>'`) alongside `ErrorBuilder.send()` is a **warning** (not an error). The framework should own the error panel, but a brief inline fallback before the framework takes over is acceptable. Flag as warning if the inline HTML is complex or styled.
+
+Read UI components (plugin-specific or shared UEM) and verify:
+
+8. **Styles and Themes compliance:**
+   - Uses `--mv-*` CSS custom properties (design tokens), NOT hardcoded hex/RGB colors
+   - Uses `.mv-*` utility classes for layout, spacing, typography, and components where appropriate
+   - Uses Four Pillars semantic accents for metadata categorization:
+     - `--mv-accent-data` for persistence (SObjects, Fields, Custom Settings)
+     - `--mv-accent-logic` for processing (Apex, Flow, Triggers)
+     - `--mv-accent-ui` for presentation (Flexipages, LWC, Layouts)
+     - `--mv-accent-system` for configuration (Profiles, Permission Sets)
+   - Uses state indicator tokens (`--mv-status-positive`, `--mv-status-negative`, etc.) NOT custom colors
+   - For third-party libraries needing resolved colors, uses `resolveTokens()` or `getCSSVariableValue()` from `@salesforce/metadata-core-sdk/design-system`
+   - TypeScript token objects imported from `@salesforce/metadata-core-sdk/design-system` when needed in code
+
+9. **No hardcoded colors** — Scan CSS files for hex values (#xxx, #xxxxxx), rgb(), rgba(), hsl(). All should use `var(--mv-*)` tokens instead.
+
+### Step 8: Error Handling Compliance
+
+Scan all plugin files for error handling patterns:
+
+1. **Parser errors** — Must use `ErrorBuilder` from `@salesforce/metadata-core-sdk`:
+   ```ts
+   // In catch blocks: build and throw (framework catches it)
+   const pluginError = ErrorBuilder.fromError(ErrorCategory.Parsing, error, { filePath }).build();
+   throw pluginError;
+   ```
+2. **Transformer errors** (UEM-based plugins) — Same pattern as parser errors
+3. **UI errors** — Must use `ErrorBuilder.create().category(...).message(...).send()` for runtime errors
+4. **Error categories** — Must use correct `ErrorCategory` enum values:
+   - `Parsing` — Invalid XML, malformed metadata
+   - `Validation` — Missing required fields, invalid values
+   - `Network` — CDN failures, external resource load failures
+   - `Rendering` — React/diagram render failures
+   - `Timeout` — Operations exceeding time limits
+   - `Permission` — File system access errors
+   - `Configuration` — Invalid plugin/framework configuration
+   - `Runtime` — Generic/uncaught errors
+   - `Dependency` — Parent or related file not found
+5. **No custom error UI** — The framework owns the error panel. Plugins report errors, framework displays them. Minor inline fallback HTML alongside `ErrorBuilder.send()` is acceptable as a warning.
+6. **ErrorBoundary** — React components should be wrapped in `ErrorBoundary`
+
+### Step 9: Logging & Telemetry Compliance
+
+1. **Logging in parser/visualizer code (server-side):**
+   - Uses `context.logger.createChild(pluginId)` for child loggers
+   - Uses appropriate log levels: `info`, `debug`, `warn`, `error`, `success`
+   - Does NOT use `console.log`, `console.error`, etc. directly — this is an ERROR
+
+2. **Logging in UI code (webview - `ui/` directory):**
+   - `console.*` is currently the only logging mechanism available in webview context (there is no `context.logger` in the webview). Using `console.warn`/`console.error` in `ui/main.tsx` is acceptable as a **WARNING** (not an error), but should be minimized.
+   - Prefer using `ErrorBuilder.send()` for error reporting over `console.error` where possible.
+
+3. **Telemetry:**
+   - Sets up telemetry via `context.telemetry.createChild({ component: '<PluginId>Parser' })` — only in classes that actually send events
+   - Only creates telemetry children in classes that actually call `sendEvent()`, `sendException()`, or `withSpan()` (no unused children)
+   - Uses `withSpan()` for async operation timing (preferred over `startSpan()`)
+   - Does NOT duplicate framework-auto-tracked events (parse failures, visualization timing, plugin load)
+   - Only sends custom telemetry for plugin-specific operations not covered by framework
+   - If a plugin has no plugin-specific telemetry needs beyond what the framework auto-tracks, having no telemetry setup is acceptable (mark as INFO, not warning)
+
+4. **PII guidelines:**
+   - No full file paths in telemetry properties — use `fileSystem.basename()` or `path.basename()` only
+   - No usernames, email addresses, org identifiers in telemetry
+   - No file contents or raw user data in telemetry
+   - Properties must be low-cardinality, non-identifying strings
+   - Logging (`logger.*` / `console.*`) CAN include full paths (local only); telemetry (`sendEvent`, `sendException`) MUST NOT
+
+### Step 10: Module & Import Conventions
+
+1. **ESM-style imports** — All imports in `.ts` files must use `.js` extensions:
+   ```ts
+   // Correct
+   import { MyType } from './types/MyTypeMetadata.js';
+   // Wrong
+   import { MyType } from './types/MyTypeMetadata';
+   ```
+   **Exception:** `.tsx` files (React UI code) may omit `.js` extensions for local imports — this is handled by the Vite bundler at build time.
+2. **ESM modules only** — Use `import`/`export`, NOT `require()`/`module.exports`
+3. **No barrel files** — Do not create index.ts files that just re-export
+4. **Named exports only** — No `export *`, name exports explicitly
+5. **Import sources** — Only import from:
+   - `@salesforce/metadata-core-sdk` (peer dependency)
+   - Local plugin files (relative imports)
+   - `src/shared/` (shared utilities, UEM infrastructure)
+   - React/standard libraries for UI code
+
+### Step 11: TypeScript Best Practices (from salesforcedx-vscode)
+
+Scan ALL TypeScript files in the plugin for these anti-patterns:
+
+1. **No `any` type** — Use `unknown` and type narrowing. Exception: JSON.parse with subsequent schema validation. The `window.__PLUGIN_DATA__: any` in the global Window interface declaration is a known pattern — flag as WARNING (should ideally be `unknown`).
+2. **No type assertions** — Avoid `as Foo` or `as unknown as Foo`. Use type guards. Acceptable exceptions:
+   - Mocks in test files (`as jest.Mock`, `as unknown as jest.Mocked<T>`)
+   - Post-XML-parse casting (e.g., `as SalesforceFlexipage` after `SalesforceXMLParser.parse()`) — acceptable since XML parsing output is untyped
+   - `(this.parser as any).setPlatformContext(context)` in the shared `UemBasedVisualizer` base class — this is a shared infrastructure pattern, not a plugin issue
+3. **Prefer `undefined` over `null`** — Unless external API requires null.
+4. **Prefer `undefined` over empty string** for absence of value.
+5. **No enums or namespaces** — Use string union types instead. Exception: interfaces from external packages.
+6. **Prefer functions over classes** — Classes only when implementing framework interfaces (`IVisualizationPlugin`, `IMetadataParser`, `ITransformer`) or managing persistent state. Plugin visualizers and parsers as classes is expected and correct.
+7. **Prefer map/filter over loops/conditionals** for data transformations.
+8. **Avoid mutation** — Prefer immutable patterns, use `readonly` where possible.
+9. **No floating promises** — Always `await` or handle promises.
+10. **Use nullish coalescing** (`??`) over logical OR (`||`) for null/undefined checks.
+11. **Use optional chaining** (`?.`) for safe property access.
+12. **File naming** — `.ts` files should be camelCase (exception: React components in `.tsx` can be PascalCase, and plugin class files like `FlowParser.ts` use PascalCase by convention in this repo).
+13. **Explicit member accessibility** — Use `public`, `private`, `protected` on class members.
+14. **Array type** — Use `type[]` not `Array<type>`.
+15. **No runtime errors for developer mistakes** — Use types to ensure exhaustive switch/case.
+16. **Prefer `Object.groupBy`/`Map.groupBy`** over older grouping patterns.
+
+### Step 12: Registration Check
+
+Read `src/index.ts` and verify:
+
+1. **Plugin is imported** — `import { <PluginId>Visualizer } from './plugins/<pluginId>/<PluginId>Visualizer.js'`
+2. **Plugin is exported** — `export { <PluginId>Visualizer } from './plugins/<pluginId>/<PluginId>Visualizer.js'`
+3. **Plugin is instantiated** in `getAllVisualizers()` — `new <PluginId>Visualizer()` in the returned array
+4. **Feature flag filtering** — Plugin automatically supports `pluginSettings['<pluginId>.enabled'] === false` filtering (no manual mapping needed, just ensure unique `id`)
+
+### Step 13: Testing Check
+
+1. **Parser unit tests exist** at `src/plugins/<pluginId>/__tests__/<PluginId>Parser.test.ts`
+2. **Transformer unit tests exist** (UEM-based plugins only) at `src/plugins/<pluginId>/__tests__/<PluginId>ToUemTransformer.test.ts`
+3. **Tests use Jest** with `jest.mock()` for Visualizer/Parser classes
+4. **Tests mock platform context** — No real file system calls
+5. **E2E test exists** at `platforms/e2e/vscode/specs/<pluginId>-viz-test.e2e.ts`
+6. **E2E test structure:**
+   - Uses Mocha `describe`/`it`
+   - Imports utilities from `../utils/index.js`
+   - Uses `getTestAssetPath()` for test data
+   - Calls `cleanupAfterTest()` in `afterEach`
+   - Has test metadata files under `platforms/e2e/test-data/sfdc-proj/force-app/main/default/`
+
+### Step 14: License Header Check
+
+All source files (.ts, .tsx) MUST have the BSD 3-Clause license header at the top.
+
+### Step 15: Extension Size Impact
+
+1. **Check for heavy dependencies** — Scan the plugin for third-party library imports
+2. **Flag large dependencies** — Any dependency that could add MBs to the extension size is a red flag
+3. **CDN vs bundled** — For large libraries (e.g., Mermaid), check if they're loaded via CDN rather than bundled
+
+### Step 16: Shared Dependency Analysis (UEM-based plugins)
+
+For UEM-based plugins, perform a **lighter-level review** of the shared UEM infrastructure they depend on. This is NOT a full review of shared code (that's the framework team's responsibility), but a check that the shared code the plugin relies on follows key guidelines:
+
+1. **Read `src/shared/uem/ui/components/UEMVisualization/UEMVisualization.css`** — Verify it uses `--mv-*` design tokens (no hardcoded colors). Note any issues as "Shared Infrastructure" findings.
+2. **Read `src/shared/uem/ui/components/UEMVisualization/UEMVisualization.tsx`** — Check for `any` types, proper React patterns.
+3. **Read `src/shared/uem/types/UemMetadata.ts`** — Note any `any` types in shared type definitions.
+4. **Read `src/shared/uem/transformer/UemBasedVisualizer.ts`** — Note the `(this.parser as any).setPlatformContext(context)` pattern — this is a known shared infrastructure limitation.
+
+Report shared infrastructure findings in a separate **"Shared Infrastructure Notes"** section. These are informational for the framework team, not blocking issues for the plugin team.
+
+## Output
+
+### Save to File
+
+After generating the report, ALWAYS save it to a file:
+
+```
+plugin-reviews/<pluginId>-review.md
+```
+
+Create the `plugin-reviews/` directory if it doesn't exist. If reviewing all plugins, create one file per plugin.
+
+### Report Format
+
+For each plugin reviewed, produce a report:
+
+```markdown
+## Plugin Review: <pluginId>
+
+### Summary
+
+- Plugin Type: Direct Implementation / UEM-based (extends UemBasedVisualizer)
+- Overall Status: PASS / FAIL / NEEDS ATTENTION
+- Issues Found: X errors, Y warnings, Z info
+
+### Directory Structure
+
+- [PASS/FAIL] Required files present (for <plugin type>)
+  - Missing: <list any missing files>
+
+### Contract Compliance
+
+- [PASS/FAIL] IVisualizationPlugin implementation (direct) / UemBasedVisualizer extension (UEM-based)
+  - <details of any issues>
+- [PASS/FAIL] IMetadataParser implementation
+  - <details of any issues>
+- [PASS/FAIL] Plugin ID matches folder name
+- [PASS/FAIL/N/A] ITransformer implementation (UEM-based only)
+
+### Platform Agnosticism
+
+- [PASS/FAIL] No Node.js fs/path imports
+- [PASS/FAIL] Uses context.fileSystem abstraction
+- [PASS/FAIL] No vscode imports in plugin source
+
+### UI & Theming
+
+- [PASS/FAIL] Standard bootstrap pattern (setupErrorHandlers, data polling, ErrorBoundary)
+- [PASS/FAIL] Uses --mv-\* design tokens (no hardcoded colors)
+- [PASS/FAIL] Uses Four Pillars semantic accents where applicable
+- [PASS/FAIL] Uses .mv-\* utility classes
+
+### Error Handling
+
+- [PASS/FAIL] Uses ErrorBuilder from core-sdk
+- [PASS/FAIL] Correct ErrorCategory usage
+- [PASS/WARN] Minimal custom error UI (if any)
+
+### Logging & Telemetry
+
+- [PASS/FAIL] Parser/Visualizer: Uses child loggers (no console.\*)
+- [PASS/WARN] UI (webview): console.\* usage (acceptable, minimize)
+- [PASS/INFO] Telemetry setup (or framework auto-tracking sufficient)
+- [PASS/FAIL] No PII in telemetry
+
+### TypeScript Quality
+
+- [PASS/FAIL] No `any` types (exceptions noted)
+- [PASS/FAIL] No type assertions (exceptions noted)
+- [PASS/FAIL] No `null` (uses `undefined`)
+- [PASS/FAIL] No enums/namespaces
+- [PASS/FAIL] ESM imports with .js extensions (.ts files)
+- [PASS/FAIL] Named exports (no export \*)
+- [PASS/FAIL] No floating promises
+- [PASS/FAIL] Uses nullish coalescing (??) and optional chaining (?.)
+
+### Registration
+
+- [PASS/FAIL] Registered in src/index.ts
+- [PASS/FAIL] Exported from src/index.ts
+- [PASS/FAIL] Feature flag support
+
+### Testing
+
+- [PASS/FAIL] Parser unit tests exist
+- [PASS/FAIL/N/A] Transformer unit tests exist (UEM-based only)
+- [PASS/FAIL] E2E tests exist
+- [PASS/FAIL] Test data files present
+
+### License
+
+- [PASS/FAIL] BSD 3-Clause header on all source files
+
+### Extension Size
+
+- [PASS/WARN] Third-party dependency assessment
+  - <list any flagged dependencies>
+
+### Shared Infrastructure Notes (UEM-based plugins only)
+
+Issues found in shared code that the plugin depends on. These are informational for the framework team:
+
+- <findings in shared UEM types, components, base classes>
+
+### Detailed Findings
+
+1. [ERROR/WARNING/INFO] <description with file:line reference>
+2. ...
+```
+
+At the end, provide a **Sign-Off Readiness** summary mapping to the official checklist:
+
+| #   | Checklist Item                 | Status       | Notes                               |
+| --- | ------------------------------ | ------------ | ----------------------------------- |
+| 1   | Plugin Visualization UX Review | MANUAL CHECK | Requires framework team review      |
+| 2   | Security Review                | PASS/FAIL    | 3PP library assessment              |
+| 3   | Telemetry                      | PASS/FAIL    | Based on telemetry check above      |
+| 4   | Error Handling                 | PASS/FAIL    | Based on error handling check above |
+| 5   | Styles and Themes              | PASS/FAIL    | Based on UI theming check above     |
+| 6   | Extension Size                 | PASS/WARN    | Based on dependency assessment      |
+| 7   | Best Practices                 | PASS/FAIL    | Based on TypeScript quality check   |
+| 8   | Manual Testing                 | MANUAL CHECK | Plugin team responsibility          |
+| 9   | Performance Testing            | MANUAL CHECK | Requires performance team           |
+| 10  | E2E Automation                 | PASS/FAIL    | Based on testing check above        |
+| 11  | Feature Flag                   | PASS/FAIL    | Based on registration check above   |

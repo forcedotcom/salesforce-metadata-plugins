@@ -1,0 +1,22 @@
+.edge-label {
+  border-radius: var(--mv-radius-md);
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: var(--mv-font-weight-semibold);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edge-label--md {
+  background: var(--mv-node-bg);
+  border: 1px solid var(--mv-edge-active);
+  color: var(--mv-node-fg);
+}
+
+.edge-label--lookup {
+  background: var(--mv-node-bg);
+  border: 1px solid var(--mv-edge-neutral);
+  color: var(--mv-node-fg-secondary);
+}

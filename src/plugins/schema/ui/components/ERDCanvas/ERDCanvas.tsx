@@ -174,11 +174,6 @@ function ERDCanvasInner({ data }: ERDCanvasProps) {
               </svg>
             </button>
             <span className="erd-zoom-bar__divider" />
-            <button className="erd-zoom-bar__btn erd-zoom-bar__btn--disabled" disabled aria-label="Filter">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M2 3h12L9.5 8.5V12L6.5 13.5V8.5L2 3z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-              </svg>
-            </button>
             <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>

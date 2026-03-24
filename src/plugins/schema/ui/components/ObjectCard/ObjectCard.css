@@ -1,0 +1,53 @@
+.object-card {
+  background: var(--mv-node-bg);
+  border-radius: var(--mv-radius-lg);
+  min-width: 240px;
+  max-width: 280px;
+  box-shadow: var(--mv-shadow-md);
+  font-size: var(--mv-font-size-xs);
+  overflow: hidden;
+  border: 1px solid var(--mv-node-border);
+}
+
+.object-card--standard {
+  border-top: 4px solid var(--mv-accent-logic);
+}
+
+.object-card--custom {
+  border-top: 4px solid var(--mv-accent-data);
+}
+
+.object-card__header {
+  padding: var(--mv-spacing-sm) var(--mv-spacing-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mv-bg-surface);
+  border-bottom: 1px solid var(--mv-separator);
+}
+
+.object-card__title {
+  color: var(--mv-text-primary);
+  font-weight: var(--mv-font-weight-bold);
+  font-size: var(--mv-font-size-sm);
+}
+
+.object-card__subtitle {
+  padding: 2px var(--mv-spacing-sm) 0;
+  font-size: 10px;
+  color: var(--mv-node-fg-secondary);
+  background: var(--mv-bg-surface);
+}
+
+.object-card__handle {
+  width: 8px !important;
+  height: 8px !important;
+}
+
+.object-card__handle--standard {
+  background: var(--mv-accent-logic) !important;
+}
+
+.object-card__handle--custom {
+  background: var(--mv-accent-data) !important;
+}

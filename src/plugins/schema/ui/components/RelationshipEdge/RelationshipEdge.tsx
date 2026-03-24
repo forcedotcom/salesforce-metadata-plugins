@@ -1,5 +1,6 @@
 import React from 'react';
 import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
+import './RelationshipEdge.css';
 
 interface RelationshipEdgeData {
   relType: 'Lookup' | 'MasterDetail';
@@ -31,6 +32,8 @@ export const RelationshipEdge: React.FC<EdgeProps> = ({
     borderRadius: 16,
   });
 
+  const edgeColor = isMasterDetail ? 'var(--mv-edge-active)' : 'var(--mv-edge-neutral)';
+
   return (
     <>
       <BaseEdge
@@ -38,16 +41,16 @@ export const RelationshipEdge: React.FC<EdgeProps> = ({
         path={edgePath}
         markerEnd={markerEnd}
         style={{
-          stroke: isMasterDetail ? '#3e3e3c' : '#706e6b',
+          stroke: edgeColor,
           strokeWidth: isMasterDetail ? 2.5 : 2,
           strokeDasharray: isMasterDetail ? 'none' : '8 4',
         }}
       />
       {/* Crow's foot at target end */}
       <g transform={`translate(${targetX - 16}, ${targetY})`}>
-        <line x1="0" y1="-6" x2="12" y2="0" stroke={isMasterDetail ? '#3e3e3c' : '#706e6b'} strokeWidth="1.5" />
-        <line x1="0" y1="6" x2="12" y2="0" stroke={isMasterDetail ? '#3e3e3c' : '#706e6b'} strokeWidth="1.5" />
-        <line x1="0" y1="0" x2="12" y2="0" stroke={isMasterDetail ? '#3e3e3c' : '#706e6b'} strokeWidth="1.5" />
+        <line x1="0" y1="-6" x2="12" y2="0" style={{ stroke: edgeColor }} strokeWidth="1.5" />
+        <line x1="0" y1="6" x2="12" y2="0" style={{ stroke: edgeColor }} strokeWidth="1.5" />
+        <line x1="0" y1="0" x2="12" y2="0" style={{ stroke: edgeColor }} strokeWidth="1.5" />
       </g>
       {/* Edge label */}
       <foreignObject
@@ -57,21 +60,7 @@ export const RelationshipEdge: React.FC<EdgeProps> = ({
         y={labelY - 12}
         requiredExtensions="http://www.w3.org/1999/xhtml"
       >
-        <div
-          style={{
-            background: 'rgba(255,255,255,0.9)',
-            border: `1px solid ${isMasterDetail ? '#3e3e3c' : '#c9c9c9'}`,
-            borderRadius: 4,
-            padding: '1px 6px',
-            fontSize: 9,
-            fontWeight: 600,
-            color: isMasterDetail ? '#3e3e3c' : '#706e6b',
-            textAlign: 'center',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
+        <div className={`edge-label ${isMasterDetail ? 'edge-label--md' : 'edge-label--lookup'}`}>
           {isMasterDetail ? 'Master-Detail' : 'Lookup'}
         </div>
       </foreignObject>

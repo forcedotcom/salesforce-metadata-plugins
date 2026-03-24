@@ -1,0 +1,183 @@
+# =============================================================================
+# Prepare Release Workflow
+# =============================================================================
+# Creates a release branch with version bump and CHANGELOG updates.
+#
+# Triggers:
+#   - workflow_dispatch: Manual trigger with bump type, optional custom version
+#     and core-sdk version update
+#   - repository_dispatch (core-sdk-released): Auto-trigger from visualizer repo
+#     when core-sdk is released, bumps patch and updates peerDep
+# =============================================================================
+
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump-type:
+        description: 'Version bump type'
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      custom-version:
+        description: 'Custom version (overrides bump-type)'
+        required: false
+        type: string
+      core-sdk-version:
+        description: 'Core SDK version to update peerDep to'
+        required: false
+        type: string
+  repository_dispatch:
+    types: [core-sdk-released]
+
+jobs:
+  prepare:
+    name: Prepare Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # -----------------------------------------------------------------------
+      # Checkout
+      # -----------------------------------------------------------------------
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      # -----------------------------------------------------------------------
+      # Setup
+      # -----------------------------------------------------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure Git for private repo access
+        run: |
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+
+      - uses: ./.github/actions/gitConfig
+
+      # -----------------------------------------------------------------------
+      # Determine inputs
+      # -----------------------------------------------------------------------
+      - name: Determine inputs
+        id: inputs
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            echo "bump-type=patch" >> $GITHUB_OUTPUT
+            echo "core-sdk-version=${{ github.event.client_payload.version }}" >> $GITHUB_OUTPUT
+            echo "custom-version=" >> $GITHUB_OUTPUT
+            echo "is-upstream=true" >> $GITHUB_OUTPUT
+          else
+            echo "bump-type=${{ inputs.bump-type }}" >> $GITHUB_OUTPUT
+            echo "core-sdk-version=${{ inputs.core-sdk-version }}" >> $GITHUB_OUTPUT
+            echo "custom-version=${{ inputs.custom-version }}" >> $GITHUB_OUTPUT
+            echo "is-upstream=false" >> $GITHUB_OUTPUT
+          fi
+
+      # -----------------------------------------------------------------------
+      # Run prepare-release script
+      # -----------------------------------------------------------------------
+      - name: Run prepare-release script
+        id: prepare
+        run: |
+          ARGS="--bump ${{ steps.inputs.outputs.bump-type }}"
+          if [ -n "${{ steps.inputs.outputs.custom-version }}" ]; then
+            ARGS="--version ${{ steps.inputs.outputs.custom-version }}"
+          fi
+          if [ -n "${{ steps.inputs.outputs.core-sdk-version }}" ]; then
+            ARGS="$ARGS --core-sdk-version ${{ steps.inputs.outputs.core-sdk-version }}"
+          fi
+          echo "Running: node scripts/prepare-release.js $ARGS"
+          OUTPUT=$(node scripts/prepare-release.js $ARGS)
+          echo "$OUTPUT"
+          VERSION=$(echo "$OUTPUT" | grep -oP '(?<=version: )\S+' || echo "$OUTPUT" | tail -1)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Extract version from package.json
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      # -----------------------------------------------------------------------
+      # Generate CHANGELOG
+      # -----------------------------------------------------------------------
+      - name: Generate CHANGELOG
+        uses: TriPSs/conventional-changelog-action@v4.1.1
+        with:
+          git-user-name: svc-idee-bot
+          git-user-email: svc_idee_bot@salesforce.com
+          github-token: ${{ secrets.IDEE_GH_TOKEN }}
+          git-branch: main
+          tag-prefix: v
+          output-file: CHANGELOG.md
+          skip-tag: true
+          skip-on-empty: false
+          skip-version-file: true
+
+      # -----------------------------------------------------------------------
+      # Create release branch and PR
+      # -----------------------------------------------------------------------
+      - name: Create release branch
+        run: |
+          BRANCH="release/v${{ steps.version.outputs.version }}"
+          git checkout -b "$BRANCH"
+        env:
+          HUSKY: 0
+
+      - name: Commit changes
+        run: |
+          git add -A
+          git commit -m "chore(release): prepare v${{ steps.version.outputs.version }}" || echo "No changes to commit"
+        env:
+          HUSKY: 0
+
+      - name: Push branch
+        run: |
+          BRANCH="release/v${{ steps.version.outputs.version }}"
+          git push origin "$BRANCH"
+        env:
+          HUSKY: 0
+
+      - name: Create PR
+        id: pr
+        run: |
+          BRANCH="release/v${{ steps.version.outputs.version }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          PR_URL=$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "chore(release): v${VERSION}" \
+            --body "## Release v${VERSION}
+
+          This PR was auto-generated by the Prepare Release workflow.
+
+          ### Changes
+          - Version bumped to ${VERSION}
+          - CHANGELOG updated
+
+          ### Review Checklist
+          - [ ] Version is correct
+          - [ ] CHANGELOG entries are accurate
+          - [ ] All CI checks pass")
+          echo "pr-url=$PR_URL" >> $GITHUB_OUTPUT
+        env:
+          GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Add upstream-update label
+        if: steps.inputs.outputs.is-upstream == 'true'
+        run: |
+          gh pr edit "${{ steps.pr.outputs.pr-url }}" --add-label "upstream-update"
+        env:
+          GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}

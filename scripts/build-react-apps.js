@@ -38,12 +38,6 @@ const DIST_DIR = path.resolve(__dirname, '../dist/plugins');
 const REACT_UI_DIR_NAME = 'ui';
 
 /**
- * Plugins to build React apps for.
- * Only these plugins are exposed in the extension.
- */
-const ENABLED_PLUGINS = ['flexipage', 'schema'];
-
-/**
  * Check if a directory contains a React app
  * React apps are detected by the presence of ui/ directory with index.html inside it
  */
@@ -126,20 +120,17 @@ function main() {
     process.exit(1);
   }
 
-  const allPlugins = fs.readdirSync(PLUGINS_DIR).filter((item) => {
+  const plugins = fs.readdirSync(PLUGINS_DIR).filter((item) => {
     const pluginPath = path.join(PLUGINS_DIR, item);
     return fs.statSync(pluginPath).isDirectory();
   });
 
-  if (allPlugins.length === 0) {
+  if (plugins.length === 0) {
     console.log('⚠️  No plugins found');
     return;
   }
 
-  const plugins = allPlugins.filter((pluginId) => ENABLED_PLUGINS.includes(pluginId));
-  const disabledPlugins = allPlugins.filter((pluginId) => !ENABLED_PLUGINS.includes(pluginId));
-
-  console.log(`Found ${allPlugins.length} plugin(s), ${plugins.length} enabled\n`);
+  console.log(`Found ${plugins.length} plugin(s)\n`);
 
   const results = {
     success: [],
@@ -147,13 +138,7 @@ function main() {
     failed: [],
   };
 
-  // Add disabled plugins to skipped list
-  for (const pluginId of disabledPlugins) {
-    console.log(`\n⏭️  Skipping ${pluginId} - not in enabled plugins list`);
-    results.skipped.push(pluginId);
-  }
-
-  // Build React apps for each enabled plugin
+  // Build React apps for each plugin
   for (const pluginId of plugins) {
     const pluginDir = path.join(PLUGINS_DIR, pluginId);
 

@@ -19,10 +19,10 @@ const APP_COMMAND = 'Visualization: Visualize';
 const APP_TAB_NAME = 'Visualization';
 const APP_ACTION_NAME = 'Visualize';
 const APP_SELECTORS = {
-  visualizationElements: 'svg, .mermaidTooltip, [id^="entity-"], .er',
-  clickableObjectElement: 'g[data-id="Test__c"]',
-  fieldDetailsPanel: '#field-details-panel',
-  fieldList: '#field-details-panel .field-list',
+  visualizationElements: '.react-flow',
+  clickableObjectElement: '.react-flow__node',
+  objectCard: '.object-card',
+  fieldRow: '.field-row',
 };
 
 describe('Object Metadata Visualizer E2E Tests', function () {
@@ -102,9 +102,14 @@ describe('Object Metadata Visualizer E2E Tests', function () {
     console.log('Found clickable element');
     await WebviewUtils.clickElementInWebview(APP_SELECTORS.clickableObjectElement);
 
-    // Verify the panel has the fields list
-    console.log('Checking for field list');
-    const isVisible = await WebviewUtils.isElementVisibleInWebview(APP_SELECTORS.fieldList);
-    expect(isVisible).to.equal(true, 'Field list should be visible in panel');
+    // Verify the object card and field rows are visible in the node
+    console.log('Checking for object card and field rows');
+    const isObjectCardVisible = await WebviewUtils.isElementVisibleInWebview(
+      APP_SELECTORS.objectCard
+    );
+    expect(isObjectCardVisible).to.equal(true, 'Object card should be visible in node');
+
+    const isFieldRowVisible = await WebviewUtils.isElementVisibleInWebview(APP_SELECTORS.fieldRow);
+    expect(isFieldRowVisible).to.equal(true, 'Field rows should be visible in object card');
   });
 });

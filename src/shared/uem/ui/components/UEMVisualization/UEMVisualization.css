@@ -632,7 +632,7 @@
 
 .attribute-value {
   font-size: var(--mv-font-size-sm);
-  color: var(--mv-syntax-string) !important;
+  color: var(--mv-syntax-string);
   font-family: var(--mv-font-family-mono);
   word-break: break-word;
   line-height: var(--mv-line-height-normal);

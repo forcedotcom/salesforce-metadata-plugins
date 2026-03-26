@@ -41,7 +41,7 @@ export const PropertyRenderer: React.FC<PropertyRendererProps> = ({
         const numValue = typeof value === 'string'
           ? parseFloat(value)
           : value as number;
-        return <NumberRenderer value={numValue} />;
+        return Number.isNaN(numValue) ? <NullRenderer /> : <NumberRenderer value={numValue} />;
       }
 
       case 'string':
@@ -286,6 +286,26 @@ interface ArrayItemRendererProps {
   depth: number;
 }
 
+function renderPrimitiveValue(value: unknown, type: string) {
+  switch (type) {
+    case 'boolean':
+      return <BooleanRenderer value={typeof value === 'string' ? value === 'true' : value as boolean} />;
+    case 'number': {
+      const num = typeof value === 'string' ? parseFloat(value as string) : value as number;
+      return Number.isNaN(num) ? <NullRenderer /> : <NumberRenderer value={num} />;
+    }
+    case 'string':
+      return <StringRenderer value={value as string} />;
+    case 'binding':
+      return <BindingRenderer value={value as string} />;
+    case 'null':
+    case 'undefined':
+      return <NullRenderer />;
+    default:
+      return <DefaultRenderer value={value} />;
+  }
+}
+
 function ArrayItemRenderer({ index, value, depth }: ArrayItemRendererProps) {
   const type = getValueType(value);
   const isComplex = type === 'object' || type === 'array';
@@ -293,33 +313,15 @@ function ArrayItemRenderer({ index, value, depth }: ArrayItemRendererProps) {
   return (
     <div className="array-item">
       {isComplex ? (
-        // For complex types, render them with full property renderer and show index
         <PropertyRenderer
           name={`[${index}]`}
           value={value}
           depth={depth}
         />
       ) : (
-        // For primitive types, show index inline with value
         <div className="array-item-inline">
           <span className="array-index">[{index}]:</span>
-          {type === 'boolean' && (
-            <BooleanRenderer
-              value={typeof value === 'string' ? value === 'true' : value as boolean}
-            />
-          )}
-          {type === 'number' && (
-            <NumberRenderer
-              value={typeof value === 'string' ? parseFloat(value as string) : value as number}
-            />
-          )}
-          {type === 'string' && <StringRenderer value={value as string} />}
-          {type === 'binding' && <BindingRenderer value={value as string} />}
-          {type === 'null' && <NullRenderer />}
-          {type === 'undefined' && <NullRenderer />}
-          {!['string', 'number', 'boolean', 'binding', 'null', 'undefined'].includes(type) && (
-            <DefaultRenderer value={value} />
-          )}
+          {renderPrimitiveValue(value, type)}
         </div>
       )}
     </div>

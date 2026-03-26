@@ -244,7 +244,7 @@
 .array-item {
   margin: 0;
   padding: 0;
-  border-bottom: none !important;
+  border-bottom: none;
 }
 
 .array-item:last-child {
@@ -318,5 +318,5 @@
 
 /* Hide ARRAY badge - redundant visual noise */
 .property-renderer[data-type='array'] .property-type-tag {
-  display: none !important;
+  display: none;
 }

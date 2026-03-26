@@ -817,6 +817,188 @@ describe('FlexipageToUemTransformer', () => {
         expect.stringContaining('Invalid FlexiPage XML: missing required elements')
       );
     });
+
+    it('should throw error when FlexiPage is missing template', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <type>AppPage</type>
+</FlexiPage>`;
+
+      await expect(transformer.transform(xml, 'test.xml')).rejects.toHaveProperty(
+        'message',
+        expect.stringContaining('Invalid FlexiPage XML: missing required elements')
+      );
+    });
+
+    it('should throw error when FlexiPage is missing type', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <template>
+        <name>test:template</name>
+    </template>
+</FlexiPage>`;
+
+      await expect(transformer.transform(xml, 'test.xml')).rejects.toHaveProperty(
+        'message',
+        expect.stringContaining('Invalid FlexiPage XML: missing required elements')
+      );
+    });
+  });
+
+  describe('Warnings', () => {
+    it('should warn when a region is missing name property', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <flexiPageRegions>
+        <type>Region</type>
+    </flexiPageRegions>
+    <template>
+        <name>test:template</name>
+    </template>
+    <type>AppPage</type>
+</FlexiPage>`;
+
+      const result = await transformer.transform(xml, 'test.xml');
+
+      expect(result.metadata.warnings).toBeDefined();
+      expect(result.metadata.warnings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'missing-property',
+            message: 'Region missing name property',
+          }),
+        ])
+      );
+    });
+
+    it('should warn when a componentInstance is missing componentName', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <identifier>missing_name</identifier>
+            </componentInstance>
+        </itemInstances>
+        <name>main</name>
+        <type>Region</type>
+    </flexiPageRegions>
+    <template>
+        <name>test:template</name>
+    </template>
+    <type>AppPage</type>
+</FlexiPage>`;
+
+      const result = await transformer.transform(xml, 'test.xml');
+
+      expect(result.metadata.warnings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'missing-property',
+            message: 'Component missing componentName property',
+          }),
+        ])
+      );
+      // Component without name should not produce a child
+      const region = result.fragment.children?.[0];
+      if (region?.type === 'region') {
+        expect(region.children).toBeUndefined();
+      }
+    });
+
+    it('should warn when a fieldInstance is missing fieldItem', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <flexiPageRegions>
+        <itemInstances>
+            <fieldInstance>
+                <identifier>missing_field</identifier>
+            </fieldInstance>
+        </itemInstances>
+        <name>main</name>
+        <type>Region</type>
+    </flexiPageRegions>
+    <template>
+        <name>test:template</name>
+    </template>
+    <type>AppPage</type>
+</FlexiPage>`;
+
+      const result = await transformer.transform(xml, 'test.xml');
+
+      expect(result.metadata.warnings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'missing-property',
+            message: 'Field instance missing fieldItem property',
+          }),
+        ])
+      );
+    });
+  });
+
+  describe('Visibility on ComponentInstance as Field', () => {
+    it('should preserve visibilityRule on componentInstance detected as field', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>field</name>
+                    <value>AccountName</value>
+                </componentInstanceProperties>
+                <componentName>force:recordField</componentName>
+                <identifier>force_recordField</identifier>
+                <visibilityRule>
+                    <criteria>
+                        <leftValue>{!Record.Type}</leftValue>
+                        <operator>EQUAL</operator>
+                        <rightValue>Enterprise</rightValue>
+                    </criteria>
+                </visibilityRule>
+            </componentInstance>
+        </itemInstances>
+        <name>main</name>
+        <type>Region</type>
+    </flexiPageRegions>
+    <template>
+        <name>test:template</name>
+    </template>
+    <type>RecordPage</type>
+</FlexiPage>`;
+
+      const result = await transformer.transform(xml, 'test.xml');
+
+      const region = result.fragment.children?.[0];
+      const field = region?.children?.[0];
+      expect(field?.type).toBe('field');
+      if (field?.type === 'field') {
+        expect(field.visibilityRule).toBeDefined();
+        expect(field.visibilityRule?.criteria).toHaveLength(1);
+        expect(field.visibilityRule?.criteria?.[0]).toEqual({
+          leftValue: '{!Record.Type}',
+          operator: 'EQUAL',
+          rightValue: 'Enterprise',
+        });
+      }
+    });
+  });
+
+  describe('API Name Extraction', () => {
+    it('should extract apiName from filePath into root attributes', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexiPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <template>
+        <name>test:template</name>
+    </template>
+    <type>AppPage</type>
+</FlexiPage>`;
+
+      const result = await transformer.transform(xml, '/path/to/MyCustomPage.flexipage-meta.xml');
+
+      expect(result.fragment.attributes?.apiName).toBe('MyCustomPage');
+    });
   });
 
   describe('Array Handling', () => {

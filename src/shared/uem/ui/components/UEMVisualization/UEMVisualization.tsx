@@ -38,14 +38,6 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   const fragment = data.fragment;
   const metadata = data.metadata;
 
-  // Select the root node by default
-  useEffect(() => {
-    if (fragment && !selectedNode) {
-      const rootNode = convertToTreeNode(fragment, 'root');
-      setSelectedNode(rootNode);
-    }
-  }, [fragment, selectedNode]);
-
   return (
     <div className="uem-visualizer">
       <OverviewPanel
@@ -152,6 +144,13 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
   );
 
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+
+  // Select the root node by default on initial load
+  useEffect(() => {
+    if (!selectedNode && rootNode) {
+      onSelectNode(rootNode);
+    }
+  }, [selectedNode, rootNode, onSelectNode]);
 
   const findNodeByIdInTree = useCallback((nodeId: string): { node: TreeNode | null; parent: TreeNode | null } => {
     return findNodeById(nodeId, [...dataProviderNodes, rootNode]);
@@ -330,39 +329,41 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
         aria-label="Component structure tree"
         tabIndex={0}
       >
-        {dataProviderNodes.length > 0 && (
-          <div className="data-providers-section">
-            <div className="section-header">
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
-                <ellipse cx="12" cy="5" rx="9" ry="3" />
-                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-              </svg>
-              <span>Data Providers ({dataProviderNodes.length})</span>
+        <div className="tree-scroll-inner">
+          {dataProviderNodes.length > 0 && (
+            <div className="data-providers-section">
+              <div className="section-header">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                </svg>
+                <span>Data Providers ({dataProviderNodes.length})</span>
+              </div>
+              {dataProviderNodes.map((node) => (
+                <TreeNodeComponent
+                  key={node.id}
+                  node={node}
+                  depth={1}
+                  selectedNodeId={selectedNode?.id || null}
+                  focusedNodeId={focusedNodeId}
+                  onSelectNode={onSelectNode}
+                  onFocusNode={setFocusedNodeId}
+                  collapseKey={collapseKey}
+                />
+              ))}
             </div>
-            {dataProviderNodes.map((node) => (
-              <TreeNodeComponent
-                key={node.id}
-                node={node}
-                depth={1}
-                selectedNodeId={selectedNode?.id || null}
-                focusedNodeId={focusedNodeId}
-                onSelectNode={onSelectNode}
-                onFocusNode={setFocusedNodeId}
-                collapseKey={collapseKey}
-              />
-            ))}
-          </div>
-        )}
-        <TreeNodeComponent
-          node={rootNode}
-          depth={0}
-          selectedNodeId={selectedNode?.id || null}
-          focusedNodeId={focusedNodeId}
-          onSelectNode={onSelectNode}
-          onFocusNode={setFocusedNodeId}
-          collapseKey={collapseKey}
-        />
+          )}
+          <TreeNodeComponent
+            node={rootNode}
+            depth={0}
+            selectedNodeId={selectedNode?.id || null}
+            focusedNodeId={focusedNodeId}
+            onSelectNode={onSelectNode}
+            onFocusNode={setFocusedNodeId}
+            collapseKey={collapseKey}
+          />
+        </div>
       </div>
     </div>
   );
@@ -396,6 +397,19 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
       setIsExpanded(false);
     }
   }, [collapseKey]);
+
+  const getIconClass = () => {
+    switch (node.type) {
+      case 'block':
+        return 'component';
+      case 'field':
+        return 'field';
+      case 'region':
+      case 'dataProvider':
+      default:
+        return 'structural';
+    }
+  };
 
   const getIcon = () => {
     switch (node.type) {
@@ -504,7 +518,7 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
           )}
           {!hasChildren && <span className="expand-spacer" />}
 
-          <span className="node-icon">{getIcon()}</span>
+          <span className={`node-icon ${getIconClass()}`}>{getIcon()}</span>
           <span className="node-label">{getLabel()}</span>
         </div>
       </div>
@@ -559,7 +573,9 @@ function DetailsPanel({ selectedNode }: DetailsPanelProps) {
   if (!selectedNode) {
     return (
       <div className="details-panel">
-        <h3>Details</h3>
+        <div className="details-panel-header">
+          <h3>Details</h3>
+        </div>
         <div className="details-content">
           <p className="details-empty">{emptyMessage}</p>
         </div>

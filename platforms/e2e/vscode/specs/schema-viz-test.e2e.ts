@@ -23,7 +23,7 @@ const APP_SELECTORS = {
   reactFlowCanvas: '.react-flow',
   reactFlowNodes: '.react-flow__node',
   reactFlowEdges: '.react-flow__edge',
-  reactFlowControls: '.react-flow__controls',
+  zoomBar: '.erd-zoom-bar',
   schemaVisualization: '.schema-visualization',
 };
 
@@ -97,9 +97,7 @@ describe('Schema Metadata Visualizer E2E Tests', function () {
     const hasNodes = await WebviewUtils.hasElementsInWebview(APP_SELECTORS.reactFlowNodes, 1);
     expect(hasNodes).to.equal(true, 'ERD should contain at least one object node');
 
-    const hasControls = await WebviewUtils.isElementVisibleInWebview(
-      APP_SELECTORS.reactFlowControls
-    );
-    expect(hasControls).to.equal(true, 'React Flow controls should be visible');
+    const hasControls = await WebviewUtils.isElementVisibleInWebview(APP_SELECTORS.zoomBar);
+    expect(hasControls).to.equal(true, 'ERD zoom bar should be visible');
   });
 });

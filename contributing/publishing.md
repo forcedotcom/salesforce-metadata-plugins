@@ -102,15 +102,17 @@ The `releasePackage.yml` pipeline runs through these phases:
 2. **Validate** -- Checks version consistency, tag availability, branch naming
 3. **Build and Test** -- Performs a side-by-side checkout of the visualizer repo (for `file:` deps to core-sdk), then runs `npm run build` and `npm test`
 4. **Integration Test** -- Builds a full VSIX to verify end-to-end compatibility
-5. **Tag and Release** -- Creates the git tag and GitHub Release
-6. **Notify Upstream** -- Sends `plugins-released` dispatch to the visualizer repo (Phase A)
+5. **Tag and Release** -- Creates the git tag and GitHub Release (changelog only)
+6. **npm Publish** -- Publishes to npm registry (gated by `NPM_PUBLISHING_ENABLED`)
+7. **Notify Upstream** -- Sends `plugins-released` dispatch to the visualizer repo
 
 ### Step 5: Verify Release
 
 After the pipeline completes:
 
 - [ ] Git tag `v<version>` exists on the repository
-- [ ] GitHub Release is published with correct release notes
+- [ ] GitHub Release is published with correct release notes (changelog only, no artifacts)
+- [ ] npm package published (when `NPM_PUBLISHING_ENABLED` is set)
 - [ ] `plugins-released` dispatch was sent to the visualizer repo (check visualizer repo Actions for incoming workflow runs)
 
 ---

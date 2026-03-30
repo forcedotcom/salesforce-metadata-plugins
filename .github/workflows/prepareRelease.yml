@@ -167,9 +167,19 @@ jobs:
           - Version bumped to ${VERSION}
           - CHANGELOG updated
 
+          ### Release Process
+          When this PR is merged, the Release Package workflow will automatically:
+          1. Validate the release
+          2. Build and test
+          3. Run integration test (full VSIX build)
+          4. Create a git tag and GitHub Release (changelog only)
+          5. Publish to npm registry (when enabled)
+          6. Notify visualizer repo (sends plugins-released dispatch)
+
           ### Review Checklist
           - [ ] Version is correct
           - [ ] CHANGELOG entries are accurate
+          - [ ] peerDependencies range is correct
           - [ ] All CI checks pass")
           echo "pr-url=$PR_URL" >> $GITHUB_OUTPUT
         env:

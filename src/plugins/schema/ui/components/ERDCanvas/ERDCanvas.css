@@ -1,7 +1,7 @@
 .erd-zoom-bar {
   position: relative;
   background: var(--mv-panel-bg);
-  border-radius: var(--mv-radius-xl);
+  border-radius: var(--mv-radius-sm);
   padding: var(--mv-spacing-xs) var(--mv-spacing-sm);
   box-shadow: var(--mv-shadow-md);
   border: 1px solid var(--mv-panel-border);

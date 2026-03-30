@@ -59,11 +59,33 @@ function App() {
     return null;
   }
 
+  // Extract active object name from the file context
+  const activeObjectName = extractObjectNameFromFilePath(currentContext.filePath);
+
   return (
     <ErrorBoundary>
-      <SchemaVisualization data={pluginData} />
+      <SchemaVisualization data={pluginData} activeObjectName={activeObjectName} />
     </ErrorBoundary>
   );
+}
+
+/**
+ * Extract object name from file path
+ * e.g., "Broker__c.object-meta.xml" -> "Broker__c"
+ */
+function extractObjectNameFromFilePath(filePath: string): string | undefined {
+  if (!filePath) return undefined;
+
+  // Extract filename from path
+  const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || '';
+
+  // Match .object-meta.xml files
+  const objectMatch = fileName.match(/^(.+)\.object-meta\.xml$/);
+  if (objectMatch) {
+    return objectMatch[1];
+  }
+
+  return undefined;
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);

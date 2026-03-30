@@ -10,6 +10,8 @@ interface ObjectCardProps {
 
 export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const typeClass = data.type === 'standard' ? 'standard' : 'custom';
+  const activeClass = data.isActive ? 'object-card--active' : '';
+  const inactiveClass = data.isInactive ? 'object-card--inactive' : '';
 
   const nameField = {
     apiName: 'Name',
@@ -22,24 +24,26 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const customNonRelFields = data.fields.filter((f) => !f.isRelationship);
 
   return (
-    <div className={`object-card object-card--${typeClass}`}>
+    <div className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}>
+      {data.isActive && <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>}
       <div className="object-card__header">
-        <span className="object-card__title">{data.apiName}</span>
+        <div className="object-card__title" title="API Name">{data.apiName}</div>
+        <div className="object-card__subtitle" title="Master Label">
+          <span className="object-card__subtitle-prefix">Label: </span>{data.label}
+        </div>
       </div>
 
-      {data.label !== data.apiName && (
-        <div className="object-card__subtitle">{data.label}</div>
-      )}
+      <div className="object-card__fields">
+        <FieldRow field={nameField} objectApiName={data.apiName} />
 
-      <FieldRow field={nameField} isNameField />
+        {relationshipFields.map((f) => (
+          <FieldRow key={f.apiName} field={f} objectApiName={data.apiName} />
+        ))}
 
-      {relationshipFields.map((f) => (
-        <FieldRow key={f.apiName} field={f} />
-      ))}
-
-      {customNonRelFields.map((f) => (
-        <FieldRow key={f.apiName} field={f} />
-      ))}
+        {customNonRelFields.map((f) => (
+          <FieldRow key={f.apiName} field={f} objectApiName={data.apiName} />
+        ))}
+      </div>
 
       <Handle
         type="target"

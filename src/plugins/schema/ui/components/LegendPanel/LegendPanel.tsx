@@ -19,6 +19,12 @@ export const LegendPanel: React.FC = () => (
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
+          <span className="legend-panel__swatch legend-panel__swatch--active" />
+        </span>
+        Active File
+      </div>
+      <div className="legend-panel__item">
+        <span className="legend-panel__icon">
           <span className="legend-panel__line--lookup" />
         </span>
         Lookup

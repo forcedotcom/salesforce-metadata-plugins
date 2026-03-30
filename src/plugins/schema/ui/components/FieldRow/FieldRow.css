@@ -4,7 +4,8 @@
   justify-content: space-between;
   padding: 6px var(--mv-spacing-sm);
   font-size: var(--mv-font-size-xs);
-  border-bottom: 1px solid var(--mv-separator);
+  font-family: var(--mv-font-family);
+  border-bottom: 1px solid color-mix(in srgb, var(--mv-separator) 40%, transparent);
   position: relative;
   transition: background var(--mv-transition-fast);
 }
@@ -14,7 +15,7 @@
 }
 
 .field-row--hovered {
-  background: var(--mv-node-bg-hover);
+  background: var(--mv-bg-surface-hover);
 }
 
 .field-row__name {
@@ -26,28 +27,23 @@
 }
 
 .field-row__api-name {
-  color: var(--mv-node-fg);
+  color: var(--mv-text-primary);
+  font-weight: var(--mv-font-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .field-row__api-name--relationship {
-  font-weight: var(--mv-font-weight-medium);
-}
-
-.field-row__icon {
-  font-size: 11px;
-}
-
-.field-row__icon--rel {
-  font-size: 10px;
-  color: var(--mv-node-fg-secondary);
+  font-weight: var(--mv-font-weight-semibold);
+  color: var(--mv-interactive-primary); /* Makes relationships stand out natively */
 }
 
 .field-row__type {
-  color: var(--mv-node-fg-secondary);
-  font-size: 11px;
+  color: var(--mv-text-secondary);
+  font-family: var(--mv-font-family-mono);
+  font-size: var(--mv-font-size-xs);
+  font-weight: var(--mv-font-weight-normal);
   flex-shrink: 0;
   margin-left: var(--mv-spacing-sm);
 }
@@ -56,15 +52,36 @@
   position: fixed;
   z-index: 10000;
   transform: translate(-50%, calc(-100% - 8px));
-  background: var(--mv-bg-overlay);
+  background: var(--mv-bg-elevated);
   color: var(--mv-text-primary);
-  padding: var(--mv-spacing-sm) var(--mv-spacing-sm);
-  border-radius: var(--mv-radius-lg);
-  font-size: 11px;
-  line-height: 1.5;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md);
+  border-radius: var(--mv-radius-md);
+  font-size: var(--mv-font-size-xs);
+  font-family: var(--mv-font-family);
+  line-height: var(--mv-line-height-normal);
   max-width: 280px;
-  box-shadow: var(--mv-shadow-lg);
+  box-shadow: var(--mv-panel-shadow);
   pointer-events: none;
   white-space: normal;
-  border: 1px solid var(--mv-panel-border);
+  border: 1px solid var(--mv-border-default);
+}
+
+.field-row__handle {
+  width: 6px !important;
+  height: 6px !important;
+  background: var(--mv-edge-neutral) !important;
+  border: none !important;
+  opacity: 0;
+  transition: opacity var(--mv-transition-fast);
+  top: 50% !important;
+  right: 0 !important;
+  transform: translate(50%, -50%) !important;
+}
+
+.field-row:hover .field-row__handle {
+  opacity: 1;
+}
+
+.field-row:last-child {
+  border-bottom: none !important;
 }

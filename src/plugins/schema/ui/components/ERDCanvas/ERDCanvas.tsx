@@ -21,8 +21,13 @@ import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
 import './ERDCanvas.css';
 
+// MODULE-LEVEL position cache that persists across React renders and prop changes
+const GLOBAL_POSITION_CACHE = new Map<string, { x: number; y: number; zIndex: number }>();
+let HAS_INITIAL_LAYOUT_RUN = false;
+
 interface ERDCanvasProps {
   data: SchemaERDData;
+  activeObjectName?: string;
 }
 
 const nodeTypes = { objectCard: ObjectCard };
@@ -37,7 +42,7 @@ function isOrphaned(obj: ObjectNode, relationships: SchemaERDData['relationships
   return !relationships.some((r) => r.sourceObject === obj.apiName || r.targetObject === obj.apiName);
 }
 
-function ERDCanvasInner({ data }: ERDCanvasProps) {
+function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const { zoom } = useViewport();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -85,58 +90,101 @@ function ERDCanvasInner({ data }: ERDCanvasProps) {
     );
   }, [data.relationships, visibleObjectNames, filters.displayRelationships]);
 
-  const initialNodes: Node[] = useMemo(
-    () =>
-      filteredObjects.map((obj, i) => ({
-        id: obj.apiName,
-        type: 'objectCard',
-        position: { x: i * 320, y: 0 },
-        data: obj,
-      })),
-    [filteredObjects]
-  );
-
   const initialEdges: Edge[] = useMemo(
     () =>
-      filteredRelationships.map((rel) => ({
-        id: `${rel.sourceObject}-${rel.fieldApiName}-${rel.targetObject}`,
-        source: rel.sourceObject,
-        target: rel.targetObject,
-        type: 'relationship',
-        data: { relType: rel.type, fieldApiName: rel.fieldApiName },
-        animated: rel.type === 'MasterDetail',
-      })),
-    [filteredRelationships]
+      filteredRelationships.map((rel) => {
+        const sourceObj = filteredObjects.find((o) => o.apiName === rel.sourceObject);
+        const targetObj = filteredObjects.find((o) => o.apiName === rel.targetObject);
+        return {
+          id: `${rel.sourceObject}-${rel.fieldApiName}-${rel.targetObject}`,
+          source: rel.sourceObject,
+          target: rel.targetObject,
+          sourceHandle: rel.fieldApiName,
+          type: 'relationship',
+          data: {
+            relType: rel.type,
+            fieldApiName: rel.fieldApiName,
+            sourceType: sourceObj?.type || 'custom',
+            targetType: targetObj?.type || 'custom',
+          },
+          animated: rel.type === 'MasterDetail',
+        };
+      }),
+    [filteredRelationships, filteredObjects]
   );
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  // Track structure changes
+  const prevObjectIdsRef = useRef<string>('');
+  const currentObjectIds = filteredObjects.map(o => o.apiName).sort().join(',');
+
+  // Effect: Detect structure changes and clear cache when nodes are added/removed
+  useEffect(() => {
+    const structureChanged = currentObjectIds !== prevObjectIdsRef.current && prevObjectIdsRef.current !== '';
+
+    if (structureChanged) {
+      // Clear cache when structure changes (nodes added/removed)
+      GLOBAL_POSITION_CACHE.clear();
+      HAS_INITIAL_LAYOUT_RUN = false;
+    }
+    prevObjectIdsRef.current = currentObjectIds;
+  }, [currentObjectIds]);
+
+  // Build nodes with cached positions if they exist, otherwise use defaults
+  const nodesWithCachedPositions: Node[] = useMemo(() => {
+    return filteredObjects.map((obj) => {
+      const cached = GLOBAL_POSITION_CACHE.get(obj.apiName);
+      return {
+        id: obj.apiName,
+        type: 'objectCard',
+        position: cached ? { x: cached.x, y: cached.y } : { x: 0, y: 0 },
+        zIndex: cached?.zIndex || 10,
+        data: {
+          ...obj,
+          isActive: obj.apiName === activeObjectName,
+          isInactive: activeObjectName && obj.apiName !== activeObjectName,
+        },
+      };
+    });
+  }, [filteredObjects, activeObjectName]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(nodesWithCachedPositions);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
+  // Effect: Sync state when data or active selection changes
   useEffect(() => {
-    setNodes(initialNodes);
+    setNodes(nodesWithCachedPositions);
     setEdges(initialEdges);
-  }, [initialNodes, initialEdges, setNodes, setEdges]);
+  }, [nodesWithCachedPositions, initialEdges, setNodes, setEdges]);
 
   const onLayout = useCallback(() => {
     const layouted = getLayoutedElements(nodes, edges, 'LR');
-    setNodes([...layouted.nodes]);
-    setEdges([...layouted.edges]);
+
+    // Store ALL positions in global cache
+    layouted.nodes.forEach(node => {
+      GLOBAL_POSITION_CACHE.set(node.id, {
+        x: node.position.x,
+        y: node.position.y,
+        zIndex: node.zIndex || 10,
+      });
+    });
+
+    setNodes(layouted.nodes);
+    setEdges(layouted.edges);
+
+    HAS_INITIAL_LAYOUT_RUN = true;
+
     window.requestAnimationFrame(() => {
       fitView({ padding: 0.15 });
     });
   }, [nodes, edges, setNodes, setEdges, fitView]);
 
+  // Effect: Run layout ONCE on initial mount if no positions cached
   useEffect(() => {
-    const timer = setTimeout(onLayout, 100);
-    return () => clearTimeout(timer);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (filters.autoLayout) {
-      const timer = setTimeout(onLayout, 150);
+    if (!HAS_INITIAL_LAYOUT_RUN && GLOBAL_POSITION_CACHE.size === 0) {
+      const timer = setTimeout(onLayout, 100);
       return () => clearTimeout(timer);
     }
-  }, [filteredObjects.length, filteredRelationships.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onLayout]);
 
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
@@ -149,14 +197,24 @@ function ERDCanvasInner({ data }: ERDCanvasProps) {
         onEdgesChange={onEdgesChange}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView
         minZoom={0.2}
         maxZoom={2}
         defaultEdgeOptions={{ type: 'relationship' }}
         proOptions={{ hideAttribution: true }}
       >
-        <Panel position="top-left" style={{ margin: 'var(--mv-spacing-sm)' }}>
+        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}>
           <div className="erd-zoom-bar" ref={filterRef}>
+            <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <line x1="6" y1="12.5" x2="14" y2="12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <circle cx="3" cy="3.5" r="1.5" fill="currentColor"/>
+                <circle cx="3" cy="8" r="1.5" fill="currentColor"/>
+                <circle cx="3" cy="12.5" r="1.5" fill="currentColor"/>
+              </svg>
+            </button>
+            <span className="erd-zoom-bar__divider" />
             <button className="erd-zoom-bar__btn" onClick={() => zoomOut()} aria-label="Zoom out">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
@@ -173,17 +231,6 @@ function ERDCanvasInner({ data }: ERDCanvasProps) {
                 <line x1="7" y1="4.5" x2="7" y2="9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
               </svg>
             </button>
-            <span className="erd-zoom-bar__divider" />
-            <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="6" y1="12.5" x2="14" y2="12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <circle cx="3" cy="3.5" r="1.5" fill="currentColor"/>
-                <circle cx="3" cy="8" r="1.5" fill="currentColor"/>
-                <circle cx="3" cy="12.5" r="1.5" fill="currentColor"/>
-              </svg>
-            </button>
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
@@ -193,8 +240,8 @@ function ERDCanvasInner({ data }: ERDCanvasProps) {
   );
 }
 
-export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data }) => (
+export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName }) => (
   <ReactFlowProvider>
-    <ERDCanvasInner data={data} />
+    <ERDCanvasInner data={data} activeObjectName={activeObjectName} />
   </ReactFlowProvider>
 );

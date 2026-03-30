@@ -52,6 +52,10 @@ export interface ObjectNode {
   nameFieldType: 'Text' | 'AutoNumber';
   /** Custom + relationship fields parsed from XML */
   fields: SchemaField[];
+  /** Whether this node corresponds to the currently active file */
+  isActive?: boolean;
+  /** Whether this node should be dimmed (spotlight effect) */
+  isInactive?: boolean;
 }
 
 /**

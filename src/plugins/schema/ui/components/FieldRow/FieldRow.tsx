@@ -6,11 +6,10 @@ import './FieldRow.css';
 
 interface FieldRowProps {
   field: Pick<SchemaField, 'apiName' | 'label' | 'dataType' | 'isRelationship' | 'description' | 'helpText'>;
-  isNameField?: boolean;
   objectApiName?: string;
 }
 
-export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectApiName }) => {
+export const FieldRow: React.FC<FieldRowProps> = ({ field, objectApiName }) => {
   const [showTooltip, setShowTooltip] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const rowRef = useRef<HTMLDivElement>(null);
@@ -56,8 +55,6 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
         <span className={`field-row__api-name ${field.isRelationship ? 'field-row__api-name--relationship' : ''}`}>
           {field.apiName}
         </span>
-        {isNameField && <span className="field-row__icon">🔑</span>}
-        {field.isRelationship && <span className="field-row__icon--rel">🔗</span>}
       </div>
       <span className="field-row__type">{field.dataType}</span>
 

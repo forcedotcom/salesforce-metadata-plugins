@@ -39,11 +39,6 @@
   color: var(--mv-interactive-primary); /* Makes relationships stand out natively */
 }
 
-.field-row__icon,
-.field-row__icon--rel {
-  font-size: var(--mv-font-size-xs);
-}
-
 .field-row__type {
   color: var(--mv-text-secondary);
   font-family: var(--mv-font-family-mono);

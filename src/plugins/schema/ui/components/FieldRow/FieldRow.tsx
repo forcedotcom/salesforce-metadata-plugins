@@ -1,14 +1,16 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
 import './FieldRow.css';
 
 interface FieldRowProps {
   field: Pick<SchemaField, 'apiName' | 'label' | 'dataType' | 'isRelationship' | 'description' | 'helpText'>;
   isNameField?: boolean;
+  objectApiName?: string;
 }
 
-export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField }) => {
+export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectApiName }) => {
   const [showTooltip, setShowTooltip] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const rowRef = useRef<HTMLDivElement>(null);
@@ -30,6 +32,9 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField }) => {
     showTooltip ? 'field-row--hovered' : '',
   ].filter(Boolean).join(' ');
 
+  // Generate unique handle ID for relationship fields
+  const handleId = field.isRelationship ? `${field.apiName}` : undefined;
+
   return (
     <div
       ref={rowRef}
@@ -37,6 +42,16 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField }) => {
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
     >
+      {/* Add source handle for relationship fields */}
+      {field.isRelationship && handleId && (
+        <Handle
+          type="source"
+          position={Position.Right}
+          id={handleId}
+          className="field-row__handle"
+        />
+      )}
+
       <div className="field-row__name">
         <span className={`field-row__api-name ${field.isRelationship ? 'field-row__api-name--relationship' : ''}`}>
           {field.apiName}

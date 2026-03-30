@@ -1,9 +1,9 @@
 .legend-panel {
   position: absolute;
-  top: 100%;
-  left: 75%;
-  margin-top: var(--mv-spacing-xs);
-  width: 175px;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: var(--mv-spacing-xs);
+  width: 200px;
   background: var(--mv-panel-bg);
   border: 1px solid var(--mv-panel-border);
   border-radius: var(--mv-radius-lg);
@@ -55,6 +55,11 @@
 
 .legend-panel__swatch--custom {
   background: var(--mv-accent-data);
+}
+
+.legend-panel__swatch--active {
+  background: transparent;
+  border: 2px solid var(--mv-interactive-primary);
 }
 
 .legend-panel__line--lookup {

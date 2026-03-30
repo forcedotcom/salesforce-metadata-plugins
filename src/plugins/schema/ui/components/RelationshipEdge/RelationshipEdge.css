@@ -20,3 +20,8 @@
   border: 1px solid var(--mv-edge-neutral);
   color: var(--mv-node-fg-secondary);
 }
+
+/* Ensure connection dots render on top */
+.react-flow__edge circle {
+  paint-order: stroke fill;
+}

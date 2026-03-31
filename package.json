@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/metadata-plugins",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Visualizer implementations for Salesforce metadata",
   "type": "module",
   "main": "./dist/index.js",
@@ -60,7 +60,7 @@
     "@commitlint/config-conventional": "^19.6.0",
     "@dagrejs/dagre": "^2.0.4",
     "@eslint/js": "^9.15.0",
-    "@salesforce/metadata-core-sdk": "file:../salesforce-metadata-visualizer/packages/core-sdk",
+    "@salesforce/metadata-core-sdk": "^1.0.0",
     "@salesforce/salesforcedx-vscode-test-tools": "^1.2.5",
     "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "@types/chai": "^4.3.11",

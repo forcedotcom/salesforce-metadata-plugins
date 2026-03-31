@@ -33,7 +33,7 @@ export const LegendPanel: React.FC = () => (
         <span className="legend-panel__icon">
           <span className="legend-panel__line--master-detail" />
         </span>
-        Master-Detail
+        Master Detail
       </div>
     </div>
   </div>

@@ -134,12 +134,14 @@ jobs:
       - name: Build core-sdk first
         working-directory: salesforce-metadata-visualizer
         run: |
+          rm -rf package-lock.json node_modules
           npm install --legacy-peer-deps
           npm run build:core-sdk
 
       - name: Install and build plugins
         working-directory: salesforce-metadata-plugins
         run: |
+          rm -rf package-lock.json node_modules
           npm install --legacy-peer-deps
           npm run build
 
@@ -181,8 +183,8 @@ jobs:
 
       - name: Build full extension
         run: |
-          cd salesforce-metadata-plugins && npm install --legacy-peer-deps
-          cd ../salesforce-metadata-visualizer && npm install --legacy-peer-deps
+          cd salesforce-metadata-plugins && rm -rf package-lock.json node_modules && npm install --legacy-peer-deps
+          cd ../salesforce-metadata-visualizer && rm -rf package-lock.json node_modules && npm install --legacy-peer-deps
           npm run build:core-sdk
           cd ../salesforce-metadata-plugins && npm run build
           cd ../salesforce-metadata-visualizer

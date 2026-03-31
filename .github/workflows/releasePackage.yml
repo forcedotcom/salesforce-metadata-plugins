@@ -228,8 +228,7 @@ jobs:
           TAG_NAME="v${{ needs.detect.outputs.version }}"
           gh release create $TAG_NAME \
             --title "Release $TAG_NAME" \
-            --notes-file CHANGELOG.md \
-            --exclude-tag-source
+            --notes-file CHANGELOG.md
         env:
           GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 

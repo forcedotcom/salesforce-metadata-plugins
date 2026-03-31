@@ -84,13 +84,13 @@ npm run vs:sync-plugin # Sync plugin builds to extension
 
 ### Phased Rollout (aligned with visualizer repo)
 
-- **Phase A (Now):** GitHub Releases only. `file:` deps for builds. npm-publish steps exist but are skipped.
-- **Phase B (Future):** npm publishing enabled. `prepare-release.js` swaps `file:` devDep to npm version.
+- **Phase A:** GitHub Releases only. `file:` deps for builds. npm-publish steps exist but are skipped.
+- **Phase B (Now):** npm publishing enabled (`NPM_PUBLISHING_ENABLED=true`). `prepare-release.js` swaps `file:` devDep to npm version on release branches.
 - **Phase D (Future):** Remove `file:` deps entirely.
 
 ### Release Scripts
 
-- `scripts/prepare-release.js` — Bump version, update peerDependency range. Phase A: no `file:` swapping. Phase B: adds `file:` -> npm swap for devDep.
+- `scripts/prepare-release.js` — Bump version, update peerDependency range, swap `file:` devDep to npm version on release branches.
 
 ### Cross-Repo Coordination (Phase A — active now)
 

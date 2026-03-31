@@ -70,6 +70,14 @@ function main() {
     pkg.peerDependencies['@salesforce/metadata-core-sdk'] = `^${args.coreSdkVersion}`;
   }
 
+  // Swap file: devDep to match peerDep range for npm publishing
+  if (pkg.devDependencies?.['@salesforce/metadata-core-sdk']?.startsWith('file:')) {
+    const peerVersion = pkg.peerDependencies?.['@salesforce/metadata-core-sdk'];
+    if (peerVersion) {
+      pkg.devDependencies['@salesforce/metadata-core-sdk'] = peerVersion;
+    }
+  }
+
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 
   const manifest = {

@@ -255,6 +255,7 @@ jobs:
   notify-upstream:
     name: Notify Upstream
     needs: [detect, tag-and-release]
+    if: false  # Temporarily disabled — triggers updates on visualizer repo main
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

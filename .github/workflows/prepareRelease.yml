@@ -130,6 +130,8 @@ jobs:
           skip-tag: true
           skip-on-empty: false
           skip-version-file: true
+          skip-commit: 'true'
+          git-push: 'false'
 
       # -----------------------------------------------------------------------
       # Create release branch and PR

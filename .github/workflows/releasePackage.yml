@@ -228,8 +228,7 @@ jobs:
           TAG_NAME="v${{ needs.detect.outputs.version }}"
           gh release create $TAG_NAME \
             --title "Release $TAG_NAME" \
-            --notes-file CHANGELOG.md \
-            --exclude-tag-source
+            --notes-file CHANGELOG.md
         env:
           GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
@@ -256,6 +255,7 @@ jobs:
   notify-upstream:
     name: Notify Upstream
     needs: [detect, tag-and-release]
+    if: false  # Temporarily disabled — triggers updates on visualizer repo main
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -50,7 +50,11 @@
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
-    "url": "https://github.com/forcedotcom/salesforce-metadata-plugins"
+    "url": "https://github.com/forcedotcom/salesforce-metadata-visualizer-support"
+  },
+  "homepage": "https://github.com/forcedotcom/salesforce-metadata-visualizer-support#readme",
+  "bugs": {
+    "url": "https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues"
   },
   "peerDependencies": {
     "@salesforce/metadata-core-sdk": "^1.0.0"

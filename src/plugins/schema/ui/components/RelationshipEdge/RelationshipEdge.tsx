@@ -34,7 +34,7 @@ export const RelationshipEdge: React.FC<EdgeProps> = ({
     borderRadius: 16,
   });
 
-  const edgeColor = isMasterDetail ? 'var(--mv-edge-active)' : 'var(--mv-edge-neutral)';
+  const edgeColor = 'var(--mv-edge-neutral)';
 
   // Dot colors based on object type
   const sourceDotColor = relData?.sourceType === 'standard' ? 'var(--mv-accent-logic)' : 'var(--mv-accent-data)';

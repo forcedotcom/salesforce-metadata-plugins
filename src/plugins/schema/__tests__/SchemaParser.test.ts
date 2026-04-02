@@ -251,19 +251,71 @@ describe('SchemaParser', () => {
           success: true,
           data: [],
         });
-      // Mock readFile to fail when reading object metadata
       mockFileSystem.readFile.mockResolvedValue({
         success: false,
         error: { message: 'Failed to read file' },
       });
 
-      // Parser should continue and return empty objects rather than throwing
       const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
 
       expect(result.objects).toHaveLength(0);
-      // Check that sendException was called on the child telemetry
       const childTelemetry = (mockContext.telemetry.createChild as jest.Mock).mock.results[0].value;
       expect(childTelemetry.sendException).toHaveBeenCalled();
+    });
+
+    it('should skip object when .object-meta.xml is empty', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '' });
+
+      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      expect(result.objects).toHaveLength(0);
+    });
+
+    it('should skip object when .object-meta.xml has invalid XML content', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '/' });
+
+      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      expect(result.objects).toHaveLength(0);
+    });
+
+    it('should show consistent results for empty and invalid .object-meta.xml', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      const setupMocks = (objectFileData: string) => {
+        mockFileSystem.findFiles
+          .mockResolvedValueOnce({ success: true, data: [filePath] })
+          .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+        mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: objectFileData });
+      };
+
+      setupMocks('');
+      const emptyResult = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      jest.clearAllMocks();
+      parser.setPlatformContext(mockContext);
+
+      setupMocks('/');
+      const invalidResult = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      expect(emptyResult.objects).toHaveLength(0);
+      expect(invalidResult.objects).toHaveLength(0);
     });
 
     it('should continue parsing when individual object read fails with ENOENT', async () => {

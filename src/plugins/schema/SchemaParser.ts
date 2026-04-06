@@ -105,6 +105,10 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
             }
           );
 
+          const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
+          logger.info(`Trigger object: ${triggerObjectName}`);
+          span.setAttribute('triggerObject', triggerObjectName);
+
           const allObjects: ObjectNode[] = [];
           const allRelationships: RelationshipEdge[] = [];
           let parseFailures = 0;
@@ -122,12 +126,11 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
                 objectName: disc.objectName,
                 hasObjectMeta: String(!!disc.objectMetaPath),
               });
+              if (disc.objectName === triggerObjectName) {
+                throw error;
+              }
             }
           }
-
-          const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
-          logger.info(`Trigger object: ${triggerObjectName}`);
-          span.setAttribute('triggerObject', triggerObjectName);
 
           const relatedNames = this.findRelatedObjects(
             triggerObjectName,

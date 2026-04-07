@@ -8,42 +8,14 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { FlowNodeData } from '../../../types/FlowMetadata';
+import { NODE_TYPE_CONFIG } from './FlowNodeConfig.js';
 import './FlowNode.css';
 
-/**
- * Color mapping for different flow node types (matching flow-lens)
- * Pink: #F9548A - Data operations (Record CRUD)
- * Orange: #DD7A00 - Logic and control (Assignment, Decision, Loop)
- * Navy: #344568 - Code execution (Actions, Subflows, Orchestration)
- * Blue: #1B96FF - User interaction (Screens)
- */
-const NODE_COLORS: Record<string, string> = {
-  FlowStart: '#10b981',
-  Assignment: '#DD7A00',
-  Decision: '#DD7A00',
-  Loop: '#DD7A00',
-  RecordLookup: '#F9548A',
-  RecordCreate: '#F9548A',
-  RecordUpdate: '#F9548A',
-  RecordDelete: '#F9548A',
-  RecordRollback: '#F9548A',
-  ActionCall: '#344568',
-  ApexPluginCall: '#344568',
-  Subflow: '#344568',
-  OrchestratedStage: '#344568',
-  CustomError: '#344568',
-  Screen: '#1B96FF',
-  CollectionProcessor: '#6b7280',
-  Transform: '#6b7280',
-  Wait: '#6b7280',
-  Step: '#6b7280',
-  End: '#6b7280',
-};
-
 export function FlowNode({ data, selected }: NodeProps<FlowNodeData>) {
-  const backgroundColor = NODE_COLORS[data.type] || '#6b7280';
+  const config = NODE_TYPE_CONFIG[data.type];
   const isEnd = data.type === 'End';
   const isStart = data.type === 'FlowStart';
+  const isDiamond = config?.shape === 'diamond';
 
   // Node types that can have fault connectors
   const canHaveFault = [
@@ -68,24 +40,31 @@ export function FlowNode({ data, selected }: NodeProps<FlowNodeData>) {
     );
   }
 
+  // Get icon component
+  const IconComponent = config?.icon;
+  const color = config?.color || '#6b7280';
+
   return (
-    <div
-      className={`flow-node flow-node-collapsed ${selected ? 'flow-node-selected' : ''}`}
-      style={{ borderColor: backgroundColor }}
-    >
+    <div className={`flow-node flow-node-collapsed ${selected ? 'flow-node-selected' : ''}`}>
       <Handle type="target" position={Position.Top} className="flow-node-handle" />
 
-      <div className="flow-node-header" style={{ backgroundColor }}>
-        <span className="flow-node-icon">{data.icon}</span>
-        <span className="flow-node-type">{data.type}</span>
+      <div className="flow-node-body">
+        {/* Icon container - square, circle, or diamond */}
+        <div
+          className={`flow-node-icon-container ${isDiamond ? 'flow-node-icon-diamond' : config?.shape === 'circle' ? 'flow-node-icon-circle' : 'flow-node-icon-square'}`}
+          style={{ backgroundColor: color }}
+        >
+          {IconComponent && <IconComponent />}
+        </div>
+
+        {/* Node label */}
+        <div className="flow-node-label-container">
+          <div className="flow-node-label">{data.label}</div>
+          <div className="flow-node-type-label">{data.type}</div>
+        </div>
       </div>
 
-      <div className="flow-node-content">
-        <div className="flow-node-label">{data.label}</div>
-      </div>
-
-      {!isEnd && !isStart && <Handle type="source" position={Position.Bottom} className="flow-node-handle" />}
-      {isStart && <Handle type="source" position={Position.Bottom} className="flow-node-handle" />}
+      {!isEnd && <Handle type="source" position={Position.Bottom} className="flow-node-handle" />}
 
       {/* Fault connector handle on the right side for nodes that support it */}
       {canHaveFault && (

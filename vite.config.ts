@@ -6,6 +6,7 @@
  **/
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import svgr from 'vite-plugin-svgr';
 import path from 'path';
 import { PLUGINS_DIST_DIR, PLUGINS_DIR, REACT_UI_DIR_NAME } from '@salesforce/metadata-core-sdk';
 
@@ -90,7 +91,20 @@ export default defineConfig(({ mode: _mode }) => {
   return {
     root: absoluteUiDir, // UI directory is the root for this build
     base: './', // Critical: Relative paths for webview/ui
-    plugins: [react(), injectPlatformStyles()],
+    plugins: [
+      svgr({
+        // Enable importing SVGs as React components with ?react suffix
+        svgrOptions: {
+          exportType: 'default',
+          ref: true,
+          svgo: false,
+          titleProp: true,
+        },
+        include: '**/*.svg?react',
+      }),
+      react(),
+      injectPlatformStyles(),
+    ],
     resolve: {
       alias: {
         // No aliases needed - HtmlVizGenerator is imported via package exports

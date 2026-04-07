@@ -1,14 +1,15 @@
 .flow-node {
   background-color: var(--vscode-editor-background, #1e1e1e);
-  border: 2px solid;
+  border: 2px solid var(--vscode-panel-border, #3c3c3c);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
+  padding: 12px;
 }
 
 .flow-node-collapsed {
-  min-width: 160px;
-  max-width: 200px;
+  min-width: 180px;
+  max-width: 220px;
 }
 
 .flow-node:hover {
@@ -33,39 +34,79 @@
   border-color: var(--vscode-editor-background, #1e1e1e);
 }
 
-.flow-node-header {
-  padding: 8px 12px;
-  border-top-left-radius: 6px;
-  border-top-right-radius: 6px;
+/* Node body layout */
+.flow-node-body {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: white;
-  font-weight: 600;
-  font-size: 13px;
+  gap: 12px;
 }
 
-.flow-node-icon {
-  font-size: 16px;
+/* Icon containers */
+.flow-node-icon-container {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-.flow-node-type {
+.flow-node-icon-container svg {
+  width: 28px;
+  height: 28px;
+}
+
+.flow-node-icon-square {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+}
+
+.flow-node-icon-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.flow-node-icon-diamond {
+  width: 48px;
+  height: 48px;
+  transform: rotate(45deg);
+  border-radius: 4px;
+  position: relative;
+}
+
+.flow-node-icon-diamond svg {
+  transform: rotate(-45deg);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-left: -14px;
+  margin-top: -14px;
+}
+
+/* Label container */
+.flow-node-label-container {
   flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flow-node-content {
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .flow-node-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--vscode-editor-foreground, #d4d4d4);
   word-wrap: break-word;
   line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flow-node-type-label {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #999999);
+  font-weight: 500;
 }
 
 .flow-node-details {

@@ -38,55 +38,6 @@ import {
 } from '../types/FlowMetadata.js';
 
 /**
- * Icon mapping for different flow node types
- */
-const NODE_ICONS: Record<string, string> = {
-  FlowStart: '▶️',
-  Assignment: '📝',
-  Decision: '🔹',
-  RecordLookup: '🔍',
-  RecordCreate: '➕',
-  RecordUpdate: '✏️',
-  RecordDelete: '🗑️',
-  ActionCall: '⚡',
-  Screen: '💻',
-  Subflow: '🔀',
-  Loop: '🔄',
-  Wait: '⏳',
-  End: '⏹️',
-};
-
-/**
- * Color mapping for different flow node types (matching flow-lens)
- * Pink: #F9548A - Data operations (Record CRUD)
- * Orange: #DD7A00 - Logic and control (Assignment, Decision, Loop)
- * Navy: #344568 - Code execution (Actions, Subflows, Orchestration)
- * Blue: #1B96FF - User interaction (Screens)
- */
-const NODE_COLORS: Record<string, string> = {
-  FlowStart: '#10b981', // green (start indicator)
-  Assignment: '#DD7A00', // orange
-  Decision: '#DD7A00', // orange
-  Loop: '#DD7A00', // orange
-  RecordLookup: '#F9548A', // pink
-  RecordCreate: '#F9548A', // pink
-  RecordUpdate: '#F9548A', // pink
-  RecordDelete: '#F9548A', // pink
-  RecordRollback: '#F9548A', // pink
-  ActionCall: '#344568', // navy
-  ApexPluginCall: '#344568', // navy
-  Subflow: '#344568', // navy
-  OrchestratedStage: '#344568', // navy
-  CustomError: '#344568', // navy
-  Screen: '#1B96FF', // blue
-  CollectionProcessor: '#6b7280', // gray (none)
-  Transform: '#6b7280', // gray (none)
-  Wait: '#6b7280', // gray (none)
-  Step: '#6b7280', // gray (none)
-  End: '#6b7280', // gray
-};
-
-/**
  * Service to convert Flow metadata to React Flow format
  */
 export class FlowDiagramService {
@@ -149,7 +100,6 @@ export class FlowDiagramService {
    */
   private convertToReactFlowNode(node: FlowNode, name: string): ReactFlowNode {
     const nodeType = this.getNodeType(node);
-    const icon = NODE_ICONS[nodeType] || '';
     const details = this.extractNodeDetails(node);
 
     const data: FlowNodeData = {
@@ -158,7 +108,6 @@ export class FlowDiagramService {
       elementSubtype: node.elementSubtype,
       description: node.description ? this.decodeHtmlEntities(node.description) : undefined,
       details,
-      icon,
     };
 
     return {
@@ -187,7 +136,7 @@ export class FlowDiagramService {
       label: edgeLabel,
       // Use smoothstep for fault paths to allow side positioning
       type: 'smoothstep',
-      animated: isFault,
+      animated: false,
       // Fault paths exit from the right side, normal paths from bottom
       sourceHandle: isFault ? 'fault' : undefined,
       markerEnd: {

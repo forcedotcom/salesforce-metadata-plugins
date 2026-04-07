@@ -442,6 +442,75 @@ describe('SchemaParser', () => {
       expect(result.field.dataType).toBe('Number(18,2)');
     });
 
+    it('should format Currency fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Price__c',
+        type: 'Currency',
+        precision: '16',
+        scale: '2',
+        label: 'Price',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Currency(16,2)');
+    });
+
+    it('should format Percent fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Rate__c',
+        type: 'Percent',
+        precision: '5',
+        scale: '2',
+        label: 'Rate',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Percent(5,2)');
+    });
+
+    it('should default scale to 0 for numeric types when scale is missing', () => {
+      const fieldXml = {
+        fullName: 'Count__c',
+        type: 'Number',
+        precision: '18',
+        label: 'Count',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Number(18,0)');
+    });
+
+    it('should wrap formula fields with Formula()', () => {
+      const fieldXml = {
+        fullName: 'Avg_Price__c',
+        type: 'Currency',
+        precision: '16',
+        scale: '2',
+        label: 'Average Price',
+        formula: 'Total__c / Count__c',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'PurchaseOrder__c');
+
+      expect(result.field.dataType).toBe('Formula(Currency(16,2))');
+    });
+
+    it('should wrap formula fields without precision as Formula(Type)', () => {
+      const fieldXml = {
+        fullName: 'Is_Overdue__c',
+        type: 'Checkbox',
+        label: 'Is Overdue',
+        formula: 'Due_Date__c < TODAY()',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Task__c');
+
+      expect(result.field.dataType).toBe('Formula(Checkbox)');
+    });
+
     it('should leave plain type name when no length/precision', () => {
       const fieldXml = {
         fullName: 'IsActive__c',

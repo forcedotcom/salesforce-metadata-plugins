@@ -538,18 +538,24 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     const isRelationship = rawType === 'Lookup' || rawType === 'MasterDetail';
     const referenceTo: string | undefined = fieldXml.referenceTo;
 
+    const isFormula = !!fieldXml.formula;
+
     // Build display type string
     let dataType = rawType;
     if (rawType === 'Text' && fieldXml.length) {
       dataType = `Text(${fieldXml.length})`;
     } else if (rawType === 'Html' && fieldXml.length) {
       dataType = `Html(${fieldXml.length})`;
-    } else if (rawType === 'Number') {
-      const p = fieldXml.precision || '';
-      const s = fieldXml.scale || '';
-      if (p || s) {
-        dataType = `Number(${p},${s})`;
+    } else if (rawType === 'Number' || rawType === 'Currency' || rawType === 'Percent') {
+      const p = fieldXml.precision;
+      const s = fieldXml.scale;
+      if (p !== null && p !== undefined) {
+        dataType = `${rawType}(${p},${s !== null && s !== undefined ? s : 0})`;
       }
+    }
+
+    if (isFormula) {
+      dataType = `Formula(${dataType})`;
     }
 
     const field: SchemaField = {

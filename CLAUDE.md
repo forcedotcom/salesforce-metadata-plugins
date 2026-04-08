@@ -9,14 +9,17 @@ Visualization plugin implementations for the Salesforce Metadata Visualizer. Eac
 ```
 src/
   plugins/
-    flexipage/    # FlexiPage (Lightning Page) visualizer
-    flow/         # Flow visualizer (Mermaid diagrams)
-    object/       # Custom Object visualizer (Mermaid diagrams)
-    permissionset/ # Permission Set visualizer
-  shared/         # Shared utilities (UEM transformer)
+    flexipage/    # FlexiPage (Lightning Page) visualizer — UEM-based
+    schema/       # Schema (Object/ERD) visualizer — React Flow-based
+  shared/
+    uem/
+      types/      # UemMetadata, UEMFragment, Block, Region, Field
+      transformer/ # ITransformer, TransformerRegistry, UemBasedVisualizer base class
+    utils/        # uemTreeUtils, vizDependentPathsHelper
   __tests__/      # Architecture tests, index tests
-  __mocks__/      # vscode mock for tests
+  __mocks__/      # vscode mock, rawAsset mock for tests
   index.ts        # Entry point: getAllVisualizers(), re-exports
+packages/         # Pre-built platform-specific packages (visualizer, expert, previewer dist/)
 ```
 
 ## Plugin Contract
@@ -30,13 +33,44 @@ Each plugin implements `IVisualizationPlugin` from `@salesforce/metadata-core-sd
 
 Plugin ID (in `MetadataPluginInfo.id`) must match the folder name under `src/plugins/`.
 
+## UEM (Universal Element Model)
+
+Shared abstraction for metadata-to-visualization transformation (`src/shared/uem/`):
+
+- **UemMetadata** — Output type: `{ filePath, name, fragment: UEMFragment, metadata: TransformMetadata }`
+- **UEMFragment** — Tree: root `Block` with children of `Block | Region | Field`, plus `DataProvider[]`
+- **ITransformer\<TSource\>** — Interface: `transform(source, filePath)` returns `{ fragment, metadata }`
+- **TransformerRegistry** — Singleton mapping file patterns to transformers. Pattern matching: `*.ext` (wildcard) or `.ext` (suffix)
+- **UemBasedVisualizer** — Abstract base class implementing `IVisualizationPlugin<UemMetadata>`. Subclasses provide `transformer` and `parser`. Handles auto-registration, standard `canHandle()`, `initialize()`, `dispose()`
+
+**Adding a UEM plugin:** Extend `UemBasedVisualizer`, implement `ITransformer`, create a parser. See `flexipage/` as reference.
+
+## Current Plugins
+
+### flexipage (UEM-based)
+
+- `FlexipageVisualizer` extends `UemBasedVisualizer`
+- `FlexipageToUemTransformer` converts flexipage XML → UEM tree
+- `FlexipageTransformerUtils` — helper functions for transformation
+- File pattern: `.flexipage-meta.xml`
+- UI: React entry point (`ui/main.tsx`)
+
+### schema (standalone — not UEM-based)
+
+- `SchemaVisualizer` implements `IVisualizationPlugin<SchemaERDData>` directly
+- `SchemaParser` discovers all `.object-meta.xml` and `.field-meta.xml` files in project
+- Builds ERD graph with relationships (Master-Detail solid, Lookup dashed, crow's foot notation)
+- UI: Full React app with `@xyflow/react` + `@dagrejs/dagre` auto-layout
+  - Components: `ERDCanvas`, `ObjectCard`, `FieldRow`, `FilterPanel`, `LegendPanel`, `RelationshipEdge`
+  - `layout.ts` — dagre graph layout algorithm
+
 ## Entry Point
 
 `getAllVisualizers(config?: PluginConfig)` in `src/index.ts`:
 
 - Returns all plugin instances by default
 - Accepts optional `PluginConfig` with `pluginSettings` for feature flags
-- Filters out plugins where `pluginSettings['<pluginId>.enabled'] === false`
+- Filters out plugins where `pluginSettings['<pluginId>'] === false`
 - New plugins added to the array are automatically filterable (no manual mapping)
 
 ## Constraints
@@ -48,11 +82,36 @@ Plugin ID (in `MetadataPluginInfo.id`) must match the folder name under `src/plu
 ## Build & Test
 
 ```bash
-npm run build          # TypeScript compile + React UI builds (Vite)
-npm test               # Jest tests
+npm run build          # TypeScript compile + Vite React UI builds (two-phase)
+npm test               # Jest tests with coverage
+npm run typecheck      # TypeScript type check (--noEmit)
+npm run lint           # ESLint on src/
+npm run format:check   # Prettier format check
+npm run watch          # TypeScript watch mode
+npm run watch:react    # React UI watch mode (scripts/watch-react-apps.js)
+npm run bundle-size    # Analyze bundle sizes
+
+# Plugin-specific tests
+npm run test:flexipage
+
+# VS Code platform integration
 npm run vs:dev         # Dev mode with watch
+npm run vs:sync        # Sync builds to extension
 npm run vs:sync-plugin # Sync plugin builds to extension
+npm run vs:e2e         # Run E2E tests
 ```
+
+Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
+
+## Key Dependencies
+
+- **@salesforce/metadata-core-sdk** — peerDependency (contracts, types, XML parser)
+- **@xyflow/react** ^12.10.1 — React Flow for schema ERD visualization
+- **@dagrejs/dagre** ^2.0.4 — Graph layout algorithm for ERD auto-positioning
+- **react** ^18.2.0 / **react-dom** ^18.2.0 — UI framework for plugin webviews
+- **vite** ^5.0.0 + **@vitejs/plugin-react** — React UI build tooling
+
+All above except core-sdk are devDependencies (bundled into dist at build time).
 
 ## Testing
 
@@ -84,28 +143,30 @@ npm run vs:sync-plugin # Sync plugin builds to extension
 
 ### Phased Rollout (aligned with visualizer repo)
 
-- **Phase A:** GitHub Releases only. `file:` deps for builds. npm-publish steps exist but are skipped.
-- **Phase B (Now):** npm publishing enabled (`NPM_PUBLISHING_ENABLED=true`). `prepare-release.js` swaps `file:` devDep to npm version on release branches.
-- **Phase D (Future):** Remove `file:` deps entirely.
+- **Phase A:** GitHub Releases only.
+- **Phase B:** npm publishing enabled (`NPM_PUBLISHING_ENABLED=true`).
+- **Phase D (Now):** All `file:` deps removed. All packages reference npm registry versions.
 
 ### Release Scripts
 
-- `scripts/prepare-release.js` — Bump version, update peerDependency range, swap `file:` devDep to npm version on release branches.
+- `scripts/prepare-release.js` — Bump version, update peerDependency range.
 
-### Cross-Repo Coordination (Phase A — active now)
+### Cross-Repo Coordination
 
-- When `core-sdk` is released in the visualizer repo, a `repository_dispatch` event auto-creates a PR here updating the `peerDependency` version on `@salesforce/metadata-core-sdk`
-- When this repo releases, `notify-upstream` sends `repository_dispatch` to visualizer repo to auto-create PRs for framework (if major) and vscode-ext (always)
-- PRs are labeled `upstream-update` and require manual review before merge/release
-- Coordination works with `file:` deps — only updates version metadata
+- When `core-sdk` is released in the visualizer repo, a `repository_dispatch` event auto-creates a PR here updating the `peerDependency` version on `@salesforce/metadata-core-sdk` (currently disabled)
+- When this repo releases, `notify-upstream` sends `repository_dispatch` to visualizer repo (currently disabled)
 - Uses `IDEE_GH_TOKEN` for `repository_dispatch` (already has `repo` scope)
 
 ### peerDependency Management
 
 - `@salesforce/metadata-core-sdk` is a `peerDependency` with caret range (e.g., `^1.0.0`)
-- The `file:` reference in `devDependencies` is for local dev only and is swapped to npm version on release branches (Phase B)
+
+### CI Dependencies
+
+- `@salesforce/metadata-core-sdk` is installed from npm in CI — no cross-repo checkout needed for lint, typecheck, or unit tests
+- The visualizer repo is only checked out for integration tests (`integrationTest.yml`) which build the full VSIX
 
 ### Key Workflows
 
 - `prepareRelease.yml` — Creates release branch from `main` (supports both `workflow_dispatch` and `repository_dispatch` triggers)
-- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, tag, GitHub Release, npm publish (Phase B), notify upstream (Phase A)
+- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, tag, GitHub Release, npm publish

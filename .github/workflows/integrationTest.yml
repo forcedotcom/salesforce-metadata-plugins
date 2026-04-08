@@ -4,10 +4,13 @@
 # Builds the full VSIX to ensure plugins don't break the extension.
 # This workflow is designed to be called by other workflows.
 #
-# Build Order (due to file: dependencies):
-#   1. Install plugins deps first
-#   2. Install visualizer deps & build core-sdk (plugins dependency)
-#   3. Build plugins
+# This is the only plugins workflow that checks out the visualizer repo,
+# because it needs to build the full extension and package it as VSIX.
+#
+# Build Order:
+#   1. Install dependencies for both repos
+#   2. Build core-sdk (visualizer workspace package)
+#   3. Build plugins (depends on core-sdk)
 #   4. Build full visualizer extension and package VSIX
 # =============================================================================
 
@@ -21,7 +24,7 @@ jobs:
     name: VSIX Integration Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    
+
     steps:
       # -----------------------------------------------------------------------
       # Checkout repositories
@@ -30,14 +33,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: salesforce-metadata-plugins
-      
+
       - name: Checkout visualizer repository
         uses: actions/checkout@v4
         with:
           repository: forcedotcom/salesforce-metadata-visualizer
           path: salesforce-metadata-visualizer
           token: ${{ secrets.IDEE_GH_TOKEN }}
-      
+
       # -----------------------------------------------------------------------
       # Setup Node.js
       # -----------------------------------------------------------------------
@@ -45,52 +48,47 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-      
+
       # -----------------------------------------------------------------------
       # Install dependencies and build
       # -----------------------------------------------------------------------
       - name: Install plugins dependencies
         working-directory: salesforce-metadata-plugins
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
+        run: npm ci
 
       - name: Install visualizer dependencies
         working-directory: salesforce-metadata-visualizer
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-      
+        run: npm ci
+
       - name: Build core-sdk
         working-directory: salesforce-metadata-visualizer
         run: npm run build:core-sdk
-      
+
       - name: Build plugins
         working-directory: salesforce-metadata-plugins
         run: npm run build
-      
+
       # -----------------------------------------------------------------------
       # Build full extension and package VSIX
       # -----------------------------------------------------------------------
       - name: Build visualizer framework
         working-directory: salesforce-metadata-visualizer
         run: npm run build:framework
-      
+
       - name: Build visualizer extension
         working-directory: salesforce-metadata-visualizer
         run: npm run build:visualizer
-      
+
       - name: Package extension as VSIX
         working-directory: salesforce-metadata-visualizer
         run: npm run package:visualizer
-      
+
       - name: Verify VSIX was created
         run: |
           if ls salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix 1> /dev/null 2>&1; then
-            echo "✅ VSIX package created successfully"
+            echo "VSIX package created successfully"
             ls -la salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix
           else
-            echo "❌ VSIX package was not created"
+            echo "VSIX package was not created"
             exit 1
           fi
-

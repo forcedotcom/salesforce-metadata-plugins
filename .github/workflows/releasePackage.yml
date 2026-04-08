@@ -11,7 +11,7 @@
 #   4. integration-test — Build full VSIX to confirm compatibility
 #   5. tag-and-release — Create git tag and GitHub Release
 #   6. npm-publish   — Publish to npm (gated by NPM_PUBLISHING_ENABLED)
-#   7. notify-upstream — Notify visualizer repo of new release (Phase A)
+#   7. notify-upstream — Notify visualizer repo of new release
 # =============================================================================
 
 name: Release Package
@@ -110,43 +110,19 @@ jobs:
     steps:
       - name: Checkout plugins
         uses: actions/checkout@v4
-        with:
-          path: salesforce-metadata-plugins
-
-      - name: Checkout visualizer (for file dependencies)
-        uses: actions/checkout@v4
-        with:
-          repository: forcedotcom/salesforce-metadata-visualizer
-          path: salesforce-metadata-visualizer
-          token: ${{ secrets.IDEE_GH_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Configure Git for private repo access
-        run: |
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Build core-sdk first
-        working-directory: salesforce-metadata-visualizer
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-          npm run build:core-sdk
-
-      - name: Install and build plugins
-        working-directory: salesforce-metadata-plugins
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-          npm run build
+      - name: Build plugins
+        run: npm run build
 
       - name: Run tests
-        working-directory: salesforce-metadata-plugins
         run: npm test
 
   # ===========================================================================
@@ -175,19 +151,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Configure Git for private repo access
-        run: |
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
+        run: npm ci
+
+      - name: Install visualizer dependencies
+        working-directory: salesforce-metadata-visualizer
+        run: npm ci
+
+      - name: Build core-sdk
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:core-sdk
+
+      - name: Build plugins
+        working-directory: salesforce-metadata-plugins
+        run: npm run build
 
       - name: Build full extension
+        working-directory: salesforce-metadata-visualizer
         run: |
-          cd salesforce-metadata-plugins && rm -rf package-lock.json node_modules && npm install --legacy-peer-deps
-          cd ../salesforce-metadata-visualizer && rm -rf package-lock.json node_modules && npm install --legacy-peer-deps
-          npm run build:core-sdk
-          cd ../salesforce-metadata-plugins && npm run build
-          cd ../salesforce-metadata-visualizer
           npm run build:framework
           npm run build:visualizer
           npm run package:visualizer
@@ -202,7 +184,12 @@ jobs:
   # ===========================================================================
   tag-and-release:
     name: Tag and Release
-    needs: [detect, integration-test]
+    needs: [detect, validate, integration-test]
+    if: >
+      always() &&
+      inputs.dry-run != true &&
+      needs.validate.result == 'success' &&
+      needs.integration-test.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -235,107 +222,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
   # ===========================================================================
-  # Phase 6: npm Publish (once final approaval is ready)
+  # Phase 6: npm Publish (uses salesforcecli reusable workflow)
+  # ===========================================================================
+  # Reusable workflow handles: checkout at tag, install, vulnerability check
+  # (80+ known compromised packages), build, and publish via sf-release.
+  # See: salesforcecli/github-workflows/.github/workflows/npmPublish.yml
   # ===========================================================================
   npm-publish:
     name: Publish to npm
     needs: [detect, tag-and-release]
-    if: vars.NPM_PUBLISHING_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout plugins at tag
-        uses: actions/checkout@v4
-        with:
-          ref: v${{ needs.detect.outputs.version }}
-          path: salesforce-metadata-plugins
-
-      - name: Checkout visualizer (for file dependencies)
-        uses: actions/checkout@v4
-        with:
-          repository: forcedotcom/salesforce-metadata-visualizer
-          path: salesforce-metadata-visualizer
-          token: ${{ secrets.IDEE_GH_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Check if already published
-        id: check-published
-        working-directory: salesforce-metadata-plugins
-        run: |
-          VERSION="${{ needs.detect.outputs.version }}"
-          RESPONSE=$(npm view .@$VERSION version --json --silent 2>/dev/null || echo "not-published")
-          if [ "$RESPONSE" = "\"$VERSION\"" ]; then
-            echo "published=true" >> $GITHUB_OUTPUT
-            echo "::warning::Version $VERSION is already published to npm — skipping publish"
-          else
-            echo "published=false" >> $GITHUB_OUTPUT
-          fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Configure Git for private repo access
-        if: steps.check-published.outputs.published == 'false'
-        run: |
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "https://github.com/"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "git@github.com:"
-          git config --global --add url."https://${{ secrets.IDEE_GH_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
-
-      - name: Install and build core-sdk
-        if: steps.check-published.outputs.published == 'false'
-        working-directory: salesforce-metadata-visualizer
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-          npm run build:core-sdk
-
-      - name: Install and build plugins
-        if: steps.check-published.outputs.published == 'false'
-        working-directory: salesforce-metadata-plugins
-        run: |
-          rm -rf package-lock.json node_modules
-          npm install --legacy-peer-deps
-          npm run build
-
-      # Supply chain vulnerability check
-      - name: Vulnerability check
-        if: steps.check-published.outputs.published == 'false'
-        working-directory: salesforce-metadata-plugins
-        run: |
-          vulns=(
-            "chalk@5.6.1" "debug@4.4.2" "strip-ansi@7.1.1"
-            "ansi-regex@6.2.1" "ansi-styles@6.2.2" "supports-color@10.2.1"
-            "color@5.0.1" "color-convert@3.1.1" "color-name@2.0.1" "color-string@2.1.1"
-            "@ctrl/tinycolor@4.1.1" "@ctrl/tinycolor@4.1.2"
-          )
-          for vuln in "${vulns[@]}"; do
-            if [[ -n $(npm ls --depth=99 --parseable "$vuln" 2>/dev/null) ]]; then
-              echo "::error::VULNERABILITY FOUND: $vuln"
-              exit 1
-            else
-              echo "Known vulnerability not found: $vuln"
-            fi
-          done
-          exploit_strings=("_0x112fa8")
-          for str in "${exploit_strings[@]}"; do
-            if grep -r "$str" --include='*.js' . 2>/dev/null; then
-              echo "::error::VULNERABILITY FOUND: exploit string '$str' found in js files"
-              exit 1
-            else
-              echo "Exploit string '$str' not found in js files"
-            fi
-          done
-
-      - name: Publish to npm
-        if: steps.check-published.outputs.published == 'false'
-        working-directory: salesforce-metadata-plugins
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    if: >
+      always() &&
+      inputs.dry-run != true &&
+      needs.tag-and-release.result == 'success' &&
+      vars.NPM_PUBLISHING_ENABLED == 'true'
+    uses: salesforcecli/github-workflows/.github/workflows/npmPublish.yml@main
+    with:
+      githubTag: v${{ needs.detect.outputs.version }}
+      packageManager: npm
+      nodeVersion: '20'
+      prerelease: false
+    secrets:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # ===========================================================================
   # Phase 7: Notify Upstream

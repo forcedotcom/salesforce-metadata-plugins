@@ -110,10 +110,10 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-      # Regenerate package-lock.json after file: -> npm version swap
+      # Regenerate package-lock.json after version bump
       # so that npm ci in the publish workflow doesn't fail on sync mismatch
       - name: Regenerate package-lock.json
-        run: npm install --legacy-peer-deps --package-lock-only
+        run: npm install --package-lock-only
 
       # -----------------------------------------------------------------------
       # Generate CHANGELOG

@@ -239,7 +239,7 @@ describe('SchemaParser', () => {
       });
     });
 
-    it('should continue parsing when individual object file read fails', async () => {
+    it('should throw error when trigger object file read fails', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -251,22 +251,91 @@ describe('SchemaParser', () => {
           success: true,
           data: [],
         });
-      // Mock readFile to fail when reading object metadata
       mockFileSystem.readFile.mockResolvedValue({
         success: false,
         error: { message: 'Failed to read file' },
       });
 
-      // Parser should continue and return empty objects rather than throwing
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
-      // Check that sendException was called on the child telemetry
-      const childTelemetry = (mockContext.telemetry.createChild as jest.Mock).mock.results[0].value;
-      expect(childTelemetry.sendException).toHaveBeenCalled();
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Dependency',
+      });
     });
 
-    it('should continue parsing when individual object read fails with ENOENT', async () => {
+    it('should throw error when trigger object .object-meta.xml is empty', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '' });
+
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Dependency',
+        message: expect.stringContaining('empty or unreadable'),
+      });
+    });
+
+    it('should throw error when trigger object .object-meta.xml has invalid XML', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '/' });
+
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Parsing',
+      });
+    });
+
+    it('should throw consistently for both empty and invalid trigger object XML', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      const setupMocks = (objectFileData: string) => {
+        mockFileSystem.findFiles
+          .mockResolvedValueOnce({ success: true, data: [filePath] })
+          .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+        mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: objectFileData });
+      };
+
+      setupMocks('');
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
+
+      jest.clearAllMocks();
+      parser.setPlatformContext(mockContext);
+
+      setupMocks('/');
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
+    });
+
+    it('should skip non-trigger object that fails and continue parsing', async () => {
+      parser.setPlatformContext(mockContext);
+      const triggerPath = '/test/objects/Account/Account.object-meta.xml';
+      const otherPath = '/test/objects/BadObj__c/BadObj__c.object-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [triggerPath, otherPath] })
+        .mockResolvedValueOnce({ success: true, data: [] });
+      mockFileSystem.readFile
+        .mockResolvedValueOnce({
+          success: true,
+          data: '<CustomObject><label>Account</label><nameField><type>Text</type></nameField></CustomObject>',
+        })
+        .mockResolvedValueOnce({ success: true, data: '' });
+
+      const result = await parser.parse(triggerPath, { sourceApiVersion: '60.0' });
+
+      expect(result.objects).toHaveLength(1);
+      expect(result.objects[0].apiName).toBe('Account');
+    });
+
+    it('should throw error when trigger object read fails with ENOENT', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -281,13 +350,10 @@ describe('SchemaParser', () => {
       const enoentError = new Error('File not found ENOENT');
       mockFileSystem.readFile.mockRejectedValue(enoentError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
 
-    it('should continue parsing when individual object has permission errors', async () => {
+    it('should throw when trigger object has permission errors', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -302,13 +368,10 @@ describe('SchemaParser', () => {
       const permissionError = new Error('Permission denied EACCES');
       mockFileSystem.readFile.mockRejectedValue(permissionError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
 
-    it('should continue parsing when individual object has unknown errors', async () => {
+    it('should throw when trigger object has unknown errors', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -323,10 +386,7 @@ describe('SchemaParser', () => {
       const unknownError = new Error('Something unexpected happened');
       mockFileSystem.readFile.mockRejectedValue(unknownError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
   });
 
@@ -428,7 +488,7 @@ describe('SchemaParser', () => {
       expect(result.field.dataType).toBe('Html(32768)');
     });
 
-    it('should format Number fields with precision and scale as Number(P,S)', () => {
+    it('should format Number fields with precision and scale as Number(P, S)', () => {
       const fieldXml = {
         fullName: 'Amount__c',
         type: 'Number',
@@ -439,21 +499,48 @@ describe('SchemaParser', () => {
 
       const result = (parser as any).parseFieldXml(fieldXml, 'Account');
 
-      expect(result.field.dataType).toBe('Number(18,2)');
+      expect(result.field.dataType).toBe('Number(18, 2)');
+    });
+
+    it('should display scale as 0 when scale is zero (not trailing comma)', () => {
+      const fieldXml = {
+        fullName: 'Count__c',
+        type: 'Number',
+        precision: '2',
+        scale: 0,
+        label: 'Count',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Number(2, 0)');
+    });
+
+    it('should default scale to 0 when scale is undefined', () => {
+      const fieldXml = {
+        fullName: 'Count__c',
+        type: 'Number',
+        precision: '5',
+        label: 'Count',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Number(5, 0)');
     });
 
     it('should format Currency fields with precision and scale', () => {
       const fieldXml = {
         fullName: 'Price__c',
         type: 'Currency',
-        precision: '16',
+        precision: '18',
         scale: '2',
         label: 'Price',
       };
 
       const result = (parser as any).parseFieldXml(fieldXml, 'Account');
 
-      expect(result.field.dataType).toBe('Currency(16,2)');
+      expect(result.field.dataType).toBe('Currency(18, 2)');
     });
 
     it('should format Percent fields with precision and scale', () => {
@@ -467,7 +554,74 @@ describe('SchemaParser', () => {
 
       const result = (parser as any).parseFieldXml(fieldXml, 'Account');
 
-      expect(result.field.dataType).toBe('Percent(5,2)');
+      expect(result.field.dataType).toBe('Percent(5, 2)');
+    });
+
+    it('should format TextArea fields with length', () => {
+      const fieldXml = {
+        fullName: 'Notes__c',
+        type: 'TextArea',
+        length: '255',
+        label: 'Notes',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('TextArea(255)');
+    });
+
+    it('should format LongTextArea fields with length', () => {
+      const fieldXml = {
+        fullName: 'Description__c',
+        type: 'LongTextArea',
+        length: '32768',
+        label: 'Description',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('LongTextArea(32768)');
+    });
+
+    it('should format EncryptedText fields with length', () => {
+      const fieldXml = {
+        fullName: 'SSN__c',
+        type: 'EncryptedText',
+        length: '175',
+        label: 'SSN',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('EncryptedText(175)');
+    });
+
+    it('should format Currency fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Price__c',
+        type: 'Currency',
+        precision: '16',
+        scale: '2',
+        label: 'Price',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Currency(16, 2)');
+    });
+
+    it('should format Percent fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Rate__c',
+        type: 'Percent',
+        precision: '5',
+        scale: '2',
+        label: 'Rate',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Percent(5, 2)');
     });
 
     it('should default scale to 0 for numeric types when scale is missing', () => {
@@ -480,7 +634,7 @@ describe('SchemaParser', () => {
 
       const result = (parser as any).parseFieldXml(fieldXml, 'Account');
 
-      expect(result.field.dataType).toBe('Number(18,0)');
+      expect(result.field.dataType).toBe('Number(18, 0)');
     });
 
     it('should wrap formula fields with Formula()', () => {
@@ -495,7 +649,7 @@ describe('SchemaParser', () => {
 
       const result = (parser as any).parseFieldXml(fieldXml, 'PurchaseOrder__c');
 
-      expect(result.field.dataType).toBe('Formula(Currency(16,2))');
+      expect(result.field.dataType).toBe('Formula(Currency(16, 2))');
     });
 
     it('should wrap formula fields without precision as Formula(Type)', () => {

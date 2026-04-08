@@ -105,6 +105,10 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
             }
           );
 
+          const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
+          logger.info(`Trigger object: ${triggerObjectName}`);
+          span.setAttribute('triggerObject', triggerObjectName);
+
           const allObjects: ObjectNode[] = [];
           const allRelationships: RelationshipEdge[] = [];
           let parseFailures = 0;
@@ -122,12 +126,11 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
                 objectName: disc.objectName,
                 hasObjectMeta: String(!!disc.objectMetaPath),
               });
+              if (disc.objectName === triggerObjectName) {
+                throw error;
+              }
             }
           }
-
-          const triggerObjectName = this.getTriggerObjectName(triggerFilePath);
-          logger.info(`Trigger object: ${triggerObjectName}`);
-          span.setAttribute('triggerObject', triggerObjectName);
 
           const relatedNames = this.findRelatedObjects(
             triggerObjectName,
@@ -444,15 +447,37 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     if (objectMetaPath) {
       const readResult = await this.platformContext.fileSystem.readFile(objectMetaPath);
       if (!readResult.success || !readResult.data) {
-        const msg = readResult.error?.message ?? 'Unknown error';
         throw ErrorBuilder.create()
           .category(ErrorCategory.Dependency)
-          .message(`Failed to read file: ${msg}`)
+          .message(
+            `Failed to read ${this.platformContext.fileSystem.basename(objectMetaPath)}: ${readResult.error?.message ?? 'file is empty or unreadable'}`
+          )
           .context({ filePath: objectMetaPath, objectName })
           .build();
       }
-      const parsed = this.xmlParser.parse(readResult.data);
-      customObject = parsed.CustomObject || {};
+
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = this.xmlParser.parse(readResult.data);
+      } catch {
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message(`Invalid XML in ${this.platformContext.fileSystem.basename(objectMetaPath)}`)
+          .context({ filePath: objectMetaPath, objectName })
+          .build();
+      }
+
+      if (!parsed.CustomObject) {
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message(
+            `Invalid object metadata in ${this.platformContext.fileSystem.basename(objectMetaPath)}: missing CustomObject root element`
+          )
+          .context({ filePath: objectMetaPath, objectName })
+          .build();
+      }
+
+      customObject = parsed.CustomObject;
       if (customObject.nameField?.type === 'AutoNumber') {
         nameFieldType = 'AutoNumber';
       }

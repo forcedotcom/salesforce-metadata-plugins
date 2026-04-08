@@ -239,7 +239,7 @@ describe('SchemaParser', () => {
       });
     });
 
-    it('should continue parsing when individual object file read fails', async () => {
+    it('should throw error when trigger object file read fails', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -251,22 +251,91 @@ describe('SchemaParser', () => {
           success: true,
           data: [],
         });
-      // Mock readFile to fail when reading object metadata
       mockFileSystem.readFile.mockResolvedValue({
         success: false,
         error: { message: 'Failed to read file' },
       });
 
-      // Parser should continue and return empty objects rather than throwing
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
-      // Check that sendException was called on the child telemetry
-      const childTelemetry = (mockContext.telemetry.createChild as jest.Mock).mock.results[0].value;
-      expect(childTelemetry.sendException).toHaveBeenCalled();
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Dependency',
+      });
     });
 
-    it('should continue parsing when individual object read fails with ENOENT', async () => {
+    it('should throw error when trigger object .object-meta.xml is empty', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '' });
+
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Dependency',
+        message: expect.stringContaining('empty or unreadable'),
+      });
+    });
+
+    it('should throw error when trigger object .object-meta.xml has invalid XML', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+      mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: '/' });
+
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toMatchObject({
+        category: 'Parsing',
+      });
+    });
+
+    it('should throw consistently for both empty and invalid trigger object XML', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/MyObj__c/MyObj__c.object-meta.xml';
+      const fieldPath = '/test/objects/MyObj__c/fields/Status__c.field-meta.xml';
+
+      const setupMocks = (objectFileData: string) => {
+        mockFileSystem.findFiles
+          .mockResolvedValueOnce({ success: true, data: [filePath] })
+          .mockResolvedValueOnce({ success: true, data: [fieldPath] });
+        mockFileSystem.readFile.mockResolvedValueOnce({ success: true, data: objectFileData });
+      };
+
+      setupMocks('');
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
+
+      jest.clearAllMocks();
+      parser.setPlatformContext(mockContext);
+
+      setupMocks('/');
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
+    });
+
+    it('should skip non-trigger object that fails and continue parsing', async () => {
+      parser.setPlatformContext(mockContext);
+      const triggerPath = '/test/objects/Account/Account.object-meta.xml';
+      const otherPath = '/test/objects/BadObj__c/BadObj__c.object-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [triggerPath, otherPath] })
+        .mockResolvedValueOnce({ success: true, data: [] });
+      mockFileSystem.readFile
+        .mockResolvedValueOnce({
+          success: true,
+          data: '<CustomObject><label>Account</label><nameField><type>Text</type></nameField></CustomObject>',
+        })
+        .mockResolvedValueOnce({ success: true, data: '' });
+
+      const result = await parser.parse(triggerPath, { sourceApiVersion: '60.0' });
+
+      expect(result.objects).toHaveLength(1);
+      expect(result.objects[0].apiName).toBe('Account');
+    });
+
+    it('should throw error when trigger object read fails with ENOENT', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -281,13 +350,10 @@ describe('SchemaParser', () => {
       const enoentError = new Error('File not found ENOENT');
       mockFileSystem.readFile.mockRejectedValue(enoentError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
 
-    it('should continue parsing when individual object has permission errors', async () => {
+    it('should throw when trigger object has permission errors', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -302,13 +368,10 @@ describe('SchemaParser', () => {
       const permissionError = new Error('Permission denied EACCES');
       mockFileSystem.readFile.mockRejectedValue(permissionError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
 
-    it('should continue parsing when individual object has unknown errors', async () => {
+    it('should throw when trigger object has unknown errors', async () => {
       parser.setPlatformContext(mockContext);
       const filePath = '/test/objects/Account/Account.object-meta.xml';
       mockFileSystem.findFiles
@@ -323,10 +386,7 @@ describe('SchemaParser', () => {
       const unknownError = new Error('Something unexpected happened');
       mockFileSystem.readFile.mockRejectedValue(unknownError);
 
-      // Parser should continue and return empty objects
-      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
-
-      expect(result.objects).toHaveLength(0);
+      await expect(parser.parse(filePath, { sourceApiVersion: '60.0' })).rejects.toBeDefined();
     });
   });
 

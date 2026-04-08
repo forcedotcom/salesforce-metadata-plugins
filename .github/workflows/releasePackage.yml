@@ -157,7 +157,9 @@ jobs:
 
       - name: Install visualizer dependencies
         working-directory: salesforce-metadata-visualizer
-        run: npm install
+        run: |
+          rm -f package-lock.json
+          npm install
 
       - name: Build core-sdk
         working-directory: salesforce-metadata-visualizer

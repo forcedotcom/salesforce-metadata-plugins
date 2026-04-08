@@ -49,7 +49,7 @@ async function ensureInstallation() {
 
   // Check if extension is already installed
   const extensionPath = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith('salesforce.salesforce-metadata-visualizer-vscode')
+    dir.startsWith('salesforce.salesforcedx-metadata-visualizer-vscode')
   );
 
   if (extensionPath) {
@@ -94,7 +94,7 @@ async function ensureInstallation() {
   });
 
   const extensionDir = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith('salesforce.salesforce-metadata-visualizer-vscode')
+    dir.startsWith('salesforce.salesforcedx-metadata-visualizer-vscode')
   );
   if (!extensionDir) {
     throw new Error(

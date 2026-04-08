@@ -428,7 +428,7 @@ describe('SchemaParser', () => {
       expect(result.field.dataType).toBe('Html(32768)');
     });
 
-    it('should format Number fields with precision and scale as Number(P,S)', () => {
+    it('should format Number fields with precision and scale as Number(P, S)', () => {
       const fieldXml = {
         fullName: 'Amount__c',
         type: 'Number',
@@ -439,7 +439,101 @@ describe('SchemaParser', () => {
 
       const result = (parser as any).parseFieldXml(fieldXml, 'Account');
 
-      expect(result.field.dataType).toBe('Number(18,2)');
+      expect(result.field.dataType).toBe('Number(18, 2)');
+    });
+
+    it('should display scale as 0 when scale is zero (not trailing comma)', () => {
+      const fieldXml = {
+        fullName: 'Count__c',
+        type: 'Number',
+        precision: '2',
+        scale: 0,
+        label: 'Count',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Number(2, 0)');
+    });
+
+    it('should default scale to 0 when scale is undefined', () => {
+      const fieldXml = {
+        fullName: 'Count__c',
+        type: 'Number',
+        precision: '5',
+        label: 'Count',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Number(5, 0)');
+    });
+
+    it('should format Currency fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Price__c',
+        type: 'Currency',
+        precision: '18',
+        scale: '2',
+        label: 'Price',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Currency(18, 2)');
+    });
+
+    it('should format Percent fields with precision and scale', () => {
+      const fieldXml = {
+        fullName: 'Rate__c',
+        type: 'Percent',
+        precision: '5',
+        scale: '2',
+        label: 'Rate',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('Percent(5, 2)');
+    });
+
+    it('should format TextArea fields with length', () => {
+      const fieldXml = {
+        fullName: 'Notes__c',
+        type: 'TextArea',
+        length: '255',
+        label: 'Notes',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('TextArea(255)');
+    });
+
+    it('should format LongTextArea fields with length', () => {
+      const fieldXml = {
+        fullName: 'Description__c',
+        type: 'LongTextArea',
+        length: '32768',
+        label: 'Description',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('LongTextArea(32768)');
+    });
+
+    it('should format EncryptedText fields with length', () => {
+      const fieldXml = {
+        fullName: 'SSN__c',
+        type: 'EncryptedText',
+        length: '175',
+        label: 'SSN',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.dataType).toBe('EncryptedText(175)');
     });
 
     it('should leave plain type name when no length/precision', () => {

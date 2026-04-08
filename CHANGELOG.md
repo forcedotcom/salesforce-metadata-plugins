@@ -2,6 +2,17 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.0.1
+
+## Added
+
+- We added field-level attribute rendering (type, required, unique, etc.) to the Schema ERD visualization.
+
+## Fixed
+
+- We fixed the Schema plugin to show a clear error message when visualizing an empty or invalid object XML file, instead of displaying an empty canvas.
+- We fixed error propagation for the trigger object so the framework displays error details instead of silently failing.
+
 # 1.0.0
 
 ## Added

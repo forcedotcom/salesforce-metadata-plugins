@@ -563,6 +563,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     const isRelationship = rawType === 'Lookup' || rawType === 'MasterDetail';
     const referenceTo: string | undefined = fieldXml.referenceTo;
 
+    const isFormula = !!fieldXml.formula;
+
     // Build display type string with physical constraints
     let dataType = rawType;
     const stringTypesWithLength = ['Text', 'TextArea', 'LongTextArea', 'Html', 'EncryptedText'];
@@ -576,6 +578,10 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
         const s = fieldXml.scale !== null && fieldXml.scale !== undefined ? fieldXml.scale : 0;
         dataType = `${rawType}(${p}, ${s})`;
       }
+    }
+
+    if (isFormula) {
+      dataType = `Formula(${dataType})`;
     }
 
     const field: SchemaField = {

@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.0.2
+
+## Added
+
+- We added **formula field detection** to the Schema ERD visualization — fields with formulas now display as `Formula(<type>)` (e.g., `Formula(Currency(16, 2))`, `Formula(Checkbox)`), making it easy to distinguish calculated fields from stored fields at a glance.
+
 # 1.0.1
 
 ## Added

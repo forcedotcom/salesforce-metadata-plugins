@@ -117,82 +117,52 @@ async function downloadVSIX() {
 
   // GitHub repository configuration
   const GITHUB_REPO = "forcedotcom/salesforce-metadata-visualizer";
-  const GITHUB_API = `https://api.github.com/repos/${GITHUB_REPO}`;
 
-  // Check dependencies
-  const dependencies = ['curl', 'jq'];
-  for (const dep of dependencies) {
-    try {
-      await new Promise((resolve, reject) => {
-        const check = spawn('which', [dep], { stdio: 'pipe' });
-        check.on('close', (code) => code === 0 ? resolve() : reject());
-      });
-    } catch {
-      throw new Error(`❌ ${dep} is required for downloading VSIX`);
+  // Check for gh CLI
+  try {
+    await new Promise((resolve, reject) => {
+      const check = spawn('which', ['gh'], { stdio: 'pipe' });
+      check.on('close', (code) => code === 0 ? resolve() : reject());
+    });
+  } catch {
+    throw new Error('❌ GitHub CLI (gh) is required for downloading VSIX. Install: https://cli.github.com/');
+  }
+
+  // Download VSIX using gh CLI
+  console.log(`🔍 Downloading latest release from ${GITHUB_REPO}...`);
+
+  const downloadResult = spawn('gh', [
+    'release', 'download',
+    '--repo', GITHUB_REPO,
+    '--pattern', '*.vsix',
+    '--dir', PATHS.PACKAGES,
+    '--clobber'
+  ], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      // gh CLI reads GH_TOKEN and GITHUB_TOKEN from env automatically
     }
-  }
-
-  // Prepare curl headers
-  const curlHeaders = process.env.GITHUB_TOKEN
-    ? ['-H', `Authorization: token ${process.env.GITHUB_TOKEN}`]
-    : [];
-
-  // Get latest release
-  console.log('🔍 Fetching latest release information...');
-  const releaseResult = spawn('curl', ['-s', ...curlHeaders, `${GITHUB_API}/releases/latest`], {
-    stdio: 'pipe'
-  });
-
-  let releaseData = '';
-  releaseResult.stdout.on('data', (data) => {
-    releaseData += data.toString();
-  });
-
-  await new Promise((resolve) => {
-    releaseResult.on('close', resolve);
-  });
-
-  // Extract VSIX URL using jq
-  const jqResult = spawn('jq', ['-r', '.assets[] | select(.name | endswith(".vsix")) | .browser_download_url'], {
-    stdio: 'pipe'
-  });
-
-  jqResult.stdin.write(releaseData);
-  jqResult.stdin.end();
-
-  let vsixUrl = '';
-  jqResult.stdout.on('data', (data) => {
-    vsixUrl += data.toString().trim();
-  });
-
-  await new Promise((resolve) => {
-    jqResult.on('close', resolve);
-  });
-
-  if (!vsixUrl || vsixUrl === 'null') {
-    throw new Error('❌ No VSIX asset found in latest release');
-  }
-
-  // Download VSIX
-  const vsixName = path.basename(vsixUrl);
-  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
-
-  console.log(`📥 Downloading: ${vsixName}`);
-
-  const downloadResult = spawn('curl', ['-L', '-o', vsixPath, vsixUrl], {
-    stdio: 'inherit'
   });
 
   await new Promise((resolve, reject) => {
     downloadResult.on('close', (code) => {
-      if (code === 0 && fs.existsSync(vsixPath) && fs.statSync(vsixPath).size > 0) {
-        console.log(`✅ Downloaded: ${vsixPath}`);
+      if (code === 0) {
         resolve();
       } else {
-        reject(new Error('❌ Download failed'));
+        reject(new Error('❌ Download failed. For private repo access, run: gh auth login'));
       }
     });
   });
+
+  // Verify VSIX was downloaded
+  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+  if (vsixFiles.length === 0) {
+    throw new Error('❌ No VSIX asset found in latest release. Ensure you have access to ' + GITHUB_REPO);
+  }
+
+  console.log(`✅ Downloaded: ${vsixFiles[0]}`);
 }
 
 /**

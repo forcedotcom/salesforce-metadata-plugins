@@ -75,19 +75,26 @@ platforms/
 ## Prerequisites
 
 - **Node.js** (>= 18.0.0)
-- **curl** (for downloading VSIX files)
-- **jq** (for parsing GitHub API responses)
+- **GitHub CLI (`gh`)** (for downloading VSIX from private GitHub releases)
 
   ```bash
   # macOS
-  brew install jq
+  brew install gh
 
   # Ubuntu/Debian
-  apt-get install jq
+  # See https://github.com/cli/cli/blob/trunk/docs/install_linux.md
 
   # Windows
-  choco install jq
+  choco install gh
   ```
+
+  After installing, authenticate with access to the private `forcedotcom/salesforce-metadata-visualizer` repo:
+
+  ```bash
+  gh auth login
+  ```
+
+  For CI environments, set the `GH_TOKEN` or `GITHUB_TOKEN` environment variable.
 
 ## Quick Start
 
@@ -245,10 +252,15 @@ The E2E commands have been redesigned with developer workflows in mind:
 - Reduced cognitive load and command chaining
 - Clear separation between setup, development, and testing
 
-### GitHub Token Support
+### GitHub Authentication
 
 ```bash
-# Use GitHub token for private repos or to avoid rate limiting
+# For local development: authenticate interactively (needs `repo` scope for private repos)
+gh auth login
+
+# For CI: set token as environment variable
+GH_TOKEN=your_token_here npm run vs:e2e:download
+# or
 GITHUB_TOKEN=your_token_here npm run vs:e2e:download
 ```
 

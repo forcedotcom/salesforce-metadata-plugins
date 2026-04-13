@@ -16,6 +16,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import readline from 'readline';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
@@ -105,17 +106,70 @@ async function ensureInstallation() {
 }
 
 /**
- * Download VSIX from GitHub
+ * Prompt user to choose a download source with a timeout
+ * @returns {Promise<'github' | 'openvsx'>}
+ */
+function promptDownloadSource() {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+    console.log('\n📦 Choose VSIX download source:');
+    console.log('  [1] GitHub  — latest release version (default, requires gh auth)');
+    console.log('  [2] OpenVSX — latest published version (public, no auth needed)\n');
+
+    const timeout = setTimeout(() => {
+      console.log('⏱️  No selection — defaulting to GitHub');
+      rl.close();
+      resolve('github');
+    }, 5000);
+
+    rl.question('Select [1/2] (auto-selects GitHub in 5s): ', (answer) => {
+      clearTimeout(timeout);
+      rl.close();
+      resolve(answer.trim() === '2' ? 'openvsx' : 'github');
+    });
+  });
+}
+
+/**
+ * Download VSIX from GitHub or OpenVSX
  */
 async function downloadVSIX() {
-  console.log('📥 Downloading latest VSIX from GitHub...');
+  console.log('📥 Downloading latest VSIX...');
 
   // Ensure packages directory exists
   if (!fs.existsSync(PATHS.PACKAGES)) {
     fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
   }
 
-  // GitHub repository configuration
+  const source = await promptDownloadSource();
+
+  if (source === 'openvsx') {
+    await downloadFromOpenVSX();
+  } else {
+    try {
+      await downloadFromGitHub();
+    } catch (ghError) {
+      console.log(`⚠️  GitHub download failed: ${ghError.message}`);
+      console.log('📥 Falling back to OpenVSX...');
+      await downloadFromOpenVSX();
+    }
+  }
+
+  // Verify VSIX was downloaded
+  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+  if (vsixFiles.length === 0) {
+    throw new Error('❌ No VSIX downloaded from GitHub or OpenVSX');
+  }
+
+  console.log(`✅ Downloaded: ${vsixFiles[0]}`);
+}
+
+/**
+ * Download VSIX from GitHub releases using gh CLI
+ */
+async function downloadFromGitHub() {
   const GITHUB_REPO = "forcedotcom/salesforce-metadata-visualizer";
 
   // Check for gh CLI
@@ -125,11 +179,10 @@ async function downloadVSIX() {
       check.on('close', (code) => code === 0 ? resolve() : reject());
     });
   } catch {
-    throw new Error('❌ GitHub CLI (gh) is required for downloading VSIX. Install: https://cli.github.com/');
+    throw new Error('gh CLI not found');
   }
 
-  // Download VSIX using gh CLI
-  console.log(`🔍 Downloading latest release from ${GITHUB_REPO}...`);
+  console.log(`🔍 Downloading latest release from GitHub (${GITHUB_REPO})...`);
 
   const downloadResult = spawn('gh', [
     'release', 'download',
@@ -137,32 +190,62 @@ async function downloadVSIX() {
     '--pattern', '*.vsix',
     '--dir', PATHS.PACKAGES,
     '--clobber'
-  ], {
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      // gh CLI reads GH_TOKEN and GITHUB_TOKEN from env automatically
-    }
-  });
+  ], { stdio: 'inherit' });
 
   await new Promise((resolve, reject) => {
     downloadResult.on('close', (code) => {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error('❌ Download failed. For private repo access, run: gh auth login'));
+        reject(new Error('gh release download failed. For private repo access, run: gh auth login'));
       }
     });
   });
+}
 
-  // Verify VSIX was downloaded
-  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+/**
+ * Download VSIX from OpenVSX (public, no auth required)
+ */
+async function downloadFromOpenVSX() {
+  const OPENVSX_NAMESPACE = 'salesforce';
+  const OPENVSX_EXTENSION = 'salesforcedx-metadata-visualizer-vscode';
+  const OPENVSX_API = `https://open-vsx.org/api/${OPENVSX_NAMESPACE}/${OPENVSX_EXTENSION}`;
 
-  if (vsixFiles.length === 0) {
-    throw new Error('❌ No VSIX asset found in latest release. Ensure you have access to ' + GITHUB_REPO);
+  console.log(`🔍 Fetching latest version from OpenVSX...`);
+
+  // Fetch extension metadata to get the download URL
+  const response = await fetch(`${OPENVSX_API}/latest`);
+
+  if (!response.ok) {
+    throw new Error(`❌ OpenVSX API request failed: ${response.status} ${response.statusText}`);
   }
 
-  console.log(`✅ Downloaded: ${vsixFiles[0]}`);
+  const metadata = await response.json();
+  const downloadUrl = metadata.files?.download;
+
+  if (!downloadUrl) {
+    throw new Error('❌ No download URL found in OpenVSX response');
+  }
+
+  const vsixName = `${OPENVSX_NAMESPACE}.${OPENVSX_EXTENSION}-${metadata.version}.vsix`;
+  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
+
+  console.log(`📥 Downloading ${OPENVSX_EXTENSION} v${metadata.version} from OpenVSX...`);
+
+  // Download the VSIX file
+  const vsixResponse = await fetch(downloadUrl);
+
+  if (!vsixResponse.ok) {
+    throw new Error(`❌ OpenVSX download failed: ${vsixResponse.status} ${vsixResponse.statusText}`);
+  }
+
+  const buffer = Buffer.from(await vsixResponse.arrayBuffer());
+  fs.writeFileSync(vsixPath, buffer);
+
+  if (fs.statSync(vsixPath).size === 0) {
+    fs.unlinkSync(vsixPath);
+    throw new Error('❌ Downloaded file is empty');
+  }
 }
 
 /**
@@ -560,21 +643,14 @@ const workflows = {
       getCode.on('close', (code) => (code === 0 ? resolve() : reject(new Error('VS Code download/setup failed'))));
     });
 
-    // Check if VSIX already exists
-    const existingVsix = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
-
-    if (existingVsix.length > 0) {
-      console.log(`✅ VSIX found: ${existingVsix[0]} - skipping download`);
-    } else {
-      console.log('📥 No VSIX found, downloading from GitHub...');
-      try {
-        await downloadVSIX();
-      } catch (error) {
-        console.log('❌ Download failed. Please manually place a VSIX file in:');
-        console.log(`   ${PATHS.PACKAGES}/`);
-        console.log('   Then run: npm run vs:platform setup');
-        throw error;
-      }
+    // Download VSIX (prompt user for source)
+    try {
+      await downloadVSIX();
+    } catch (error) {
+      console.log('❌ Download failed. Please manually place a VSIX file in:');
+      console.log(`   ${PATHS.PACKAGES}/`);
+      console.log('   Then run: npm run vs:platform setup');
+      throw error;
     }
 
     // Install extension

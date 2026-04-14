@@ -11,6 +11,19 @@
  * @author UEM Team
  */
 
+/** Visibility rule criteria for conditional rendering */
+export interface UemVisibilityRuleCriteria {
+  leftValue: string;
+  operator: string;
+  rightValue: string;
+}
+
+/** Visibility rule for conditional rendering of components */
+export interface UemVisibilityRule {
+  booleanFilter?: string;
+  criteria: UemVisibilityRuleCriteria[];
+}
+
 export interface UemMetadata {
   filePath: string;
   name?: string;
@@ -46,7 +59,7 @@ export interface Block {
   attributes?: Record<string, unknown>;
   children?: (Block | Region | Field)[];
   /** Optional: Visibility rule for conditional rendering */
-  visibilityRule?: Record<string, any>;
+  visibilityRule?: UemVisibilityRule;
 }
 
 export interface Region {
@@ -65,7 +78,7 @@ export interface Field {
   attributes?: Record<string, unknown>;
   children?: (Block | Region | Field)[];
   /** Optional: Visibility rule for conditional rendering */
-  visibilityRule?: Record<string, any>;
+  visibilityRule?: UemVisibilityRule;
 }
 
 export interface DataProvider {

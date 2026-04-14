@@ -10,15 +10,16 @@ import {
   ReactFlowProvider,
   type Node,
   type Edge,
+  BackgroundVariant,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-
 import { SchemaERDData, ObjectNode } from '../../../types/SchemaERDData';
 import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
-import { FilterPanel, FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
+import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
+
+import '@xyflow/react/dist/style.css';
 import './ERDCanvas.css';
 
 // MODULE-LEVEL position cache that persists across React renders and prop changes
@@ -301,7 +302,7 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
-        <Background variant={"dots" as any} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
+        <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>
     </div>
   );

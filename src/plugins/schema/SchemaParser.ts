@@ -27,7 +27,7 @@
  */
 
 import {
-  IMetadataParser,
+  IContextAwareParser,
   SalesforceXMLParser,
   ValidationResult,
   IPlatformContext,
@@ -46,7 +46,22 @@ interface DiscoveredObject {
   fieldMetaPaths: string[];
 }
 
-export class SchemaParser implements IMetadataParser<SchemaERDData> {
+/** Parsed field XML structure from Salesforce metadata */
+interface ParsedFieldXml {
+  fullName?: string;
+  type?: string;
+  label?: string;
+  referenceTo?: string;
+  formula?: string;
+  length?: string | number;
+  precision?: string | number;
+  scale?: string | number;
+  description?: string;
+  inlineHelpText?: string;
+  required?: string | boolean;
+}
+
+export class SchemaParser implements IContextAwareParser<SchemaERDData> {
   private platformContext?: IPlatformContext;
   private telemetry?: ITelemetry;
 
@@ -441,7 +456,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
 
     logger.info(`Parsing: ${objectName} (${isCustom ? 'custom' : 'standard'})`);
 
-    let customObject: any = {};
+    let customObject: Record<string, unknown> = {};
     let nameFieldType: 'Text' | 'AutoNumber' = 'Text';
 
     if (objectMetaPath) {
@@ -477,8 +492,9 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           .build();
       }
 
-      customObject = parsed.CustomObject;
-      if (customObject.nameField?.type === 'AutoNumber') {
+      customObject = parsed.CustomObject as Record<string, unknown>;
+      const nameField = customObject.nameField as Record<string, unknown> | undefined;
+      if (nameField && nameField.type === 'AutoNumber') {
         nameFieldType = 'AutoNumber';
       }
     }
@@ -486,12 +502,12 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     const fields: SchemaField[] = [];
     const rels: RelationshipEdge[] = [];
 
-    let inlineFields = customObject.fields;
+    let inlineFields = customObject.fields as unknown;
     if (inlineFields) {
       if (!Array.isArray(inlineFields)) {
         inlineFields = [inlineFields];
       }
-      for (const f of inlineFields) {
+      for (const f of inlineFields as ParsedFieldXml[]) {
         const { field, rel } = this.parseFieldXml(f, objectName);
         fields.push(field);
         if (rel) {
@@ -509,8 +525,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           continue;
         }
 
-        const fieldParsed = this.xmlParser.parse(fieldReadResult.data);
-        const fieldXml = fieldParsed.CustomField;
+        const fieldParsed = this.xmlParser.parse(fieldReadResult.data) as Record<string, unknown>;
+        const fieldXml = fieldParsed.CustomField as ParsedFieldXml | undefined;
         if (!fieldXml) {
           logger.warn(`No CustomField root in ${fieldPath}`);
           continue;
@@ -539,7 +555,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
 
     const objectNode: ObjectNode = {
       apiName: objectName,
-      label: customObject.label || objectName,
+      label: (customObject.label as string | undefined) || objectName,
       type: isCustom ? 'custom' : 'standard',
       nameFieldType,
       fields,
@@ -552,7 +568,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    * Parse a single field XML element into a SchemaField and optional RelationshipEdge.
    */
   private parseFieldXml(
-    fieldXml: any,
+    fieldXml: ParsedFieldXml,
     objectName: string
   ): {
     field: SchemaField;
@@ -595,7 +611,11 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       helpText: fieldXml.inlineHelpText,
       required:
         fieldXml.required === 'true' || fieldXml.required === true || rawType === 'MasterDetail',
-      length: fieldXml.length ? parseInt(fieldXml.length, 10) : undefined,
+      length: fieldXml.length
+        ? typeof fieldXml.length === 'number'
+          ? fieldXml.length
+          : parseInt(String(fieldXml.length), 10)
+        : undefined,
     };
 
     let rel: RelationshipEdge | null = null;

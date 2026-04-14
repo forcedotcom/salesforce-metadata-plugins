@@ -12,7 +12,7 @@
  */
 
 import {
-  IMetadataParser,
+  IContextAwareParser,
   MetadataPluginInfo,
   ValidationResult,
   IPlatformContext,
@@ -29,7 +29,7 @@ import { transformerRegistry } from '../../shared/uem/transformer/TransformerReg
  *
  * Parses Salesforce .flexipage-meta.xml files and transforms them to UEM format using registered transformers.
  */
-export class FlexipageParser implements IMetadataParser<UemMetadata> {
+export class FlexipageParser implements IContextAwareParser<UemMetadata> {
   private platformContext?: IPlatformContext;
   private readonly pluginMetadata: MetadataPluginInfo;
   private logger?: ILogger;

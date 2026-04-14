@@ -27,7 +27,7 @@
  */
 
 import {
-  IContextAwareParser,
+  IMetadataParser,
   SalesforceXMLParser,
   ValidationResult,
   IPlatformContext,
@@ -61,7 +61,7 @@ interface ParsedFieldXml {
   required?: string | boolean;
 }
 
-export class SchemaParser implements IContextAwareParser<SchemaERDData> {
+export class SchemaParser implements IMetadataParser<SchemaERDData> {
   private platformContext?: IPlatformContext;
   private telemetry?: ITelemetry;
 

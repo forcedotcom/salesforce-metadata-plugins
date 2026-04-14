@@ -25,7 +25,7 @@
 import {
   IVisualizationPlugin,
   MetadataPluginInfo,
-  IContextAwareParser,
+  IMetadataParser,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
@@ -45,7 +45,7 @@ export class SchemaVisualizer implements IVisualizationPlugin<SchemaERDData> {
     priority: 10,
   };
 
-  readonly parser: IContextAwareParser<SchemaERDData>;
+  readonly parser: IMetadataParser<SchemaERDData>;
 
   private logger?: ILogger;
 
@@ -74,7 +74,7 @@ export class SchemaVisualizer implements IVisualizationPlugin<SchemaERDData> {
     this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Schema visualizer initialized');
 
-    this.parser.setPlatformContext(context);
+    this.parser.setPlatformContext?.(context);
   }
 
   dispose?(): void {

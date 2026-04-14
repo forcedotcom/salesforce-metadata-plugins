@@ -8,7 +8,7 @@
 import {
   IVisualizationPlugin,
   MetadataPluginInfo,
-  IContextAwareParser,
+  IMetadataParser,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
@@ -26,7 +26,7 @@ import { transformerRegistry } from './TransformerRegistry.js';
  */
 export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMetadata> {
   protected abstract readonly transformer: ITransformer;
-  public abstract readonly parser: IContextAwareParser<UemMetadata>;
+  public abstract readonly parser: IMetadataParser<UemMetadata>;
 
   private readonly pluginMetadata: MetadataPluginInfo;
   private logger?: ILogger;
@@ -73,7 +73,7 @@ export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMeta
     this.logger.info(`${this.getMetadataPluginInfo().name} initialized with UEM transformer`);
 
     // Pass context to parser
-    this.parser.setPlatformContext(context);
+    this.parser.setPlatformContext?.(context);
   }
 
   /**

@@ -101,6 +101,51 @@ npm run vs:sync-plugin # Sync plugin builds to extension
 npm run vs:e2e         # Run E2E tests
 ```
 
+### E2E Testing Design
+
+E2E tests for VS Code extension integration use `vscode-extension-tester`. See [E2E_TESTING.md](./E2E_TESTING.md) for full documentation.
+
+**VSIX Download Workflow:**
+
+During setup (`npm run vs:platform setup` or `npm run vs:e2e`), an interactive prompt allows choosing the download source:
+
+- **GitHub** (private repo) — Latest release from `forcedotcom/salesforce-metadata-visualizer`
+  - Requires `gh` CLI with authentication (`gh auth login` with `repo` scope)
+  - May include pre-release versions not yet on OpenVSX
+  - Auto-fallback to OpenVSX if download fails
+- **OpenVSX** (public registry) — Latest published version from `open-vsx.org`
+  - No authentication required
+  - Always available as fallback
+
+**Interactive Prompt:**
+
+```
+📦 Choose VSIX download source:
+  [1] GitHub  — latest release version (default, requires gh auth)
+  [2] OpenVSX — latest published version (public, no auth needed)
+
+Select [1/2] (auto-selects GitHub in 5s):
+```
+
+**Behavior:**
+
+- Press `1` or wait 5 seconds → GitHub (with OpenVSX fallback on failure)
+- Press `2` → OpenVSX directly
+- Prompt appears on every setup run (allows re-downloading different versions)
+- VSIX files are **not checked into version control** — downloaded on-demand
+
+**GitHub Authentication (optional):**
+
+```bash
+# Local development: authenticate interactively
+gh auth login
+
+# CI: set token as environment variable
+GH_TOKEN=your_token npm run vs:e2e
+# or
+GITHUB_TOKEN=your_token npm run vs:e2e
+```
+
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
 
 ## Key Dependencies

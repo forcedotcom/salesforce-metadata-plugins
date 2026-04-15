@@ -31,6 +31,7 @@ import {
 } from '@salesforce/metadata-core-sdk';
 import { SchemaERDData } from './types/SchemaERDData.js';
 import { SchemaParser } from './SchemaParser.js';
+import { matchesFilePattern } from '../../shared/utils/patternMatcher.js';
 
 /**
  * SchemaVisualizer implementation for Salesforce object metadata ERD
@@ -62,12 +63,9 @@ export class SchemaVisualizer implements IVisualizationPlugin<SchemaERDData> {
   }
 
   canHandle(filePath: string): boolean {
-    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) => {
-      if (pattern.startsWith('*')) {
-        return filePath.endsWith(pattern.slice(1));
-      }
-      return filePath === pattern || filePath.endsWith(pattern);
-    });
+    return this.getMetadataPluginInfo().filePatterns.some((pattern: string) =>
+      matchesFilePattern(filePath, pattern)
+    );
   }
 
   async initialize(context: IPlatformContext): Promise<void> {

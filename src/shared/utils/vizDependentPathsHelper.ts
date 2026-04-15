@@ -6,6 +6,7 @@
  **/
 
 import { type IFileSystem, ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
+import { matchesFilePattern } from './patternMatcher.js';
 
 type DirEntry = { name: string; isFile: boolean };
 
@@ -28,24 +29,6 @@ export class VizDependentPathsHelper {
         .message('fileSystem is required')
         .build();
     }
-  }
-
-  /**
-   * Check if a filename matches a pattern.
-   *
-   * Supports simple wildcard patterns:
-   * - `*.ext` matches files ending with `.ext`
-   * - `prefix.*` matches files starting with `prefix.`
-   * - `exact` matches exact filename
-   */
-  private matchesPattern(filename: string, pattern: string): boolean {
-    if (pattern.startsWith('*')) {
-      return filename.endsWith(pattern.slice(1));
-    }
-    if (pattern.endsWith('*')) {
-      return filename.startsWith(pattern.slice(0, -1));
-    }
-    return filename === pattern || filename.endsWith(pattern);
   }
 
   /**
@@ -79,7 +62,7 @@ export class VizDependentPathsHelper {
 
     const files = result.data
       .filter(
-        (entry: DirEntry) => entry.isFile && this.matchesPattern(entry.name, siblingFilePattern)
+        (entry: DirEntry) => entry.isFile && matchesFilePattern(entry.name, siblingFilePattern)
       )
       .map((entry: DirEntry) => this.fileSystem.join(siblingDir, entry.name));
 
@@ -116,7 +99,7 @@ export class VizDependentPathsHelper {
       const result = await this.fileSystem.readDirectory(currentDir);
       if (result.success && result.data) {
         const match = result.data.find(
-          (entry: DirEntry) => entry.isFile && this.matchesPattern(entry.name, parentPattern)
+          (entry: DirEntry) => entry.isFile && matchesFilePattern(entry.name, parentPattern)
         );
         if (match) {
           return this.fileSystem.join(currentDir, match.name);

@@ -23,6 +23,7 @@ import {
 } from '@salesforce/metadata-core-sdk';
 import { UemMetadata } from '../../shared/uem/types/UemMetadata.js';
 import { transformerRegistry } from '../../shared/uem/transformer/TransformerRegistry.js';
+import { isPluginError } from '../../shared/utils/isPluginError.js';
 
 /**
  * FlexiPage Parser
@@ -134,18 +135,12 @@ export class FlexipageParser implements IMetadataParser<UemMetadata> {
           : typeof error === 'object' && error !== null && 'message' in error
             ? String((error as { message: unknown }).message)
             : String(error);
-      const errorCategory =
-        typeof error === 'object' &&
-        error !== null &&
-        'category' in error &&
-        Object.values(ErrorCategory).includes(
-          (error as { category: string }).category as ErrorCategory
-        )
-          ? ((error as { category: string }).category as ErrorCategory)
-          : ErrorCategory.Parsing;
+      const errorCategory = isPluginError(error)
+        ? (error as { category: ErrorCategory }).category
+        : ErrorCategory.Parsing;
       throw ErrorBuilder.create()
         .category(errorCategory)
-        .message(`${msg}`)
+        .message(msg)
         .context({ filePath })
         .build();
     }

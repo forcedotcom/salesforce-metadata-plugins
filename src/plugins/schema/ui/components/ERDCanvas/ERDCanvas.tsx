@@ -25,6 +25,50 @@ import './ERDCanvas.css';
 const GLOBAL_POSITION_CACHE = new Map<string, { x: number; y: number; zIndex: number }>();
 let HAS_INITIAL_LAYOUT_RUN = false;
 
+// Viewport/position persistence across webview reloads (e.g., theme changes).
+// VS Code's getState/setState survives the HTML clear+reset cycle that WebviewHost
+// uses on theme change, so the visualization can restore without re-layout or zoom flash.
+type PersistedViewState = {
+  positionCache: Record<string, { x: number; y: number; zIndex: number }>;
+  viewport?: { x: number; y: number; zoom: number };
+};
+
+let SAVED_VIEWPORT: { x: number; y: number; zoom: number } | undefined;
+
+function getVscodeApi(): any {
+  try {
+    return (window as any).getHostApi?.();
+  } catch {
+    return undefined;
+  }
+}
+
+function persistViewState(viewport?: { x: number; y: number; zoom: number }): void {
+  const api = getVscodeApi();
+  if (!api?.setState) return;
+  const positionCache: PersistedViewState['positionCache'] = {};
+  GLOBAL_POSITION_CACHE.forEach((val, key) => {
+    positionCache[key] = val;
+  });
+  const prev: PersistedViewState | undefined = api.getState();
+  api.setState({ positionCache, viewport: viewport ?? prev?.viewport });
+}
+
+(function restorePersistedViewState() {
+  const api = getVscodeApi();
+  const saved: PersistedViewState | undefined = api?.getState?.();
+  if (!saved) return;
+  if (saved.positionCache && Object.keys(saved.positionCache).length > 0) {
+    for (const [key, value] of Object.entries(saved.positionCache)) {
+      GLOBAL_POSITION_CACHE.set(key, value);
+    }
+    HAS_INITIAL_LAYOUT_RUN = true;
+  }
+  if (saved.viewport) {
+    SAVED_VIEWPORT = saved.viewport;
+  }
+})();
+
 interface ERDCanvasProps {
   data: SchemaERDData;
   activeObjectName?: string;
@@ -49,6 +93,25 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
   const [legendOpen, setLegendOpen] = useState(false);
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
   const filterRef = useRef<HTMLDivElement>(null);
+  const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => {
+    return () => { if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current); };
+  }, []);
+
+  const handleViewportChange = useCallback((viewport: { x: number; y: number; zoom: number }) => {
+    if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current);
+    viewportSaveTimer.current = setTimeout(() => persistViewState(viewport), 300);
+  }, []);
+
+  const handleNodeDragStop = useCallback((_event: React.MouseEvent, node: Node) => {
+    GLOBAL_POSITION_CACHE.set(node.id, {
+      x: node.position.x,
+      y: node.position.y,
+      zIndex: (node as any).zIndex || 10,
+    });
+    persistViewState();
+  }, []);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -172,6 +235,7 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
     setEdges(layouted.edges);
 
     HAS_INITIAL_LAYOUT_RUN = true;
+    persistViewState();
 
     window.requestAnimationFrame(() => {
       fitView({ padding: 0.15 });
@@ -195,10 +259,13 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDragStop={handleNodeDragStop}
+        onViewportChange={handleViewportChange}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         minZoom={0.2}
         maxZoom={2}
+        defaultViewport={SAVED_VIEWPORT}
         defaultEdgeOptions={{ type: 'relationship' }}
         proOptions={{ hideAttribution: true }}
       >

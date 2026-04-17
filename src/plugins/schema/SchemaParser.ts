@@ -584,6 +584,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       dataType = `Formula(${dataType})`;
     }
 
+    const isExternalId = fieldXml.externalId === 'true' || fieldXml.externalId === true;
+
     const field: SchemaField = {
       apiName,
       label: fieldXml.label || apiName,
@@ -596,6 +598,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       required:
         fieldXml.required === 'true' || fieldXml.required === true || rawType === 'MasterDetail',
       length: fieldXml.length ? parseInt(fieldXml.length, 10) : undefined,
+      isExternalId: isExternalId || undefined,
     };
 
     let rel: RelationshipEdge | null = null;

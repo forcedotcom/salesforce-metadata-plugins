@@ -18,6 +18,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
     label: 'Name',
     dataType: data.nameFieldType === 'AutoNumber' ? 'Auto-Number' : 'Text (255)',
     isRelationship: false,
+    isNameField: true,
   };
 
   const relationshipFields = data.fields.filter((f) => f.isRelationship);
@@ -25,11 +26,16 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
 
   return (
     <div className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}>
-      {data.isActive && <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>}
+      {data.isActive && (
+        <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>
+      )}
       <div className="object-card__header">
-        <div className="object-card__title" title="API Name">{data.apiName}</div>
+        <div className="object-card__title" title="API Name">
+          {data.apiName}
+        </div>
         <div className="object-card__subtitle" title="Master Label">
-          <span className="object-card__subtitle-prefix">Label: </span>{data.label}
+          <span className="object-card__subtitle-prefix">Label: </span>
+          {data.label}
         </div>
       </div>
 

@@ -6,13 +6,9 @@
  **/
 
 import { VSBrowser } from 'vscode-extension-tester';
-import {
-  Duration,
-  pause,
-  openFile,
-} from '@salesforce/salesforcedx-vscode-test-tools/lib/src/core/index.js';
+import { Duration, pause } from '@salesforce/salesforcedx-vscode-test-tools/lib/src/core/index.js';
 import { getWorkbench } from '@salesforce/salesforcedx-vscode-test-tools/lib/src/ui-interaction/index.js';
-import { DEFAULT_TIMEOUTS, FRAMEWORK_COMMANDS } from './constants.js';
+import { DEFAULT_TIMEOUTS } from './constants.js';
 import { WaitUtils } from './wait-utils.js';
 
 /**
@@ -39,8 +35,8 @@ export class EditorUtils {
     // Extract filename from path
     const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || filePath;
 
-    // Open the file using Salesforce test tools
-    await openFile(filePath);
+    // Open the file using VS Code CLI (reliable, no UI interaction)
+    await VSBrowser.instance.openResources(filePath);
 
     // Wait for editor to open and settle
     const driver = VSBrowser.instance.driver;
@@ -179,13 +175,11 @@ export class EditorUtils {
       // Dismiss any dialogs that might be blocking
       await WaitUtils.dismissDialogs(3, DEFAULT_TIMEOUTS.DIALOG_DISMISS);
 
-      // Use VS Code command for reliability
-      const { executeQuickPick } =
-        await import('@salesforce/salesforcedx-vscode-test-tools/lib/src/ui-interaction/index.js');
-      await executeQuickPick(
-        FRAMEWORK_COMMANDS.CLOSE_ALL_EDITORS,
-        Duration.milliseconds(DEFAULT_TIMEOUTS.COMMAND_EXECUTION)
-      );
+      // Use EditorView.closeAllEditors() — clicks each tab's close button
+      // Avoids the command palette (executeQuickPick) which has a fragile
+      // 5-second hardcoded timeout in InputBox.create()
+      const editorView = getWorkbench().getEditorView();
+      await editorView.closeAllEditors();
 
       // Wait for cleanup to complete
       await pause(Duration.seconds(DEFAULT_TIMEOUTS.CLEANUP / 1000));

@@ -517,10 +517,16 @@ npm test -- ObjectParser.test.ts
 **5. VSIX download fails**
 
 ```bash
-# Check GitHub token (optional but helps with rate limits)
+# Option 1: Use gh CLI (recommended)
+gh auth login
+npm run vs:platform setup
+
+# Option 2: Use GitHub token
 GITHUB_TOKEN=your_token npm run vs:platform setup
 
-# Or manually place VSIX file in platforms/user-dir/packages/
+# Option 3: Manual download
+# Download VSIX from https://github.com/forcedotcom/salesforce-metadata-visualizer/releases
+# Place in platforms/user-dir/packages/
 ```
 
 **6. E2E tests fail to start**

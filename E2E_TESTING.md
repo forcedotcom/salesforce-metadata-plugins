@@ -75,34 +75,19 @@ platforms/
 ## Prerequisites
 
 - **Node.js** (>= 18.0.0)
-- **GitHub CLI (`gh`)** (optional - only needed for GitHub source)
-
-  The setup process allows you to choose between two VSIX sources:
-  - **GitHub** (latest release) - requires `gh` CLI and authentication
-  - **OpenVSX** (latest published) - public, no dependencies or auth needed
-
-  To use GitHub as the source, install the `gh` CLI:
+- **curl** (for downloading VSIX files)
+- **jq** (for parsing GitHub API responses)
 
   ```bash
   # macOS
-  brew install gh
+  brew install jq
 
   # Ubuntu/Debian
-  # See https://github.com/cli/cli/blob/trunk/docs/install_linux.md
+  apt-get install jq
 
   # Windows
-  choco install gh
+  choco install jq
   ```
-
-  Then authenticate with access to the private `forcedotcom/salesforce-metadata-visualizer` repo:
-
-  ```bash
-  gh auth login
-  ```
-
-  For CI environments, set the `GH_TOKEN` or `GITHUB_TOKEN` environment variable.
-
-  **Note**: If GitHub download fails, the setup automatically falls back to OpenVSX.
 
 ## Quick Start
 
@@ -171,40 +156,6 @@ Uses `vscode-extension-tester` to run tests in real VS Code environment:
 - Opens test workspace with metadata files
 - Executes test specifications that interact with the extension
 - Validates visualization functionality
-
-#### VSIX Download Workflow
-
-During setup (`npm run vs:platform setup`), an interactive prompt allows you to choose the download source:
-
-**Two Download Sources:**
-
-1. **GitHub** (private repository)
-   - Latest release from `forcedotcom/salesforce-metadata-visualizer`
-   - Requires `gh` CLI with authentication (`gh auth login`)
-   - May include pre-release versions not yet published to OpenVSX
-   - Auto-fallback to OpenVSX if download fails
-
-2. **OpenVSX** (public registry)
-   - Latest published version from `open-vsx.org`
-   - No authentication required
-   - Always available as fallback
-   - Fetches from: `https://open-vsx.org/api/salesforce/salesforcedx-metadata-visualizer-vscode`
-
-**Interactive Prompt:**
-
-```
-📦 Choose VSIX download source:
-  [1] GitHub  — latest release version (default, requires gh auth)
-  [2] OpenVSX — latest published version (public, no auth needed)
-
-Select [1/2] (auto-selects GitHub in 5s):
-```
-
-**Behavior:**
-
-- Press `1` or wait 5 seconds → GitHub (with OpenVSX fallback on failure)
-- Press `2` → OpenVSX directly
-- The prompt appears on every setup run (allows re-downloading different versions)
 
 ## Available Commands
 
@@ -294,34 +245,20 @@ The E2E commands have been redesigned with developer workflows in mind:
 - Reduced cognitive load and command chaining
 - Clear separation between setup, development, and testing
 
-### VSIX Download Sources
+### GitHub Authentication
 
-During setup, you'll be prompted to choose a download source:
+The VSIX download automatically handles authentication through:
 
-```
-📦 Choose VSIX download source:
-  [1] GitHub  — latest release version (default, requires gh auth)
-  [2] OpenVSX — latest published version (public, no auth needed)
-
-Select [1/2] (auto-selects GitHub in 5s):
-```
-
-- **Option 1 (GitHub)**: Downloads from private GitHub releases (requires authentication)
-- **Option 2 (OpenVSX)**: Downloads from public OpenVSX registry (no auth needed)
-- **Auto-default**: If no selection in 5 seconds, defaults to GitHub
-- **Auto-fallback**: If GitHub fails, automatically falls back to OpenVSX
-
-### GitHub Authentication (Optional)
-
-Only required if you choose GitHub as the download source:
+1. **gh CLI** (recommended) - If installed and authenticated (`gh auth login`), downloads use your GitHub credentials automatically
+2. **GITHUB_TOKEN env var** - Set this if `gh` is not available or for CI environments
+3. **Unauthenticated** - Falls back to public API (subject to 60 req/hour rate limit)
 
 ```bash
-# For local development: authenticate interactively (needs `repo` scope for private repos)
+# Install and authenticate gh CLI (recommended for local development)
+brew install gh  # or other package manager
 gh auth login
 
-# For CI: set token as environment variable
-GH_TOKEN=your_token_here npm run vs:platform setup
-# or
+# OR use environment variable
 GITHUB_TOKEN=your_token_here npm run vs:platform setup
 ```
 
@@ -496,26 +433,15 @@ To add support for a new platform (e.g., web browser, CLI):
 
 ### Common Issues
 
-1. **GitHub download failed / Authentication error**
+1. **No E2E VSIX found**
 
    ```
-   ❌ GitHub download failed: gh release download failed. For private repo access, run: gh auth login
+   Error: No e2e VSIX found at: e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix
    ```
 
-   **Solution**:
-   - **Option A** (Quick): Select `[2]` for OpenVSX when prompted (no auth needed)
-   - **Option B** (For GitHub access): Run `gh auth login` and authenticate with an account that has access to `forcedotcom/salesforce-metadata-visualizer`
-   - **Auto-fallback**: The setup automatically falls back to OpenVSX if GitHub fails
+   **Solution**: Download VSIX with `npm run vs:e2e:download` or place manually at `e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix`
 
-2. **gh CLI not installed**
-
-   ```
-   ❌ GitHub CLI (gh) is required for downloading VSIX
-   ```
-
-   **Solution**: Either install `gh` CLI (`brew install gh` on macOS) or select `[2]` for OpenVSX when prompted (doesn't require gh CLI)
-
-3. **Plugins not built**
+2. **Plugins not built**
 
    ```
    Error: Plugins not built. Run 'npm run build' first
@@ -523,7 +449,7 @@ To add support for a new platform (e.g., web browser, CLI):
 
    **Solution**: Run `npm run build` to build plugin UI folders
 
-4. **Path resolution issues**
+3. **Path resolution issues**
    ```
    Error: Cannot find asset files
    ```

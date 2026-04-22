@@ -33,7 +33,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
         </div>
       </div>
 
-      <div className="object-card__fields">
+      <div className="object-card__fields nowheel">
         <FieldRow field={nameField} objectApiName={data.apiName} />
 
         {relationshipFields.map((f) => (

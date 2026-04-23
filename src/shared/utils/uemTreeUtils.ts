@@ -5,6 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { UEMFragment, Block, Region, Field, DataProvider } from '../uem/types/UemMetadata.js';
+
 /**
  * Tree node structure for UEM visualization
  */
@@ -23,18 +25,28 @@ export interface TreeNode {
  * @param parentId - The parent node's ID for ID generation
  * @returns A TreeNode with unique IDs for the tree structure
  */
-export function convertToTreeNode(node: any, parentId = ''): TreeNode {
-  const id = `${parentId}-${node.definition || node.name || node.type}-${Math.random()}`;
+export function convertToTreeNode(
+  node: UEMFragment | Block | Region | Field | DataProvider,
+  parentId = ''
+): TreeNode {
+  const definition = 'definition' in node ? node.definition : undefined;
+  const name = 'name' in node ? node.name : undefined;
+  const attributes = 'attributes' in node ? node.attributes : undefined;
+  const children = 'children' in node ? node.children : undefined;
+
+  // DataProvider doesn't have a 'type' field, so we infer it from presence of 'expressionKey'
+  const type: 'block' | 'region' | 'dataProvider' | 'field' =
+    'expressionKey' in node ? 'dataProvider' : node.type;
+
+  const id = `${parentId}-${definition || name || type}-${Math.random()}`;
 
   return {
     id,
-    type: node.type,
-    definition: node.definition,
-    name: node.name,
-    attributes: node.attributes,
-    children: node.children?.map((child: any, index: number) =>
-      convertToTreeNode(child, `${id}-${index}`)
-    ),
+    type,
+    definition,
+    name,
+    attributes,
+    children: children?.map((child, index: number) => convertToTreeNode(child, `${id}-${index}`)),
   };
 }
 

@@ -52,8 +52,9 @@ export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[]
     return all;
   }
 
+  const settings = config.pluginSettings;
   return all.filter((plugin) => {
     const id = plugin.getMetadataPluginInfo().id;
-    return config.pluginSettings![id] !== false;
+    return settings[id] !== false;
   });
 }

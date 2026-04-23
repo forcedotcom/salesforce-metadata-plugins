@@ -6,6 +6,7 @@
  **/
 
 import { ITransformer, ITransformerRegistry } from './ITransformer.js';
+import { matchesFilePattern } from '../../utils/patternMatcher.js';
 
 /**
  * Implementation of the transformer registry
@@ -32,7 +33,7 @@ export class TransformerRegistry implements ITransformerRegistry {
    */
   getTransformer(filePath: string): ITransformer | undefined {
     for (const [pattern, transformer] of this.transformers.entries()) {
-      if (this.matchesPattern(filePath, pattern)) {
+      if (matchesFilePattern(filePath, pattern)) {
         return transformer;
       }
     }
@@ -56,22 +57,6 @@ export class TransformerRegistry implements ITransformerRegistry {
    */
   getRegisteredPatterns(): string[] {
     return Array.from(this.transformers.keys());
-  }
-
-  /**
-   * Check if a file path matches a pattern
-   *
-   * @param filePath - The file path to check
-   * @param pattern - The pattern to match (e.g., '*.flexipage-meta.xml', '.flow-meta.xml')
-   * @returns True if the file path matches the pattern
-   */
-  private matchesPattern(filePath: string, pattern: string): boolean {
-    // Handle wildcard patterns (e.g., *.flexipage-meta.xml)
-    if (pattern.startsWith('*')) {
-      return filePath.endsWith(pattern.slice(1));
-    }
-    // Handle exact match or suffix match (e.g., .flexipage-meta.xml)
-    return filePath === pattern || filePath.endsWith(pattern);
   }
 }
 

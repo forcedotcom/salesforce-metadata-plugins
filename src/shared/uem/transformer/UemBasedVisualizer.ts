@@ -15,6 +15,7 @@ import {
 import { UemMetadata } from '../types/UemMetadata.js';
 import { ITransformer } from './ITransformer.js';
 import { transformerRegistry } from './TransformerRegistry.js';
+import { matchesFilePattern } from '../../utils/patternMatcher.js';
 
 /**
  * Base class for visualizers that use transformers to convert metadata to UEM format
@@ -48,12 +49,9 @@ export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMeta
    * Check if this visualizer can handle the given file path
    */
   canHandle(filePath: string): boolean {
-    return this.pluginMetadata.filePatterns.some((pattern: string) => {
-      if (pattern.startsWith('*')) {
-        return filePath.endsWith(pattern.slice(1));
-      }
-      return filePath === pattern || filePath.endsWith(pattern);
-    });
+    return this.pluginMetadata.filePatterns.some((pattern: string) =>
+      matchesFilePattern(filePath, pattern)
+    );
   }
 
   /**
@@ -73,7 +71,7 @@ export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMeta
     this.logger.info(`${this.getMetadataPluginInfo().name} initialized with UEM transformer`);
 
     // Pass context to parser
-    (this.parser as any).setPlatformContext(context);
+    this.parser.setPlatformContext?.(context);
   }
 
   /**

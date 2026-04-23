@@ -38,12 +38,45 @@ import {
   ErrorCategory,
 } from '@salesforce/metadata-core-sdk';
 import { SchemaERDData, ObjectNode, SchemaField, RelationshipEdge } from './types/SchemaERDData.js';
+import { isPluginError } from '../../shared/utils/isPluginError.js';
 
 /** Internal structure for discovered object directories */
 interface DiscoveredObject {
   objectName: string;
   objectMetaPath?: string;
   fieldMetaPaths: string[];
+}
+
+/** Parsed field XML structure from Salesforce metadata */
+interface ParsedFieldXml {
+  fullName?: string;
+  type?: string;
+  label?: string;
+  referenceTo?: string;
+  formula?: string;
+  length?: string | number;
+  precision?: string | number;
+  scale?: string | number;
+  description?: string;
+  inlineHelpText?: string;
+  required?: string | boolean;
+}
+
+/** Parsed top-level CustomObject XML structure */
+interface CustomObjectXml {
+  label?: string;
+  nameField?: { type?: string };
+  fields?: ParsedFieldXml | ParsedFieldXml[];
+}
+
+/** Parsed XML wrapper for .object-meta.xml */
+interface ParsedObjectFile {
+  CustomObject?: CustomObjectXml;
+}
+
+/** Parsed XML wrapper for .field-meta.xml */
+interface ParsedFieldFile {
+  CustomField?: ParsedFieldXml;
 }
 
 export class SchemaParser implements IMetadataParser<SchemaERDData> {
@@ -70,11 +103,14 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
         .build();
     }
 
-    return this.telemetry!.withSpan(
+    const ctx = this.platformContext;
+    const telemetry = this.telemetry!; // Single assertion after guard; telemetry set in setPlatformContext alongside platformContext
+
+    return telemetry.withSpan(
       'schema.parse',
       async (span) => {
-        const logger = this.platformContext!.logger.createChild('SchemaParser');
-        const triggerFileName = this.platformContext!.fileSystem.basename(filePath);
+        const logger = ctx.logger.createChild('SchemaParser');
+        const triggerFileName = ctx.fileSystem.basename(filePath);
         logger.info(`Parsing schema from trigger file: ${filePath}`);
         span.setAttribute('triggerFile', triggerFileName);
 
@@ -94,7 +130,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           const discovered = await this.discoverObjects(objectsRoot, logger);
           logger.info(`Discovered ${discovered.length} objects`);
 
-          this.telemetry!.sendEvent(
+          telemetry.sendEvent(
             'schema.discovery_complete',
             {
               pluginId: 'schema',
@@ -121,7 +157,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
             } catch (error) {
               parseFailures++;
               logger.error(`Failed to parse ${disc.objectName}:`, error);
-              this.telemetry!.sendException('schema.object_parse_error', error, {
+              telemetry.sendException('schema.object_parse_error', error, {
                 pluginId: 'schema',
                 objectName: disc.objectName,
                 hasObjectMeta: String(!!disc.objectMetaPath),
@@ -166,14 +202,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
         } catch (error) {
           logger.error('Schema parsing failed:', error);
 
-          if (
-            typeof error === 'object' &&
-            error !== null &&
-            'category' in error &&
-            Object.values(ErrorCategory).includes(
-              (error as { category: string }).category as ErrorCategory
-            )
-          ) {
+          if (isPluginError(error)) {
             throw error;
           }
 
@@ -441,7 +470,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
 
     logger.info(`Parsing: ${objectName} (${isCustom ? 'custom' : 'standard'})`);
 
-    let customObject: any = {};
+    let customObject: CustomObjectXml = {};
     let nameFieldType: 'Text' | 'AutoNumber' = 'Text';
 
     if (objectMetaPath) {
@@ -456,7 +485,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           .build();
       }
 
-      let parsed: Record<string, unknown>;
+      let parsed: ParsedObjectFile;
       try {
         parsed = this.xmlParser.parse(readResult.data);
       } catch {
@@ -478,7 +507,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       }
 
       customObject = parsed.CustomObject;
-      if (customObject.nameField?.type === 'AutoNumber') {
+      const nameField = customObject.nameField;
+      if (nameField && nameField.type === 'AutoNumber') {
         nameFieldType = 'AutoNumber';
       }
     }
@@ -486,12 +516,10 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
     const fields: SchemaField[] = [];
     const rels: RelationshipEdge[] = [];
 
-    let inlineFields = customObject.fields;
+    const inlineFields = customObject.fields;
     if (inlineFields) {
-      if (!Array.isArray(inlineFields)) {
-        inlineFields = [inlineFields];
-      }
-      for (const f of inlineFields) {
+      const fieldsArray = Array.isArray(inlineFields) ? inlineFields : [inlineFields];
+      for (const f of fieldsArray) {
         const { field, rel } = this.parseFieldXml(f, objectName);
         fields.push(field);
         if (rel) {
@@ -509,8 +537,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           continue;
         }
 
-        const fieldParsed = this.xmlParser.parse(fieldReadResult.data);
-        const fieldXml = fieldParsed.CustomField as Record<string, unknown>;
+        const fieldParsed: ParsedFieldFile = this.xmlParser.parse(fieldReadResult.data);
+        const fieldXml = fieldParsed.CustomField;
         if (!fieldXml) {
           logger.warn(`No CustomField root in ${fieldPath}`);
           continue;
@@ -552,7 +580,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    * Parse a single field XML element into a SchemaField and optional RelationshipEdge.
    */
   private parseFieldXml(
-    fieldXml: any,
+    fieldXml: ParsedFieldXml,
     objectName: string
   ): {
     field: SchemaField;
@@ -595,7 +623,11 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       helpText: fieldXml.inlineHelpText,
       required:
         fieldXml.required === 'true' || fieldXml.required === true || rawType === 'MasterDetail',
-      length: fieldXml.length ? parseInt(fieldXml.length, 10) : undefined,
+      length: fieldXml.length
+        ? typeof fieldXml.length === 'number'
+          ? fieldXml.length
+          : parseInt(String(fieldXml.length), 10)
+        : undefined,
     };
 
     let rel: RelationshipEdge | null = null;

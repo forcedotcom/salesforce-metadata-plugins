@@ -344,7 +344,7 @@ salesforce-metadata-plugins/
 │   │   └── test-data/            # Shared test metadata files (platform-independent)
 │   │       └── sfdc-proj/        # Sample Salesforce project structure
 │   └── user-dir/                 # Extension installations and user data
-│       ├── packages/             # Downloaded VSIX files (tracked)
+│       ├── packages/             # Downloaded VSIX files (gitignored)
 │       ├── vscode/               # VS Code extension installation (gitignored)
 │       ├── test-resources/       # E2E test resources (gitignored)
 │       └── user-data/            # VS Code user data (gitignored)

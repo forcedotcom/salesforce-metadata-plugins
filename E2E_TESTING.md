@@ -6,21 +6,21 @@ This document describes the E2E testing architecture for Salesforce Metadata Plu
 
 ## 🚀 Developer Quick Start
 
-| Task                      | Command                      | Notes                             |
-| ------------------------- | ---------------------------- | --------------------------------- |
-| **Complete E2E workflow** | `npm run vs:e2e`             | Build plugins + setup + run tests |
-| **Compile tests only**    | `npm run vs:e2e:compile`     | Fast compilation for test changes |
-| **Debug mode**            | `npm run vs:e2e:debug`       | Run with Node.js debugger         |
-| **Debug with breakpoint** | `npm run vs:e2e:debug-break` | Break on start for debugging      |
-| **Clean up artifacts**    | `npm run vs:clean`           | Remove generated files            |
+| Task                      | Command                  | Notes                                |
+| ------------------------- | ------------------------ | ------------------------------------ |
+| **Complete E2E workflow** | `npm run vs:e2e`         | Download VSIX + setup + run tests    |
+| **Local plugin overlay**  | `npm run vs:e2e:local`   | Test local changes with release VSIX |
+| **Compile tests only**    | `npm run vs:e2e:compile` | Fast compilation for test changes    |
+| **Clean up artifacts**    | `npm run vs:clean`       | Remove generated files               |
 
 ## 📖 Table of Contents
 
 - [Architecture Overview](#architecture-overview)
 - [Directory Structure](#directory-structure)
 - [Quick Start](#quick-start)
-- [Available Commands](#available-commands)
+- [VSIX Download](#vsix-download)
 - [Writing E2E Tests](#writing-e2e-tests)
+- [Test Utilities](#test-utilities)
 - [Troubleshooting](#troubleshooting)
 
 ## 🎨 Architecture Overview
@@ -34,9 +34,9 @@ This document describes the E2E testing architecture for Salesforce Metadata Plu
 
 ### Current Implementation Status
 
-✅ **VS Code Platform**: Fully implemented with clean framework utilities
-🚧 **Web Platform**: Planned
-🚧 **CLI Platform**: Planned
+✅ **VS Code Platform**: Fully implemented with clean framework utilities  
+🚧 **Web Platform**: Planned  
+🚧 **CLI Platform**: Planned  
 🚧 **Slack Platform**: Planned
 
 ## Directory Structure
@@ -47,83 +47,123 @@ platforms/
 │   ├── test-data/                   # Platform-agnostic test assets (shared)
 │   │   └── sfdc-proj/               # Salesforce project structure
 │   │       └── force-app/main/default/
-│   │           ├── flows/           # Flow metadata files
-│   │           │   └── TestFlow.flow-meta.xml
 │   │           ├── objects/         # Object metadata files
-│   │           │   └── TestObject.object-meta.xml
-│   │           ├── permissionsets/  # Permission Set metadata files
-│   │           │   └── TestPermissionSet.permissionset-meta.xml
+│   │           │   ├── Account/     # Object directory
+│   │           │   │   ├── Account.object-meta.xml
+│   │           │   │   └── fields/  # Field metadata files
+│   │           │   │       └── CustomField__c.field-meta.xml
+│   │           │   └── CustomObject__c/
+│   │           │       └── ...
 │   │           └── flexipages/      # FlexiPage metadata files
-│   │               └── TestFlexiPage.flexipage-meta.xml
+│   │               └── AccountRecordPage.flexipage-meta.xml
 │   └── vscode/                      # VS Code platform-specific files
 │       ├── specs/                   # VS Code E2E test specifications
-│       │   └── object-viz-test.e2e.ts # Visualization tests
+│       │   ├── schema-viz-test.e2e.ts    # Schema visualization tests
+│       │   └── flexipage-viz-test.e2e.ts # FlexiPage visualization tests
 │       ├── utils/                   # VS Code-specific test utilities
 │       │   ├── constants.ts         # Shared constants and timeouts
 │       │   ├── editor-utils.ts      # File and editor operations
 │       │   ├── webview-utils.ts     # Webview interactions
-│       │   ├── visualizer-utils.ts  # Visualizer-specific operations
+│       │   ├── command-utils.ts     # Command palette operations
 │       │   ├── wait-utils.ts        # Wait patterns and retry logic
-│       │   └── index.ts             # Main exports and helpers
-│       └── specs-compiled/          # Compiled JavaScript (auto-generated)
+│       │   ├── timeout-utils.ts     # Configurable timeout helpers
+│       │   ├── settings-utils.ts    # VS Code settings manipulation
+│       │   ├── index.ts             # Main exports and helpers
+│       │   └── API.md               # Utility API documentation
+│       ├── specs-compiled/          # Compiled JavaScript (auto-generated)
+│       ├── settings.json            # VS Code settings for E2E tests
+│       ├── .mocharc.json            # Mocha configuration
+│       └── tsconfig.json            # TypeScript config for E2E tests
 └── user-dir/                        # Generated test environments and artifacts
-    ├── vscode/                      # VS Code test instance
-    ├── test-resources/              # E2E test artifacts and screenshots
-    └── packages/                    # Extension packages
+    ├── packages/                    # Downloaded VSIX files (gitignored)
+    ├── vscode/                      # VS Code test instance (gitignored)
+    ├── test-resources/              # E2E test artifacts (gitignored)
+    └── user-data/                   # VS Code user data (gitignored)
 ```
 
 ## Prerequisites
 
 - **Node.js** (>= 18.0.0)
-- **curl** (for downloading VSIX files)
-- **jq** (for parsing GitHub API responses)
-
-  ```bash
-  # macOS
-  brew install jq
-
-  # Ubuntu/Debian
-  apt-get install jq
-
-  # Windows
-  choco install jq
-  ```
+- **curl** (for downloading VSIX files) — or **gh CLI** for authenticated downloads
+- **unzip** and **zip** (for repackaging VSIX with local plugins, used with `--local` flag)
 
 ## Quick Start
 
 ### Full E2E Test Run (Recommended)
 
 ```bash
-# Complete workflow: build plugins + setup + run tests
+# Complete workflow: download VSIX + setup + run tests
 npm run vs:e2e
 ```
 
-### Step-by-Step Setup
+This command:
 
-1. **Download Base VSIX** (if needed):
+1. Cleans previous E2E artifacts
+2. Downloads the latest release VSIX (automatic multi-strategy fallback)
+3. Installs the VSIX in a test VS Code instance
+4. Compiles E2E test specs
+5. Runs E2E tests
 
-   ```bash
-   npm run vs:e2e:download
-   ```
+### Testing Local Plugin Changes
 
-2. **Build Plugins**:
+```bash
+# Test local plugin changes against release VSIX
+npm run vs:e2e:local
+```
 
-   ```bash
-   npm run build
-   ```
+This command:
 
-3. **Setup Test Environment**:
-   ```bash
-   npm run vs:e2e:full
-   ```
+1. Downloads the latest release VSIX
+2. Builds local plugins from source (`npm run build`)
+3. Extracts the VSIX, overlays local plugin `dist/` files, and repackages
+4. Installs and tests the repackaged VSIX
 
 ### Development Workflow
 
 ```bash
 # After making plugin changes:
-npm run build
-npm run vs:e2e:repack        # Repack VSIX with new builds
-npm run vs:e2e:run:compile   # Compile tests and run
+npm run build                # Build plugins
+npm run vs:e2e:local         # Test with local overlay
+
+# After making test changes (no plugin changes):
+npm run vs:e2e:compile       # Just recompile and run tests
+```
+
+## VSIX Download
+
+The E2E workflow automatically downloads the latest extension VSIX using a multi-strategy fallback approach:
+
+### Download Strategies (in order)
+
+1. **gh CLI** (`gh release download`)
+   - First choice if `gh` command is available
+   - Uses `gh` CLI authentication (run `gh auth login` if not already authenticated)
+   - Downloads from `forcedotcom/salesforce-metadata-visualizer` releases
+
+2. **GitHub API** (`curl` with Authorization header)
+   - Second choice if `curl` is available
+   - Uses `GH_TOKEN` or `GITHUB_TOKEN` environment variable if set
+   - Falls back to unauthenticated requests (subject to GitHub rate limits)
+
+3. **OpenVSX Registry** (`curl` to `open-vsx.org`)
+   - Final fallback
+   - Public registry, no authentication required
+   - Always available
+
+### GitHub Authentication (Optional)
+
+For private repo access or to avoid rate limits:
+
+```bash
+# Option 1: gh CLI (recommended)
+gh auth login
+
+# Option 2: Environment variable
+export GH_TOKEN=your_personal_access_token
+npm run vs:e2e
+
+# Option 3: CI/CD
+GH_TOKEN=${{ secrets.GITHUB_TOKEN }} npm run vs:e2e
 ```
 
 ## How It Works
@@ -132,371 +172,238 @@ npm run vs:e2e:run:compile   # Compile tests and run
 
 Test metadata files are organized by Salesforce project structure under `platforms/e2e/test-data/sfdc-proj/force-app/main/default/`:
 
-- **flows/**: Flow definitions with decisions, assignments, screens
 - **objects/**: Custom objects with fields, relationships, validation rules
-- **permissionsets/**: Permission sets with object/field permissions
 - **flexipages/**: Lightning page layouts with components and regions
 
 This structure mirrors real Salesforce project layouts and can be used by any platform (VS Code, web, Slack, etc.).
 
 ### VS Code Platform Implementation
 
-#### VSIX Repacking Process
+#### VSIX Workflow
 
-1. **Extract E2E VSIX**: Framework VSIX extracted to temporary directory
-2. **Replace Plugin UI**: Built plugin UI folders copied from `dist/plugins/<name>/ui/` to `extension/dist/plugins/<name>/ui/`
-3. **Repackage In-Place**: E2E VSIX updated directly with latest plugin changes
-4. **Install & Test**: Modified E2E VSIX used for testing in VS Code
+**Release Mode** (`npm run vs:e2e`):
+
+1. Downloads latest release VSIX
+2. Installs in test VS Code instance
+3. Runs E2E tests
+
+**Local Overlay Mode** (`npm run vs:e2e:local`):
+
+1. Downloads latest release VSIX
+2. Extracts VSIX to temporary directory
+3. Overlays local `dist/plugins/` onto `extension/dist/plugins/` in extracted VSIX
+4. Repackages as VSIX
+5. Installs repackaged VSIX in test VS Code instance
+6. Runs E2E tests
 
 #### VS Code Test Execution
 
 Uses `vscode-extension-tester` to run tests in real VS Code environment:
 
-- Installs repacked VSIX in test VS Code instance
-- Opens test workspace with metadata files
+- Installs VSIX in test VS Code instance (`platforms/user-dir/vscode/`)
+- Downloads VS Code binary and ChromeDriver to `platforms/user-dir/test-resources/`
+- Opens test workspace with metadata files (`platforms/e2e/test-data/sfdc-proj/`)
 - Executes test specifications that interact with the extension
 - Validates visualization functionality
 
-## Available Commands
-
-### Quick Reference
-
-| Command                      | Description                           | Use Case                   |
-| ---------------------------- | ------------------------------------- | -------------------------- |
-| `npm run vs:e2e`             | Complete E2E workflow (build + test)  | CI/CD, first-time setup    |
-| `npm run vs:e2e:compile`     | Compile test specs only               | Fast test development      |
-| `npm run vs:e2e:debug`       | E2E workflow with Node.js debugger    | Debugging test failures    |
-| `npm run vs:e2e:debug-break` | E2E workflow with debugger breakpoint | Step-through debugging     |
-| `npm run vs:clean`           | Clean up generated artifacts          | Reset test environment     |
-| `npm run vs:platform <cmd>`  | Platform management commands          | Setup, sync, maintenance   |
-| `npm run vs:dev`             | Development mode with file watching   | Active development         |
-| `npm run vs:sync`            | Sync plugin changes to VS Code        | After plugin modifications |
-
-### Core Commands
-
-#### Setup Commands
-
-```bash
-# Download latest framework VSIX from GitHub releases
-npm run vs:e2e:download
-
-# Setup VS Code and ChromeDriver
-npm run vs:e2e:setup
-
-# Repack VSIX with plugins and auto-install
-npm run vs:e2e:repack
-```
-
-#### Development Commands
-
-```bash
-# Compile TypeScript test files
-npm run vs:e2e:compile
-
-# Run tests without compilation
-npm run vs:e2e:test
-```
-
-#### Smart Workflow Commands
-
-```bash
-# Compile and run tests (main development command)
-npm run vs:e2e:run
-
-# Update plugins after code changes (build + repack with auto-install)
-npm run vs:e2e:update
-
-# Complete E2E workflow (build + setup + repack + run)
-npm run vs:e2e
-```
-
-#### Utility Commands
-
-```bash
-# Clean up generated files
-npm run vs:e2e:clean
-```
-
-### Command Architecture Improvements
-
-The E2E commands have been redesigned with developer workflows in mind:
-
-**✅ Smart Auto-Installation:**
-
-- `vs:e2e:repack` now automatically installs the updated extension
-- No need to manually run install commands
-- Repacking completes its logical workflow
-
-**✅ Intuitive Command Names:**
-
-- `vs:e2e:run` - Smart compile + test (main development command)
-- `vs:e2e:update` - Complete plugin update workflow
-- Removed confusing variants like `run:compile`, `run:install`
-
-**✅ Streamlined Workflows:**
-
-- Fewer commands to remember
-- Each command completes its logical purpose
-- Optimized for common development scenarios
-
-**✅ Developer-Centric Design:**
-
-- Commands match how developers actually work
-- Reduced cognitive load and command chaining
-- Clear separation between setup, development, and testing
-
-### GitHub Authentication
-
-The VSIX download automatically handles authentication through:
-
-1. **gh CLI** (recommended) - If installed and authenticated (`gh auth login`), downloads use your GitHub credentials automatically
-2. **GITHUB_TOKEN env var** - Set this if `gh` is not available or for CI environments
-3. **Unauthenticated** - Falls back to public API (subject to 60 req/hour rate limit)
-
-```bash
-# Install and authenticate gh CLI (recommended for local development)
-brew install gh  # or other package manager
-gh auth login
-
-# OR use environment variable
-GITHUB_TOKEN=your_token_here npm run vs:platform setup
-```
-
-### Command Workflow Examples
-
-#### First Time Setup
-
-```bash
-# Complete setup from scratch
-npm run vs:e2e:download    # Download base VSIX
-npm run build              # Build plugins
-npm run vs:e2e:full        # Setup + repack + install + test
-```
-
-#### Development Iteration
-
-```bash
-# After making plugin changes (streamlined!)
-npm run vs:e2e:update      # Build + repack (auto-installs)
-npm run vs:e2e:run         # Compile and run tests
-```
-
-#### After Clean
-
-```bash
-# After running vs:e2e:clean (extension needs reinstalling)
-npm run vs:e2e:repack      # Repack and auto-install
-npm run vs:e2e:run         # Compile and run tests
-```
-
-#### Test-Only Changes
-
-```bash
-# When only test files (.e2e.ts) changed
-npm run vs:e2e:run         # Just compile and run tests
-```
-
-#### Quick Test Run
-
-```bash
-# If everything is already set up
-npm run vs:e2e:run         # Run tests with existing setup
-```
-
-#### Clean Start
-
-```bash
-npm run vs:e2e:clean       # Clean up previous artifacts
-npm run vs:e2e             # Complete fresh workflow
-```
-
-### ⚠️ Important: Streamlined Workflows
-
-**Extension automatically reinstalls when:**
-
-1. **After `vs:e2e:repack`** - Now includes auto-install!
-
-   ```bash
-   npm run vs:e2e:repack      # Repacks AND installs
-   ```
-
-2. **After plugin code changes** - Use the update workflow
-
-   ```bash
-   npm run vs:e2e:update      # Build + repack (with auto-install)
-   ```
-
-3. **After downloading new base VSIX** - Repack includes install
-   ```bash
-   npm run vs:e2e:download
-   npm run vs:e2e:repack      # Updates and auto-installs
-   ```
-
-**No reinstallation needed when:**
-
-- Only test code changes (`.e2e.ts` files)
-- Just compilation is needed
-- Running existing tests
-
-```bash
-# Test-only changes (no reinstall needed)
-npm run vs:e2e:run         # Just compile and run
-```
-
 ## Writing E2E Tests
 
-### Using Platform-Agnostic Assets
+### Test Structure
 
-E2E tests reference assets using relative paths from the platform directory:
+E2E tests are written in TypeScript and compiled to JavaScript before execution:
 
 ```typescript
-// platforms/e2e/vscode/specs/object-viz-test.e2e.ts
-import { getTestAssetPaths } from '../utils/index.js';
+import { expect } from 'chai';
+import {
+  openMetadataFile,
+  runVisualizeCommand,
+  getTestAssetPath,
+  cleanupAfterTest,
+} from '../utils';
 
-describe('Object Visualization Tests', () => {
-  const testAssets = getTestAssetPaths(__dirname);
+describe('Schema Visualization E2E Tests', function () {
+  this.timeout(60000); // E2E tests can be slow
 
-  it('should visualize object metadata', async () => {
-    const objectFile = testAssets.object; // Points to platforms/e2e/test-data/sfdc-proj/force-app/main/default/objects/TestObject.object-meta.xml
+  afterEach(async function () {
+    await cleanupAfterTest();
+  });
 
-    // Test implementation using VS Code extension tester
-    // - Open object file
-    // - Trigger visualization
-    // - Verify UI elements
+  it('should visualize a custom object', async function () {
+    const objectFilePath = getTestAssetPath('objects', 'Account/Account.object-meta.xml');
+
+    await openMetadataFile(objectFilePath);
+    await runVisualizeCommand();
+
+    // ... assertions ...
   });
 });
 ```
 
-### Test Asset Structure
+### Helper: `getTestAssetPath(metadataFolder, filename)`
 
-Each metadata type has comprehensive test files with realistic complexity:
+Resolves to a test metadata file path:
 
-**Flow Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/flows/TestFlow.flow-meta.xml`):
+```typescript
+// Returns absolute path to: platforms/e2e/test-data/sfdc-proj/force-app/main/default/{metadataFolder}/{filename}
+const objectPath = getTestAssetPath('objects', 'Account/Account.object-meta.xml');
+const fieldPath = getTestAssetPath('objects', 'Account/fields/CustomField__c.field-meta.xml');
+const flexipagePath = getTestAssetPath('flexipages', 'AccountRecordPage.flexipage-meta.xml');
+```
 
-- Decision elements with conditions
-- Assignment elements
-- Screen elements with fields
-- Variable definitions
-- Connector flows between elements
+## Test Utilities
 
-**Object Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/objects/TestObject.object-meta.xml`):
+The VS Code E2E framework provides several utility modules under `platforms/e2e/vscode/utils/`:
 
-- Text, number, and lookup fields
-- Validation rules with formulas
-- Relationship definitions
-- Object-level metadata
+- **editor-utils.ts**: File opening, tab management, editor title actions
+- **webview-utils.ts**: Webview iframe switching, element queries, click helpers
+- **command-utils.ts**: Command palette execution
+- **wait-utils.ts**: Dialog dismissal, polling waits
+- **timeout-utils.ts**: Configurable timeouts (`withTimeout`, `applyTimeout`)
+- **settings-utils.ts**: VS Code settings manipulation
+- **constants.ts**: `DEFAULT_TIMEOUTS`, `FRAMEWORK_SELECTORS`, `FRAMEWORK_COMMANDS`, `KEYBOARD_KEYS`
 
-**Permission Set Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/permissionsets/TestPermissionSet.permissionset-meta.xml`):
-
-- Object permissions (CRUD)
-- Field-level security
-- User permissions
-- Application visibility
-
-**FlexiPage Assets** (`platforms/e2e/test-data/sfdc-proj/force-app/main/default/flexipages/TestFlexiPage.flexipage-meta.xml`):
-
-- Multiple regions and components
-- Tab-based layouts
-- Component instance properties
-- Template configurations
-
-## Platform Scalability
-
-### Adding New Platforms
-
-To add support for a new platform (e.g., web browser, CLI):
-
-1. **Create platform directory**:
-
-   ```
-   platforms/e2e/web/          # or platforms/e2e/cli/
-   ├── utils/                  # Platform-specific utilities
-   └── specs/                  # Platform-specific tests
-   ```
-
-2. **Reuse assets**: All platforms use the same `platforms/e2e/test-data/` structure
-
-3. **Platform-specific implementation**: Each platform handles:
-   - Environment setup (browser, CLI tools, etc.)
-   - Asset loading and processing
-   - Test execution framework
-   - Cleanup procedures
-
-### Cross-Platform Benefits
-
-✅ **Consistent Test Data**: All platforms test against identical metadata
-✅ **Reduced Maintenance**: Single source of truth for test assets
-✅ **Easy Migration**: Tests can be ported between platforms
-✅ **Comprehensive Coverage**: Real-world complexity in test metadata
+See `platforms/e2e/vscode/utils/API.md` for complete API documentation.
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **No E2E VSIX found**
+#### 1. No VSIX found
 
-   ```
-   Error: No e2e VSIX found at: e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix
-   ```
+**Error:**
 
-   **Solution**: Download VSIX with `npm run vs:e2e:download` or place manually at `e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix`
+```
+❌ No VSIX found in packages directory
+```
 
-2. **Plugins not built**
+**Cause:** VSIX download failed or was not triggered.
 
-   ```
-   Error: Plugins not built. Run 'npm run build' first
-   ```
+**Solution:**
 
-   **Solution**: Run `npm run build` to build plugin UI folders
+```bash
+# Manually download VSIX
+npm run vs:e2e  # This will download automatically
 
-3. **Path resolution issues**
-   ```
-   Error: Cannot find asset files
-   ```
-   **Solution**: Use the `getTestAssetPaths(__dirname)` utility function for correct asset path resolution
+# Or check download strategies
+gh --version    # Is gh CLI installed?
+curl --version  # Is curl available?
+```
+
+#### 2. Plugins not built
+
+**Error:**
+
+```
+❌ dist/plugins/ not found
+```
+
+**Cause:** Local plugins not built before running `npm run vs:e2e:local`.
+
+**Solution:**
+
+```bash
+npm run build
+npm run vs:e2e:local
+```
+
+#### 3. Test timeouts
+
+**Error:**
+
+```
+Error: Timeout of 30000ms exceeded
+```
+
+**Cause:** Default Mocha timeout (30s) is too short for E2E operations.
+
+**Solution:**
+
+- Increase timeout in test suite: `this.timeout(60000);`
+- Or use `withTimeout()` utility for specific operations
+
+#### 4. Extension not activating
+
+**Error:**
+
+```
+Command 'sf.metadata.viz.visualize' not found
+```
+
+**Cause:** Extension didn't activate (requires `sfdx-project.json` in workspace).
+
+**Solution:**
+
+- Ensure test workspace is `platforms/e2e/test-data/sfdc-proj/` (contains `sfdx-project.json`)
+- Check extension activation events in `package.json`
+
+#### 5. Multiple VSIX files downloaded
+
+**Warning:**
+
+```
+⚠️  Multiple VSIX files found: file1.vsix, file2.vsix. Using: file1.vsix
+```
+
+**Cause:** `gh release download --pattern '*.vsix'` downloaded multiple assets (e.g., platform-specific builds).
+
+**Solution:**
+
+- The framework automatically picks the first alphabetically
+- Manually delete unwanted VSIX files from `platforms/user-dir/packages/` if needed
 
 ### Debug Mode
 
-Check asset paths in tests:
+To debug E2E tests:
 
-```typescript
-import fs from 'fs';
-import { getTestAssetPaths } from '../utils/index.js';
+1. Add breakpoints in your test files (`.e2e.ts`)
+2. Run VS Code debugger with "Debug E2E Tests" configuration
+3. Or use `node --inspect` manually:
+   ```bash
+   node --inspect-brk node_modules/.bin/extest run-tests ...
+   ```
 
-const testAssets = getTestAssetPaths(__dirname);
-console.log('Test assets:', testAssets);
+### Clean Start
 
-console.log('Object file exists:', fs.existsSync(testAssets.object));
-console.log('Flow file exists:', fs.existsSync(testAssets.flow));
-```
-
-Verify VSIX structure:
+If tests are failing unexpectedly, clean all artifacts and retry:
 
 ```bash
-unzip -l e2e/vscode/setup/vsix/e2e-salesforce-metadata-visualizer-vscode-1.0.0.vsix | grep plugins
+npm run vs:clean
+npm run vs:e2e
 ```
 
-## Future Platform Support
+This removes:
 
-### Planned Platforms
+- `platforms/user-dir/packages/` (downloaded VSIX files)
+- `platforms/user-dir/vscode/` (installed extension)
+- `platforms/user-dir/test-resources/` (VS Code binary, ChromeDriver)
+- `platforms/user-dir/user-data/` (VS Code user data)
+- `platforms/e2e/vscode/specs-compiled/` (compiled test files)
 
-- **Web Browser**: Direct HTML/JS testing without VS Code
-- **CLI Tools**: Command-line visualization and analysis
-- **CI/CD Integration**: Automated metadata validation in pipelines
-- **Salesforce DX**: Native integration with SFDX toolchain
+### Inspecting VSIX Contents
 
-### Cross-Platform Features
+To verify what's inside a VSIX file:
 
-- **Unified Test Reports**: Aggregate results across all platforms
-- **Parallel Execution**: Run tests on multiple platforms simultaneously
-- **Asset Validation**: Verify metadata files before platform-specific testing
-- **Performance Benchmarking**: Compare visualization performance across platforms
+```bash
+unzip -l platforms/user-dir/packages/*.vsix | grep plugins
+```
 
-## Benefits
+This shows the plugin structure inside the VSIX. In local overlay mode, you should see your local `dist/plugins/` contents.
 
-✅ **Platform Agnostic**: Test assets work across all platforms
-✅ **Scalable Architecture**: Easy to add new platforms and test types
-✅ **Real-World Testing**: Comprehensive metadata files mirror production complexity
-✅ **Maintainable**: Single source of truth for test data
-✅ **Developer Friendly**: Clear separation between assets and platform logic
-✅ **CI/CD Ready**: Supports automated testing across environments
+## CI/CD Integration
+
+Example GitHub Actions workflow:
+
+```yaml
+- name: Run E2E Tests
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  run: npm run vs:e2e
+```
+
+The `GH_TOKEN` allows authenticated downloads from the private `salesforce-metadata-visualizer` repo.
+
+## Related Documentation
+
+- **CLAUDE.md**: High-level project overview and quick start
+- **DEVELOPERS_GUIDE.md**: Detailed development guide and architecture
+- **platforms/e2e/vscode/utils/API.md**: Complete E2E utility API reference

@@ -25,6 +25,28 @@ const __dirname = getScriptDir(import.meta.url);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PLATFORM = 'vscode'; // For now, only VS Code
 
+/**
+ * Spawn a process with proper error handling
+ * @param {string} command - Command to execute
+ * @param {string[]} args - Command arguments
+ * @param {object} options - Spawn options
+ * @returns {Promise<string>} Resolves with stdout (if stdio: 'pipe'), rejects on error or non-zero exit
+ */
+function spawnAsync(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, options);
+    let stdout = '';
+    if (child.stdout) {
+      child.stdout.on('data', (data) => { stdout += data.toString(); });
+    }
+    child.on('error', (err) => reject(new Error(`Failed to execute ${command}: ${err.message}`)));
+    child.on('close', (code) => {
+      if (code === 0) resolve(stdout);
+      else reject(new Error(`${command} exited with code ${code}`));
+    });
+  });
+}
+
 // Constants for GitHub repo and extension
 const GITHUB_REPO = 'forcedotcom/salesforce-metadata-visualizer';
 const EXTENSION_ID = 'salesforce.salesforcedx-metadata-visualizer-vscode';
@@ -62,7 +84,7 @@ async function cleanE2EArtifacts() {
     for (const vsix of vsixFiles) {
       const vsixPath = path.join(PATHS.PACKAGES, vsix);
       console.log(`   🗑️  Removing VSIX: ${vsix}`);
-      fs.unlinkSync(vsixPath);
+      fs.rmSync(vsixPath, { force: true });
     }
   }
 
@@ -81,8 +103,16 @@ async function cleanE2EArtifacts() {
     const extensionsJsonPath = path.join(PATHS.INSTALLATION, 'extensions.json');
     if (fs.existsSync(extensionsJsonPath)) {
       console.log(`   🗑️  Cleaning extensions.json cache...`);
+      let extensionsData;
       try {
-        const extensionsData = JSON.parse(fs.readFileSync(extensionsJsonPath, 'utf8'));
+        extensionsData = JSON.parse(fs.readFileSync(extensionsJsonPath, 'utf8'));
+      } catch {
+        // If parsing fails, just delete the file and let VS Code rebuild it
+        console.log(`   ⚠️  Couldn't parse extensions.json, removing it...`);
+        fs.rmSync(extensionsJsonPath, { force: true });
+        return;
+      }
+      try {
         const filteredExtensions = extensionsData.filter(ext =>
           !ext.identifier.id.includes('salesforcedx-metadata-visualizer-vscode')
         );
@@ -91,9 +121,7 @@ async function cleanE2EArtifacts() {
           console.log(`   ✅ Removed cached metadata-visualizer entry from extensions.json`);
         }
       } catch (error) {
-        // If parsing fails, just delete the file and let VS Code rebuild it
-        console.log(`   ⚠️  Couldn't parse extensions.json, removing it entirely...`);
-        fs.unlinkSync(extensionsJsonPath);
+        console.warn(`   ⚠️  Failed to update extensions.json: ${error.message}`);
       }
     }
   }
@@ -147,12 +175,16 @@ async function ensureInstallation() {
     throw new Error('❌ No VSIX found. Run: npm run vs:platform setup');
   }
 
+  if (vsixFiles.length > 1) {
+    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
+  }
+
   const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
   console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
 
   // Install using extest (use same storage as get-vscode so it finds the VS Code binary)
   // Note: extest install-vsix already uses --force internally
-  const result = spawn('npx', [
+  await spawnAsync('npx', [
     'extest', 'install-vsix',
     '-s', PATHS.TEST_RESOURCES,
     '-f', vsixPath,
@@ -161,17 +193,7 @@ async function ensureInstallation() {
     stdio: 'inherit',
     cwd: PROJECT_ROOT
   });
-
-  await new Promise((resolve, reject) => {
-    result.on('close', (code) => {
-      if (code === 0) {
-        console.log('✅ Extension installed successfully');
-        resolve();
-      } else {
-        reject(new Error(`❌ Extension installation failed with code ${code}`));
-      }
-    });
-  });
+  console.log('✅ Extension installed successfully');
 
   const extensionDir = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
     dir.startsWith(EXTENSION_ID)
@@ -192,7 +214,7 @@ async function downloadVSIXWithGhCLI() {
   console.log('📥 Downloading from GitHub Releases via gh CLI...');
 
   // Download latest release VSIX using gh CLI
-  const downloadResult = spawn('gh', [
+  await spawnAsync('gh', [
     'release', 'download',
     '--repo', GITHUB_REPO,
     '--pattern', '*.vsix',
@@ -201,24 +223,17 @@ async function downloadVSIXWithGhCLI() {
     stdio: 'inherit'
   });
 
-  await new Promise((resolve, reject) => {
-    downloadResult.on('close', (code) => {
-      if (code === 0) {
-        // Find the downloaded VSIX to report success
-        const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
-        if (vsixFiles.length > 0) {
-          const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
-          const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
-          console.log(`   ✅ Downloaded: ${vsixFiles[0]} (${sizeKB} KB)`);
-          resolve();
-        } else {
-          reject(new Error('gh download succeeded but no VSIX file found'));
-        }
-      } else {
-        reject(new Error(`gh release download failed with code ${code}`));
-      }
-    });
-  });
+  // Find the downloaded VSIX to report success
+  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
+  if (vsixFiles.length === 0) {
+    throw new Error('gh download succeeded but no VSIX file found');
+  }
+  if (vsixFiles.length > 1) {
+    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
+  }
+  const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
+  const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
+  console.log(`   ✅ Downloaded: ${vsixFiles[0]} (${sizeKB} KB)`);
 }
 
 /**
@@ -233,17 +248,8 @@ async function getGitHubToken() {
 
   // 2. Try to get token from gh CLI
   try {
-    const ghAuthResult = spawn('gh', ['auth', 'token'], { stdio: 'pipe' });
-    let token = '';
-    ghAuthResult.stdout.on('data', (data) => {
-      token += data.toString().trim();
-    });
-
-    await new Promise((resolve) => {
-      ghAuthResult.on('close', resolve);
-    });
-
-    if (token && token.length > 0) {
+    const token = (await spawnAsync('gh', ['auth', 'token'], { stdio: 'pipe' })).trim();
+    if (token.length > 0) {
       return token;
     }
   } catch {
@@ -276,17 +282,8 @@ async function downloadVSIXWithAPI() {
 
   // Fetch latest release metadata
   console.log(`   🔍 Fetching latest release info from GitHub API...`);
-  const releaseResult = spawn('curl', ['-s', ...curlHeaders, GITHUB_API], {
+  const releaseData = await spawnAsync('curl', ['-s', ...curlHeaders, GITHUB_API], {
     stdio: 'pipe'
-  });
-
-  let releaseData = '';
-  releaseResult.stdout.on('data', (data) => {
-    releaseData += data.toString();
-  });
-
-  await new Promise((resolve) => {
-    releaseResult.on('close', resolve);
   });
 
   // Parse release metadata
@@ -323,21 +320,15 @@ async function downloadVSIXWithAPI() {
   console.log(`   🔗 URL: ${vsixUrl}`);
 
   // Download VSIX
-  const downloadResult = spawn('curl', ['-L', '-o', vsixPath, vsixUrl], {
+  await spawnAsync('curl', ['-L', '-o', vsixPath, vsixUrl], {
     stdio: 'inherit'
   });
 
-  await new Promise((resolve, reject) => {
-    downloadResult.on('close', (code) => {
-      if (code === 0 && fs.existsSync(vsixPath) && fs.statSync(vsixPath).size > 0) {
-        const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
-        console.log(`   ✅ Downloaded: ${vsixPath} (${sizeKB} KB)`);
-        resolve();
-      } else {
-        reject(new Error('Download failed or resulted in empty file'));
-      }
-    });
-  });
+  if (!fs.existsSync(vsixPath) || fs.statSync(vsixPath).size === 0) {
+    throw new Error('Download failed or resulted in empty file');
+  }
+  const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
+  console.log(`   ✅ Downloaded: ${vsixPath} (${sizeKB} KB)`);
 }
 
 
@@ -351,20 +342,17 @@ async function downloadVSIXFromOpenVSIX() {
 
   // Get extension metadata
   console.log('   🔍 Fetching extension metadata...');
-  const metadataResult = spawn('curl', ['-s', OPENVSX_API], {
+  const metadata = await spawnAsync('curl', ['-s', OPENVSX_API], {
     stdio: 'pipe'
   });
 
-  let metadata = '';
-  metadataResult.stdout.on('data', (data) => {
-    metadata += data.toString();
-  });
+  let parsedMetadata;
+  try {
+    parsedMetadata = JSON.parse(metadata);
+  } catch (error) {
+    throw new Error(`Failed to parse OpenVSX API response: ${error.message}`);
+  }
 
-  await new Promise((resolve) => {
-    metadataResult.on('close', resolve);
-  });
-
-  const parsedMetadata = JSON.parse(metadata);
   if (!parsedMetadata.files || !parsedMetadata.files.download) {
     throw new Error('OpenVSIX download URL not found');
   }
@@ -375,20 +363,14 @@ async function downloadVSIXFromOpenVSIX() {
 
   console.log(`   📥 Downloading: ${vsixName}`);
 
-  const downloadResult = spawn('curl', ['-L', '-o', vsixPath, vsixUrl], {
+  await spawnAsync('curl', ['-L', '-o', vsixPath, vsixUrl], {
     stdio: 'inherit'
   });
 
-  await new Promise((resolve, reject) => {
-    downloadResult.on('close', (code) => {
-      if (code === 0 && fs.existsSync(vsixPath) && fs.statSync(vsixPath).size > 0) {
-        console.log(`   ✅ Downloaded from OpenVSIX: ${vsixPath}`);
-        resolve();
-      } else {
-        reject(new Error('Download failed'));
-      }
-    });
-  });
+  if (!fs.existsSync(vsixPath) || fs.statSync(vsixPath).size === 0) {
+    throw new Error('Download failed or resulted in empty file');
+  }
+  console.log(`   ✅ Downloaded from OpenVSIX: ${vsixPath}`);
 }
 
 /**
@@ -396,10 +378,8 @@ async function downloadVSIXFromOpenVSIX() {
  */
 async function isCommandAvailable(command) {
   try {
-    await new Promise((resolve, reject) => {
-      const check = spawn('which', [command], { stdio: 'pipe' });
-      check.on('close', (code) => code === 0 ? resolve() : reject());
-    });
+    const whichCommand = process.platform === 'win32' ? 'where' : 'which';
+    await spawnAsync(whichCommand, [command], { stdio: 'pipe' });
     return true;
   } catch {
     return false;
@@ -448,6 +428,11 @@ async function downloadVSIX() {
     } catch (error) {
       console.log(`⚠️  ${strategy.name} failed: ${error.message}`);
       lastError = error;
+      // Clean up any partial VSIX files left by the failed strategy
+      const partialFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
+      for (const file of partialFiles) {
+        fs.rmSync(path.join(PATHS.PACKAGES, file), { force: true });
+      }
     }
   }
 
@@ -481,6 +466,10 @@ async function repackageVSIXWithLocal() {
     throw new Error('❌ No VSIX found in packages directory');
   }
 
+  if (vsixFiles.length > 1) {
+    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
+  }
+
   const vsixName = vsixFiles[0];
   const vsixPath = path.join(PATHS.PACKAGES, vsixName);
   const extractDir = path.join(PATHS.PACKAGES, 'vsix-extracted');
@@ -491,27 +480,16 @@ async function repackageVSIXWithLocal() {
   }
   fs.mkdirSync(extractDir, { recursive: true });
 
-  // Check for unzip dependency
-  try {
-    await new Promise((resolve, reject) => {
-      const check = spawn('which', ['unzip'], { stdio: 'pipe' });
-      check.on('close', (code) => code === 0 ? resolve() : reject());
-    });
-  } catch {
-    throw new Error('❌ unzip is required for repackaging VSIX');
-  }
+  // Check for unzip and zip dependencies (before any destructive operations)
+  const whichCommand = process.platform === 'win32' ? 'where' : 'which';
+  await spawnAsync(whichCommand, ['unzip'], { stdio: 'pipe' });
+  await spawnAsync(whichCommand, ['zip'], { stdio: 'pipe' });
 
   // Extract VSIX (it's a ZIP)
   console.log(`   📂 Extracting: ${vsixName}`);
-  await new Promise((resolve, reject) => {
-    const unzip = spawn('unzip', ['-o', vsixPath, '-d', extractDir], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    unzip.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`❌ VSIX extraction failed with code ${code}`));
-    });
+  await spawnAsync('unzip', ['-o', vsixPath, '-d', extractDir], {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
   });
 
   // Overlay local dist/plugins/* into extension/dist/plugins/
@@ -544,28 +522,12 @@ async function repackageVSIXWithLocal() {
   // Remove original VSIX and repackage
   fs.unlinkSync(vsixPath);
 
-  // Check for zip dependency
-  try {
-    await new Promise((resolve, reject) => {
-      const check = spawn('which', ['zip'], { stdio: 'pipe' });
-      check.on('close', (code) => code === 0 ? resolve() : reject());
-    });
-  } catch {
-    throw new Error('❌ zip is required for repackaging VSIX');
-  }
-
   // Repackage as VSIX (ZIP from the extracted directory)
   // VSIX format requires files at root level (extension/, [Content_Types].xml, etc.)
   console.log(`   📦 Repackaging as: ${vsixName}`);
-  await new Promise((resolve, reject) => {
-    const zip = spawn('zip', ['-r', vsixPath, '.'], {
-      stdio: 'inherit',
-      cwd: extractDir
-    });
-    zip.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`❌ VSIX repackaging failed with code ${code}`));
-    });
+  await spawnAsync('zip', ['-r', vsixPath, '.'], {
+    stdio: 'inherit',
+    cwd: extractDir
   });
 
   // Clean up extraction directory
@@ -691,6 +653,12 @@ function startWatchers() {
     spawn('node', [path.join(__dirname, 'watch-plugins.js')], { stdio: 'inherit', cwd: PROJECT_ROOT })
   ];
 
+  // Add error handlers to each watcher
+  watchers.forEach((watcher, index) => {
+    const names = ['TypeScript', 'React', 'Plugin sync'];
+    watcher.on('error', (err) => console.error(`⚠️  ${names[index]} watcher failed: ${err.message}`));
+  });
+
   // Handle cleanup
   process.on('SIGINT', () => {
     console.log('\n🛑 Stopping watchers...');
@@ -748,20 +716,11 @@ async function compileE2ESpecs() {
   const tsconfigPath = 'platforms/e2e/vscode/tsconfig.json';
   const specsCompiledDir = path.join(PROJECT_ROOT, 'platforms/e2e/vscode/specs-compiled');
 
-  await new Promise((resolve, reject) => {
-    const compile = spawn('npx', ['tsc', '-p', tsconfigPath], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    compile.on('close', (code) => {
-      if (code === 0) {
-        console.log('✅ Test specifications compiled successfully!');
-        resolve();
-      } else {
-        reject(new Error('Test compilation failed'));
-      }
-    });
+  await spawnAsync('npx', ['tsc', '-p', tsconfigPath], {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
   });
+  console.log('✅ Test specifications compiled successfully!');
 
   // Ensure specs-compiled is treated as CommonJS so Mocha's require() works (repo has "type": "module")
   // Special case: Since we are using vscode-extension-tester, we need to ensure the specs-compiled directory is treated as CommonJS.
@@ -787,20 +746,14 @@ async function runE2ETests() {
   // Ensure test resources directory exists
   fs.mkdirSync(PATHS.TEST_RESOURCES, { recursive: true });
 
-  await new Promise((resolve, reject) => {
-    const setup = spawn('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    setup.on('close', (code) => code === 0 ? resolve() : reject(new Error('E2E setup failed')));
+  await spawnAsync('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
   });
 
-  await new Promise((resolve, reject) => {
-    const setup = spawn('npx', ['extest', 'get-chromedriver', '--storage', PATHS.TEST_RESOURCES], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-    setup.on('close', (code) => code === 0 ? resolve() : reject(new Error('ChromeDriver setup failed')));
+  await spawnAsync('npx', ['extest', 'get-chromedriver', '--storage', PATHS.TEST_RESOURCES], {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
   });
 
   // Compile test specs
@@ -836,35 +789,24 @@ async function runE2ETests() {
     console.log('🐛 Debug mode detected - configuring for debugging...');
   }
 
-  await new Promise((resolve, reject) => {
-    const spawnOptions = {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
+  const spawnOptions = {
+    stdio: 'inherit',
+    cwd: PROJECT_ROOT
+  };
+
+  // Forward Node.js debug flags to ALL child processes
+  if (isDebugMode) {
+    spawnOptions.env = {
+      ...process.env,
+      NODE_OPTIONS: '--inspect=9229 --inspect-publish-uid=http'
     };
+    console.log('🔍 Debug server will be available on port 9229');
+    console.log('💡 In VS Code: Run "Debug E2E Tests" configuration to attach debugger');
+    console.log('⚠️  Make sure to set breakpoints BEFORE attaching the debugger');
+  }
 
-    // Forward Node.js debug flags to ALL child processes
-    if (isDebugMode) {
-      spawnOptions.env = {
-        ...process.env,
-        NODE_OPTIONS: '--inspect=9229 --inspect-publish-uid=http'
-      };
-      console.log('🔍 Debug server will be available on port 9229');
-      console.log('💡 In VS Code: Run "Debug E2E Tests" configuration to attach debugger');
-      console.log('⚠️  Make sure to set breakpoints BEFORE attaching the debugger');
-    }
-
-    const tests = spawn('npx', extestArgs, spawnOptions);
-
-    tests.on('close', (code) => {
-      if (code === 0) {
-        console.log('✅ E2E tests completed successfully!');
-        resolve();
-      } else {
-        console.log(`❌ E2E tests failed with code ${code}`);
-        reject(new Error('E2E tests failed'));
-      }
-    });
-  });
+  await spawnAsync('npx', extestArgs, spawnOptions);
+  console.log('✅ E2E tests completed successfully!');
 }
 
 /**
@@ -905,10 +847,7 @@ const workflows = {
 
     // 2. Build plugins first
     console.log('🔨 Building plugins...');
-    await new Promise((resolve, reject) => {
-      const build = spawn('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
-      build.on('close', (code) => code === 0 ? resolve() : reject(new Error('Build failed')));
-    });
+    await spawnAsync('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
 
     // 3. Sync plugins
     await syncPlugins();
@@ -940,10 +879,7 @@ const workflows = {
     // 3. Local mode: build + repackage
     if (flags.local) {
       console.log('\n🔨 Building plugins for local overlay...');
-      await new Promise((resolve, reject) => {
-        const build = spawn('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
-        build.on('close', (code) => code === 0 ? resolve() : reject(new Error('Build failed')));
-      });
+      await spawnAsync('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
 
       await repackageVSIXWithLocal();
     }
@@ -971,19 +907,16 @@ const workflows = {
 
     // extest install-vsix needs a VS Code binary in storage; download it if not present
     console.log('🔧 Ensuring VS Code for extension install...');
-    await new Promise((resolve, reject) => {
-      const getCode = spawn('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
-        stdio: 'inherit',
-        cwd: PROJECT_ROOT
-      });
-      getCode.on('close', (code) => (code === 0 ? resolve() : reject(new Error('VS Code download/setup failed'))));
+    await spawnAsync('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT
     });
 
     // Clear existing VSIX files and download fresh
     const existingVsix = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
     for (const vsix of existingVsix) {
       console.log(`   🗑️  Removing old VSIX: ${vsix}`);
-      fs.unlinkSync(path.join(PATHS.PACKAGES, vsix));
+      fs.rmSync(path.join(PATHS.PACKAGES, vsix), { force: true });
     }
 
     console.log('📥 Downloading latest VSIX from GitHub...');

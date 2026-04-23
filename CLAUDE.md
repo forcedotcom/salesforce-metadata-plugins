@@ -98,7 +98,9 @@ npm run test:flexipage
 npm run vs:dev         # Dev mode with watch
 npm run vs:sync        # Sync builds to extension
 npm run vs:sync-plugin # Sync plugin builds to extension
-npm run vs:e2e         # Run E2E tests
+npm run vs:e2e         # Run E2E tests (downloads release VSIX)
+npm run vs:e2e:local   # Run E2E tests with local plugin overlay
+npm run vs:e2e:compile # Compile E2E test specs only
 ```
 
 ### E2E Testing Design
@@ -107,34 +109,23 @@ E2E tests for VS Code extension integration use `vscode-extension-tester`. See [
 
 **VSIX Download Workflow:**
 
-During setup (`npm run vs:platform setup` or `npm run vs:e2e`), an interactive prompt allows choosing the download source:
+The E2E workflow automatically downloads the latest VSIX using a multi-strategy fallback approach (no user interaction required):
 
-- **GitHub** (private repo) — Latest release from `forcedotcom/salesforce-metadata-visualizer`
-  - Requires `gh` CLI with authentication (`gh auth login` with `repo` scope)
-  - May include pre-release versions not yet on OpenVSX
-  - Auto-fallback to OpenVSX if download fails
-- **OpenVSX** (public registry) — Latest published version from `open-vsx.org`
-  - No authentication required
-  - Always available as fallback
+1. **gh CLI** (`gh release download`) — First choice if `gh` is installed
+   - Uses `gh` CLI authentication (requires `gh auth login`)
+   - Downloads from `forcedotcom/salesforce-metadata-visualizer` releases
+2. **GitHub API** (`curl`) — Second choice if `curl` is available
+   - Uses `GH_TOKEN` or `GITHUB_TOKEN` environment variable if set
+   - Falls back to unauthenticated requests (subject to rate limits)
+3. **OpenVSX Registry** (`curl`) — Final fallback
+   - Public registry at `open-vsx.org`
+   - No authentication required
 
-**Interactive Prompt:**
+**Local Plugin Overlay:**
 
-```
-📦 Choose VSIX download source:
-  [1] GitHub  — latest release version (default, requires gh auth)
-  [2] OpenVSX — latest published version (public, no auth needed)
+The `--local` flag (`npm run vs:e2e:local`) builds plugins from source and overlays them onto the downloaded VSIX before testing. This allows testing local changes against a release VSIX base.
 
-Select [1/2] (auto-selects GitHub in 5s):
-```
-
-**Behavior:**
-
-- Press `1` or wait 5 seconds → GitHub (with OpenVSX fallback on failure)
-- Press `2` → OpenVSX directly
-- Prompt appears on every setup run (allows re-downloading different versions)
-- VSIX files are **not checked into version control** — downloaded on-demand
-
-**GitHub Authentication (optional):**
+**Authentication (optional):**
 
 ```bash
 # Local development: authenticate interactively

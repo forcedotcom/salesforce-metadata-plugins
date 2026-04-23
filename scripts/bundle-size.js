@@ -19,16 +19,12 @@
 
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import { dirname } from 'path';
+import { getScriptDir, REACT_UI_DIR_NAME, discoverPlugins } from './script-utils.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
+const __dirname = getScriptDir(import.meta.url);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PLUGINS_DIST = path.join(PROJECT_ROOT, 'dist/plugins');
 
-const REACT_UI_DIR_NAME = 'ui';
 const ASSETS_DIR_NAME = 'assets';
 
 /**
@@ -82,16 +78,6 @@ function formatSize(bytes) {
   return `${value} ${units[i]}`;
 }
 
-/**
- * Pad string to fixed width for table alignment.
- * @param {string} str
- * @param {number} width
- * @returns {string}
- */
-function padEnd(str, width) {
-  return str.length >= width ? str : str + ' '.repeat(width - str.length);
-}
-
 function main() {
   const requestedPlugins = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 
@@ -102,10 +88,7 @@ function main() {
     process.exit(1);
   }
 
-  const allPluginIds = fs.readdirSync(PLUGINS_DIST).filter((name) => {
-    const fullPath = path.join(PLUGINS_DIST, name);
-    return fs.statSync(fullPath).isDirectory();
-  });
+  const allPluginIds = discoverPlugins(PLUGINS_DIST);
 
   const pluginIds =
     requestedPlugins.length > 0
@@ -141,13 +124,13 @@ function main() {
     for (const { relativePath, size } of files.sort((a, b) =>
       (a.relativePath === 'index.html' ? '' : a.relativePath).localeCompare(b.relativePath === 'index.html' ? '' : b.relativePath)
     )) {
-      console.log(`      ${padEnd(relativePath, 50)}  ${padEnd(formatSize(size), sizeWidth)}  ${size}`);
+      console.log(`      ${relativePath.padEnd(50)}  ${formatSize(size).padEnd(sizeWidth)}  ${size}`);
     }
-    console.log(`      ${padEnd('(subtotal)', 50)}  ${padEnd(formatSize(pluginTotal), sizeWidth)}  ${pluginTotal}`);
+    console.log(`      ${'(subtotal)'.padEnd(50)}  ${formatSize(pluginTotal).padEnd(sizeWidth)}  ${pluginTotal}`);
     console.log('');
   }
 
-  console.log(`   ${padEnd('Total', 52)}  ${padEnd(formatSize(grandTotal), sizeWidth)}  ${grandTotal}`);
+  console.log(`   ${'Total'.padEnd(52)}  ${formatSize(grandTotal).padEnd(sizeWidth)}  ${grandTotal}`);
   console.log('');
 }
 

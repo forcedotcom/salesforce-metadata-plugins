@@ -9,13 +9,11 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { fileURLToPath } from 'url';
+import { getScriptDir, getDistDir } from './script-utils.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
+const __dirname = getScriptDir(import.meta.url);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const DIST_DIR = path.join(PROJECT_ROOT, 'dist/plugins');
+const DIST_DIR = getDistDir(__dirname);
 
 let debounceTimeout;
 

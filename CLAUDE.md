@@ -98,7 +98,43 @@ npm run test:flexipage
 npm run vs:dev         # Dev mode with watch
 npm run vs:sync        # Sync builds to extension
 npm run vs:sync-plugin # Sync plugin builds to extension
-npm run vs:e2e         # Run E2E tests
+npm run vs:e2e         # Run E2E tests (downloads release VSIX)
+npm run vs:e2e:local   # Run E2E tests with local plugin overlay
+npm run vs:e2e:compile # Compile E2E test specs only
+```
+
+### E2E Testing Design
+
+E2E tests for VS Code extension integration use `vscode-extension-tester`. See [E2E_TESTING.md](./E2E_TESTING.md) for full documentation.
+
+**VSIX Download Workflow:**
+
+The E2E workflow automatically downloads the latest VSIX using a multi-strategy fallback approach (no user interaction required):
+
+1. **gh CLI** (`gh release download`) — First choice if `gh` is installed
+   - Uses `gh` CLI authentication (requires `gh auth login`)
+   - Downloads from `forcedotcom/salesforce-metadata-visualizer` releases
+2. **GitHub API** (`curl`) — Second choice if `curl` is available
+   - Uses `GH_TOKEN` or `GITHUB_TOKEN` environment variable if set
+   - Falls back to unauthenticated requests (subject to rate limits)
+3. **OpenVSX Registry** (`curl`) — Final fallback
+   - Public registry at `open-vsx.org`
+   - No authentication required
+
+**Local Plugin Overlay:**
+
+The `--local` flag (`npm run vs:e2e:local`) builds plugins from source and overlays them onto the downloaded VSIX before testing. This allows testing local changes against a release VSIX base.
+
+**Authentication (optional):**
+
+```bash
+# Local development: authenticate interactively
+gh auth login
+
+# CI: set token as environment variable
+GH_TOKEN=your_token npm run vs:e2e
+# or
+GITHUB_TOKEN=your_token npm run vs:e2e
 ```
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.

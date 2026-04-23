@@ -18,35 +18,18 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { dirname } from 'path';
+import {
+  getScriptDir,
+  getPluginsDir,
+  getDistDir,
+  REACT_UI_DIR_NAME,
+  isReactApp,
+  discoverPlugins,
+} from './script-utils.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const PLUGINS_DIR = path.resolve(__dirname, '../src/plugins');
-const DIST_DIR = path.resolve(__dirname, '../dist/plugins');
-
-/**
- * React UI directory name
- *
- * Single source of truth - matches REACT_UI_DIR_NAME from @salesforce/metadata-core-sdk
- * This is a JavaScript file, so we can't import the constant directly, but we maintain
- * the same value here to ensure consistency.
- *
- * @see {@link https://github.com/salesforce/metadata-visualizer/blob/main/packages/core-sdk/src/sdk/constants.ts}
- */
-const REACT_UI_DIR_NAME = 'ui';
-
-/**
- * Check if a directory contains a React app
- * React apps are detected by the presence of ui/ directory with index.html inside it
- */
-function isReactApp(pluginDir) {
-  const uiDir = path.join(pluginDir, REACT_UI_DIR_NAME);
-  const indexHtml = path.join(uiDir, 'index.html');
-  // Check for React app structure: ui/ directory with index.html inside
-  return fs.existsSync(uiDir) && fs.existsSync(indexHtml);
-}
+const __dirname = getScriptDir(import.meta.url);
+const PLUGINS_DIR = getPluginsDir(__dirname);
+const DIST_DIR = getDistDir(__dirname);
 
 /**
  * Build React app for a plugin
@@ -120,10 +103,7 @@ function main() {
     process.exit(1);
   }
 
-  const plugins = fs.readdirSync(PLUGINS_DIR).filter((item) => {
-    const pluginPath = path.join(PLUGINS_DIR, item);
-    return fs.statSync(pluginPath).isDirectory();
-  });
+  const plugins = discoverPlugins(PLUGINS_DIR);
 
   if (plugins.length === 0) {
     console.log('⚠️  No plugins found');
@@ -189,4 +169,4 @@ if (
   main();
 }
 
-export { buildReactApp, isReactApp };
+export { buildReactApp };

@@ -510,7 +510,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
         }
 
         const fieldParsed = this.xmlParser.parse(fieldReadResult.data);
-        const fieldXml = fieldParsed.CustomField;
+        const fieldXml = fieldParsed.CustomField as Record<string, unknown>;
         if (!fieldXml) {
           logger.warn(`No CustomField root in ${fieldPath}`);
           continue;

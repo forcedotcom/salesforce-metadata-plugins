@@ -79,7 +79,7 @@ function main() {
     updatedFiles: ['package.json']
   };
 
-  console.log(JSON.stringify(manifest));
+  console.log(JSON.stringify(manifest, null, 2));
 }
 
 main();

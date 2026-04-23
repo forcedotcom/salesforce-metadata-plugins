@@ -203,7 +203,7 @@ export class WebviewUtils {
    */
   static async hasElementsInWebview(selector: string, minCount: number = 1): Promise<boolean> {
     if (!selector) {
-      throw false;
+      throw new Error('Selector must be provided - utils cannot assume content selectors');
     }
 
     return this.withWebviewFrame(async () => {
@@ -401,7 +401,7 @@ export class WebviewUtils {
       );
     }
 
-    this.withWebviewFrame(async () => {
+    await this.withWebviewFrame(async () => {
       await WaitUtils.waitForCondition(
         async () => {
           try {

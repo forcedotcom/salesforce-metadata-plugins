@@ -8,7 +8,6 @@
 import {
   denormalizeFqn,
   extractApiName,
-  ensureArray,
   buildFacetIndex,
   resolvePropertyValue,
   transformVisibilityRule,
@@ -48,16 +47,6 @@ describe('FlexipageTransformerUtils', () => {
 
     it('should handle filename without flexipage extension', () => {
       expect(extractApiName('/path/to/SomeName.xml')).toBe('SomeName.xml');
-    });
-  });
-
-  describe('ensureArray', () => {
-    it('should wrap a single value in an array', () => {
-      expect(ensureArray('value')).toEqual(['value']);
-    });
-
-    it('should return an existing array as-is', () => {
-      expect(ensureArray(['a', 'b'])).toEqual(['a', 'b']);
     });
   });
 

@@ -16,7 +16,7 @@ setupErrorHandlers();
 // Get plugin data from window (injected by HtmlVizGenerator)
 declare global {
   interface Window {
-    __PLUGIN_DATA__: any;
+    __PLUGIN_DATA__: unknown;
     __PLUGIN_CONTEXT__: {
       filePath: string;
       fileName: string;

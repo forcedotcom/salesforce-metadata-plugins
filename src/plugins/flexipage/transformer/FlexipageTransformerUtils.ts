@@ -28,11 +28,13 @@ export function transformVisibilityRule(raw: VisibilityRule): VisibilityRule {
 /**
  * Resolve a single <componentInstanceProperties> entry to a value
  */
-export function resolvePropertyValue(prop: ComponentInstanceProperty): unknown {
+export function resolvePropertyValue(
+  prop: ComponentInstanceProperty
+): string | string[] | undefined {
   if (prop.valueList !== undefined) {
     // <valueList> → string[] (flatten all valueListItems)
     const items = ensureArray(prop.valueList.valueListItems);
-    return items.flatMap((item) => ensureArray(item.value as string | string[]));
+    return items.flatMap((item) => ensureArray(item.value));
   }
   return prop.value !== undefined ? String(prop.value) : undefined;
 }

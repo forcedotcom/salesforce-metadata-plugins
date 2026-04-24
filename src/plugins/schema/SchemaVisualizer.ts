@@ -72,7 +72,9 @@ export class SchemaVisualizer implements IVisualizationPlugin<SchemaERDData> {
     this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Schema visualizer initialized');
 
-    this.parser.setPlatformContext?.(context);
+    (
+      this.parser as unknown as { setPlatformContext?(ctx: IPlatformContext): void }
+    ).setPlatformContext?.(context);
   }
 
   dispose?(): void {

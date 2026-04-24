@@ -18,7 +18,6 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
     label: 'Name',
     dataType: data.nameFieldType === 'AutoNumber' ? 'Auto-Number' : 'Text (255)',
     isRelationship: false,
-    isNameField: true,
   };
 
   const relationshipFields = data.fields.filter((f) => f.isRelationship);
@@ -40,7 +39,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
       </div>
 
       <div className="object-card__fields">
-        <FieldRow field={nameField} objectApiName={data.apiName} />
+        <FieldRow field={nameField} isNameField objectApiName={data.apiName} />
 
         {relationshipFields.map((f) => (
           <FieldRow key={f.apiName} field={f} objectApiName={data.apiName} />

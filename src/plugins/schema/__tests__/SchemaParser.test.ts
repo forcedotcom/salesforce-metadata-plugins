@@ -763,6 +763,61 @@ describe('SchemaParser', () => {
 
       expect(result.field.required).toBe(true);
     });
+
+    it('should set isExternalId=true when externalId="true"', () => {
+      const fieldXml = {
+        fullName: 'ExtCode__c',
+        type: 'Text',
+        length: '40',
+        externalId: 'true',
+        label: 'External Code',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.isExternalId).toBe(true);
+    });
+
+    it('should set isExternalId=true when externalId is boolean true', () => {
+      const fieldXml = {
+        fullName: 'ExtCode__c',
+        type: 'Text',
+        length: '40',
+        externalId: true,
+        label: 'External Code',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.isExternalId).toBe(true);
+    });
+
+    it('should not set isExternalId when externalId="false"', () => {
+      const fieldXml = {
+        fullName: 'Code__c',
+        type: 'Text',
+        length: '40',
+        externalId: 'false',
+        label: 'Code',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.isExternalId).toBeUndefined();
+    });
+
+    it('should not set isExternalId when externalId is absent', () => {
+      const fieldXml = {
+        fullName: 'Name__c',
+        type: 'Text',
+        length: '255',
+        label: 'Name',
+      };
+
+      const result = (parser as any).parseFieldXml(fieldXml, 'Account');
+
+      expect(result.field.isExternalId).toBeUndefined();
+    });
   });
 
   describe('findObjectsRoot', () => {

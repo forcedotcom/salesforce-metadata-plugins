@@ -36,6 +36,8 @@ export interface SchemaField {
   required?: boolean;
   /** Field length for text fields */
   length?: number;
+  /** Whether this field is marked as an External ID */
+  isExternalId?: boolean;
 }
 
 /**

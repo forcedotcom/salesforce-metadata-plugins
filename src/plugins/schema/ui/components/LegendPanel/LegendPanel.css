@@ -71,3 +71,18 @@
   width: 24px;
   border-top: 3px solid var(--mv-edge-neutral);
 }
+
+.legend-panel__svg--identity {
+  color: var(--mv-accent-logic);
+}
+
+.legend-panel__ext-tag {
+  font-size: 9px;
+  font-weight: 600;
+  font-family: var(--mv-font-family-mono, monospace);
+  color: var(--mv-accent-system);
+  background: color-mix(in srgb, var(--mv-accent-system) 12%, transparent);
+  padding: 1px 4px;
+  border-radius: var(--mv-radius-sm);
+  line-height: 1;
+}

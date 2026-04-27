@@ -71,7 +71,9 @@ export abstract class UemBasedVisualizer implements IVisualizationPlugin<UemMeta
     this.logger.info(`${this.getMetadataPluginInfo().name} initialized with UEM transformer`);
 
     // Pass context to parser
-    this.parser.setPlatformContext?.(context);
+    (
+      this.parser as unknown as { setPlatformContext?(ctx: IPlatformContext): void }
+    ).setPlatformContext?.(context);
   }
 
   /**

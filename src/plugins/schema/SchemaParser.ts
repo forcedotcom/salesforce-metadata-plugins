@@ -60,6 +60,7 @@ interface ParsedFieldXml {
   description?: string;
   inlineHelpText?: string;
   required?: string | boolean;
+  externalId?: string | boolean;
 }
 
 /** Parsed top-level CustomObject XML structure */
@@ -612,6 +613,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       dataType = `Formula(${dataType})`;
     }
 
+    const isExternalId = fieldXml.externalId === 'true' || fieldXml.externalId === true;
+
     const field: SchemaField = {
       apiName,
       label: fieldXml.label || apiName,
@@ -628,6 +631,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           ? fieldXml.length
           : parseInt(String(fieldXml.length), 10)
         : undefined,
+      isExternalId: isExternalId || undefined,
     };
 
     let rel: RelationshipEdge | null = null;

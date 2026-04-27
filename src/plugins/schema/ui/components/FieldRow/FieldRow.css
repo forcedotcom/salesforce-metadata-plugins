@@ -36,7 +36,24 @@
 
 .field-row__api-name--relationship {
   font-weight: var(--mv-font-weight-semibold);
-  color: var(--mv-interactive-primary); /* Makes relationships stand out natively */
+  color: var(--mv-interactive-primary);
+}
+
+.field-row__icon {
+  flex-shrink: 0;
+  color: var(--mv-accent-logic);
+}
+
+.field-row__ext-tag {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: var(--mv-font-weight-semibold);
+  font-family: var(--mv-font-family-mono);
+  color: var(--mv-accent-system);
+  background: color-mix(in srgb, var(--mv-accent-system) 12%, transparent);
+  padding: 1px 4px;
+  border-radius: var(--mv-radius-sm);
+  line-height: 1;
 }
 
 .field-row__type {

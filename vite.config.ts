@@ -78,6 +78,7 @@ export default defineConfig(({ mode: _mode }) => {
 
   const absoluteUiDir = path.resolve(process.cwd(), uiDir);
   const rootDir = process.cwd(); // Root of plugins repository
+  const sharedDir = path.resolve(rootDir, 'src/shared');
 
   const targetOutDir = path.resolve(
     rootDir,
@@ -93,7 +94,7 @@ export default defineConfig(({ mode: _mode }) => {
     plugins: [react(), injectPlatformStyles()],
     resolve: {
       alias: {
-        // No aliases needed - HtmlVizGenerator is imported via package exports
+        '@shared': sharedDir,
       },
     },
     build: {

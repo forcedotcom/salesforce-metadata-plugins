@@ -12,6 +12,8 @@ src/
     flexipage/    # FlexiPage (Lightning Page) visualizer — UEM-based
     schema/       # Schema (Object/ERD) visualizer — React Flow-based
   shared/
+    bootstrap/    # runPluginAppWhenReady, createPluginApp
+    components/   # ErrorBoundary (React error boundary)
     uem/
       types/      # UemMetadata, UEMFragment, Block, Region, Field
       transformer/ # ITransformer, TransformerRegistry, UemBasedVisualizer base class
@@ -53,7 +55,7 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 - `FlexipageToUemTransformer` converts flexipage XML → UEM tree
 - `FlexipageTransformerUtils` — helper functions for transformation
 - File pattern: `.flexipage-meta.xml`
-- UI: React entry point (`ui/main.tsx`)
+- UI: React entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
 
 ### schema (standalone — not UEM-based)
 
@@ -61,8 +63,58 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 - `SchemaParser` discovers all `.object-meta.xml` and `.field-meta.xml` files in project
 - Builds ERD graph with relationships (Master-Detail solid, Lookup dashed, crow's foot notation)
 - UI: Full React app with `@xyflow/react` + `@dagrejs/dagre` auto-layout
+  - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
   - Components: `ERDCanvas`, `ObjectCard`, `FieldRow`, `FilterPanel`, `LegendPanel`, `RelationshipEdge`
   - `layout.ts` — dagre graph layout algorithm
+
+## Shared Bootstrap
+
+Plugin UIs use a standardized bootstrap pattern (`src/shared/bootstrap/`) for data loading and React lifecycle:
+
+### `runPluginAppWhenReady<T>(options: CreatePluginAppOptions<T>)`
+
+Entry point for plugin `main.tsx`. Defers app creation until DOM is ready (ensures root element exists).
+
+**Usage:**
+
+```typescript
+import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
+
+runPluginAppWhenReady<FlexipageUemData>({
+  pluginName: 'flexipage',
+  rootClass: 'flexipage-root',
+  render: (data, context) => (
+    <FlexipageApp data={data} context={context} />
+  ),
+});
+```
+
+### `createPluginApp<T>(options: CreatePluginAppOptions<T>)`
+
+Core function that:
+
+1. Fetches data via `getPluginData()` (message passing from host)
+2. Validates data with optional `validateData` function
+3. Creates React root and renders plugin UI
+4. Manages lifecycle (cleanup on re-render)
+
+**Options:**
+
+- `pluginName: string` — Plugin identifier (for error messages)
+- `rootClass: string` — CSS class for root div (must exist in HTML)
+- `render: (data: T, context: PluginAppContext) => React.ReactNode` — Render function (receives parsed data and file context: `{ filePath, fileName }`)
+- `validateData?: (data: T) => string | null` — Optional validator; returns error message string or null if valid
+
+### Error Handling
+
+- `ErrorBoundary` — React error boundary component at `src/shared/components/ErrorBoundary.tsx` (moved from core-sdk)
+- Wraps plugin UIs to catch and display rendering errors
+- Reports errors via `ErrorBuilder...send()` which internally sends `PLUGIN_ERROR` message to host
+
+### Path Aliases
+
+- `@shared` — Resolves to `src/shared/` (configured in both `tsconfig.json` and `vite.config.ts`)
+- Allows clean imports: `import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp'`
 
 ## Entry Point
 
@@ -78,6 +130,8 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 - **Platform-agnostic**: No Node `fs`, no `vscode` imports in plugin source (enforced by architecture tests)
 - **Depends only on core-sdk**: Never import from framework or vscode-ext packages
 - Uses `SalesforceXMLParser` from core-sdk for XML parsing
+- **ErrorBoundary is local**: Error boundary component is in `src/shared/components/ErrorBoundary.tsx` (not from core-sdk)
+- **Bootstrap pattern required**: Plugin UIs must use `runPluginAppWhenReady` from `@shared/bootstrap/createPluginApp` — do not manually set up React roots or fetch data
 
 ## Build & Test
 

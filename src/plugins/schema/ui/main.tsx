@@ -5,69 +5,9 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
-import ReactDOM from 'react-dom/client';
 import SchemaVisualization from './components/SchemaVisualization/SchemaVisualization';
-import {
-  ErrorBoundary,
-  setupErrorHandlers,
-  ErrorBuilder,
-  ErrorCategory,
-} from '@salesforce/metadata-core-sdk';
+import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { SchemaERDData } from '../types/SchemaERDData';
-
-setupErrorHandlers();
-
-declare global {
-  interface Window {
-    __PLUGIN_DATA__: unknown;
-    __PLUGIN_CONTEXT__: {
-      filePath: string;
-      fileName: string;
-    };
-    __FILE_ID__?: string;
-  }
-}
-
-function App() {
-  const pluginData = window.__PLUGIN_DATA__ as SchemaERDData;
-  const currentContext = window.__PLUGIN_CONTEXT__ || { filePath: '', fileName: '' };
-
-  if (!pluginData) {
-    ErrorBuilder.create()
-      .category(ErrorCategory.Rendering)
-      .message('Schema data is missing or invalid')
-      .context({
-        filePath: currentContext.filePath,
-        reason: 'Failed to receive plugin data from host',
-      })
-      .send();
-    return null;
-  }
-
-  if (!pluginData.objects || !pluginData.relationships) {
-    console.error('[Schema React App] Invalid data structure:', pluginData);
-    ErrorBuilder.create()
-      .category(ErrorCategory.Rendering)
-      .message('Schema data structure is missing required properties (objects or relationships)')
-      .context({
-        filePath: currentContext.filePath,
-        hasObjects: String(!!pluginData.objects),
-        hasRelationships: String(!!pluginData.relationships),
-      })
-      .send();
-    return null;
-  }
-
-  // Extract active object name from the file context
-  const activeObjectName = extractObjectNameFromFilePath(currentContext.filePath);
-
-  return (
-    <ErrorBoundary>
-      <SchemaVisualization data={pluginData} activeObjectName={activeObjectName} />
-    </ErrorBoundary>
-  );
-}
 
 /**
  * Extract object name from file path
@@ -88,5 +28,17 @@ function extractObjectNameFromFilePath(filePath: string): string | undefined {
   return undefined;
 }
 
-const root = ReactDOM.createRoot(document.getElementById('root')!);
-root.render(<App />);
+runPluginAppWhenReady<SchemaERDData>({
+  pluginName: 'Schema',
+  rootClass: 'schema-app',
+  render: (data, context) => {
+    const activeObjectName = extractObjectNameFromFilePath(context.filePath);
+    return <SchemaVisualization data={data} activeObjectName={activeObjectName} />;
+  },
+  validateData: (data) => {
+    if (!data.objects || !data.relationships) {
+      return 'Schema data structure is missing required properties (objects or relationships)';
+    }
+    return null;
+  },
+});

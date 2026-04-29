@@ -107,27 +107,33 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  // Module-level state init for THIS data model (component is keyed by fingerprint
-  // so this runs cleanly on every model switch). Apply staged restore if same
-  // model, otherwise clear stale cache from the previous model.
-  if (CURRENT_FINGERPRINT !== dataFingerprint) {
-    if (PENDING_RESTORE && PENDING_RESTORE.fingerprint === dataFingerprint) {
-      GLOBAL_POSITION_CACHE.clear();
-      for (const [key, value] of Object.entries(PENDING_RESTORE.positionCache || {})) {
-        GLOBAL_POSITION_CACHE.set(key, value);
-      }
-      HAS_INITIAL_LAYOUT_RUN = true;
-      SAVED_VIEWPORT = PENDING_RESTORE.viewport;
-    } else {
-      GLOBAL_POSITION_CACHE.clear();
-      HAS_INITIAL_LAYOUT_RUN = false;
-      SAVED_VIEWPORT = undefined;
+  // Pure read-only resolution of any pending persisted state, computed once per
+  // mount. Returns the positions map / viewport that should seed the first
+  // layout, or empty for a fresh dagre run. No module-level state is mutated
+  // here; the commit-time effect below handles all writes so speculative
+  // renders (StrictMode double-invoke, concurrent React) can never corrupt
+  // GLOBAL_POSITION_CACHE / PENDING_RESTORE. try/catch around the iteration
+  // protects us from a malformed persisted positionCache from the host.
+  const initialRestore = useMemo(() => {
+    if (CURRENT_FINGERPRINT === dataFingerprint) {
+      return { seed: undefined as Map<string, { x: number; y: number; zIndex: number }> | undefined, viewport: SAVED_VIEWPORT, hasLayout: HAS_INITIAL_LAYOUT_RUN };
     }
-    CURRENT_FINGERPRINT = dataFingerprint;
-    PENDING_RESTORE = undefined;
-  }
+    const restore = PENDING_RESTORE;
+    if (restore && restore.fingerprint === dataFingerprint) {
+      const seed = new Map<string, { x: number; y: number; zIndex: number }>();
+      try {
+        for (const [key, value] of Object.entries(restore.positionCache || {})) {
+          seed.set(key, value);
+        }
+        return { seed, viewport: restore.viewport, hasLayout: true };
+      } catch {
+        // Malformed persisted state; fall through to a fresh layout.
+      }
+    }
+    return { seed: new Map<string, { x: number; y: number; zIndex: number }>(), viewport: undefined, hasLayout: false };
+  }, [dataFingerprint]);
 
-  const [layoutReady, setLayoutReady] = useState<boolean>(HAS_INITIAL_LAYOUT_RUN);
+  const [layoutReady, setLayoutReady] = useState<boolean>(initialRestore.hasLayout);
 
   useEffect(() => {
     return () => { if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current); };
@@ -210,12 +216,16 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
     [filteredRelationships, filteredObjects]
   );
 
-  // Build nodes/edges from the current filtered data. If positions are cached
-  // (from drag, prior layout, or fingerprint-matched restore) use them; otherwise
-  // run dagre auto-layout synchronously so nodes never render at (0,0).
+  // Build nodes/edges. Reads positions from GLOBAL_POSITION_CACHE (live cache
+  // updated by drag handlers / prior layouts) with initialRestore.seed as the
+  // first-mount fallback. Reads only -- no writes during render. Dagre layout
+  // runs synchronously here so nodes never paint at (0,0).
   const { laidOutNodes, laidOutEdges } = useMemo(() => {
+    const lookupPosition = (id: string) =>
+      GLOBAL_POSITION_CACHE.get(id) ?? initialRestore.seed?.get(id);
+
     const baseNodes: Node[] = filteredObjects.map((obj) => {
-      const cached = GLOBAL_POSITION_CACHE.get(obj.apiName);
+      const cached = lookupPosition(obj.apiName);
       return {
         id: obj.apiName,
         type: 'objectCard',
@@ -229,22 +239,41 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
       };
     });
 
-    const allCached = baseNodes.length > 0 && baseNodes.every((n) => GLOBAL_POSITION_CACHE.has(n.id));
+    const allCached = baseNodes.length > 0 && baseNodes.every((n) => lookupPosition(n.id) != null);
     if (allCached || baseNodes.length === 0) {
       return { laidOutNodes: baseNodes, laidOutEdges: initialEdges };
     }
 
     const layouted = getLayoutedElements(baseNodes, initialEdges, 'LR');
-    layouted.nodes.forEach((node) => {
-      GLOBAL_POSITION_CACHE.set(node.id, {
-        x: node.position.x,
-        y: node.position.y,
-        zIndex: node.zIndex || 10,
-      });
-    });
-    HAS_INITIAL_LAYOUT_RUN = true;
     return { laidOutNodes: layouted.nodes, laidOutEdges: layouted.edges };
-  }, [filteredObjects, initialEdges, activeObjectName]);
+  }, [filteredObjects, initialEdges, activeObjectName, initialRestore]);
+
+  // Commit-time sync of resolved layout to module-level state. Runs only on
+  // real commits (StrictMode + concurrent React safe), so PENDING_RESTORE is
+  // never cleared by a discarded speculative render. On model switch we replace
+  // the cache; on filter changes within the same model we only merge updates
+  // so positions of filtered-out objects are preserved. try/finally keeps the
+  // bookkeeping consistent even if a downstream call were to throw.
+  useEffect(() => {
+    try {
+      const isModelSwitch = CURRENT_FINGERPRINT !== dataFingerprint;
+      if (isModelSwitch) {
+        GLOBAL_POSITION_CACHE.clear();
+        SAVED_VIEWPORT = initialRestore.viewport;
+      }
+      laidOutNodes.forEach((node) => {
+        GLOBAL_POSITION_CACHE.set(node.id, {
+          x: node.position.x,
+          y: node.position.y,
+          zIndex: (node as any).zIndex || 10,
+        });
+      });
+      if (laidOutNodes.length > 0) HAS_INITIAL_LAYOUT_RUN = true;
+    } finally {
+      CURRENT_FINGERPRINT = dataFingerprint;
+      PENDING_RESTORE = undefined;
+    }
+  }, [laidOutNodes, dataFingerprint, initialRestore.viewport]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(laidOutNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(laidOutEdges);

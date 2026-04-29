@@ -18,6 +18,11 @@ import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
+import {
+  computeFingerprint,
+  resolveInitialRestore,
+  type PersistedViewState,
+} from './restoreState';
 
 import '@xyflow/react/dist/style.css';
 import './ERDCanvas.css';
@@ -29,12 +34,8 @@ let HAS_INITIAL_LAYOUT_RUN = false;
 // Viewport/position persistence across webview reloads (e.g., theme changes).
 // VS Code's getState/setState survives the HTML clear+reset cycle that WebviewHost
 // uses on theme change, so the visualization can restore without re-layout or zoom flash.
-// A data fingerprint ensures state is only restored for the same data model.
-type PersistedViewState = {
-  fingerprint: string;
-  positionCache: Record<string, { x: number; y: number; zIndex: number }>;
-  viewport?: { x: number; y: number; zoom: number };
-};
+// A data fingerprint (see restoreState.ts) ensures state is only restored for the
+// same data model.
 
 let SAVED_VIEWPORT: { x: number; y: number; zoom: number } | undefined;
 let CURRENT_FINGERPRINT = '';
@@ -49,10 +50,6 @@ function getVscodeApi(): any {
   } catch {
     return undefined;
   }
-}
-
-function computeFingerprint(data: SchemaERDData): string {
-  return data.objects.map((o) => o.apiName).sort().join(',');
 }
 
 function persistViewState(viewport?: { x: number; y: number; zoom: number }): void {
@@ -107,31 +104,20 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  // Pure read-only resolution of any pending persisted state, computed once per
-  // mount. Returns the positions map / viewport that should seed the first
-  // layout, or empty for a fresh dagre run. No module-level state is mutated
-  // here; the commit-time effect below handles all writes so speculative
-  // renders (StrictMode double-invoke, concurrent React) can never corrupt
-  // GLOBAL_POSITION_CACHE / PENDING_RESTORE. try/catch around the iteration
-  // protects us from a malformed persisted positionCache from the host.
-  const initialRestore = useMemo(() => {
-    if (CURRENT_FINGERPRINT === dataFingerprint) {
-      return { seed: undefined as Map<string, { x: number; y: number; zIndex: number }> | undefined, viewport: SAVED_VIEWPORT, hasLayout: HAS_INITIAL_LAYOUT_RUN };
-    }
-    const restore = PENDING_RESTORE;
-    if (restore && restore.fingerprint === dataFingerprint) {
-      const seed = new Map<string, { x: number; y: number; zIndex: number }>();
-      try {
-        for (const [key, value] of Object.entries(restore.positionCache || {})) {
-          seed.set(key, value);
-        }
-        return { seed, viewport: restore.viewport, hasLayout: true };
-      } catch {
-        // Malformed persisted state; fall through to a fresh layout.
-      }
-    }
-    return { seed: new Map<string, { x: number; y: number; zIndex: number }>(), viewport: undefined, hasLayout: false };
-  }, [dataFingerprint]);
+  // Resolve any pending persisted state purely (no module-level mutation here).
+  // The commit-time effect below handles all writes so speculative renders
+  // (StrictMode double-invoke, concurrent React) can never corrupt module
+  // globals. See restoreState.ts for the pure helper and its unit tests.
+  const initialRestore = useMemo(
+    () => resolveInitialRestore(
+      dataFingerprint,
+      CURRENT_FINGERPRINT,
+      HAS_INITIAL_LAYOUT_RUN,
+      SAVED_VIEWPORT,
+      PENDING_RESTORE,
+    ),
+    [dataFingerprint],
+  );
 
   const [layoutReady, setLayoutReady] = useState<boolean>(initialRestore.hasLayout);
 

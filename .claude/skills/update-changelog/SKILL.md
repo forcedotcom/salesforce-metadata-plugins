@@ -44,7 +44,32 @@ Check if this is a monorepo or single-package repo:
 1. Read the full CHANGELOG.md file
 2. The latest version is the **first** `# X.Y.Z` header in the file
 3. Everything from that header until the next `# X.Y.Z` header (or end of file) is the **latest section** — this is what we rewrite
-4. Everything after the latest section is **preserved exactly as-is**
+4. Everything after the latest section is **candidate prior history** — but do NOT assume it is curated. See Step 3.5.
+
+### Step 3.5: Recover Previous Version History (Always Verify)
+
+The `conventional-changelog-action` regenerates the **entire** CHANGELOG on each release, so prior curated sections can be silently replaced with raw commit-level output (commit hashes, "addressing review comments", "update package.lock", etc.) — even when prior `# X.Y.Z` headers appear to be present. Always verify against the last curated state before proceeding.
+
+1. Find the previous release tag:
+
+   ```bash
+   git tag --sort=-v:refname | grep "^v" | head -5
+   ```
+
+2. Read the CHANGELOG as it existed at that tag:
+
+   ```bash
+   git show v<previous-version>:CHANGELOG.md
+   ```
+
+3. Compare the prior-version sections in the **current** CHANGELOG against the **tagged** CHANGELOG:
+   - If the current file's prior sections contain commit hashes, `### Bug Fixes` / `### Features` (conventional-changelog headings), or GitHub compare-URL headers like `# [1.0.0](https://github.com/.../compare/...)` → they were regenerated and must be restored.
+   - If the current file's prior sections match the tagged version (curated `# X.Y.Z` headers, `## Added` / `## Fixed` / `## Changed` subsections, "We ..." bullets) → they are intact; leave them as-is.
+   - If the CHANGELOG contains only the latest version section with no prior headers → prior history was dropped; restore it.
+
+4. For each regenerated or missing prior section, replace it with the corresponding section from the tagged CHANGELOG. Also restore any top-matter (e.g., `# Changelog` title and intro paragraph) if it was stripped.
+
+5. If `git show` fails (no previous tag, or previous tag has no CHANGELOG), skip this step — this is the first release.
 
 ### Step 4: Read the Git Log for Context
 
@@ -127,7 +152,13 @@ Rewrite the latest section using this format:
 
 ### Step 8: Apply the Edit
 
-Use the Edit tool to replace ONLY the latest version section in the CHANGELOG. Preserve all previous sections exactly as they were. Do NOT commit the change.
+Use the Edit tool (or Write, if Step 3.5 required restoring multiple prior sections and top-matter) to produce the final CHANGELOG:
+
+1. The rewritten latest version section at the top.
+2. Any prior-version sections restored in Step 3.5, in reverse-chronological order.
+3. Any already-curated prior-version sections left untouched.
+
+Do NOT commit the change.
 
 ### Step 9: Summary
 

@@ -2,6 +2,23 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.1.0
+
+## Added
+
+- We expanded the **Schema Visualizer** with richer field rendering, including field attributes, identity and external ID icons, and formula fields now displayed as `Formula(<type>)`.
+- We added a max-height with internal scrolling to object cards in the **Schema Visualizer** so large objects no longer dominate the canvas.
+
+## Fixed
+
+- We fixed a bug in the **Schema Visualizer** where switching between data models or toggling themes could restore a stale viewport, causing a zoom flash or incorrect positioning.
+- We improved error handling in the **Schema Visualizer** so empty, invalid, or missing trigger object XML now surfaces a clear error to the framework instead of silently failing.
+- We fixed a rendering issue in the **Schema Visualizer** where module-state mutations occurred during render, which could lead to inconsistent UI updates.
+
+## Changed
+
+- We updated plugins to receive their data via `postMessage` from the host, aligning with the framework's message-passing contract.
+
 # 1.0.2
 
 ## Added

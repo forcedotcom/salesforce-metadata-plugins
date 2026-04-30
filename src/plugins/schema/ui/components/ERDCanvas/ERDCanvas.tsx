@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -18,6 +18,11 @@ import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
+import {
+  computeFingerprint,
+  resolveInitialRestore,
+  type PersistedViewState,
+} from './restoreState';
 
 import '@xyflow/react/dist/style.css';
 import './ERDCanvas.css';
@@ -29,12 +34,15 @@ let HAS_INITIAL_LAYOUT_RUN = false;
 // Viewport/position persistence across webview reloads (e.g., theme changes).
 // VS Code's getState/setState survives the HTML clear+reset cycle that WebviewHost
 // uses on theme change, so the visualization can restore without re-layout or zoom flash.
-type PersistedViewState = {
-  positionCache: Record<string, { x: number; y: number; zIndex: number }>;
-  viewport?: { x: number; y: number; zoom: number };
-};
+// A data fingerprint (see restoreState.ts) ensures state is only restored for the
+// same data model.
 
 let SAVED_VIEWPORT: { x: number; y: number; zoom: number } | undefined;
+let CURRENT_FINGERPRINT = '';
+
+// Staged restore: loaded at module init but NOT applied until the component
+// validates that the fingerprint matches the incoming data model.
+let PENDING_RESTORE: PersistedViewState | undefined;
 
 function getVscodeApi(): any {
   try {
@@ -46,28 +54,24 @@ function getVscodeApi(): any {
 
 function persistViewState(viewport?: { x: number; y: number; zoom: number }): void {
   const api = getVscodeApi();
-  if (!api?.setState) return;
+  if (!api?.setState || !CURRENT_FINGERPRINT) return;
   const positionCache: PersistedViewState['positionCache'] = {};
   GLOBAL_POSITION_CACHE.forEach((val, key) => {
     positionCache[key] = val;
   });
   const prev: PersistedViewState | undefined = api.getState();
-  api.setState({ positionCache, viewport: viewport ?? prev?.viewport });
+  api.setState({
+    fingerprint: CURRENT_FINGERPRINT,
+    positionCache,
+    viewport: viewport ?? prev?.viewport,
+  });
 }
 
 (function restorePersistedViewState() {
   const api = getVscodeApi();
   const saved: PersistedViewState | undefined = api?.getState?.();
-  if (!saved) return;
-  if (saved.positionCache && Object.keys(saved.positionCache).length > 0) {
-    for (const [key, value] of Object.entries(saved.positionCache)) {
-      GLOBAL_POSITION_CACHE.set(key, value);
-    }
-    HAS_INITIAL_LAYOUT_RUN = true;
-  }
-  if (saved.viewport) {
-    SAVED_VIEWPORT = saved.viewport;
-  }
+  if (!saved || !saved.fingerprint) return;
+  PENDING_RESTORE = saved;
 })();
 
 interface ERDCanvasProps {
@@ -87,7 +91,11 @@ function isOrphaned(obj: ObjectNode, relationships: SchemaERDData['relationships
   return !relationships.some((r) => r.sourceObject === obj.apiName || r.targetObject === obj.apiName);
 }
 
-function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
+interface ERDCanvasInnerProps extends ERDCanvasProps {
+  dataFingerprint: string;
+}
+
+function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasInnerProps) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const { zoom } = useViewport();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -95,6 +103,23 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  // Resolve any pending persisted state purely (no module-level mutation here).
+  // The commit-time effect below handles all writes so speculative renders
+  // (StrictMode double-invoke, concurrent React) can never corrupt module
+  // globals. See restoreState.ts for the pure helper and its unit tests.
+  const initialRestore = useMemo(
+    () => resolveInitialRestore(
+      dataFingerprint,
+      CURRENT_FINGERPRINT,
+      HAS_INITIAL_LAYOUT_RUN,
+      SAVED_VIEWPORT,
+      PENDING_RESTORE,
+    ),
+    [dataFingerprint],
+  );
+
+  const [layoutReady, setLayoutReady] = useState<boolean>(initialRestore.hasLayout);
 
   useEffect(() => {
     return () => { if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current); };
@@ -177,26 +202,16 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
     [filteredRelationships, filteredObjects]
   );
 
-  // Track structure changes
-  const prevObjectIdsRef = useRef<string>('');
-  const currentObjectIds = filteredObjects.map(o => o.apiName).sort().join(',');
+  // Build nodes/edges. Reads positions from GLOBAL_POSITION_CACHE (live cache
+  // updated by drag handlers / prior layouts) with initialRestore.seed as the
+  // first-mount fallback. Reads only -- no writes during render. Dagre layout
+  // runs synchronously here so nodes never paint at (0,0).
+  const { laidOutNodes, laidOutEdges } = useMemo(() => {
+    const lookupPosition = (id: string) =>
+      GLOBAL_POSITION_CACHE.get(id) ?? initialRestore.seed?.get(id);
 
-  // Effect: Detect structure changes and clear cache when nodes are added/removed
-  useEffect(() => {
-    const structureChanged = currentObjectIds !== prevObjectIdsRef.current && prevObjectIdsRef.current !== '';
-
-    if (structureChanged) {
-      // Clear cache when structure changes (nodes added/removed)
-      GLOBAL_POSITION_CACHE.clear();
-      HAS_INITIAL_LAYOUT_RUN = false;
-    }
-    prevObjectIdsRef.current = currentObjectIds;
-  }, [currentObjectIds]);
-
-  // Build nodes with cached positions if they exist, otherwise use defaults
-  const nodesWithCachedPositions: Node[] = useMemo(() => {
-    return filteredObjects.map((obj) => {
-      const cached = GLOBAL_POSITION_CACHE.get(obj.apiName);
+    const baseNodes: Node[] = filteredObjects.map((obj) => {
+      const cached = lookupPosition(obj.apiName);
       return {
         id: obj.apiName,
         type: 'objectCard',
@@ -209,52 +224,70 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
         },
       };
     });
-  }, [filteredObjects, activeObjectName]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(nodesWithCachedPositions);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-
-  // Effect: Sync state when data or active selection changes
-  useEffect(() => {
-    setNodes(nodesWithCachedPositions);
-    setEdges(initialEdges);
-  }, [nodesWithCachedPositions, initialEdges, setNodes, setEdges]);
-
-  const onLayout = useCallback(() => {
-    const layouted = getLayoutedElements(nodes, edges, 'LR');
-
-    // Store ALL positions in global cache
-    layouted.nodes.forEach(node => {
-      GLOBAL_POSITION_CACHE.set(node.id, {
-        x: node.position.x,
-        y: node.position.y,
-        zIndex: node.zIndex || 10,
-      });
-    });
-
-    setNodes(layouted.nodes);
-    setEdges(layouted.edges);
-
-    HAS_INITIAL_LAYOUT_RUN = true;
-    persistViewState();
-
-    window.requestAnimationFrame(() => {
-      fitView({ padding: 0.15 });
-    });
-  }, [nodes, edges, setNodes, setEdges, fitView]);
-
-  // Effect: Run layout ONCE on initial mount if no positions cached
-  useEffect(() => {
-    if (!HAS_INITIAL_LAYOUT_RUN && GLOBAL_POSITION_CACHE.size === 0) {
-      const timer = setTimeout(onLayout, 100);
-      return () => clearTimeout(timer);
+    const allCached = baseNodes.length > 0 && baseNodes.every((n) => lookupPosition(n.id) != null);
+    if (allCached || baseNodes.length === 0) {
+      return { laidOutNodes: baseNodes, laidOutEdges: initialEdges };
     }
-  }, [onLayout]);
+
+    const layouted = getLayoutedElements(baseNodes, initialEdges, 'LR');
+    return { laidOutNodes: layouted.nodes, laidOutEdges: layouted.edges };
+  }, [filteredObjects, initialEdges, activeObjectName, initialRestore]);
+
+  // Commit-time sync of resolved layout to module-level state. Runs only on
+  // real commits (StrictMode + concurrent React safe), so PENDING_RESTORE is
+  // never cleared by a discarded speculative render. On model switch we replace
+  // the cache; on filter changes within the same model we only merge updates
+  // so positions of filtered-out objects are preserved. try/finally keeps the
+  // bookkeeping consistent even if a downstream call were to throw.
+  useEffect(() => {
+    try {
+      const isModelSwitch = CURRENT_FINGERPRINT !== dataFingerprint;
+      if (isModelSwitch) {
+        GLOBAL_POSITION_CACHE.clear();
+        SAVED_VIEWPORT = initialRestore.viewport;
+      }
+      laidOutNodes.forEach((node) => {
+        GLOBAL_POSITION_CACHE.set(node.id, {
+          x: node.position.x,
+          y: node.position.y,
+          zIndex: (node as any).zIndex || 10,
+        });
+      });
+      if (laidOutNodes.length > 0) HAS_INITIAL_LAYOUT_RUN = true;
+    } finally {
+      CURRENT_FINGERPRINT = dataFingerprint;
+      PENDING_RESTORE = undefined;
+    }
+  }, [laidOutNodes, dataFingerprint, initialRestore.viewport]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(laidOutNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(laidOutEdges);
+
+  useEffect(() => {
+    setNodes(laidOutNodes);
+    setEdges(laidOutEdges);
+  }, [laidOutNodes, laidOutEdges, setNodes, setEdges]);
+
+  // After nodes are laid out, fit the view and reveal the canvas. fitView must
+  // run after the new nodes are committed to ReactFlow's internal store, so we
+  // use useLayoutEffect with rAF.
+  useLayoutEffect(() => {
+    if (laidOutNodes.length === 0) return;
+    if (layoutReady) return;
+    const id = window.requestAnimationFrame(() => {
+      fitView({ padding: 0.15 });
+      persistViewState();
+      setLayoutReady(true);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [laidOutNodes, layoutReady, fitView]);
+
 
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -308,8 +341,11 @@ function ERDCanvasInner({ data, activeObjectName }: ERDCanvasProps) {
   );
 }
 
-export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName }) => (
-  <ReactFlowProvider>
-    <ERDCanvasInner data={data} activeObjectName={activeObjectName} />
-  </ReactFlowProvider>
-);
+export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName }) => {
+  const dataFingerprint = useMemo(() => computeFingerprint(data), [data]);
+  return (
+    <ReactFlowProvider key={dataFingerprint}>
+      <ERDCanvasInner data={data} activeObjectName={activeObjectName} dataFingerprint={dataFingerprint} />
+    </ReactFlowProvider>
+  );
+};

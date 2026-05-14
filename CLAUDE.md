@@ -69,7 +69,7 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 
 ## Shared Bootstrap
 
-Plugin UIs use a standardized bootstrap pattern (`src/shared/bootstrap/`) for data loading and React lifecycle:
+Plugin UIs use a standardized bootstrap pattern (`src/shared/bootstrap/`) for data loading, real-time updates, and React lifecycle:
 
 ### `runPluginAppWhenReady<T>(options: CreatePluginAppOptions<T>)`
 
@@ -93,17 +93,28 @@ runPluginAppWhenReady<FlexipageUemData>({
 
 Core function that:
 
-1. Fetches data via `getPluginData()` (message passing from host)
+1. Fetches initial data via `getPluginData()` (message passing from host)
 2. Validates data with optional `validateData` function
 3. Creates React root and renders plugin UI
-4. Manages lifecycle (cleanup on re-render)
+4. **Automatically subscribes to real-time data updates** via `onDataUpdate()` — when the host detects file changes, the plugin re-renders with fresh data
+5. Manages lifecycle (cleanup subscription and unmount on re-render)
 
 **Options:**
 
 - `pluginName: string` — Plugin identifier (for error messages)
 - `rootClass: string` — CSS class for root div (must exist in HTML)
 - `render: (data: T, context: PluginAppContext) => React.ReactNode` — Render function (receives parsed data and file context: `{ filePath, fileName }`)
-- `validateData?: (data: T) => string | null` — Optional validator; returns error message string or null if valid
+- `validateData?: (data: T) => string | null` — Optional validator; returns error message string or null if valid (validates both initial and updated data)
+
+**Real-time Updates:**
+
+The bootstrap automatically handles real-time updates. When the host pushes updated data via `PLUGIN_DATA_UPDATE` messages:
+
+1. The new data is validated (if `validateData` is provided)
+2. The plugin re-renders with fresh data
+3. No manual subscription needed — it's built into the bootstrap
+
+Plugins using `runPluginAppWhenReady` get automatic real-time updates without any additional code.
 
 ### Error Handling
 

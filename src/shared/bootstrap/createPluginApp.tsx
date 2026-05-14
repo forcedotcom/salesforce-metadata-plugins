@@ -12,11 +12,13 @@ import {
   ErrorBuilder,
   ErrorCategory,
   getPluginData,
+  onDataUpdate,
   setupErrorHandlers,
 } from '@salesforce/metadata-core-sdk';
 
 let currentRoot: ReactDOM.Root | null = null;
 let currentFileId: string | null = null;
+let currentUnsubscribe: (() => void) | null = null;
 
 /**
  * Context passed to the plugin's render function. Provides file metadata from the host.
@@ -166,6 +168,12 @@ export async function createPluginApp<T = unknown>(
     return;
   }
 
+  // Cleanup previous subscription and root
+  if (currentUnsubscribe) {
+    currentUnsubscribe();
+    currentUnsubscribe = null;
+  }
+
   if (currentRoot) {
     try {
       currentRoot.unmount();
@@ -221,6 +229,7 @@ export async function createPluginApp<T = unknown>(
     fileName: currentContext.fileName,
   };
 
+  // Initial render
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
@@ -228,6 +237,50 @@ export async function createPluginApp<T = unknown>(
       </ErrorBoundary>
     </React.StrictMode>
   );
+
+  // Subscribe to real-time data updates from the host
+  currentUnsubscribe = onDataUpdate((freshPluginData) => {
+    // Update file tracking if the file changed
+    if (freshPluginData.fileId !== currentFileId) {
+      currentFileId = freshPluginData.fileId;
+    }
+
+    const updatedContext: PluginAppContext = {
+      filePath: freshPluginData.context.filePath,
+      fileName: freshPluginData.context.fileName,
+    };
+
+    // Validate the updated data if validator is provided
+    if (validateData != null) {
+      const validationError = validateData(freshPluginData.data as T);
+      if (validationError != null) {
+        console.warn(`${logPrefix} Updated data validation failed:`, validationError);
+        reportAndShowError(rootElement, {
+          logPrefix,
+          rootClass,
+          title: 'Error: Invalid Updated Data',
+          consoleMessage: `Updated data validation failed: ${validationError}`,
+          errorBuilderMessage: `${pluginName} updated data structure is invalid`,
+          context: {
+            filePath: freshPluginData.context.filePath,
+            reason: validationError,
+          },
+          domMessage: validationError,
+          filePath: freshPluginData.context.filePath,
+        });
+        return;
+      }
+    }
+
+    // Re-render with fresh data
+    root.render(
+      <React.StrictMode>
+        <ErrorBoundary>
+          {render(freshPluginData.data as T, updatedContext)}
+        </ErrorBoundary>
+      </React.StrictMode>
+    );
+  });
 }
 
 /**

@@ -239,7 +239,7 @@ export async function createPluginApp<T = unknown>(
   );
 
   // Subscribe to real-time data updates from the host
-  currentUnsubscribe = onDataUpdate((freshPluginData) => {
+  currentUnsubscribe = onDataUpdate((freshPluginData: NonNullable<Awaited<ReturnType<typeof getPluginData>>>) => {
     // Update file tracking if the file changed
     if (freshPluginData.fileId !== currentFileId) {
       currentFileId = freshPluginData.fileId;
@@ -254,7 +254,6 @@ export async function createPluginApp<T = unknown>(
     if (validateData != null) {
       const validationError = validateData(freshPluginData.data as T);
       if (validationError != null) {
-        console.warn(`${logPrefix} Updated data validation failed:`, validationError);
         reportAndShowError(rootElement, {
           logPrefix,
           rootClass,
@@ -265,8 +264,7 @@ export async function createPluginApp<T = unknown>(
             filePath: freshPluginData.context.filePath,
             reason: validationError,
           },
-          domMessage: validationError,
-          filePath: freshPluginData.context.filePath,
+          domMessage: validationError
         });
         return;
       }

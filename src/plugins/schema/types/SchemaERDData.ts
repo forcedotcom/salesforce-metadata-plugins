@@ -93,5 +93,11 @@ export interface SchemaERDData {
     objectsRoot: string;
     /** Timestamp of the parse */
     parsedAt: string;
+    /** API name of the object the user opened (the "trigger" file). */
+    objectName?: string;
+    /** `<label>` of the trigger object, when present in its `.object-meta.xml`. */
+    objectLabel?: string;
+    /** `<pluralLabel>` of the trigger object, when present in its `.object-meta.xml`. */
+    objectPluralLabel?: string;
   };
 }

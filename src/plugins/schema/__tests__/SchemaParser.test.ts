@@ -1091,6 +1091,188 @@ describe('SchemaParser', () => {
     });
   });
 
+  describe('extractMetadataInfo', () => {
+    const baseData = {
+      objects: [],
+      relationships: [],
+    };
+
+    it('should return label and pluralLabel from metadata', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+          objectLabel: 'Account',
+          objectPluralLabel: 'Accounts',
+        },
+      });
+
+      expect(result).toEqual({ label: 'Account', pluralLabel: 'Accounts' });
+    });
+
+    it('should return only label when pluralLabel is missing', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+          objectLabel: 'Account',
+        },
+      });
+
+      expect(result).toEqual({ label: 'Account', pluralLabel: undefined });
+    });
+
+    it('should return only pluralLabel when label is missing', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+          objectPluralLabel: 'Accounts',
+        },
+      });
+
+      expect(result).toEqual({ label: undefined, pluralLabel: 'Accounts' });
+    });
+
+    it('should trim whitespace from labels', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+          objectLabel: '  Account  ',
+          objectPluralLabel: '  Accounts  ',
+        },
+      });
+
+      expect(result).toEqual({ label: 'Account', pluralLabel: 'Accounts' });
+    });
+
+    it('should return null when both label and pluralLabel are missing', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+        },
+      });
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when both label and pluralLabel are empty/whitespace', () => {
+      const result = parser.extractMetadataInfo({
+        ...baseData,
+        metadata: {
+          objectCount: 0,
+          relationshipCount: 0,
+          objectsRoot: '/test',
+          parsedAt: '',
+          objectLabel: '   ',
+          objectPluralLabel: '',
+        },
+      });
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('parse - trigger object metadata', () => {
+    it('should populate objectName, objectLabel, and objectPluralLabel from trigger object XML', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/Account/Account.object-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [] });
+      mockFileSystem.readFile.mockResolvedValue({
+        success: true,
+        data: '<?xml version="1.0"?><CustomObject><label>Account</label><pluralLabel>Accounts</pluralLabel></CustomObject>',
+      });
+
+      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      expect(result.metadata.objectName).toBe('Account');
+      expect(result.metadata.objectLabel).toBe('Account');
+      expect(result.metadata.objectPluralLabel).toBe('Accounts');
+    });
+
+    it('should leave objectLabel/objectPluralLabel undefined when XML omits them', async () => {
+      parser.setPlatformContext(mockContext);
+      const filePath = '/test/objects/Foo__c/Foo__c.object-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [filePath] })
+        .mockResolvedValueOnce({ success: true, data: [] });
+      mockFileSystem.readFile.mockResolvedValue({
+        success: true,
+        data: '<?xml version="1.0"?><CustomObject><nameField><type>Text</type></nameField></CustomObject>',
+      });
+
+      const result = await parser.parse(filePath, { sourceApiVersion: '60.0' });
+
+      expect(result.metadata.objectName).toBe('Foo__c');
+      expect(result.metadata.objectLabel).toBeUndefined();
+      expect(result.metadata.objectPluralLabel).toBeUndefined();
+    });
+
+    it('should pull labels only from the trigger object, not other discovered objects', async () => {
+      parser.setPlatformContext(mockContext);
+      const triggerPath = '/test/objects/Account/Account.object-meta.xml';
+      const otherPath = '/test/objects/Contact/Contact.object-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [triggerPath, otherPath] })
+        .mockResolvedValueOnce({ success: true, data: [] });
+      mockFileSystem.readFile
+        .mockResolvedValueOnce({
+          success: true,
+          data: '<?xml version="1.0"?><CustomObject><label>Account</label><pluralLabel>Accounts</pluralLabel></CustomObject>',
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: '<?xml version="1.0"?><CustomObject><label>Contact</label><pluralLabel>Contacts</pluralLabel></CustomObject>',
+        });
+
+      const result = await parser.parse(triggerPath, { sourceApiVersion: '60.0' });
+
+      expect(result.metadata.objectLabel).toBe('Account');
+      expect(result.metadata.objectPluralLabel).toBe('Accounts');
+    });
+
+    it('should leave labels undefined when trigger has no .object-meta.xml (field-only object)', async () => {
+      parser.setPlatformContext(mockContext);
+      const triggerPath = '/test/objects/Account/fields/Custom__c.field-meta.xml';
+
+      mockFileSystem.findFiles
+        .mockResolvedValueOnce({ success: true, data: [] })
+        .mockResolvedValueOnce({ success: true, data: [triggerPath] });
+      mockFileSystem.readFile.mockResolvedValue({
+        success: true,
+        data: '<?xml version="1.0"?><CustomField><fullName>Custom__c</fullName><type>Text</type><length>255</length></CustomField>',
+      });
+
+      const result = await parser.parse(triggerPath, { sourceApiVersion: '60.0' });
+
+      expect(result.metadata.objectName).toBe('Account');
+      expect(result.metadata.objectLabel).toBeUndefined();
+      expect(result.metadata.objectPluralLabel).toBeUndefined();
+    });
+  });
+
   describe('validate', () => {
     it('should return valid=true when no platform limit violations', () => {
       const data = {

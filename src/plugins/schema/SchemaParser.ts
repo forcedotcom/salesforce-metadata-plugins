@@ -237,8 +237,13 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    * Lets the framework skip its generic file-reading label extractor for schema files.
    */
   extractMetadataInfo(data: SchemaERDData): MetadataFileInfo | null {
-    const label = data.metadata.objectLabel?.trim() || undefined;
-    const pluralLabel = data.metadata.objectPluralLabel?.trim() || undefined;
+    const rawLabel = data.metadata.objectLabel;
+    const rawPluralLabel = data.metadata.objectPluralLabel;
+    const label = typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : undefined;
+    const pluralLabel =
+      typeof rawPluralLabel === 'string' && rawPluralLabel.trim()
+        ? rawPluralLabel.trim()
+        : undefined;
     if (!label && !pluralLabel) {
       return null;
     }

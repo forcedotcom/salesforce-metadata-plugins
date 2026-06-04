@@ -5,163 +5,91 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import UEMVisualization from '../../../shared/uem/ui/components/UEMVisualization/UEMVisualization';
-import { ErrorBoundary, setupErrorHandlers, ErrorBuilder, ErrorCategory } from '@salesforce/metadata-core-sdk';
+import {
+  setupErrorHandlers,
+  ErrorBuilder,
+  ErrorCategory,
+  getPluginData,
+} from '@salesforce/metadata-core-sdk';
+import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
 
-// Report uncaught errors and unhandled rejections to extension via window.getHostApi()
 setupErrorHandlers();
 
-// Get plugin data from window (injected by HtmlVizGenerator)
-declare global {
-  interface Window {
-    __PLUGIN_DATA__: any;
-    __PLUGIN_CONTEXT__: {
-      filePath: string;
-      fileName: string;
-    };
-    __FILE_ID__?: string;
-  }
-}
+function App() {
+  const [pluginData, setPluginData] = useState<any | null>(null);
+  const [context, setContext] = useState<{ filePath: string; fileName: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-// Store current React root for cleanup
-let currentRoot: ReactDOM.Root | null = null;
-let currentFileId: string | null = null;
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const data = await getPluginData();
 
-// Function to initialize React app
-function initializeApp() {
-  // Get plugin data from window (injected by HtmlVizGenerator)
-  const currentData = window.__PLUGIN_DATA__;
-  const currentContext = window.__PLUGIN_CONTEXT__ || { filePath: 'Unknown', fileName: 'Unknown' };
-  const fileId = window.__FILE_ID__ || `${Date.now()}`;
+        if (!data) {
+          const errorMsg = 'Failed to receive plugin data from host';
+          setError(errorMsg);
+          ErrorBuilder.create()
+            .category(ErrorCategory.Rendering)
+            .message('Flexipage data is missing or invalid')
+            .context({
+              reason: errorMsg,
+            })
+            .send();
+          return;
+        }
 
-  // Check if this is the same file (avoid unnecessary re-renders)
-  if (currentFileId === fileId && currentRoot) {
-    return;
-  }
-
-  // Unmount previous root if exists
-  if (currentRoot) {
-    try {
-      currentRoot.unmount();
-    } catch (e) {
-      console.warn('[FlexiPage React App] Error unmounting previous root:', e);
+        setPluginData(data.data);
+        setContext(data.context);
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        setError(errorMsg);
+        ErrorBuilder.create()
+          .category(ErrorCategory.Rendering)
+          .message('Error loading flexipage data')
+          .context({
+            error: errorMsg,
+          })
+          .send();
+      } finally {
+        setLoading(false);
+      }
     }
-    currentRoot = null;
-  }
 
-  // Clear root element
-  const rootElement = document.getElementById('root');
-  if (!rootElement) {
-    console.error('[FlexiPage React App] Root element not found');
-    return;
-  }
+    fetchData();
+  }, []);
 
-  // Clear root element content
-  rootElement.innerHTML = '';
-
-  if (!currentData) {
-    console.error('[FlexiPage React App] No data found in window.__PLUGIN_DATA__');
-
-    // Report error to framework
-    ErrorBuilder.create()
-      .category(ErrorCategory.Rendering)
-      .message('Flexipage data is missing or invalid')
-      .context({
-        filePath: currentContext.filePath,
-        reason: 'No data in window.__PLUGIN_DATA__',
-      })
-      .send();
-
-    // Show error in DOM
-    rootElement.innerHTML = `
-      <div class="uem-visualizer theme-light">
-        <div class="error-message">
-          <h2>Error: No data provided</h2>
-          <p>FlexiPage data is missing or invalid.</p>
-          <p>File: ${currentContext.filePath || 'Unknown'}</p>
-        </div>
+  if (loading) {
+    return (
+      <div style={{ padding: '20px', textAlign: 'center' }}>
+        <p>Loading flexipage visualization...</p>
       </div>
-    `;
-    return;
+    );
   }
 
-  // Create new root (React 18+)
-  const root = ReactDOM.createRoot(rootElement);
-  currentRoot = root;
-  currentFileId = fileId;
+  if (error || !pluginData || !context) {
+    return (
+      <div style={{ padding: '20px', color: 'red' }}>
+        <h3>Error</h3>
+        <p>{error || 'Unknown error'}</p>
+      </div>
+    );
+  }
 
-  root.render(
-    <React.StrictMode>
-      <ErrorBoundary>
-        <UEMVisualization data={currentData} context={currentContext} />
-      </ErrorBoundary>
-    </React.StrictMode>
+  return (
+    <ErrorBoundary>
+      <UEMVisualization data={pluginData} context={context} />
+    </ErrorBoundary>
   );
 }
 
-// Wait for data to be available before initializing
-function waitForDataAndInitialize() {
-  // Check if data is available (check __PLUGIN_DATA__ directly, as it's more reliable)
-  if (window.__PLUGIN_DATA__) {
-    initializeApp();
-    return;
-  }
-
-  // Wait a bit and retry (data script might execute after this script in some cases)
-  let retries = 0;
-  const maxRetries = 50; // 5 seconds max wait
-  
-  const checkInterval = setInterval(() => {
-    retries++;
-    // Check for __PLUGIN_DATA__ directly (more reliable than __PLUGIN_DATA_READY__)
-    if (window.__PLUGIN_DATA__) {
-      clearInterval(checkInterval);
-      initializeApp();
-    } else if (retries >= maxRetries) {
-      clearInterval(checkInterval);
-      console.error('[FlexiPage React App] Timeout waiting for plugin data');
-
-      // Report timeout error to framework
-      ErrorBuilder.create()
-        .category(ErrorCategory.Timeout)
-        .message('Timeout waiting for FlexiPage data to load')
-        .context({
-          retriesAttempted: retries,
-          maxRetries,
-          waitTimeMs: retries * 100,
-        })
-        .send();
-
-      const rootElement = document.getElementById('root');
-      if (rootElement) {
-        rootElement.innerHTML = `
-          <div class="uem-visualizer theme-light">
-            <div class="error-message">
-              <h2>Error: Data not available</h2>
-              <p>FlexiPage data failed to load. Please try again.</p>
-            </div>
-          </div>
-        `;
-      }
-    }
-  }, 100);
-}
-
-// Initialize when DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', waitForDataAndInitialize);
-} else {
-  // DOM already loaded
-  waitForDataAndInitialize();
-}
-
-// Listen for custom event from data injection script
-if (typeof window !== 'undefined') {
-  window.addEventListener('pluginDataUpdated', () => {
-    // Small delay to ensure data script has executed
-    setTimeout(initializeApp, 50);
-  });
-}
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
 

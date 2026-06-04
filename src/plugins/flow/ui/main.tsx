@@ -5,58 +5,97 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import FlowVisualization from './components/FlowVisualization/FlowVisualization';
 import {
-  ErrorBoundary,
   setupErrorHandlers,
   ErrorBuilder,
   ErrorCategory,
+  getPluginData,
 } from '@salesforce/metadata-core-sdk';
+import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
 import { FlowMetadata } from '../types/FlowMetadata';
 
 setupErrorHandlers();
 
-declare global {
-  interface Window {
-    __PLUGIN_DATA__: any;
-    __PLUGIN_CONTEXT__: {
-      filePath: string;
-      fileName: string;
-    };
-    __FILE_ID__?: string;
-  }
-}
-
 function App() {
-  const pluginData = window.__PLUGIN_DATA__ as FlowMetadata;
-  const currentContext = window.__PLUGIN_CONTEXT__ || { filePath: '', fileName: '' };
+  const [pluginData, setPluginData] = useState<FlowMetadata | null>(null);
+  const [context, setContext] = useState<{ filePath: string; fileName: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!pluginData) {
-    ErrorBuilder.create()
-      .category(ErrorCategory.Rendering)
-      .message('Flow data is missing or invalid')
-      .context({
-        filePath: currentContext.filePath,
-        reason: 'Failed to receive plugin data from host',
-      })
-      .send();
-    return null;
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const data = await getPluginData();
+
+        if (!data) {
+          const errorMsg = 'Failed to receive plugin data from host';
+          setError(errorMsg);
+          ErrorBuilder.create()
+            .category(ErrorCategory.Rendering)
+            .message('Flow data is missing or invalid')
+            .context({
+              reason: errorMsg,
+            })
+            .send();
+          return;
+        }
+
+        const flowData = data.data as FlowMetadata;
+        const fileContext = data.context;
+
+        if (!flowData.nodes || !flowData.edges) {
+          const errorMsg = 'Flow data structure is missing required properties (nodes or edges)';
+          setError(errorMsg);
+          ErrorBuilder.create()
+            .category(ErrorCategory.Rendering)
+            .message(errorMsg)
+            .context({
+              filePath: fileContext.filePath,
+              hasNodes: String(!!flowData.nodes),
+              hasEdges: String(!!flowData.edges),
+            })
+            .send();
+          return;
+        }
+
+        setPluginData(flowData);
+        setContext(fileContext);
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        setError(errorMsg);
+        ErrorBuilder.create()
+          .category(ErrorCategory.Rendering)
+          .message('Error loading flow data')
+          .context({
+            error: errorMsg,
+          })
+          .send();
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchData();
+  }, []);
+
+  if (loading) {
+    return (
+      <div style={{ padding: '20px', textAlign: 'center' }}>
+        <p>Loading flow visualization...</p>
+      </div>
+    );
   }
 
-  if (!pluginData.nodes || !pluginData.edges) {
-    console.error('[Flow React App] Invalid data structure:', pluginData);
-    ErrorBuilder.create()
-      .category(ErrorCategory.Rendering)
-      .message('Flow data structure is missing required properties (nodes or edges)')
-      .context({
-        filePath: currentContext.filePath,
-        hasNodes: String(!!pluginData.nodes),
-        hasEdges: String(!!pluginData.edges),
-      })
-      .send();
-    return null;
+  if (error || !pluginData) {
+    return (
+      <div style={{ padding: '20px', color: 'red' }}>
+        <h3>Error</h3>
+        <p>{error || 'Unknown error'}</p>
+      </div>
+    );
   }
 
   return (

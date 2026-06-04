@@ -170,6 +170,87 @@ describe('FlexipageParser', () => {
     });
   });
 
+  describe('extractMetadataInfo', () => {
+    it('should return label from fragment.attributes.masterLabel', () => {
+      const result = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: {
+          ...mockFragment,
+          attributes: { masterLabel: 'My Home Page' },
+        },
+        metadata: mockTransformMetadata,
+      });
+
+      expect(result).toEqual({ label: 'My Home Page' });
+    });
+
+    it('should trim whitespace from masterLabel', () => {
+      const result = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: {
+          ...mockFragment,
+          attributes: { masterLabel: '  Padded Label  ' },
+        },
+        metadata: mockTransformMetadata,
+      });
+
+      expect(result).toEqual({ label: 'Padded Label' });
+    });
+
+    it('should return null when masterLabel is missing', () => {
+      const result = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: { ...mockFragment, attributes: {} },
+        metadata: mockTransformMetadata,
+      });
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when fragment has no attributes', () => {
+      const result = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: mockFragment,
+        metadata: mockTransformMetadata,
+      });
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when masterLabel is empty or whitespace', () => {
+      const empty = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: { ...mockFragment, attributes: { masterLabel: '' } },
+        metadata: mockTransformMetadata,
+      });
+      const whitespace = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: { ...mockFragment, attributes: { masterLabel: '   ' } },
+        metadata: mockTransformMetadata,
+      });
+
+      expect(empty).toBeNull();
+      expect(whitespace).toBeNull();
+    });
+
+    it('should return null when masterLabel is not a string', () => {
+      const result = parser.extractMetadataInfo({
+        filePath: '/test/Test.flexipage-meta.xml',
+        name: 'Test',
+        fragment: { ...mockFragment, attributes: { masterLabel: 123 } },
+        metadata: mockTransformMetadata,
+      });
+
+      expect(result).toBeNull();
+    });
+  });
+
   describe('validate', () => {
     it('should return valid result with no warnings', () => {
       const result = parser.validate!({

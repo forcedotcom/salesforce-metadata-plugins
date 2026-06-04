@@ -28,6 +28,7 @@
 
 import {
   IMetadataParser,
+  MetadataFileInfo,
   SalesforceXMLParser,
   ValidationResult,
   IPlatformContext,
@@ -66,6 +67,7 @@ interface ParsedFieldXml {
 /** Parsed top-level CustomObject XML structure */
 interface CustomObjectXml {
   label?: string;
+  pluralLabel?: string;
   nameField?: { type?: string };
   fields?: ParsedFieldXml | ParsedFieldXml[];
 }
@@ -149,12 +151,21 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           const allObjects: ObjectNode[] = [];
           const allRelationships: RelationshipEdge[] = [];
           let parseFailures = 0;
+          let triggerObjectLabel: string | undefined;
+          let triggerObjectPluralLabel: string | undefined;
 
           for (const disc of discovered) {
             try {
-              const { objectNode, rels } = await this.parseObject(disc, logger);
+              const { objectNode, rels, rawLabel, rawPluralLabel } = await this.parseObject(
+                disc,
+                logger
+              );
               allObjects.push(objectNode);
               allRelationships.push(...rels);
+              if (disc.objectName === triggerObjectName) {
+                triggerObjectLabel = rawLabel;
+                triggerObjectPluralLabel = rawPluralLabel;
+              }
             } catch (error) {
               parseFailures++;
               logger.error(`Failed to parse ${disc.objectName}:`, error);
@@ -198,6 +209,9 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
               relationshipCount: validRelationships.length,
               objectsRoot,
               parsedAt: new Date().toISOString(),
+              objectName: triggerObjectName,
+              objectLabel: triggerObjectLabel,
+              objectPluralLabel: triggerObjectPluralLabel,
             },
           };
         } catch (error) {
@@ -216,6 +230,24 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       },
       { pluginId: 'schema' }
     );
+  }
+
+  /**
+   * Derive the trigger object's display labels from already-parsed schema data.
+   * Lets the framework skip its generic file-reading label extractor for schema files.
+   */
+  extractMetadataInfo(data: SchemaERDData): MetadataFileInfo | null {
+    const rawLabel = data.metadata.objectLabel;
+    const rawPluralLabel = data.metadata.objectPluralLabel;
+    const label = typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : undefined;
+    const pluralLabel =
+      typeof rawPluralLabel === 'string' && rawPluralLabel.trim()
+        ? rawPluralLabel.trim()
+        : undefined;
+    if (!label && !pluralLabel) {
+      return null;
+    }
+    return { label, pluralLabel };
   }
 
   /**
@@ -454,11 +486,19 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
 
   /**
    * Parse a single object and its fields into an ObjectNode + RelationshipEdge[].
+   *
+   * Also surfaces the raw `<label>` / `<pluralLabel>` from the source XML so the
+   * caller can carry them into top-level metadata without re-reading the file.
    */
   private async parseObject(
     disc: DiscoveredObject,
     logger: ILogger
-  ): Promise<{ objectNode: ObjectNode; rels: RelationshipEdge[] }> {
+  ): Promise<{
+    objectNode: ObjectNode;
+    rels: RelationshipEdge[];
+    rawLabel?: string;
+    rawPluralLabel?: string;
+  }> {
     if (!this.platformContext) {
       throw ErrorBuilder.create()
         .category(ErrorCategory.Configuration)
@@ -574,7 +614,12 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       fields,
     };
 
-    return { objectNode, rels };
+    return {
+      objectNode,
+      rels,
+      rawLabel: customObject.label,
+      rawPluralLabel: customObject.pluralLabel,
+    };
   }
 
   /**

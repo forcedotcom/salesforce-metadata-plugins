@@ -12,11 +12,16 @@ import {
   ErrorBuilder,
   ErrorCategory,
   getPluginData,
+  onDataUpdate,
   setupErrorHandlers,
 } from '@salesforce/metadata-core-sdk';
 
 let currentRoot: ReactDOM.Root | null = null;
-let currentFileId: string | null = null;
+let currentFilePath: string | null = null;
+let currentUnsubscribe: (() => void) | null = null;
+let pageHideListenerInstalled = false;
+
+type PluginDataResponseT = NonNullable<Awaited<ReturnType<typeof getPluginData>>>;
 
 /**
  * Context passed to the plugin's render function. Provides file metadata from the host.
@@ -115,20 +120,24 @@ export interface CreatePluginAppOptions<T = unknown> {
 }
 
 /**
- * Bootstraps the plugin React app: fetches data from the host, validates it, manages the React root
- * lifecycle, and renders your component inside StrictMode and ErrorBoundary.
+ * Bootstraps the plugin React app: fetches data from the host, validates it, manages the
+ * React root lifecycle, and renders your component inside StrictMode and ErrorBoundary.
  *
  * Flow:
  * 1. Resolves the #root element (exits if missing).
- * 2. Fetches plugin data via getPluginData() (host provides data, context, fileId).
- * 3. On missing/invalid response: reports error and shows message in DOM; no render.
- * 4. If fileId is unchanged and a root already exists, skips re-mount (idempotent).
- * 5. Unmounts any existing root, clears #root, then runs optional validateData.
- * 6. On validation failure: reports and shows error in DOM; no render.
- * 7. Creates a new React root, stores it and fileId, and renders render(data, context).
+ * 2. Tears down any prior subscription and root from a previous bootstrap.
+ * 3. Subscribes to onDataUpdate *before* fetching initial data, buffering events that
+ *    arrive during the await (latest wins) and replaying them after initial render.
+ * 4. Fetches initial data via getPluginData(); on missing response, shows an error and
+ *    leaves the subscription installed so the host can push corrected data to recover.
+ * 5. Validates data (if validator provided); on failure, shows error.
+ * 6. Creates a React root keyed by filePath: same file → re-render into existing root
+ *    (preserves component state); different file → unmount + recreate.
+ * 7. Live updates flow through the same handler, so initial and update paths share
+ *    validation, error handling, and remount logic.
  *
- * Prefer calling this indirectly via runPluginAppWhenReady so DOM readiness and global error
- * handlers are set up first.
+ * Prefer calling this indirectly via runPluginAppWhenReady so DOM readiness and global
+ * error handlers are set up first.
  *
  * @typeParam T - Type of the plugin data.
  * @param options - Plugin name, root class, render function, and optional validateData.
@@ -145,6 +154,139 @@ export async function createPluginApp<T = unknown>(
     return;
   }
 
+  // Tear down any prior subscription. The new one is installed below, before the await,
+  // so updates arriving during async bootstrap are not silently dropped: events that
+  // fire before the handler is wired up are buffered (latest wins) and replayed.
+  // Error return paths leave the subscription in place so the host can push corrected
+  // data to recover.
+  if (currentUnsubscribe) {
+    currentUnsubscribe();
+    currentUnsubscribe = null;
+  }
+
+  // Unmount any previous root synchronously. Doing this up front (rather than after the
+  // await) avoids a window where two roots could try to render into the same element.
+  if (currentRoot) {
+    try {
+      currentRoot.unmount();
+    } catch (e) {
+      console.warn(`${logPrefix} Error unmounting previous root:`, e);
+    }
+    currentRoot = null;
+    currentFilePath = null;
+  }
+
+  const handlerRef: { fn: ((data: PluginDataResponseT) => void) | null } = { fn: null };
+  let pendingUpdate: PluginDataResponseT | null = null;
+  const unsubscribe = onDataUpdate((freshPluginData: PluginDataResponseT) => {
+    if (handlerRef.fn) {
+      try {
+        handlerRef.fn(freshPluginData);
+      } catch (e) {
+        console.error(`${logPrefix} Update handler threw:`, e);
+      }
+    } else {
+      pendingUpdate = freshPluginData;
+    }
+  });
+  currentUnsubscribe = unsubscribe;
+
+  const renderInto = (
+    target: ReactDOM.Root,
+    data: T,
+    ctx: PluginAppContext
+  ): void => {
+    target.render(
+      <React.StrictMode>
+        <ErrorBoundary>{render(data, ctx)}</ErrorBoundary>
+      </React.StrictMode>
+    );
+  };
+
+  // Unmount the current React root before painting an error message via innerHTML.
+  // showErrorInDOM wipes the container React owns; if we leave currentRoot live, a later
+  // valid update would render into a root whose DOM was clobbered, producing React
+  // warnings and transient glitches. Clearing currentFilePath also forces the next
+  // valid update to take the recreate-root branch in handleData.
+  const tearDownRootForError = (): void => {
+    if (currentRoot) {
+      try {
+        currentRoot.unmount();
+      } catch (e) {
+        console.warn(`${logPrefix} Error unmounting previous root:`, e);
+      }
+      currentRoot = null;
+    }
+    currentFilePath = null;
+  };
+
+  const handleData = (incoming: PluginDataResponseT, isUpdate: boolean): void => {
+    const incomingContext = incoming?.context;
+    const incomingData = incoming?.data as T | undefined;
+
+    if (!incomingContext || incomingData == null) {
+      tearDownRootForError();
+      reportAndShowError(rootElement, {
+        logPrefix,
+        rootClass,
+        title: isUpdate ? 'Error: No updated data provided' : 'Error: No data provided',
+        consoleMessage: 'No data provided',
+        errorBuilderMessage: `${pluginName} data is missing or invalid`,
+        context: {
+          filePath: incomingContext?.filePath,
+          reason: 'No data provided in response',
+        },
+        domMessage: `${pluginName} data is missing or invalid.`,
+        filePath: incomingContext?.filePath || 'Unknown',
+      });
+      return;
+    }
+
+    const validationError =
+      validateData != null ? validateData(incomingData) : null;
+    if (validationError != null) {
+      tearDownRootForError();
+      reportAndShowError(rootElement, {
+        logPrefix,
+        rootClass,
+        title: isUpdate ? 'Error: Invalid Updated Data' : 'Error: Invalid Data',
+        consoleMessage: `Validation failed: ${validationError}`,
+        errorBuilderMessage: `${pluginName} data structure is invalid`,
+        context: {
+          filePath: incomingContext.filePath,
+          reason: validationError,
+        },
+        domMessage: validationError,
+      });
+      return;
+    }
+
+    const ctx: PluginAppContext = {
+      filePath: incomingContext.filePath,
+      fileName: incomingContext.fileName,
+    };
+
+    // If the underlying file changed (or no root yet), unmount and recreate so React
+    // state doesn't bleed across distinct files. Compare on filePath rather than fileId
+    // because fileId is a host-side counter that changes on every push, which would
+    // force a remount on each update and discard scroll/expand/selection state.
+    if (currentRoot == null || ctx.filePath !== currentFilePath) {
+      if (currentRoot) {
+        try {
+          currentRoot.unmount();
+        } catch (e) {
+          console.warn(`${logPrefix} Error unmounting previous root:`, e);
+        }
+        currentRoot = null;
+      }
+      rootElement.innerHTML = '';
+      currentRoot = ReactDOM.createRoot(rootElement);
+      currentFilePath = ctx.filePath;
+    }
+
+    renderInto(currentRoot, incomingData, ctx);
+  };
+
   const pluginData = await getPluginData();
 
   if (!pluginData) {
@@ -157,77 +299,25 @@ export async function createPluginApp<T = unknown>(
       context: { reason: 'Failed to receive plugin data from host' },
       domMessage: `Could not receive ${pluginName} data from the extension host.`,
     });
-    return;
-  }
-
-  const { data: currentData, context: currentContext, fileId } = pluginData;
-
-  if (currentFileId === fileId && currentRoot) {
-    return;
-  }
-
-  if (currentRoot) {
-    try {
-      currentRoot.unmount();
-    } catch (e) {
-      console.warn(`${logPrefix} Error unmounting previous root:`, e);
+    // Leave the subscription installed so the host can push corrected data later.
+    handlerRef.fn = (fresh) => handleData(fresh, true);
+    if (pendingUpdate) {
+      const buffered = pendingUpdate;
+      pendingUpdate = null;
+      handlerRef.fn(buffered);
     }
-    currentRoot = null;
-  }
-
-  rootElement.innerHTML = '';
-
-  if (!currentData) {
-    reportAndShowError(rootElement, {
-      logPrefix,
-      rootClass,
-      title: 'Error: No data provided',
-      consoleMessage: 'No data provided',
-      errorBuilderMessage: `${pluginName} data is missing or invalid`,
-      context: {
-        filePath: currentContext?.filePath,
-        reason: 'No data provided in response',
-      },
-      domMessage: `${pluginName} data is missing or invalid.`,
-      filePath: currentContext?.filePath || 'Unknown',
-    });
     return;
   }
 
-  const validationError =
-    validateData != null ? validateData(currentData as T) : null;
-  if (validationError != null) {
-    reportAndShowError(rootElement, {
-      logPrefix,
-      rootClass,
-      title: 'Error: Invalid Data',
-      consoleMessage: `Validation failed: ${validationError}`,
-      errorBuilderMessage: `${pluginName} data structure is invalid`,
-      context: {
-        filePath: currentContext?.filePath,
-        reason: validationError,
-      },
-      domMessage: validationError,
-    });
-    return;
+  handleData(pluginData, false);
+
+  // Install the live update handler and replay any update buffered during the await.
+  handlerRef.fn = (fresh) => handleData(fresh, true);
+  if (pendingUpdate) {
+    const buffered = pendingUpdate;
+    pendingUpdate = null;
+    handlerRef.fn(buffered);
   }
-
-  const root = ReactDOM.createRoot(rootElement);
-  currentRoot = root;
-  currentFileId = fileId;
-
-  const context: PluginAppContext = {
-    filePath: currentContext.filePath,
-    fileName: currentContext.fileName,
-  };
-
-  root.render(
-    <React.StrictMode>
-      <ErrorBoundary>
-        {render(currentData as T, context)}
-      </ErrorBoundary>
-    </React.StrictMode>
-  );
 }
 
 /**
@@ -262,6 +352,17 @@ export function runPluginAppWhenReady<T = unknown>(
   options: CreatePluginAppOptions<T>
 ): void {
   setupErrorHandlers();
+  // Ensure the subscription is cleaned up on page teardown so listeners do not leak.
+  // Guard against multiple bootstraps in the same page registering duplicate listeners.
+  if (!pageHideListenerInstalled) {
+    window.addEventListener('pagehide', () => {
+      if (currentUnsubscribe) {
+        currentUnsubscribe();
+        currentUnsubscribe = null;
+      }
+    });
+    pageHideListenerInstalled = true;
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       void createPluginApp(options);

@@ -14,6 +14,7 @@
 import {
   IMetadataParser,
   MetadataPluginInfo,
+  MetadataFileInfo,
   ValidationResult,
   IPlatformContext,
   ILogger,
@@ -52,6 +53,17 @@ export class FlexipageParser implements IMetadataParser<UemMetadata> {
    */
   getMetadataPluginInfo(): MetadataPluginInfo {
     return this.pluginMetadata;
+  }
+
+  /**
+   * Derive the FlexiPage's display label from already-parsed UEM data.
+   * The transformer puts the source `<masterLabel>` into `fragment.attributes.masterLabel`,
+   * so we can return it without re-reading the file.
+   */
+  extractMetadataInfo(data: UemMetadata): MetadataFileInfo | null {
+    const raw = data.fragment?.attributes?.masterLabel;
+    const label = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+    return label ? { label } : null;
   }
 
   validate?(data: UemMetadata): ValidationResult {

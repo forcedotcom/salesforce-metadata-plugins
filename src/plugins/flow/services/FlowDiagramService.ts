@@ -105,7 +105,7 @@ export class FlowDiagramService {
     const data: FlowNodeData = {
       label: this.decodeHtmlEntities(node.label || name),
       type: nodeType,
-      elementSubtype: node.elementSubtype,
+      elementSubtype: node.elementSubtype ?? '',
       description: node.description ? this.decodeHtmlEntities(node.description) : undefined,
       details,
     };
@@ -166,7 +166,7 @@ export class FlowDiagramService {
     if (subtype === 'FlowStart' || node.name === 'FLOW_START') {
       return 'FlowStart';
     }
-    if (subtype === 'End' || node.name === 'END' || node.name.startsWith('END_')) {
+    if (subtype === 'End' || node.name === 'END' || node.name?.startsWith('END_')) {
       return 'End';
     }
 
@@ -514,7 +514,7 @@ export class FlowDiagramService {
         lines.push(`Fields: ${screen.fields.length}`);
         screen.fields.forEach((field, index) => {
           const fieldType = field.fieldType || 'Unknown';
-          const fieldText = this.decodeHtmlEntities(field.fieldText || field.name);
+          const fieldText = this.decodeHtmlEntities(field.fieldText || field.name || '');
           lines.push(`${index + 1}. ${fieldText} (${fieldType})`);
         });
       }

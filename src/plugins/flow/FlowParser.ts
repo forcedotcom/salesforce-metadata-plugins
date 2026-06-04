@@ -6,10 +6,35 @@
  **/
 
 /**
+ * ============================================================================
+ * THIRD-PARTY SOURCE NOTICE — REQUIRED ACKNOWLEDGEMENT
+ * ============================================================================
+ *
+ * This file contains source code derived from Google's "flow-lens" project:
+ *   https://github.com/google/flow-lens
+ *
+ * The flow-lens project is licensed under the Apache License, Version 2.0:
+ *   https://www.apache.org/licenses/LICENSE-2.0
+ *   Copyright Google LLC.
+ *
+ * This file MUST NOT be used, copied, modified, redistributed, or otherwise
+ * relied upon in its current state without explicit acknowledgement that it
+ * incorporates source code from the flow-lens project, and without complying
+ * with the terms of the Apache License 2.0 (including retaining this notice
+ * and the upstream copyright/attribution). Downstream use is conditioned on
+ * that acknowledgement.
+ * ============================================================================
+ */
+
+/**
  * Flow Parser
  *
  * Parses Salesforce .flow-meta.xml files into structured metadata and generates
  * Mermaid state diagrams for visualization.
+ *
+ * NOTE: Portions of the parsing/transition logic in this file are adapted from
+ * Google's flow-lens project (Apache 2.0). See the THIRD-PARTY SOURCE NOTICE
+ * above — this file cannot be used without acknowledging that origin.
  */
 
 import {
@@ -314,7 +339,9 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
    */
   private validateFlowStart(start: FlowStart): void {
     start.name = START;
-    start.elementSubtype = 'FlowStart';
+    // 'FlowStart' is a visualization marker, not a member of the official
+    // FlowElementSubtype enum, so write it through the viz FlowNode view.
+    (start as FlowNode).elementSubtype = 'FlowStart';
     if (!start.label) {
       start.label = 'Flow Start';
     }
@@ -370,7 +397,9 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
         continue;
       }
       for (const node of nodeArray) {
-        nameToNode.set(node.name, node);
+        if (node.name) {
+          nameToNode.set(node.name, node);
+        }
       }
     }
 
@@ -412,7 +441,7 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
 
     while (queue.length > 0) {
       const node = queue.shift();
-      if (!node || visitedNodes.has(node.name)) {
+      if (!node || !node.name || visitedNodes.has(node.name)) {
         continue;
       }
 
@@ -681,7 +710,8 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
       this.logger?.warn(`Could not find connected node: ${connection.targetReference}`);
 
       // Create END node for orphaned transition, positioned below parent
-      const endNodeName = `END_${from.name}`;
+      const fromName = from.name ?? '';
+      const endNodeName = `END_${fromName}`;
       if (!parsedFlow.nameToNode?.has(endNodeName)) {
         const endNode: FlowNode = {
           name: endNodeName,
@@ -695,7 +725,7 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
       }
 
       return {
-        from: from.name,
+        from: fromName,
         to: endNodeName,
         fault: isFault,
         label: transitionLabel,
@@ -703,8 +733,8 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
     }
 
     return {
-      from: from.name,
-      to: connectedNode.name,
+      from: from.name ?? '',
+      to: connectedNode.name ?? '',
       fault: isFault,
       label: transitionLabel,
     };
@@ -745,10 +775,13 @@ export class FlowParser implements IMetadataParser<FlowMetadata> {
     return (node as any).connector !== undefined;
   }
 
-  // Helper functions for ensuring arrays
-  private ensureArray<T>(input: T | T[] | undefined): T[] | undefined {
+  // Helper functions for ensuring arrays.
+  // Always returns an array: the official `@salesforce/types` Flow types model
+  // child collections as required arrays, and an empty array is equivalent to
+  // "absent" for every consumer (all guard with `.length`/truthiness).
+  private ensureArray<T>(input: T | T[] | undefined): T[] {
     if (!input) {
-      return undefined;
+      return [];
     }
     return Array.isArray(input) ? input : [input];
   }

@@ -8,9 +8,91 @@
 /**
  * Flow Metadata Types
  *
- * TypeScript definitions for Salesforce Flow metadata XML structure.
- * Adapted from flow-lens to focus on visualization requirements.
+ * The structural Salesforce Flow metadata types are sourced from the official
+ * `@salesforce/types` package (re-exported below). The remaining types in this
+ * file are visualization-specific (React Flow nodes/edges, the parser's working
+ * `ParsedFlow`, and the plugin's `FlowMetadata` output) and have no equivalent
+ * in `@salesforce/types`, so they stay local.
  */
+
+// Re-export the official Salesforce Flow metadata types so the rest of the
+// plugin continues to import structural types from this single module.
+export type {
+  Flow,
+  FlowStart,
+  FlowConnector,
+  FlowScheduledPath,
+  FlowAssignment,
+  FlowAssignmentItem,
+  FlowDecision,
+  FlowRule,
+  FlowCondition,
+  FlowRecordLookup,
+  FlowRecordCreate,
+  FlowRecordUpdate,
+  FlowRecordDelete,
+  FlowRecordFilter,
+  FlowInputFieldAssignment,
+  FlowActionCall,
+  FlowActionCallInputParameter,
+  FlowActionCallOutputParameter,
+  FlowScreen,
+  FlowScreenField,
+  FlowSubflow,
+  FlowSubflowInputAssignment,
+  FlowLoop,
+  FlowWait,
+  FlowWaitEvent,
+  FlowStep,
+  FlowApexPluginCall,
+  FlowCollectionProcessor,
+  FlowTransform,
+  FlowRecordRollback,
+  FlowCustomError,
+  FlowCustomErrorMessage,
+  FlowOrchestratedStage,
+  FlowStageStep,
+  FlowElementReferenceOrValue,
+  FlowVariable,
+  FlowFormula,
+  FlowConstant,
+  FlowTextTemplate,
+  FlowChoice,
+  FlowDynamicChoiceSet,
+  FlowStage,
+} from '@salesforce/types/metadata';
+
+// Structural types referenced by the local visualization types below
+// (`FlowResources` and `ParsedFlow`) must also be imported into module scope —
+// a re-export alone does not bind them as local names.
+import type {
+  FlowStart,
+  FlowAssignment,
+  FlowDecision,
+  FlowRecordLookup,
+  FlowRecordCreate,
+  FlowRecordUpdate,
+  FlowRecordDelete,
+  FlowActionCall,
+  FlowScreen,
+  FlowSubflow,
+  FlowLoop,
+  FlowWait,
+  FlowStep,
+  FlowApexPluginCall,
+  FlowCollectionProcessor,
+  FlowTransform,
+  FlowRecordRollback,
+  FlowCustomError,
+  FlowOrchestratedStage,
+  FlowVariable,
+  FlowFormula,
+  FlowConstant,
+  FlowTextTemplate,
+  FlowChoice,
+  FlowDynamicChoiceSet,
+  FlowStage,
+} from '@salesforce/types/metadata';
 
 /**
  * React Flow node data for visualization
@@ -123,23 +205,22 @@ export interface FlowMetadata {
 }
 
 /**
- * Base flow node with common properties
+ * Visualization node used throughout the diagram pipeline.
+ *
+ * This is intentionally distinct from `@salesforce/types`' `FlowNode`: the
+ * parser guarantees a stable `name` (used as the node-map key) and `label`,
+ * positions every node, and synthesizes START/END marker nodes that are not
+ * real Flow metadata. `elementSubtype` is a plain string here because the
+ * parser overloads it with visualization markers ('FlowStart', 'End') that are
+ * outside the official `FlowElementSubtype` enum.
  */
 export interface FlowNode {
-  name: string;
-  label: string;
+  name?: string;
+  label?: string;
   locationX: number;
   locationY: number;
-  elementSubtype: string;
+  elementSubtype?: string;
   description?: string;
-}
-
-/**
- * Flow connector - links between nodes
- */
-export interface FlowConnector {
-  targetReference: string;
-  isGoTo?: boolean;
 }
 
 /**
@@ -150,402 +231,6 @@ export interface Transition {
   to: string;
   fault: boolean;
   label?: string;
-}
-
-/**
- * Flow Start node
- */
-export interface FlowStart extends FlowNode {
-  connector?: FlowConnector;
-  scheduledPaths?: FlowScheduledPath[];
-  filters?: FlowRecordFilter[];
-  object?: string;
-  recordTriggerType?: string;
-  triggerType?: string;
-}
-
-/**
- * Flow Assignment node
- */
-export interface FlowAssignment extends FlowNode {
-  assignmentItems?: FlowAssignmentItem[];
-  connector?: FlowConnector;
-}
-
-export interface FlowAssignmentItem {
-  assignToReference: string;
-  operator: string;
-  value: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Decision node
- */
-export interface FlowDecision extends FlowNode {
-  defaultConnector?: FlowConnector;
-  defaultConnectorLabel?: string;
-  rules?: FlowRule[];
-}
-
-export interface FlowRule {
-  name: string;
-  label: string;
-  conditionLogic?: string;
-  conditions?: FlowCondition[];
-  connector?: FlowConnector;
-}
-
-export interface FlowCondition {
-  leftValueReference: string;
-  operator: string;
-  rightValue: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Record Lookup node
- */
-export interface FlowRecordLookup extends FlowNode {
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-  object: string;
-  filters?: FlowRecordFilter[];
-  filterLogic?: string;
-  queriedFields?: string[];
-  getFirstRecordOnly?: boolean;
-  limit?: number;
-  storeOutputAutomatically?: boolean;
-}
-
-export interface FlowRecordFilter {
-  field: string;
-  operator: string;
-  value: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Record Create node
- */
-export interface FlowRecordCreate extends FlowNode {
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-  object: string;
-  inputAssignments?: FlowInputFieldAssignment[];
-  inputReference?: string;
-  assignRecordIdToReference?: string;
-}
-
-/**
- * Flow Record Update node
- */
-export interface FlowRecordUpdate extends FlowNode {
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-  object: string;
-  filters?: FlowRecordFilter[];
-  inputAssignments?: FlowInputFieldAssignment[];
-  inputReference?: string;
-}
-
-/**
- * Flow Record Delete node
- */
-export interface FlowRecordDelete extends FlowNode {
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-  object?: string;
-  inputReference?: string;
-  filters?: FlowRecordFilter[];
-}
-
-export interface FlowInputFieldAssignment {
-  field: string;
-  value: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Action Call node
- */
-export interface FlowActionCall extends FlowNode {
-  actionName: string;
-  actionType: string;
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-  inputParameters?: FlowActionCallInputParameter[];
-  outputParameters?: FlowActionCallOutputParameter[];
-}
-
-export interface FlowActionCallInputParameter {
-  name: string;
-  value: FlowElementReferenceOrValue;
-}
-
-export interface FlowActionCallOutputParameter {
-  assignToReference: string;
-  name: string;
-}
-
-/**
- * Flow Screen node
- */
-export interface FlowScreen extends FlowNode {
-  connector?: FlowConnector;
-  fields?: FlowScreenField[];
-  helpText?: string;
-}
-
-export interface FlowScreenField {
-  name: string;
-  fieldType: string;
-  fieldText?: string;
-}
-
-/**
- * Flow Subflow node
- */
-export interface FlowSubflow extends FlowNode {
-  connector?: FlowConnector;
-  flowName: string;
-  inputAssignments?: FlowSubflowInputAssignment[];
-}
-
-export interface FlowSubflowInputAssignment {
-  name: string;
-  value: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Loop node
- */
-export interface FlowLoop extends FlowNode {
-  connector?: FlowConnector;
-  nextValueConnector?: FlowConnector;
-  noMoreValuesConnector?: FlowConnector;
-  collectionReference?: string;
-  iterationOrder?: string;
-}
-
-/**
- * Flow Wait node
- */
-export interface FlowWait extends FlowNode {
-  defaultConnector?: FlowConnector;
-  defaultConnectorLabel?: string;
-  faultConnector?: FlowConnector;
-  waitEvents?: FlowWaitEvent[];
-}
-
-export interface FlowWaitEvent {
-  name: string;
-  label: string;
-  connector?: FlowConnector;
-  eventType: string;
-}
-
-/**
- * Flow Step node
- */
-export interface FlowStep extends FlowNode {
-  connectors?: FlowConnector[];
-}
-
-/**
- * Flow Apex Plugin Call node
- */
-export interface FlowApexPluginCall extends FlowNode {
-  apexClass: string;
-  connector?: FlowConnector;
-  faultConnector?: FlowConnector;
-}
-
-/**
- * Flow Collection Processor node
- */
-export interface FlowCollectionProcessor extends FlowNode {
-  connector?: FlowConnector;
-  collectionProcessorType: string;
-  collectionReference: string;
-}
-
-/**
- * Flow Transform node
- */
-export interface FlowTransform extends FlowNode {
-  connector?: FlowConnector | FlowConnector[];
-  dataType: string;
-}
-
-/**
- * Flow Record Rollback node
- */
-export interface FlowRecordRollback extends FlowNode {
-  connector: FlowConnector;
-}
-
-/**
- * Flow Custom Error node
- */
-export interface FlowCustomError extends FlowNode {
-  connector: FlowConnector;
-  customErrorMessages?: FlowCustomErrorMessage[];
-}
-
-export interface FlowCustomErrorMessage {
-  errorMessage: string;
-  isFieldError: boolean;
-}
-
-/**
- * Flow Orchestrated Stage node
- */
-export interface FlowOrchestratedStage extends FlowNode {
-  connector?: FlowConnector;
-  stageSteps?: FlowStageStep[];
-}
-
-export interface FlowStageStep {
-  actionName: string;
-  actionType: string;
-  label: string;
-}
-
-/**
- * Flow Scheduled Path
- */
-export interface FlowScheduledPath {
-  name: string;
-  connector: FlowConnector;
-  label: string;
-  pathType?: string;
-  offsetNumber?: string;
-  offsetUnit?: string;
-  timeSource?: string;
-}
-
-/**
- * Flow Element Reference or Value
- */
-export interface FlowElementReferenceOrValue {
-  stringValue?: string;
-  elementReference?: string;
-  booleanValue?: string;
-  numberValue?: string;
-  dateValue?: string;
-  dateTimeValue?: string;
-  formulaExpression?: string;
-}
-
-/**
- * Flow Variable
- */
-export interface FlowVariable {
-  name: string;
-  dataType: string;
-  isCollection?: boolean;
-  isInput?: boolean;
-  isOutput?: boolean;
-  objectType?: string;
-  value?: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Formula
- */
-export interface FlowFormula {
-  name: string;
-  dataType: string;
-  expression: string;
-  scale?: number;
-}
-
-/**
- * Flow Constant
- */
-export interface FlowConstant {
-  name: string;
-  dataType: string;
-  value: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Text Template
- */
-export interface FlowTextTemplate {
-  name: string;
-  text: string;
-  isViewedAsPlainText?: boolean;
-}
-
-/**
- * Flow Choice
- */
-export interface FlowChoice {
-  name: string;
-  choiceText: string;
-  dataType: string;
-  value?: FlowElementReferenceOrValue;
-}
-
-/**
- * Flow Dynamic Choice Set
- */
-export interface FlowDynamicChoiceSet {
-  name: string;
-  dataType: string;
-  displayField?: string;
-  object?: string;
-  picklistField?: string;
-  picklistObject?: string;
-  sortField?: string;
-  sortOrder?: string;
-}
-
-/**
- * Flow Stage (for Path flows)
- */
-export interface FlowStage {
-  name: string;
-  label: string;
-  isActive: boolean;
-  stageOrder: number;
-}
-
-/**
- * Root Flow definition from XML
- */
-export interface Flow {
-  label?: string;
-  fullName?: string;
-  processType?: string;
-  description?: string;
-  apiVersion?: number;
-  runInMode?: string;
-  interviewLabel?: string;
-  start?: FlowStart;
-  assignments?: FlowAssignment[];
-  decisions?: FlowDecision[];
-  recordLookups?: FlowRecordLookup[];
-  recordCreates?: FlowRecordCreate[];
-  recordUpdates?: FlowRecordUpdate[];
-  recordDeletes?: FlowRecordDelete[];
-  actionCalls?: FlowActionCall[];
-  screens?: FlowScreen[];
-  subflows?: FlowSubflow[];
-  loops?: FlowLoop[];
-  waits?: FlowWait[];
-  steps?: FlowStep[];
-  apexPluginCalls?: FlowApexPluginCall[];
-  collectionProcessors?: FlowCollectionProcessor[];
-  transforms?: FlowTransform[];
-  recordRollbacks?: FlowRecordRollback[];
-  customErrors?: FlowCustomError[];
-  orchestratedStages?: FlowOrchestratedStage[];
-  variables?: FlowVariable[];
-  formulas?: FlowFormula[];
-  constants?: FlowConstant[];
-  textTemplates?: FlowTextTemplate[];
-  choices?: FlowChoice[];
-  dynamicChoiceSets?: FlowDynamicChoiceSet[];
-  stages?: FlowStage[];
 }
 
 /**

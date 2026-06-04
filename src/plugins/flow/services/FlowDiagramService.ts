@@ -6,9 +6,34 @@
  **/
 
 /**
+ * ============================================================================
+ * THIRD-PARTY SOURCE NOTICE — REQUIRED ACKNOWLEDGEMENT
+ * ============================================================================
+ *
+ * This file contains source code derived from Google's "flow-lens" project:
+ *   https://github.com/google/flow-lens
+ *
+ * The flow-lens project is licensed under the Apache License, Version 2.0:
+ *   https://www.apache.org/licenses/LICENSE-2.0
+ *   Copyright Google LLC.
+ *
+ * This file MUST NOT be used, copied, modified, redistributed, or otherwise
+ * relied upon in its current state without explicit acknowledgement that it
+ * incorporates source code from the flow-lens project, and without complying
+ * with the terms of the Apache License 2.0 (including retaining this notice
+ * and the upstream copyright/attribution). Downstream use is conditioned on
+ * that acknowledgement.
+ * ============================================================================
+ */
+
+/**
  * Flow Diagram Service
  *
  * Converts parsed Flow metadata to React Flow nodes and edges for canvas visualization.
+ *
+ * NOTE: Portions of the node-detail/formatting logic in this file are adapted
+ * from Google's flow-lens project (Apache 2.0). See the THIRD-PARTY SOURCE
+ * NOTICE above — this file cannot be used without acknowledging that origin.
  */
 
 import {

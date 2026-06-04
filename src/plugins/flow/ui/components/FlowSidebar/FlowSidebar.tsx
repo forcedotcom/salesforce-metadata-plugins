@@ -82,10 +82,7 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Flow Properties */}
           {properties && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('properties')}
-              >
+              <button className="section-header" onClick={() => toggleSection('properties')}>
                 <span className="section-arrow">
                   {expandedSections.has('properties') ? '▼' : '▶'}
                 </span>
@@ -116,17 +113,23 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                     )}
                     {properties.triggerType && (
                       <div className="resource-props">
-                        <span className="resource-prop">Trigger Type: {properties.triggerType}</span>
+                        <span className="resource-prop">
+                          Trigger Type: {properties.triggerType}
+                        </span>
                       </div>
                     )}
                     {properties.recordTriggerType && (
                       <div className="resource-props">
-                        <span className="resource-prop">Record Trigger: {properties.recordTriggerType}</span>
+                        <span className="resource-prop">
+                          Record Trigger: {properties.recordTriggerType}
+                        </span>
                       </div>
                     )}
                     {properties.triggerObject && (
                       <div className="resource-props">
-                        <span className="resource-prop">Trigger Object: {properties.triggerObject}</span>
+                        <span className="resource-prop">
+                          Trigger Object: {properties.triggerObject}
+                        </span>
                       </div>
                     )}
                     {properties.runInMode && (
@@ -136,7 +139,9 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                     )}
                     {properties.interviewLabel && (
                       <div className="resource-props">
-                        <span className="resource-prop">Interview Label: {properties.interviewLabel}</span>
+                        <span className="resource-prop">
+                          Interview Label: {properties.interviewLabel}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -148,10 +153,7 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Variables */}
           {resources.variables && resources.variables.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('variables')}
-              >
+              <button className="section-header" onClick={() => toggleSection('variables')}>
                 <span className="section-arrow">
                   {expandedSections.has('variables') ? '▼' : '▶'}
                 </span>
@@ -164,14 +166,18 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                       <div className="resource-name">{variable.name}</div>
                       <div className="resource-props">
                         <span className="resource-prop">Type: {variable.dataType}</span>
-                        {variable.isCollection && <span className="resource-badge">Collection</span>}
+                        {variable.isCollection && (
+                          <span className="resource-badge">Collection</span>
+                        )}
                         {variable.isInput && <span className="resource-badge input">Input</span>}
                         {variable.isOutput && <span className="resource-badge output">Output</span>}
                         {variable.objectType && (
                           <span className="resource-prop">Object: {variable.objectType}</span>
                         )}
                         {variable.value && (
-                          <div className="resource-value">Default: {getValueString(variable.value)}</div>
+                          <div className="resource-value">
+                            Default: {getValueString(variable.value)}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -184,10 +190,7 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Formulas */}
           {resources.formulas && resources.formulas.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('formulas')}
-              >
+              <button className="section-header" onClick={() => toggleSection('formulas')}>
                 <span className="section-arrow">
                   {expandedSections.has('formulas') ? '▼' : '▶'}
                 </span>
@@ -215,10 +218,7 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Constants */}
           {resources.constants && resources.constants.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('constants')}
-              >
+              <button className="section-header" onClick={() => toggleSection('constants')}>
                 <span className="section-arrow">
                   {expandedSections.has('constants') ? '▼' : '▶'}
                 </span>
@@ -231,7 +231,9 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                       <div className="resource-name">{constant.name}</div>
                       <div className="resource-props">
                         <span className="resource-prop">Type: {constant.dataType}</span>
-                        <div className="resource-value">Value: {getValueString(constant.value)}</div>
+                        <div className="resource-value">
+                          Value: {getValueString(constant.value)}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -243,14 +245,13 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Text Templates */}
           {resources.textTemplates && resources.textTemplates.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('textTemplates')}
-              >
+              <button className="section-header" onClick={() => toggleSection('textTemplates')}>
                 <span className="section-arrow">
                   {expandedSections.has('textTemplates') ? '▼' : '▶'}
                 </span>
-                <span className="section-title">Text Templates ({resources.textTemplates.length})</span>
+                <span className="section-title">
+                  Text Templates ({resources.textTemplates.length})
+                </span>
               </button>
               {expandedSections.has('textTemplates') && (
                 <div className="section-content">
@@ -273,13 +274,8 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Choices */}
           {resources.choices && resources.choices.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('choices')}
-              >
-                <span className="section-arrow">
-                  {expandedSections.has('choices') ? '▼' : '▶'}
-                </span>
+              <button className="section-header" onClick={() => toggleSection('choices')}>
+                <span className="section-arrow">{expandedSections.has('choices') ? '▼' : '▶'}</span>
                 <span className="section-title">Choices ({resources.choices.length})</span>
               </button>
               {expandedSections.has('choices') && (
@@ -291,7 +287,9 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                         <span className="resource-prop">Type: {choice.dataType}</span>
                         <div className="resource-value">Label: {choice.choiceText}</div>
                         {choice.value && (
-                          <div className="resource-value">Value: {getValueString(choice.value)}</div>
+                          <div className="resource-value">
+                            Value: {getValueString(choice.value)}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -304,10 +302,7 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Dynamic Choice Sets */}
           {resources.dynamicChoiceSets && resources.dynamicChoiceSets.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('dynamicChoiceSets')}
-              >
+              <button className="section-header" onClick={() => toggleSection('dynamicChoiceSets')}>
                 <span className="section-arrow">
                   {expandedSections.has('dynamicChoiceSets') ? '▼' : '▶'}
                 </span>
@@ -326,10 +321,14 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                           <span className="resource-prop">Object: {choiceSet.object}</span>
                         )}
                         {choiceSet.picklistObject && (
-                          <span className="resource-prop">Picklist Object: {choiceSet.picklistObject}</span>
+                          <span className="resource-prop">
+                            Picklist Object: {choiceSet.picklistObject}
+                          </span>
                         )}
                         {choiceSet.picklistField && (
-                          <span className="resource-prop">Picklist Field: {choiceSet.picklistField}</span>
+                          <span className="resource-prop">
+                            Picklist Field: {choiceSet.picklistField}
+                          </span>
                         )}
                         {choiceSet.displayField && (
                           <span className="resource-prop">Display: {choiceSet.displayField}</span>
@@ -350,13 +349,8 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
           {/* Stages (Path flows) */}
           {resources.stages && resources.stages.length > 0 && (
             <div className="resource-section">
-              <button
-                className="section-header"
-                onClick={() => toggleSection('stages')}
-              >
-                <span className="section-arrow">
-                  {expandedSections.has('stages') ? '▼' : '▶'}
-                </span>
+              <button className="section-header" onClick={() => toggleSection('stages')}>
+                <span className="section-arrow">{expandedSections.has('stages') ? '▼' : '▶'}</span>
                 <span className="section-title">Stages ({resources.stages.length})</span>
               </button>
               {expandedSections.has('stages') && (
@@ -366,7 +360,9 @@ export function FlowSidebar({ resources, properties, isOpen, onToggle }: FlowSid
                       <div className="resource-name">{stage.label}</div>
                       <div className="resource-props">
                         <span className="resource-prop">Order: {stage.stageOrder}</span>
-                        <span className={`resource-badge ${stage.isActive ? 'active' : 'inactive'}`}>
+                        <span
+                          className={`resource-badge ${stage.isActive ? 'active' : 'inactive'}`}
+                        >
                           {stage.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </div>

@@ -15,7 +15,9 @@
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: opacity 0.3s, visibility 0.3s;
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
 }
 
 .flow-sidebar-toggle:hover {
@@ -207,7 +209,7 @@
   margin-top: 4px;
   padding: 8px 10px;
   background-color: var(--vscode-textBlockQuote-background, #2a2a2a);
-  border-left: 2px solid #DD7A00;
+  border-left: 2px solid #dd7a00;
   border-radius: 2px;
   line-height: 1.4;
   word-wrap: break-word;
@@ -219,7 +221,7 @@
   margin-top: 4px;
   padding: 8px 10px;
   background-color: var(--vscode-textBlockQuote-background, #2a2a2a);
-  border-left: 2px solid #1B96FF;
+  border-left: 2px solid #1b96ff;
   border-radius: 2px;
   line-height: 1.4;
   white-space: pre-wrap;

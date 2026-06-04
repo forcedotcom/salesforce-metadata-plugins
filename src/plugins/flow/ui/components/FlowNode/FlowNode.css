@@ -3,7 +3,10 @@
   border: 2px solid var(--vscode-panel-border, #3c3c3c);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s,
+    border-color 0.2s;
   padding: 12px;
 }
 

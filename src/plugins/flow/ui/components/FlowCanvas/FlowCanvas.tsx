@@ -119,10 +119,7 @@ function FlowCanvasInner({ data }: FlowCanvasProps) {
         {useAutoLayout ? '📐 Original Layout' : '🔄 Auto Layout'}
       </button>
 
-      <div
-        className="flow-canvas-container"
-        style={{ paddingRight: selectedNode ? '400px' : '0' }}
-      >
+      <div className="flow-canvas-container" style={{ paddingRight: selectedNode ? '400px' : '0' }}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -146,10 +143,7 @@ function FlowCanvasInner({ data }: FlowCanvasProps) {
 
       {/* Details panel for selected node */}
       {selectedNode && (
-        <FlowDetailsPanel
-          node={selectedNode}
-          onClose={() => setSelectedNode(null)}
-        />
+        <FlowDetailsPanel node={selectedNode} onClose={() => setSelectedNode(null)} />
       )}
     </div>
   );

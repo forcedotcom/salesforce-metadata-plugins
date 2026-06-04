@@ -51,7 +51,9 @@ export function FlowDetailsPanel({ node, onClose }: FlowDetailsPanelProps) {
             {node.details.contentLines && Array.isArray(node.details.contentLines) && (
               <div className="flow-details-content-lines">
                 {node.details.contentLines.map((line: string, index: number) => (
-                  <div key={index} className="flow-details-content-line">{line}</div>
+                  <div key={index} className="flow-details-content-line">
+                    {line}
+                  </div>
                 ))}
               </div>
             )}
@@ -63,7 +65,9 @@ export function FlowDetailsPanel({ node, onClose }: FlowDetailsPanelProps) {
                   <div key={index} className="flow-details-section-item">
                     <div className="flow-details-section-label">Rule: {section.label}</div>
                     {section.lines.map((line: string, lineIndex: number) => (
-                      <div key={lineIndex} className="flow-details-section-line">{line}</div>
+                      <div key={lineIndex} className="flow-details-section-line">
+                        {line}
+                      </div>
                     ))}
                   </div>
                 ))}
@@ -100,19 +104,25 @@ export function FlowDetailsPanel({ node, onClose }: FlowDetailsPanelProps) {
                 {node.details.collectionReference && (
                   <div className="flow-details-property">
                     <span className="flow-details-property-label">Collection:</span>
-                    <span className="flow-details-property-value">{node.details.collectionReference}</span>
+                    <span className="flow-details-property-value">
+                      {node.details.collectionReference}
+                    </span>
                   </div>
                 )}
                 {node.details.iterationOrder && (
                   <div className="flow-details-property">
                     <span className="flow-details-property-label">Order:</span>
-                    <span className="flow-details-property-value">{node.details.iterationOrder}</span>
+                    <span className="flow-details-property-value">
+                      {node.details.iterationOrder}
+                    </span>
                   </div>
                 )}
                 {node.details.inputReference && (
                   <div className="flow-details-property">
                     <span className="flow-details-property-label">Input:</span>
-                    <span className="flow-details-property-value">{node.details.inputReference}</span>
+                    <span className="flow-details-property-value">
+                      {node.details.inputReference}
+                    </span>
                   </div>
                 )}
                 {node.details.apexClass && (

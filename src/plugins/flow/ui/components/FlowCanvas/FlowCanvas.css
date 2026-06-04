@@ -68,7 +68,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.2s, transform 0.1s, right 0.3s ease;
+  transition:
+    background-color 0.2s,
+    transform 0.1s,
+    right 0.3s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 

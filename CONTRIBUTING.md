@@ -166,7 +166,7 @@ If the repository has CI or linting tools, GitHub will run checks. Fix any failu
 
 Maintainers may comment, request changes, or ask questions. When we review your pull request, we will create a feature branch from your code to trigger the required checks.
 
-To update your PR:
+To address feedback, push new commits to your branch:
 
 ```sh
 git add .
@@ -174,19 +174,7 @@ git commit -m "type: address review feedback"
 git push
 ```
 
-Your PR updates automatically.
-
-## 7. Address Review Feedback
-
-If maintainers request changes:
-
-```sh
-git add .
-git commit -m "type: update after review"
-git push
-```
-
-Your PR updates automatically.
+Your PR updates automatically. We will only accept and review pull requests that contain unit tests.
 
 ## 8. Keep Your Fork Updated
 

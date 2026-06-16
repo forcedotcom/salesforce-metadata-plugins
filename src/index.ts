@@ -19,18 +19,22 @@
 // Import visualization plugins (static visualization only)
 import { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';
 import { SchemaVisualizer } from './plugins/schema/SchemaVisualizer.js';
+import { AgentVisualizer } from './plugins/agent/AgentVisualizer.js';
 
 // Export visualization plugins
 export { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';
 export { SchemaVisualizer } from './plugins/schema/SchemaVisualizer.js';
+export { AgentVisualizer } from './plugins/agent/AgentVisualizer.js';
 
 // Export parsers
 export { FlexipageParser } from './plugins/flexipage/FlexipageParser.js';
 export { SchemaParser } from './plugins/schema/SchemaParser.js';
+export { AgentParser } from './plugins/agent/AgentParser.js';
 
 // Export types
 export type { FlexipageMetadata } from './plugins/flexipage/types/FlexipageMetadata.js';
 export type { SchemaERDData } from './plugins/schema/types/SchemaERDData.js';
+export type { AgentScriptData } from './plugins/agent/types/AgentScriptData.js';
 
 // Import types for function signature
 import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sdk';
@@ -46,7 +50,11 @@ import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sd
  * @returns Array of visualization plugin instances
  */
 export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[] {
-  const all: IVisualizationPlugin[] = [new FlexipageVisualizer(), new SchemaVisualizer()];
+  const all: IVisualizationPlugin[] = [
+    new FlexipageVisualizer(),
+    new SchemaVisualizer(),
+    new AgentVisualizer(),
+  ];
 
   if (!config?.pluginSettings) {
     return all;

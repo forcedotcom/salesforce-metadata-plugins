@@ -9,7 +9,7 @@ Review plugin implementations in `src/plugins/` for compliance with the Metadata
 
 ## Arguments
 
-- `$ARGUMENTS` — Optional plugin name (e.g., `flow`, `object`, `flexipage`, `permissionset`). If omitted, review ALL plugins under `src/plugins/`.
+- `$ARGUMENTS` — Optional plugin name (e.g., `flexipage`, `schema`). If omitted, review ALL plugins under `src/plugins/`.
 
 ## Workflow
 
@@ -90,6 +90,11 @@ Read the Visualizer file (`<PluginId>Visualizer.ts`) and verify:
    - `filePatterns` (string[]) — File patterns to handle (e.g., `['.object-meta.xml']`)
    - `description?` (string) — Plugin description (optional)
    - `priority?` (number) — Higher values = higher priority, default 0 (optional)
+   - `trustedSources?` — Optional CSP declarations for external CDN resources:
+     - `scripts?: string[]` — HTTPS URLs for CSP script-src (e.g., `['https://cdn.jsdelivr.net']`)
+     - `styles?: string[]` — HTTPS URLs for CSP style-src
+     - `connect?: string[]` — HTTPS URLs for CSP connect-src
+     - **Security:** Only HTTPS URLs are permitted. Plugins without `trustedSources` get strict CSP with no external access.
 3. **parser** property — Must be `readonly` and typed as `IMetadataParser<T>`
 4. **canHandle(filePath: string): boolean** — Must be implemented, should use `filePatterns` from metadata
 5. **initialize(context: IPlatformContext): Promise<void>** — Must:
@@ -114,10 +119,11 @@ Read the Visualizer file (`<PluginId>Visualizer.ts`) and verify:
 
 NO imports from:
 
-- `@salesforce/metadata-visualizer-core` (framework)
-- `salesforce-metadata-visualizer-vscode` (vscode extension)
-- `vscode` module
-- `fs`, `node:fs`, `path`, `node:path` (Node.js built-ins)
+- `@salesforce/metadata-visualizer-core` (framework) — **enforced by architecture test**
+- `salesforce-metadata-visualizer-vscode` (vscode extension) — **enforced by architecture test**
+- `fs`, `node:fs` (Node.js file system) — **enforced by architecture test**
+- `vscode` module — convention (NOT enforced by test, but required by plugin contract)
+- `path`, `node:path` (Node.js path) — convention (NOT enforced by test; use `context.fileSystem` path methods instead)
 
 ### Step 4: Parser Contract Compliance (IMetadataParser)
 
@@ -132,9 +138,10 @@ Read the Parser file (`<PluginId>Parser.ts`) and verify:
    - Reads files via `this.platformContext.fileSystem.readFile(filePath)` (NOT Node.js `fs`)
    - Uses `SalesforceXMLParser` from core-sdk for XML parsing
    - Returns properly typed metadata
-3. **setPlatformContext(context: IPlatformContext): void** — Must store the context
+3. **setPlatformContext?(context: IPlatformContext): void** — Must store the context for use in `parse()`.
 4. **validate?(data: T): ValidationResult** — Optional but recommended. Note: `ValidationResult` requires `errors: string[]` and `warnings: string[]` (NOT optional — always provide arrays, even empty `[]`)
 5. **getVizDependentFilePaths?(filePath: string): Promise<string[]>** — Optional, for multi-file plugins. Note: return type is `Promise<string[]>` (async), NOT `string[]`
+6. **extractMetadataInfo?(data: T): MetadataFileInfo | null** — Optional. Lets the framework reuse parsed data to derive display labels (`MetadataFileInfo`) without a second file read. Called synchronously after `parse()` returns. Both `FlexipageParser` and `SchemaParser` implement this.
 
 **For UEM-based plugins additionally check:**
 
@@ -196,15 +203,57 @@ For UEM-based plugins, also check the shared UEM types (`src/shared/uem/types/Ue
 
 Read `ui/main.tsx` and verify the bootstrap pattern:
 
-**Current standard pattern** (all plugins currently use this):
+**Current standard pattern** — all plugins MUST use `runPluginAppWhenReady` from `@shared/bootstrap/createPluginApp`:
 
-1. **Calls `setupErrorHandlers()`** from `@salesforce/metadata-core-sdk` at the top
-2. **Declares `window.__PLUGIN_DATA__`** global for data injection
-3. **Manages React root lifecycle** — Creates `ReactDOM.createRoot`, handles unmount on file change
-4. **Polls for data availability** — Uses `setInterval` to wait for `__PLUGIN_DATA__` to be set
-5. **Wraps rendering in `<React.StrictMode>` and `<ErrorBoundary>`**
-6. **Reports errors via `ErrorBuilder.create().send()`** when data is missing or timeout occurs
-7. **Does NOT import platform.css** — The build pipeline injects it automatically
+1. **Calls `runPluginAppWhenReady<T>({ pluginName, rootClass, render, validateData? })`** — this is the ONLY required call in `main.tsx`. The bootstrap internally:
+   - Calls `setupErrorHandlers()` (plugins must NOT call it themselves)
+   - Fetches initial data via `getPluginData()` (message-passing to host — NOT a global, NOT polling)
+   - Subscribes to real-time data updates via `onDataUpdate()` (automatic — plugins do NOT manually subscribe)
+   - Creates and manages the React root lifecycle
+   - Wraps rendering in `<React.StrictMode>` and the local `<ErrorBoundary>`
+   - Reports errors via `ErrorBuilder` when data is missing or validation fails
+2. **Does NOT import platform.css** — The build pipeline injects it automatically
+
+**Plugins must NOT:**
+
+- Declare or read `window.__PLUGIN_DATA__` (obsolete pattern)
+- Poll with `setInterval` for data availability
+- Manually create `ReactDOM.createRoot` or manage unmount
+- Call `setupErrorHandlers()` directly
+- Manually subscribe to data updates
+
+**Minimal reference shape for a UEM-based plugin's `main.tsx`:**
+
+```tsx
+import UEMVisualization from '../../../shared/uem/ui/components/UEMVisualization/UEMVisualization';
+import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
+
+runPluginAppWhenReady({
+  pluginName: 'FlexiPage',
+  rootClass: 'flexipage-app',
+  render: (data, context) => <UEMVisualization data={data} context={context} />,
+});
+```
+
+**Minimal reference shape for a direct-implementation plugin's `main.tsx`:**
+
+```tsx
+import SchemaVisualization from './components/SchemaVisualization/SchemaVisualization';
+import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
+import { SchemaERDData } from '../types/SchemaERDData';
+
+runPluginAppWhenReady<SchemaERDData>({
+  pluginName: 'Schema',
+  rootClass: 'schema-app',
+  render: (data, context) => <SchemaVisualization data={data} />,
+  validateData: (data) => {
+    if (!data.objects || !data.relationships) {
+      return 'Schema data structure is missing required properties';
+    }
+    return null;
+  },
+});
+```
 
 **For UEM-based plugins specifically:**
 
@@ -214,10 +263,7 @@ Read `ui/main.tsx` and verify the bootstrap pattern:
 **For direct implementation plugins:**
 
 - `main.tsx` should import and render the plugin's own visualization component from `ui/components/`
-
-**UI Error handling nuance:**
-
-- Inline HTML error rendering (e.g., `rootElement.innerHTML = '<div>Error...</div>'`) alongside `ErrorBuilder.send()` is a **warning** (not an error). The framework should own the error panel, but a brief inline fallback before the framework takes over is acceptable. Flag as warning if the inline HTML is complex or styled.
+- May provide a `validateData` function to fail fast with clear messages
 
 Read UI components (plugin-specific or shared UEM) and verify:
 
@@ -259,6 +305,8 @@ Scan all plugin files for error handling patterns:
    - `Dependency` — Parent or related file not found
 5. **No custom error UI** — The framework owns the error panel. Plugins report errors, framework displays them. Minor inline fallback HTML alongside `ErrorBuilder.send()` is acceptable as a warning.
 6. **ErrorBoundary** — React components should be wrapped in `ErrorBoundary`
+7. **`isPluginError` guard** — Parser catch blocks should use `isPluginError()` from `src/shared/utils/isPluginError.ts` to avoid re-wrapping errors that already have a valid `ErrorCategory`. If the caught error is already a plugin error, re-throw it as-is rather than wrapping in a new `ErrorBuilder`.
+8. **`matchesFilePattern` for `canHandle()`** — Direct-implementation plugins should use `matchesFilePattern()` from `src/shared/utils/patternMatcher.ts` in their `canHandle()` implementation (see `SchemaVisualizer`). UEM-based plugins get this from the base class automatically.
 
 ### Step 9: Logging & Telemetry Compliance
 
@@ -297,7 +345,7 @@ Scan all plugin files for error handling patterns:
    ```
    **Exception:** `.tsx` files (React UI code) may omit `.js` extensions for local imports — this is handled by the Vite bundler at build time.
 2. **ESM modules only** — Use `import`/`export`, NOT `require()`/`module.exports`
-3. **No barrel files** — Do not create index.ts files that just re-export
+3. **Minimal barrel files** — `src/index.ts` is a barrel (the package's public entry point) and that's expected. Do not create gratuitous `index.ts` re-export files inside plugin directories. Barrels are acceptable only at package boundaries.
 4. **Named exports only** — No `export *`, name exports explicitly
 5. **Import sources** — Only import from:
    - `@salesforce/metadata-core-sdk` (peer dependency)
@@ -309,11 +357,11 @@ Scan all plugin files for error handling patterns:
 
 Scan ALL TypeScript files in the plugin for these anti-patterns:
 
-1. **No `any` type** — Use `unknown` and type narrowing. Exception: JSON.parse with subsequent schema validation. The `window.__PLUGIN_DATA__: any` in the global Window interface declaration is a known pattern — flag as WARNING (should ideally be `unknown`).
+1. **No `any` type** — Use `unknown` and type narrowing. Exception: JSON.parse with subsequent schema validation.
 2. **No type assertions** — Avoid `as Foo` or `as unknown as Foo`. Use type guards. Acceptable exceptions:
    - Mocks in test files (`as jest.Mock`, `as unknown as jest.Mocked<T>`)
    - Post-XML-parse casting (e.g., `as SalesforceFlexipage` after `SalesforceXMLParser.parse()`) — acceptable since XML parsing output is untyped
-   - `(this.parser as any).setPlatformContext(context)` in the shared `UemBasedVisualizer` base class — this is a shared infrastructure pattern, not a plugin issue
+   - `(this.parser as unknown as { setPlatformContext?(ctx: IPlatformContext): void }).setPlatformContext?.(context)` in the shared `UemBasedVisualizer` base class — this is a shared infrastructure pattern, not a plugin issue
 3. **Prefer `undefined` over `null`** — Unless external API requires null.
 4. **Prefer `undefined` over empty string** for absence of value.
 5. **No enums or namespaces** — Use string union types instead. Exception: interfaces from external packages.
@@ -323,7 +371,7 @@ Scan ALL TypeScript files in the plugin for these anti-patterns:
 9. **No floating promises** — Always `await` or handle promises.
 10. **Use nullish coalescing** (`??`) over logical OR (`||`) for null/undefined checks.
 11. **Use optional chaining** (`?.`) for safe property access.
-12. **File naming** — `.ts` files should be camelCase (exception: React components in `.tsx` can be PascalCase, and plugin class files like `FlowParser.ts` use PascalCase by convention in this repo).
+12. **File naming** — `.ts` files should be camelCase (exception: React components in `.tsx` can be PascalCase, and plugin class files like `FlexipageParser.ts` use PascalCase by convention in this repo).
 13. **Explicit member accessibility** — Use `public`, `private`, `protected` on class members.
 14. **Array type** — Use `type[]` not `Array<type>`.
 15. **No runtime errors for developer mistakes** — Use types to ensure exhaustive switch/case.
@@ -336,7 +384,7 @@ Read `src/index.ts` and verify:
 1. **Plugin is imported** — `import { <PluginId>Visualizer } from './plugins/<pluginId>/<PluginId>Visualizer.js'`
 2. **Plugin is exported** — `export { <PluginId>Visualizer } from './plugins/<pluginId>/<PluginId>Visualizer.js'`
 3. **Plugin is instantiated** in `getAllVisualizers()` — `new <PluginId>Visualizer()` in the returned array
-4. **Feature flag filtering** — Plugin automatically supports `pluginSettings['<pluginId>.enabled'] === false` filtering (no manual mapping needed, just ensure unique `id`)
+4. **Feature flag filtering** — Plugin automatically supports `pluginSettings['<pluginId>'] === false` filtering (bare plugin id, no `.enabled` suffix — no manual mapping needed, just ensure unique `id`)
 
 ### Step 13: Testing Check
 
@@ -369,7 +417,7 @@ For UEM-based plugins, perform a **lighter-level review** of the shared UEM infr
 1. **Read `src/shared/uem/ui/components/UEMVisualization/UEMVisualization.css`** — Verify it uses `--mv-*` design tokens (no hardcoded colors). Note any issues as "Shared Infrastructure" findings.
 2. **Read `src/shared/uem/ui/components/UEMVisualization/UEMVisualization.tsx`** — Check for `any` types, proper React patterns.
 3. **Read `src/shared/uem/types/UemMetadata.ts`** — Note any `any` types in shared type definitions.
-4. **Read `src/shared/uem/transformer/UemBasedVisualizer.ts`** — Note the `(this.parser as any).setPlatformContext(context)` pattern — this is a known shared infrastructure limitation.
+4. **Read `src/shared/uem/transformer/UemBasedVisualizer.ts`** — Note the `(this.parser as unknown as { setPlatformContext?(ctx: IPlatformContext): void }).setPlatformContext?.(context)` pattern — this is a shared infrastructure workaround (uses `as unknown as` with optional chaining, not `as any`).
 
 Report shared infrastructure findings in a separate **"Shared Infrastructure Notes"** section. These are informational for the framework team, not blocking issues for the plugin team.
 
@@ -414,13 +462,14 @@ For each plugin reviewed, produce a report:
 
 ### Platform Agnosticism
 
-- [PASS/FAIL] No Node.js fs/path imports
-- [PASS/FAIL] Uses context.fileSystem abstraction
-- [PASS/FAIL] No vscode imports in plugin source
+- [PASS/FAIL] No Node.js fs/node:fs imports (architecture-test enforced)
+- [PASS/FAIL] No framework/extension imports (architecture-test enforced)
+- [PASS/FAIL] Uses context.fileSystem abstraction (no path/node:path — convention)
+- [PASS/FAIL] No vscode imports in plugin source (convention)
 
 ### UI & Theming
 
-- [PASS/FAIL] Standard bootstrap pattern (setupErrorHandlers, data polling, ErrorBoundary)
+- [PASS/FAIL] Uses runPluginAppWhenReady bootstrap (no manual root/polling/setupErrorHandlers)
 - [PASS/FAIL] Uses --mv-\* design tokens (no hardcoded colors)
 - [PASS/FAIL] Uses Four Pillars semantic accents where applicable
 - [PASS/FAIL] Uses .mv-\* utility classes

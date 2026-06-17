@@ -17,6 +17,7 @@ import '@xyflow/react/dist/style.css';
 
 import type { GraphEdge, GraphNode } from './ast/ast-to-graph';
 import { applyOverviewLayout } from './ast/graph-layout';
+import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
 
 export interface GraphProps {
@@ -52,6 +53,7 @@ function GraphInner({ graph, emptyMessage }: GraphProps) {
       nodes={laid.nodes}
       edges={laid.edges}
       nodeTypes={graphNodeTypes}
+      edgeTypes={graphEdgeTypes}
       defaultEdgeOptions={defaultEdgeOptions}
       colorMode="system"
       fitView

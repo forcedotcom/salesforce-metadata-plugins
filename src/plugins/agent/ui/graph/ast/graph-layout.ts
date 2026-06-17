@@ -237,27 +237,25 @@ function applyGridLayout(
     }
   }
 
-  // Branches: each row's junction drops to every subagent in that row. The
-  // junction sits on the centerline at rail height; the edge exits through
-  // the junction's left/right handle so smoothstep renders a perfectly
-  // horizontal run along the rail, then a vertical drop into the subagent's
-  // top. Subagents directly under the centerline exit through the bottom
-  // handle to get a single straight vertical line.
+  // Branches: each row's junction drops to every subagent in that row. All
+  // rails exit the BOTTOM handle so sourceX sits exactly on the trunk
+  // centerline (left/right handles are offset by 0.5px on a 1×1 node, which
+  // shows up as a visible discontinuity where the rail meets the trunk). The
+  // RailEdge starts its path FILLET pixels above the source, so the rail
+  // overlaps the trunk segment above the junction and the line reads as
+  // continuous through the fork.
   const branchEdges: GraphEdge[] = [];
   for (let i = 0; i < subagentNodes.length; i++) {
     const sub = subagentNodes[i];
     const row = Math.floor(i / cols);
-    const subPos = positions.get(sub.id)!;
-    const subCenterX = subPos.x + SUBAGENT_WIDTH / 2;
-    const sourceHandle =
-      subCenterX > centerX + 0.5 ? 'right' : subCenterX < centerX - 0.5 ? 'left' : 'bottom';
-    branchEdges.push({
+    const branchEdge = {
       id: `e-branch-${junctionIds[row]}-${sub.id}`,
       source: junctionIds[row],
-      sourceHandle,
+      sourceHandle: 'bottom',
       target: sub.id,
-      type: 'smoothstep',
-    });
+      type: 'rail',
+    } as unknown as GraphEdge;
+    branchEdges.push(branchEdge);
   }
 
   return {

@@ -138,10 +138,11 @@ describe('applyOverviewLayout', () => {
     );
     expect(trunkEdges.length).toBe(junctions.length);
 
-    // Branches go junction → subagent, one per subagent, rendered as smoothstep.
+    // Branches go junction → subagent, one per subagent, rendered as the
+    // custom 'rail' edge type (curved trunk-to-rail fillet).
     const branchEdges = laidEdges.filter(
       (e) =>
-        e.type === 'smoothstep' &&
+        e.type === 'rail' &&
         String(e.source).startsWith('__junction-') &&
         subIds.includes(String(e.target))
     );

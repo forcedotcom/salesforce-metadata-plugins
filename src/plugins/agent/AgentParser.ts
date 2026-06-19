@@ -21,7 +21,6 @@
 import {
   IMetadataParser,
   MetadataFileInfo,
-  ValidationResult,
   IPlatformContext,
   ILogger,
   VersionInfo,
@@ -37,6 +36,46 @@ import { parse } from '@sf-agentscript/agentforce';
 import { AgentScriptData } from './types/AgentScriptData.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
 import { astToOverviewGraph } from './extract/ast-to-graph.js';
+
+/**
+ * LSP severity values: 1=Error, 2=Warning, 3=Info, 4=Hint. Only severity 1
+ * blocks visualization — warnings/info/hints are non-fatal.
+ */
+const LSP_SEVERITY_ERROR = 1;
+
+/**
+ * Format diagnostics into a single-line summary for the thrown error message.
+ * Each entry shows `Line L:C — message [code]` with 1-based positions (LSP
+ * positions are zero-based; humans read 1-based). The first few errors are
+ * inlined; the rest are summarized as "(+N more)" so a flood of cascading
+ * errors doesn't produce an unreadable wall of text.
+ */
+function formatErrorSummary(diagnostics: unknown): string {
+  // The parser's public type is `readonly Diagnostic[]`, but defend against
+  // any shape — older parser builds and recovery paths have been observed
+  // to return `undefined` or an iterable. Coerce to a plain array first so
+  // the .filter below never blows up.
+  const list: unknown[] = Array.isArray(diagnostics)
+    ? diagnostics
+    : diagnostics && typeof (diagnostics as Iterable<unknown>)[Symbol.iterator] === 'function'
+      ? Array.from(diagnostics as Iterable<unknown>)
+      : [];
+  const errors = list.filter(
+    (d): d is Record<string, unknown> =>
+      !!d && typeof d === 'object' && (d as Record<string, unknown>).severity === LSP_SEVERITY_ERROR
+  );
+  const MAX = 5;
+  const head = errors.slice(0, MAX).map((d) => {
+    const range = d.range as { start?: { line?: unknown; character?: unknown } } | undefined;
+    const line = typeof range?.start?.line === 'number' ? range.start.line + 1 : 1;
+    const col = typeof range?.start?.character === 'number' ? range.start.character + 1 : 1;
+    const code = typeof d.code === 'string' ? ` [${d.code}]` : '';
+    const message = typeof d.message === 'string' ? d.message : String(d.message ?? '');
+    return `Line ${line}:${col} — ${message}${code}`;
+  });
+  const overflow = errors.length > MAX ? ` (+${errors.length - MAX} more)` : '';
+  return head.join('; ') + overflow;
+}
 
 export class AgentParser implements IMetadataParser<AgentScriptData> {
   private platformContext?: IPlatformContext;
@@ -79,16 +118,29 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
           .build();
       }
       const doc = parse(source);
+
+      // A script with parse errors must fail the plugin — there's no useful
+      // visualization to show, and silently rendering a possibly-empty graph
+      // hides the real problem from the user. The host surfaces this as a
+      // plugin error in the webview chrome.
+      if (doc.hasErrors) {
+        const summary = formatErrorSummary(doc.diagnostics);
+        throw ErrorBuilder.create()
+          .category(ErrorCategory.Parsing)
+          .message(`Agent script has parse errors: ${summary}`)
+          .context({ filePath, diagnostics: doc.diagnostics })
+          .build();
+      }
+
       const graph = astToOverviewGraph(doc.ast);
 
       log.info(
-        `Parsed agent file ${filePath} (nodes=${graph.nodes.length}, edges=${graph.edges.length}, errors=${doc.hasErrors})`
+        `Parsed agent file ${filePath} (nodes=${graph.nodes.length}, edges=${graph.edges.length})`
       );
 
       return {
         filePath,
         graph,
-        hasErrors: doc.hasErrors,
       };
     } catch (error) {
       log.error(`Error parsing agent file ${filePath}:`, error);
@@ -107,13 +159,5 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
   extractMetadataInfo(data: AgentScriptData): MetadataFileInfo | null {
     const metaNode = data.graph?.nodes.find((n) => n.data.nodeType === 'meta');
     return metaNode?.data.label ? { label: metaNode.data.label } : null;
-  }
-
-  validate?(data: AgentScriptData): ValidationResult {
-    return {
-      valid: !data.hasErrors,
-      errors: data.hasErrors ? ['Agent script contains parse errors'] : [],
-      warnings: [],
-    };
   }
 }

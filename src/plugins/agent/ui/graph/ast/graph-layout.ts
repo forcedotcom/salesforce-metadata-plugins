@@ -248,13 +248,13 @@ function applyGridLayout(
   for (let i = 0; i < subagentNodes.length; i++) {
     const sub = subagentNodes[i];
     const row = Math.floor(i / cols);
-    const branchEdge = {
+    const branchEdge: GraphEdge = {
       id: `e-branch-${junctionIds[row]}-${sub.id}`,
       source: junctionIds[row],
       sourceHandle: 'bottom',
       target: sub.id,
       type: 'rail',
-    } as unknown as GraphEdge;
+    };
     branchEdges.push(branchEdge);
   }
 

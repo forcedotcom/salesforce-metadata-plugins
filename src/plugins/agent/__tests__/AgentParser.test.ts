@@ -65,7 +65,20 @@ describe('AgentParser', () => {
 
     expect(data.filePath).toBe('/tmp/sample.agent');
     expect(data.graph).toEqual({ nodes: expect.any(Array), edges: expect.any(Array) });
-    expect(typeof data.hasErrors).toBe('boolean');
+  });
+
+  it('throws a Parsing error with diagnostic details when the script has parse errors', async () => {
+    const parser = new AgentParser();
+    // `start_agent` declaration missing its name + body — the parser surfaces
+    // this via diagnostics rather than an exception, so the parser must
+    // synthesize a thrown error from the diagnostics.
+    const broken = `config:\n  agent_label: "x"\n\nstart_agent\n`;
+    parser.setPlatformContext(createMockContext({ success: true, data: broken }));
+
+    await expect(parser.parse('/tmp/broken.agent', {} as never)).rejects.toMatchObject({
+      category: 'Parsing',
+      message: expect.stringMatching(/parse errors/i),
+    });
   });
 
   it('produces a JSON-serializable payload (no AST shipped over postMessage)', async () => {
@@ -139,7 +152,6 @@ describe('AgentParser', () => {
         ],
         edges: [],
       },
-      hasErrors: false,
     });
     expect(info?.label).toBe('Support Agent (v66)');
   });
@@ -149,27 +161,7 @@ describe('AgentParser', () => {
     const info = parser.extractMetadataInfo({
       filePath: '/path/to/x.agent',
       graph: { nodes: [], edges: [] },
-      hasErrors: false,
     });
     expect(info).toBeNull();
-  });
-
-  it('validate flags hasErrors as invalid', () => {
-    const parser = new AgentParser();
-    expect(
-      parser.validate?.({
-        filePath: 'x',
-        graph: { nodes: [], edges: [] },
-        hasErrors: true,
-      })?.valid
-    ).toBe(false);
-
-    expect(
-      parser.validate?.({
-        filePath: 'x',
-        graph: { nodes: [], edges: [] },
-        hasErrors: false,
-      })?.valid
-    ).toBe(true);
   });
 });

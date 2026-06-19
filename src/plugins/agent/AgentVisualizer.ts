@@ -16,7 +16,6 @@
 import {
   IVisualizationPlugin,
   MetadataPluginInfo,
-  IMetadataParser,
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
@@ -34,7 +33,7 @@ export class AgentVisualizer implements IVisualizationPlugin<AgentScriptData> {
     priority: 10,
   };
 
-  readonly parser: IMetadataParser<AgentScriptData>;
+  readonly parser: AgentParser;
 
   private logger?: ILogger;
 
@@ -56,9 +55,7 @@ export class AgentVisualizer implements IVisualizationPlugin<AgentScriptData> {
     this.logger = context.logger.createChild(this.getMetadataPluginInfo().id);
     this.logger.info('Agent visualizer initialized');
 
-    (
-      this.parser as unknown as { setPlatformContext?(ctx: IPlatformContext): void }
-    ).setPlatformContext?.(context);
+    this.parser.setPlatformContext(context);
   }
 
   dispose?(): void {

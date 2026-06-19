@@ -15,6 +15,11 @@ import type { GraphNode, GraphEdge } from '../extract/ast-to-graph.js';
  * AST → graph extraction, and ships the resulting plain-JSON graph
  * payload. The webview just runs dagre + React Flow — no parser, no AST,
  * tiny bundle.
+ *
+ * Only successful parses produce this shape — when the parser reports
+ * `hasErrors`, `AgentParser.parse()` throws a `Parsing` error with the
+ * diagnostic messages so the host surfaces a real failure instead of
+ * shipping an empty graph.
  */
 export interface AgentScriptData {
   /** Original `.agent` file path (used for context in the UI). */
@@ -24,6 +29,4 @@ export interface AgentScriptData {
     nodes: GraphNode[];
     edges: GraphEdge[];
   };
-  /** Top-level diagnostics flag from the host-side parse. */
-  hasErrors: boolean;
 }

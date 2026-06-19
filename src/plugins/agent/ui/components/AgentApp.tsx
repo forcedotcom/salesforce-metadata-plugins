@@ -18,6 +18,9 @@ export interface AgentAppProps {
  * The host already parsed the `.agent` source and built a JSON-safe graph
  * payload (nodes + edges). We just feed it into <Graph>, which runs dagre
  * layout and renders React Flow.
+ *
+ * Scripts with parse errors never reach this component — the parser throws
+ * and the host's plugin-error chrome takes over.
  */
 export function AgentApp({ data }: AgentAppProps) {
   return (

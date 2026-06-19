@@ -13,7 +13,7 @@
  */
 
 import dagre from '@dagrejs/dagre';
-import type { GraphEdge, GraphNode } from './ast-to-graph';
+import type { GraphEdge, GraphNode, JunctionGraphNode, MetaGraphNode } from './ast-to-graph';
 
 const NODE_WIDTH = 320;
 
@@ -46,7 +46,7 @@ function estimateLines(text: string, charsPerLine: number): number {
   return Math.max(newlineLines, wrapLines);
 }
 
-function estimateMetaHeight(node: GraphNode): number {
+function estimateMetaHeight(node: MetaGraphNode): number {
   let h = META_BASE_HEIGHT;
   const desc = node.data.description ?? '';
   if (desc) {
@@ -56,7 +56,10 @@ function estimateMetaHeight(node: GraphNode): number {
 }
 
 function getDimensions(node: GraphNode): { width: number; height: number } {
-  switch (node.data.nodeType) {
+  // Narrow on `node.type` (the React Flow second-generic literal) rather
+  // than on `node.data.nodeType` — the outer union is keyed on `type`, so
+  // switching on it lets the meta branch see `node` as a `MetaGraphNode`.
+  switch (node.type) {
     case 'meta':
       return { width: META_WIDTH, height: estimateMetaHeight(node) };
     case 'start-agent':
@@ -138,8 +141,8 @@ function applyGridLayout(
   edges: GraphEdge[],
   subagentNodes: GraphNode[]
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
-  const meta = nodes.find((n) => n.data.nodeType === 'meta');
-  const startAgent = nodes.find((n) => n.data.nodeType === 'start-agent');
+  const meta = nodes.find((n): n is MetaGraphNode => n.type === 'meta');
+  const startAgent = nodes.find((n) => n.type === 'start-agent');
   const trunkNode = startAgent ?? meta;
   const trunkId = trunkNode?.id;
   const subagentIds = new Set(subagentNodes.map((n) => n.id));
@@ -197,7 +200,7 @@ function applyGridLayout(
     });
   }
 
-  const junctionNodes: GraphNode[] = junctionIds.map((id) => ({
+  const junctionNodes: JunctionGraphNode[] = junctionIds.map((id) => ({
     id,
     type: 'junction',
     position: positions.get(id)!,

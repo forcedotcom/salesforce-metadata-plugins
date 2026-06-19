@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import type { GraphNode } from '../../ast/ast-to-graph';
+import type { StartAgentGraphNode } from '../../ast/ast-to-graph';
 
-export function StartAgentNode({ data }: NodeProps<GraphNode>) {
+export function StartAgentNode({ data }: NodeProps<StartAgentGraphNode>) {
   return (
     <div className="agent-node-start">
       <Handle type="target" position={Position.Top} id="top" />

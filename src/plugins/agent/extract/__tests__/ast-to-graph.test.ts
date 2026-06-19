@@ -54,20 +54,23 @@ describe('astToOverviewGraph', () => {
     expect(findNode(nodes, 'meta').data.description).toBe('d');
   });
 
-  it('prefers agent_label over developer_name, and reads agent_type as subtitle', () => {
+  it('prefers agent_label over developer_name and surfaces description', () => {
     const ast = {
       config: {
         agent_label: leaf('Support Bot'),
         developer_name: leaf('support_bot'),
+        // `agent_type` is intentionally ignored by the meta variant — the
+        // renderer hard-codes the "Agent" subtitle, so reading agent_type
+        // would just produce dead data.
         agent_type: leaf('External'),
         description: leaf('Helps customers'),
       },
     } as AgentScriptAST;
 
-    const meta = findNode(astToOverviewGraph(ast).nodes, 'meta').data;
-    expect(meta.label).toBe('Support Bot');
-    expect(meta.subtitle).toBe('External');
-    expect(meta.description).toBe('Helps customers');
+    const meta = findNode(astToOverviewGraph(ast).nodes, 'meta');
+    expect(meta.data.nodeType).toBe('meta');
+    expect(meta.data.label).toBe('Support Bot');
+    expect(meta.data.description).toBe('Helps customers');
   });
 
   it('falls back to developer_name when agent_label is missing or non-string', () => {
@@ -103,14 +106,21 @@ describe('astToOverviewGraph', () => {
     const { nodes, edges } = astToOverviewGraph(ast);
 
     const start = findNode(nodes, 'start-agent-Router');
+    expect(start.data.nodeType).toBe('start-agent');
+    if (start.data.nodeType !== 'start-agent') {
+      throw new Error('unreachable');
+    }
     expect(start.data.label).toBe('Main');
     expect(start.data.subtitle).toBe('Router');
     expect(start.data.description).toBe('routes');
     expect(start.data.sourceKeyword).toBe('start_agent');
 
     const sub = findNode(nodes, 'subagent-Billing');
+    expect(sub.data.nodeType).toBe('subagent');
+    if (sub.data.nodeType !== 'subagent') {
+      throw new Error('unreachable');
+    }
     expect(sub.data.label).toBe('Billing');
-    expect(sub.data.subtitle).toBe('Subagent');
     expect(sub.data.actionsCount).toBe(2);
     expect(sub.data.sourceKeyword).toBe('subagent');
 

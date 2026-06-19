@@ -17,42 +17,72 @@
  */
 
 import type { Node, Edge } from '@xyflow/react';
-import type { AgentScriptAST } from './ast-utils.js';
+import type { AgentScriptAST, AstBlock, AstNamedMap } from './ast-utils.js';
 
 export type GraphNodeType = 'meta' | 'start-agent' | 'subagent' | 'junction';
 
-export interface GraphNodeData extends Record<string, unknown> {
-  nodeType: GraphNodeType;
+/**
+ * Per-variant data shapes. React Flow requires `NodeData extends
+ * Record<string, unknown>`, so each variant extends `Record<string,
+ * unknown>` directly — but only its declared fields appear in the
+ * discriminated union, so typos are compile errors at the construction
+ * and consumption sites.
+ */
+export interface MetaNodeData extends Record<string, unknown> {
+  nodeType: 'meta';
   label: string;
-  subtitle?: string;
+  /** Static "Agent" label is rendered by the component; carries description. */
   description?: string;
-  /** Number of `actions` declared on a subagent block. */
-  actionsCount?: number;
-  /**
-   * Source-level keyword used for this block (`start_agent` / `subagent` /
-   * `topic`). The UI uses it to keep deprecated v65 scripts labeled "Topic"
-   * while v66 scripts stay "Sub Agent". `start_agent` is unchanged across
-   * versions, so the start node is always labeled "Start Agent".
-   */
-  sourceKeyword?: string;
 }
 
-export type GraphNode = Node<GraphNodeData>;
-export type GraphEdge = Edge;
+export interface StartAgentNodeData extends Record<string, unknown> {
+  nodeType: 'start-agent';
+  label: string;
+  /** Block name (e.g. `Router`); rendered as the small subtitle line. */
+  subtitle?: string;
+  description?: string;
+  /** `start_agent` is unchanged across API versions. */
+  sourceKeyword: 'start_agent';
+}
+
+export interface SubagentNodeData extends Record<string, unknown> {
+  nodeType: 'subagent';
+  label: string;
+  description?: string;
+  /** Number of `actions` declared on this subagent block. */
+  actionsCount?: number;
+  /**
+   * Source-level keyword the block came from. `subagent` is the v66 keyword;
+   * `topic` is the deprecated v65 keyword. The UI uses this to label
+   * v65-era nodes as "Topic" while v66 stays "Sub Agent".
+   */
+  sourceKeyword: 'subagent' | 'topic';
+}
+
+export interface JunctionNodeData extends Record<string, unknown> {
+  nodeType: 'junction';
+  /** Always empty — junctions render no visible text. */
+  label: '';
+}
+
+export type GraphNodeData = MetaNodeData | StartAgentNodeData | SubagentNodeData | JunctionNodeData;
 
 /**
- * Duck-type for the named-collection container the parser emits for
- * `start_agent` / `subagent` / `topic` blocks (a `CollectionBlockNode`,
- * iterable as `[name, block]` with `has`/`get`/`keys`).
+ * Variant-typed React Flow nodes. Pinning the second `Node<>` generic to the
+ * matching `nodeType` literal couples the React Flow `type` field to the
+ * discriminant, so `{ type: 'meta', data: { nodeType: 'subagent', ... } }`
+ * is a compile error.
  */
-type NamedMapLike<V> = {
-  has(key: string): boolean;
-  get(key: string): V | undefined;
-  keys(): IterableIterator<string>;
-  [Symbol.iterator](): IterableIterator<[string, V]>;
-};
+export type MetaGraphNode = Node<MetaNodeData, 'meta'>;
+export type StartAgentGraphNode = Node<StartAgentNodeData, 'start-agent'>;
+export type SubagentGraphNode = Node<SubagentNodeData, 'subagent'>;
+export type JunctionGraphNode = Node<JunctionNodeData, 'junction'>;
 
-function isNamedMapLike<V = unknown>(value: unknown): value is NamedMapLike<V> {
+export type GraphNode = MetaGraphNode | StartAgentGraphNode | SubagentGraphNode | JunctionGraphNode;
+
+export type GraphEdge = Edge;
+
+function isNamedMapLike<V = AstBlock>(value: unknown): value is AstNamedMap<V> {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -64,11 +94,11 @@ function isNamedMapLike<V = unknown>(value: unknown): value is NamedMapLike<V> {
   );
 }
 
-function readStringField(block: unknown, key: string): string | undefined {
-  if (!block || typeof block !== 'object') {
+function readStringField(block: AstBlock | undefined, key: string): string | undefined {
+  if (!block) {
     return undefined;
   }
-  const field = (block as Record<string, unknown>)[key] as { value?: unknown } | undefined;
+  const field = block[key] as { value?: unknown } | undefined;
   if (!field || typeof field !== 'object') {
     return undefined;
   }
@@ -79,11 +109,11 @@ function readStringField(block: unknown, key: string): string | undefined {
   return undefined;
 }
 
-function readBlockDescription(block: Record<string, unknown>): string | undefined {
+function readBlockDescription(block: AstBlock): string | undefined {
   return readStringField(block, 'description');
 }
 
-function readBlockLabel(block: Record<string, unknown>, fallback: string): string {
+function readBlockLabel(block: AstBlock, fallback: string): string {
   const label = readStringField(block, 'label');
   return label && label.length > 0 ? label : fallback;
 }
@@ -93,7 +123,7 @@ function readBlockLabel(block: Record<string, unknown>, fallback: string): strin
  * parser's named-collection node as well as array / plain-object shapes (the
  * latter come from test fixtures).
  */
-function readActionsCount(block: Record<string, unknown>): number | undefined {
+function readActionsCount(block: AstBlock): number | undefined {
   const countOf = (actions: unknown): number | undefined => {
     if (!actions || typeof actions !== 'object') {
       return undefined;
@@ -114,34 +144,33 @@ function readActionsCount(block: Record<string, unknown>): number | undefined {
   if (direct !== undefined) {
     return direct;
   }
-  const reasoning = block.reasoning as Record<string, unknown> | undefined;
+  const reasoning = block.reasoning as AstBlock | undefined;
   return reasoning ? countOf(reasoning.actions) : undefined;
 }
 
 interface MetaHeader {
   label: string;
-  subtitle?: string;
   description?: string;
 }
 
 /**
  * Pull header fields for the meta box from the `config:` block.
  *   - title    ← agent_label (else developer_name, else file basename)
- *   - subtitle ← agent_type
  *   - description ← description
+ *
+ * (`agent_type` was previously surfaced as a subtitle but the meta node now
+ * always renders the static "Agent" label, so it isn't read here.)
  */
 function readMetaHeader(ast: AgentScriptAST, fallback: string): MetaHeader {
-  const config = (ast as { config?: unknown }).config;
-  if (!config || typeof config !== 'object') {
+  const { config } = ast;
+  if (!config) {
     return { label: fallback };
   }
   const agentLabel = readStringField(config, 'agent_label');
   const developerName = readStringField(config, 'developer_name');
-  const agentType = readStringField(config, 'agent_type');
   const description = readStringField(config, 'description');
   return {
     label: agentLabel ?? developerName ?? fallback,
-    subtitle: agentType,
     description,
   };
 }
@@ -156,34 +185,30 @@ export function astToOverviewGraph(ast: AgentScriptAST): {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
 
-  const fileLabel =
-    typeof (ast as { __sourceName?: unknown }).__sourceName === 'string'
-      ? ((ast as { __sourceName?: string }).__sourceName as string)
-      : 'Agent';
+  const fileLabel = typeof ast.__sourceName === 'string' ? ast.__sourceName : 'Agent';
 
   const header = readMetaHeader(ast, fileLabel);
 
   const metaId = 'meta';
-  nodes.push({
+  const metaNode: MetaGraphNode = {
     id: metaId,
     type: 'meta',
     position: { x: 0, y: 0 },
     data: {
       nodeType: 'meta',
       label: header.label,
-      subtitle: header.subtitle,
       description: header.description,
     },
-  });
+  };
+  nodes.push(metaNode);
 
   // Start agent — pick the first entry. The `start_agent` keyword is unchanged
   // across API versions (unlike `topic` → `subagent`, it was never renamed).
-  const startAgent = (ast as { start_agent?: unknown }).start_agent;
   let startNodeId: string | undefined;
-  if (isNamedMapLike<Record<string, unknown>>(startAgent)) {
-    for (const [name, block] of startAgent) {
+  if (isNamedMapLike(ast.start_agent)) {
+    for (const [name, block] of ast.start_agent) {
       const id = `start-agent-${name}`;
-      nodes.push({
+      const startNode: StartAgentGraphNode = {
         id,
         type: 'start-agent',
         position: { x: 0, y: 0 },
@@ -194,7 +219,8 @@ export function astToOverviewGraph(ast: AgentScriptAST): {
           description: readBlockDescription(block),
           sourceKeyword: 'start_agent',
         },
-      });
+      };
+      nodes.push(startNode);
       edges.push({
         id: `e-${metaId}-${id}`,
         source: metaId,
@@ -211,29 +237,32 @@ export function astToOverviewGraph(ast: AgentScriptAST): {
   // top-level collections, so the source keyword is whichever key the block
   // came from. A script could mix both during migration — render all of them.
   const fanSource = startNodeId ?? metaId;
-  const subagentSources: Array<{ collection: unknown; keyword: 'subagent' | 'topic' }> = [
-    { collection: (ast as { subagent?: unknown }).subagent, keyword: 'subagent' },
-    { collection: (ast as { topic?: unknown }).topic, keyword: 'topic' },
+  const subagentSources: Array<{
+    collection: AstNamedMap | undefined;
+    keyword: SubagentNodeData['sourceKeyword'];
+  }> = [
+    { collection: ast.subagent, keyword: 'subagent' },
+    { collection: ast.topic, keyword: 'topic' },
   ];
   for (const { collection, keyword } of subagentSources) {
-    if (!isNamedMapLike<Record<string, unknown>>(collection)) {
+    if (!isNamedMapLike(collection)) {
       continue;
     }
     for (const [name, block] of collection) {
       const id = `subagent-${name}`;
-      nodes.push({
+      const subNode: SubagentGraphNode = {
         id,
         type: 'subagent',
         position: { x: 0, y: 0 },
         data: {
           nodeType: 'subagent',
           label: readBlockLabel(block, String(name)),
-          subtitle: 'Subagent',
           description: readBlockDescription(block),
           actionsCount: readActionsCount(block),
           sourceKeyword: keyword,
         },
-      });
+      };
+      nodes.push(subNode);
       edges.push({
         id: `e-${fanSource}-${id}`,
         source: fanSource,

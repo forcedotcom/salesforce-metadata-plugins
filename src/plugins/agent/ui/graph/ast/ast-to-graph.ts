@@ -18,4 +18,12 @@ export type {
   GraphEdge,
   GraphNodeData,
   GraphNodeType,
+  MetaNodeData,
+  StartAgentNodeData,
+  SubagentNodeData,
+  JunctionNodeData,
+  MetaGraphNode,
+  StartAgentGraphNode,
+  SubagentGraphNode,
+  JunctionGraphNode,
 } from '../../../extract/ast-to-graph.js';

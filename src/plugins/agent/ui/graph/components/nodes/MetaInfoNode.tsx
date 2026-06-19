@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import type { GraphNode } from '../../ast/ast-to-graph';
+import type { MetaGraphNode } from '../../ast/ast-to-graph';
 
-export function MetaInfoNode({ data }: NodeProps<GraphNode>) {
+export function MetaInfoNode({ data }: NodeProps<MetaGraphNode>) {
   return (
     <div className="agent-node-meta">
       <div className="agent-node-meta__row">

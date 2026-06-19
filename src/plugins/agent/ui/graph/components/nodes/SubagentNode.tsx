@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import type { GraphNode } from '../../ast/ast-to-graph';
+import type { SubagentGraphNode } from '../../ast/ast-to-graph';
 
-export function SubagentNode({ data }: NodeProps<GraphNode>) {
+export function SubagentNode({ data }: NodeProps<SubagentGraphNode>) {
   const actionsCount = data.actionsCount ?? 0;
 
   return (

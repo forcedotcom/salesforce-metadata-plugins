@@ -1,9 +1,9 @@
 /*
  * Copyright (c) 2026, Salesforce, Inc.
  * All rights reserved.
- * SPDX-License-Identifier: Apache-2.0
- * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
- */
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
 
 // `Graph.tsx` pulls in React Flow's stylesheet as a side-effect import; Jest
 // has no CSS transformer, so stub it before any module under test loads.

@@ -24,6 +24,13 @@
   opacity: 1;
 }
 
+/* Marquee selection highlight for a whole object. */
+.object-card--selected {
+  outline: 2px solid var(--mv-interactive-primary) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mv-interactive-primary) 25%, transparent) !important;
+}
+
 .object-card__active-badge {
   position: absolute;
   top: -36px;

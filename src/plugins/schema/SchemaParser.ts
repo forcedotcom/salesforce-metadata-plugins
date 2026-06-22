@@ -591,7 +591,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
             .replace('.field-meta.xml', '');
         }
 
-        const { field, rel } = this.parseFieldXml(fieldXml, objectName);
+        const { field, rel } = this.parseFieldXml(fieldXml, objectName, fieldPath);
         fields.push(field);
         if (rel) {
           rels.push(rel);
@@ -627,7 +627,8 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
    */
   private parseFieldXml(
     fieldXml: ParsedFieldXml,
-    objectName: string
+    objectName: string,
+    sourceFilePath?: string
   ): {
     field: SchemaField;
     rel: RelationshipEdge | null;
@@ -677,6 +678,7 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
           : parseInt(String(fieldXml.length), 10)
         : undefined,
       isExternalId: isExternalId || undefined,
+      sourceFilePath,
     };
 
     let rel: RelationshipEdge | null = null;

@@ -38,6 +38,12 @@ export interface SchemaField {
   length?: number;
   /** Whether this field is marked as an External ID */
   isExternalId?: boolean;
+  /**
+   * Path of the source file this field was parsed from. For decomposed source
+   * this is the field's own `.field-meta.xml`; for inline fields it is left
+   * undefined (the field lives in the object's `.object-meta.xml`).
+   */
+  sourceFilePath?: string;
 }
 
 /**

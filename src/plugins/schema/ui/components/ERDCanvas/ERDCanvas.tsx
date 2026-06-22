@@ -17,6 +17,10 @@ import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
+import { VibeEditPanel, type VibeEditChip } from '@shared/vibeEdit';
+import { submitVibeEdit, type Selection } from '../../vibeEdit';
+import { SchemaSelectionContext } from '../../selectionContext';
+import { MarqueeSelection, useMarqueeSelection } from '@shared/selection';
 import { getLayoutedElements } from '../../layout';
 import {
   computeFingerprint,
@@ -103,6 +107,60 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  // Vibe-edit: when select mode is on, the shared MarqueeSelection overlay
+  // captures drag + click + shift/cmd-click gestures and reports selected
+  // elements ({type:'object'|'field', id}) via the data-mv-* DOM contract. This
+  // is renderer-agnostic and replaces React Flow's own box-selection.
+  const [selectMode, setSelectMode] = useState(false);
+  const marquee = useMarqueeSelection();
+
+  const clearSelection = useCallback(() => {
+    marquee.clear();
+  }, [marquee]);
+
+  // Map the marquee's selected items to the schema-specific Selection used by
+  // the panel + handoff. 'object' items become object selections; 'field' items
+  // (id = "Object::Field") become field selections.
+  const selection = useMemo<Selection>(() => {
+    const objectApiNames: string[] = [];
+    const fields: Selection['fields'] = [];
+    for (const item of marquee.items) {
+      if (item.type === 'object') {
+        objectApiNames.push(item.id);
+      } else if (item.type === 'field') {
+        const [objectApiName, fieldApiName] = item.id.split('::');
+        if (objectApiName && fieldApiName) {
+          fields.push({ objectApiName, fieldApiName });
+        }
+      }
+    }
+    return { objectApiNames, fields };
+  }, [marquee.items]);
+
+  const handleSubmitEdit = useCallback(
+    (prompt: string) => submitVibeEdit(prompt, selection, data),
+    [selection, data]
+  );
+
+  // Chips for the shared panel: objects (default) + fields (accent variant).
+  const chips = useMemo<VibeEditChip[]>(() => {
+    const objectChips: VibeEditChip[] = selection.objectApiNames.map((name) => ({
+      label: name,
+      title: `object: ${name}`,
+    }));
+    const fieldChips: VibeEditChip[] = selection.fields.map((f) => ({
+      label: f.fieldApiName,
+      title: `field: ${f.objectApiName}.${f.fieldApiName}`,
+      variant: 'primary',
+    }));
+    return [...objectChips, ...fieldChips];
+  }, [selection]);
+
+  const schemaSelectionValue = useMemo(
+    () => ({ active: selectMode, isSelected: marquee.isSelected }),
+    [selectMode, marquee.isSelected]
+  );
 
   // Resolve any pending persisted state purely (no module-level mutation here).
   // The commit-time effect below handles all writes so speculative renders
@@ -287,7 +345,8 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
   return (
-    <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
+    <SchemaSelectionContext.Provider value={schemaSelectionValue}>
+      <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -302,9 +361,30 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
         defaultViewport={SAVED_VIEWPORT}
         defaultEdgeOptions={{ type: 'relationship' }}
         proOptions={{ hideAttribution: true }}
+        // In select mode the marquee overlay owns drag gestures, so disable
+        // React Flow's own pan/drag to avoid conflicts; nodes aren't draggable
+        // while selecting.
+        panOnDrag={!selectMode}
+        nodesDraggable={!selectMode}
       >
-        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}>
+        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px', zIndex: 16 }}>
           <div className="erd-zoom-bar" ref={filterRef}>
+            <button
+              className={`erd-zoom-bar__btn ${selectMode ? 'erd-zoom-bar__btn--active' : ''}`}
+              onClick={() => {
+                const next = !selectMode;
+                setSelectMode(next);
+                if (!next) clearSelection();
+              }}
+              aria-label="Select objects to edit with AI"
+              title="Select objects to edit with AI"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.5 2" />
+                <path d="M6.5 8.5l1.5 1.5 3-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <span className="erd-zoom-bar__divider" />
             <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -337,7 +417,22 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
         </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>
-    </div>
+      <MarqueeSelection
+        active={selectMode}
+        selected={marquee.selected}
+        onReplace={marquee.replace}
+        onAdd={marquee.add}
+        onToggle={marquee.toggle}
+        onClear={marquee.clear}
+      />
+      <VibeEditPanel
+        chips={chips}
+        onSubmit={handleSubmitEdit}
+        onClear={clearSelection}
+        placeholder="Describe the change you want… (e.g. “add a required Email text field”)"
+      />
+      </div>
+    </SchemaSelectionContext.Provider>
   );
 }
 

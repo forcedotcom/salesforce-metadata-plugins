@@ -18,6 +18,20 @@
   background: var(--mv-bg-surface-hover);
 }
 
+/* Vibe-edit: field rows become clickable selection targets in select mode. */
+.field-row--selectable {
+  cursor: pointer;
+}
+
+.field-row--selectable:hover {
+  background: var(--mv-bg-surface-hover);
+}
+
+.field-row--selected {
+  background: color-mix(in srgb, var(--mv-interactive-primary) 22%, transparent);
+  box-shadow: inset 2px 0 0 0 var(--mv-interactive-primary);
+}
+
 .field-row__name {
   display: flex;
   align-items: center;

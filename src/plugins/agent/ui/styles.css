@@ -1,0 +1,319 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/*
+ * Styles use the `--mv-*` design tokens from core-sdk's
+ * `vscode-design-system.css` (loaded by the host) so the visualizer follows
+ * the user's VS Code theme. Every fallback below is a sane default for when
+ * the stylesheet isn't loaded (e.g. unit tests, Vite preview).
+ */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family:
+    var(--mv-font-family, var(--vscode-font-family, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, Helvetica, Arial, sans-serif));
+}
+
+.agent-app {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #1e1e1e));
+  color: var(--mv-text-primary, var(--vscode-foreground, #cccccc));
+  overflow: hidden;
+}
+
+.agent-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--mv-text-muted, var(--vscode-disabledForeground, #71717a));
+}
+
+/* ----- Meta info node ----- */
+.agent-node-meta {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  border-radius: 8px;
+  padding: 14px 16px;
+  width: 320px;
+  box-sizing: border-box;
+  box-shadow: var(--mv-panel-shadow, 0 6px 18px rgba(0, 0, 0, 0.35));
+  color: var(--mv-node-fg, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-node-meta__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-node-meta__avatar {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agent-node-meta__avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.agent-node-meta__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-meta__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-meta__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+.agent-node-meta__description {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+}
+
+/* ----- Start Agent node ----- */
+.agent-node-start {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  border-radius: 8px;
+  padding: 12px 14px;
+  width: 320px;
+  box-sizing: border-box;
+  color: var(--mv-node-fg, var(--vscode-foreground, #fafafa));
+  box-shadow: var(--mv-panel-shadow, 0 4px 12px rgba(0, 0, 0, 0.3));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: default;
+}
+
+.agent-node-start__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.agent-node-start__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-start__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-start__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+/* ----- Subagent node ----- */
+.agent-node-subagent {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  border-radius: 8px;
+  padding: 12px 14px;
+  width: 320px;
+  box-sizing: border-box;
+  color: var(--mv-node-fg, var(--vscode-foreground, #fafafa));
+  box-shadow: var(--mv-panel-shadow, 0 4px 12px rgba(0, 0, 0, 0.3));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: default;
+}
+
+.agent-node-subagent__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-node-subagent__action-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  background: transparent;
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-radius: 999px;
+}
+
+.agent-node-subagent__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.agent-node-subagent__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-subagent__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-subagent__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+/* ----- Shared description popover (revealed on node hover) ----- */
+.agent-node-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: 320px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--mv-bg-elevated, var(--vscode-dropdown-background, #18181b));
+  border: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+  border-radius: 8px;
+  box-shadow: var(--mv-panel-shadow, 0 12px 24px rgba(0, 0, 0, 0.5));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-text-primary, var(--vscode-foreground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+  z-index: 20;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 120ms;
+}
+
+/* ----- Junction node (invisible elbow used by grid layout) ----- */
+.agent-node-junction {
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.agent-node-junction .react-flow__handle.react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  opacity: 0;
+}
+
+/* Visible circular handle dots at edge endpoints. Override React Flow's
+ * default (4px square) — selectors must out-specify `.react-flow__handle`.
+ * Only target handles get a visible dot; source handles are hidden so the
+ * line emerges seamlessly from the trunk/node body. */
+.agent-node-start .react-flow__handle.react-flow__handle.target,
+.agent-node-subagent .react-flow__handle.react-flow__handle.target,
+.agent-node-meta .react-flow__handle.react-flow__handle.target {
+  width: 12px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #1e1e1e));
+  border: 1.5px solid var(--mv-edge-neutral, var(--vscode-editorIndentGuide-activeBackground, #94a3b8));
+  border-bottom: none;
+  /* True semicircle: top corners rounded to full half-width, bottom flat. */
+  border-radius: 12px 12px 0 0;
+  /* Anchor the dome's flat edge above the colored top border. React Flow
+   * places handles at top: 0 (the node's bounding-box edge, which is also
+   * the top of the 3px accent border). translate fully up + extra to clear
+   * the colored stripe so the half-circle sits ABOVE the line, not on it. */
+  top: 0;
+  transform: translate(-50%, calc(-100% - 3px));
+}
+
+.agent-node-start .react-flow__handle.react-flow__handle.source,
+.agent-node-subagent .react-flow__handle.react-flow__handle.source,
+.agent-node-meta .react-flow__handle.react-flow__handle.source {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  opacity: 0;
+}
+
+.agent-node-start:hover .agent-node-popover,
+.agent-node-subagent:hover .agent-node-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 0s;
+}

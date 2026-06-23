@@ -317,3 +317,26 @@ body,
     opacity 120ms ease,
     visibility 0s linear 0s;
 }
+
+/* ----- Legend swatches (agent-specific tokens for shared LegendPanel) ----- */
+.agent-legend__swatch {
+  width: 26px;
+  height: 18px;
+  border-radius: var(--mv-radius-sm, 3px);
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top-width: 3px;
+  box-sizing: border-box;
+}
+
+.agent-legend__swatch--agent {
+  border-top-color: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+}
+
+.agent-legend__swatch--start {
+  border-top-color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+}
+
+.agent-legend__swatch--subagent {
+  border-top-color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}

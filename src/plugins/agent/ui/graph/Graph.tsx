@@ -8,17 +8,36 @@
 import React, { useMemo } from 'react';
 import {
   Background,
-  Controls,
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react';
 // @ts-ignore — CSS side-effect import; no type declarations needed.
 import '@xyflow/react/dist/style.css';
 
+import { LegendPanel, ZoomBar, type LegendItem } from '@salesforce/metadata-core-sdk/components';
+
 import type { GraphEdge, GraphNode } from './ast/ast-to-graph';
 import { applyOverviewLayout } from './ast/graph-layout';
 import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
+
+const LEGEND_ITEMS: LegendItem[] = [
+  {
+    key: 'agent',
+    icon: <span className="agent-legend__swatch agent-legend__swatch--agent" />,
+    label: 'Agent',
+  },
+  {
+    key: 'start-agent',
+    icon: <span className="agent-legend__swatch agent-legend__swatch--start" />,
+    label: 'Start Agent',
+  },
+  {
+    key: 'subagent',
+    icon: <span className="agent-legend__swatch agent-legend__swatch--subagent" />,
+    label: 'Subagent',
+  },
+];
 
 export interface GraphProps {
   /** Pre-built graph payload (host parses + extracts; webview just lays out). */
@@ -71,7 +90,7 @@ function GraphInner({ graph, emptyMessage }: GraphProps) {
         color="var(--mv-canvas-grid)"
         bgColor="var(--mv-canvas-bg)"
       />
-      <Controls showInteractive={false} />
+      <ZoomBar legend={<LegendPanel items={LEGEND_ITEMS} />} />
     </ReactFlow>
   );
 }

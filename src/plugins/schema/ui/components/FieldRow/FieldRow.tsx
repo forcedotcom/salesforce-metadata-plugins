@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
+import { SELECTABLE_ATTR, TYPE_ATTR, ID_ATTR } from '@shared/selection';
+import { useSchemaSelection, fieldElementId } from '../../selectionContext';
 import './FieldRow.css';
 
 interface FieldRowProps {
@@ -34,6 +36,21 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
   const rowRef = useRef<HTMLDivElement>(null);
   const hasTooltip = field.description || field.helpText;
 
+  // Marquee selection: fields are selectable targets in select mode (except the
+  // identity Name field). The shared overlay handles the gesture (drag/click);
+  // this row only tags itself and reflects its selected state.
+  const selection = useSchemaSelection();
+  const selectable = !!selection?.active && !isNameField && !!objectApiName;
+  const isSelected =
+    selectable && !!selection?.isSelected('field', fieldElementId(objectApiName!, field.apiName));
+  const selectableAttrs = selectable
+    ? {
+        [SELECTABLE_ATTR]: '',
+        [TYPE_ATTR]: 'field',
+        [ID_ATTR]: fieldElementId(objectApiName!, field.apiName),
+      }
+    : {};
+
   const handleMouseEnter = () => {
     if (!hasTooltip || !rowRef.current) return;
     const rect = rowRef.current.getBoundingClientRect();
@@ -48,6 +65,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
     'field-row',
     hasTooltip ? 'field-row--hoverable' : '',
     showTooltip ? 'field-row--hovered' : '',
+    isSelected ? 'field-row--selected' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -61,6 +79,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
       className={rowClass}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
+      {...selectableAttrs}
     >
       {/* Add source handle for relationship fields */}
       {field.isRelationship && handleId && (

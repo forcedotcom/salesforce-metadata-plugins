@@ -2,6 +2,12 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
+import {
+  SELECTABLE_ATTR,
+  TYPE_ATTR,
+  ID_ATTR,
+} from '@shared/selection';
+import { useSchemaSelection, objectElementId } from '../../selectionContext';
 import './ObjectCard.css';
 
 interface ObjectCardProps {
@@ -12,6 +18,16 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const typeClass = data.type === 'standard' ? 'standard' : 'custom';
   const activeClass = data.isActive ? 'object-card--active' : '';
   const inactiveClass = data.isInactive ? 'object-card--inactive' : '';
+
+  // Marquee selection: tag the card as a selectable 'object' and reflect its
+  // selected state. Active only in select mode.
+  const selection = useSchemaSelection();
+  const selectMode = !!selection?.active;
+  const isSelected = !!selection?.isSelected('object', data.apiName);
+  const selectedClass = isSelected ? 'object-card--selected' : '';
+  const selectableAttrs = selectMode
+    ? { [SELECTABLE_ATTR]: '', [TYPE_ATTR]: 'object', [ID_ATTR]: objectElementId(data.apiName) }
+    : {};
 
   const nameField = {
     apiName: 'Name',
@@ -24,7 +40,10 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const customNonRelFields = data.fields.filter((f) => !f.isRelationship);
 
   return (
-    <div className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}>
+    <div
+      className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass} ${selectedClass}`}
+      {...selectableAttrs}
+    >
       {data.isActive && (
         <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>
       )}

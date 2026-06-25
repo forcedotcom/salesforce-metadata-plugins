@@ -134,6 +134,14 @@
   max-height: 100%;
 }
 
+/* Wrapper that hosts the structure tree + the marquee selection overlay. */
+.structure-tree-region {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .structure-tree {
   background: var(--mv-bg-primary);
   padding: 0;
@@ -144,7 +152,17 @@
   max-height: 100%;
   min-height: 0;
   min-width: 0;
+  flex: 1 1 auto;
 }
+
+/* Marquee-selected tree node highlight (distinct from nav 'selected'). */
+.tree-node.marquee-selected {
+  background: color-mix(in srgb, var(--mv-interactive-primary) 22%, transparent);
+  box-shadow: inset 2px 0 0 0 var(--mv-interactive-primary);
+}
+
+/* The select-mode toggle button now ships with the useVibeEdit() hook in
+   core-sdk (.mv-vibe-edit-toggle); its styling lives there. */
 
 /* Horizontal scrollbar styling for structure tree */
 .tree-content::-webkit-scrollbar {

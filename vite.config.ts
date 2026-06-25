@@ -7,7 +7,16 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { PLUGINS_DIST_DIR, PLUGINS_DIR, REACT_UI_DIR_NAME } from '@salesforce/metadata-core-sdk';
+// Import the build-path constants from the Node-safe `/constants` subpath rather
+// than the package barrel: the barrel now re-exports React components that
+// `import './x.css'` (the promoted vibe-edit engine), which Node's ESM loader
+// cannot evaluate when it loads this config file. The constants subpath has no
+// React/CSS in its load path.
+import {
+  PLUGINS_DIST_DIR,
+  PLUGINS_DIR,
+  REACT_UI_DIR_NAME,
+} from '@salesforce/metadata-core-sdk/constants';
 
 /**
  * Platform CSS injection plugin

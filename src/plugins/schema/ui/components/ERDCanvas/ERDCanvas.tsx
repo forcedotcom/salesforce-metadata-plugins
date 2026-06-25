@@ -17,6 +17,9 @@ import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
+import { useVibeEdit, type SelectedItem, type VibeEditChip, type SpatialContext } from '@salesforce/metadata-core-sdk';
+import { schemaSelectionToContext } from '../../vibeEdit';
+import { SchemaSelectionContext } from '../../selectionContext';
 import { getLayoutedElements } from '../../layout';
 import {
   computeFingerprint,
@@ -103,6 +106,52 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  // Vibe-edit: the core-sdk hook owns the marquee overlay (drag + click +
+  // shift/cmd-click gestures over the data-mv-* DOM contract), the prompt panel,
+  // the select-mode toggle, chip generation, and the SUBMIT_EDIT handoff. Schema
+  // supplies only the irreducible mapper (selection → SpatialContext[], including
+  // the decomposed-field sourceFilePath fallback) and tags its cards/rows.
+  //
+  // Stable mapper reference so the hook's contexts/chips memoization holds across
+  // renders (re-derives only when `data` changes).
+  const mapSelection = useCallback(
+    (selected: SelectedItem[]) => schemaSelectionToContext(selected, data),
+    [data]
+  );
+
+  // Chips: object label = apiName / title `object: <apiName>` (matches the hook
+  // default); field label = field apiName / title `field: <Object>.<Field>` with
+  // the 'primary' accent variant — the parent-qualified title is schema-specific,
+  // so override the default chip projection.
+  const chipFor = useCallback((ctx: SpatialContext): VibeEditChip => {
+    if (ctx.elementType === 'field') {
+      return {
+        label: ctx.apiName,
+        title: `field: ${ctx.parent}.${ctx.apiName}`,
+        variant: 'primary',
+      };
+    }
+    return { label: ctx.apiName, title: `object: ${ctx.apiName}` };
+  }, []);
+
+  const { toggleButton, overlay, panel, selectMode, isSelected } = useVibeEdit({
+    data,
+    spec: { map: mapSelection },
+    options: {
+      placeholder: 'Describe the change you want… (e.g. “add a required Email text field”)',
+      chipFor,
+    },
+  });
+
+  // Bridge the hook's selection state down to deeply-nested ObjectCard/FieldRow
+  // through schema's own context (React Flow's nodeTypes prevents prop-drilling).
+  // The context is unchanged as a delivery mechanism — only its source moved from
+  // a local useMarqueeSelection to the hook's isSelected/selectMode.
+  const schemaSelectionValue = useMemo(
+    () => ({ active: selectMode, isSelected }),
+    [selectMode, isSelected]
+  );
 
   // Resolve any pending persisted state purely (no module-level mutation here).
   // The commit-time effect below handles all writes so speculative renders
@@ -287,7 +336,8 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
   return (
-    <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
+    <SchemaSelectionContext.Provider value={schemaSelectionValue}>
+      <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -302,9 +352,16 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
         defaultViewport={SAVED_VIEWPORT}
         defaultEdgeOptions={{ type: 'relationship' }}
         proOptions={{ hideAttribution: true }}
+        // In select mode the marquee overlay owns drag gestures, so disable
+        // React Flow's own pan/drag to avoid conflicts; nodes aren't draggable
+        // while selecting.
+        panOnDrag={!selectMode}
+        nodesDraggable={!selectMode}
       >
-        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}>
+        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px', zIndex: 16 }}>
           <div className="erd-zoom-bar" ref={filterRef}>
+            {toggleButton}
+            <span className="erd-zoom-bar__divider" />
             <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -337,7 +394,10 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
         </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>
-    </div>
+      {overlay}
+      {panel}
+      </div>
+    </SchemaSelectionContext.Provider>
   );
 }
 

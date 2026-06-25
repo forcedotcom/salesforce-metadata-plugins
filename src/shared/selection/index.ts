@@ -6,19 +6,21 @@
  **/
 
 /**
- * Shared, renderer-agnostic marquee selection. Plugins tag selectable DOM
- * elements with data-mv-selectable / data-mv-type / data-mv-id, render the
- * MarqueeSelection overlay driven by useMarqueeSelection, and map the resulting
- * SelectedItem[] to their own context. See types.ts for the contract.
+ * Compatibility re-export. The marquee selection engine was promoted into
+ * core-sdk (see ARCHITECTURE.md §9 / PR 1); this module now re-exports it so
+ * existing `@shared/selection` importers keep working unchanged. New code
+ * should import from `@salesforce/metadata-core-sdk` directly, or mount the
+ * `useVibeEdit()` hook instead of wiring these pieces by hand.
  */
-export { MarqueeSelection } from './MarqueeSelection';
-export { useMarqueeSelection, type MarqueeSelectionApi } from './useMarqueeSelection';
-export { itemKey } from './hitTest';
 export {
+  MarqueeSelection,
+  useMarqueeSelection,
+  type MarqueeSelectionApi,
+  itemKey,
   SELECTABLE_ATTR,
   TYPE_ATTR,
   ID_ATTR,
   COVERAGE_THRESHOLD,
   CLICK_THRESHOLD_PX,
   type SelectedItem,
-} from './types';
+} from '@salesforce/metadata-core-sdk';

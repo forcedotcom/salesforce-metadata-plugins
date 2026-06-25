@@ -161,32 +161,8 @@
   box-shadow: inset 2px 0 0 0 var(--mv-interactive-primary);
 }
 
-/* Select-mode toggle in the overview header. */
-.uem-select-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--mv-spacing-xs);
-  padding: 2px var(--mv-spacing-sm);
-  font-size: var(--mv-font-size-2xs);
-  font-weight: var(--mv-font-weight-medium);
-  color: var(--mv-text-secondary);
-  background: var(--mv-bg-surface);
-  border: 1px solid var(--mv-border-default);
-  border-radius: var(--mv-radius-md);
-  cursor: pointer;
-  transition: all var(--mv-transition-fast);
-}
-
-.uem-select-toggle:hover {
-  background: var(--mv-bg-surface-hover);
-  color: var(--mv-text-primary);
-}
-
-.uem-select-toggle--active {
-  color: var(--mv-button-primary-fg);
-  background: var(--mv-interactive-primary);
-  border-color: var(--mv-interactive-primary);
-}
+/* The select-mode toggle button now ships with the useVibeEdit() hook in
+   core-sdk (.mv-vibe-edit-toggle); its styling lives there. */
 
 /* Horizontal scrollbar styling for structure tree */
 .tree-content::-webkit-scrollbar {

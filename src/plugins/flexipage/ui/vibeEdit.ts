@@ -6,21 +6,23 @@
  **/
 
 /**
- * Vibe-edit handoff for the FlexiPage plugin.
+ * Vibe-edit selection mapper for the FlexiPage plugin.
  *
- * Maps the user's tree selection (blocks / regions / fields / data providers)
- * to `SpatialContext[]` and sends it to the host via `SUBMIT_EDIT`. All edits
- * target the single `.flexipage-meta.xml` file the visualization was opened
- * from; elements are identified semantically (type + definition/name) so the
- * agent can locate them in the XML.
+ * This is the small, plugin-specific residue the generic `useVibeEdit()` hook
+ * (in core-sdk) cannot own: it resolves the raw marquee selection (type + id)
+ * back to FlexiPage tree nodes and projects each onto a `SpatialContext`. All
+ * edits target the single `.flexipage-meta.xml` file the visualization was
+ * opened from; elements are identified semantically (type + definition/name) so
+ * the agent can locate them in the XML. The hook owns everything else (overlay,
+ * panel, toggle, chips, and the SUBMIT_EDIT handoff).
+ *
+ * NOTE: the DOM ids stamped by the visualization are produced by
+ * `convertToTreeNode`, which embeds `Math.random()`. Resolution must therefore
+ * use the *same* node instances the visualization rendered — so the caller
+ * passes its memoized lookup roots in, rather than re-deriving them here.
  */
-import {
-  sendToHost,
-  WebviewMessageType,
-  type EditRequest,
-  type SpatialContext,
-} from '@salesforce/metadata-core-sdk';
-import type { TreeNode } from '../../../shared/utils/uemTreeUtils';
+import type { SelectedItem, SpatialContext } from '@salesforce/metadata-core-sdk';
+import { findNodeById, type TreeNode } from '../../../shared/utils/uemTreeUtils';
 
 /**
  * Convert one selected tree node into a SpatialContext. The element's
@@ -42,23 +44,20 @@ function toSpatialContext(node: TreeNode, filePath: string): SpatialContext {
 }
 
 /**
- * Assemble an EditRequest from the selected tree nodes + the user's prompt and
- * hand it to the host.
+ * Map the marquee selection → `SpatialContext[]` for the FlexiPage hook.
  *
- * @returns true if the message was dispatched to a host channel.
+ * @param selected raw marquee selection (type + id), in selection order
+ * @param roots    the memoized tree-node lookup roots the visualization rendered
+ *                 (data-provider nodes + the root block) — ids must match the DOM
+ * @param filePath the single open `.flexipage-meta.xml` all edits target
  */
-export function submitFlexipageEdit(
-  prompt: string,
-  selectedNodes: TreeNode[],
+export function flexipageSelectionToContext(
+  selected: SelectedItem[],
+  roots: TreeNode[],
   filePath: string
-): boolean {
-  const request: EditRequest = {
-    prompt: prompt.trim(),
-    attachments: selectedNodes.map((n) => toSpatialContext(n, filePath)),
-  };
-
-  return sendToHost({
-    type: WebviewMessageType.SUBMIT_EDIT,
-    payload: request,
-  });
+): SpatialContext[] {
+  return selected
+    .map((item) => findNodeById(item.id, roots).node)
+    .filter((n): n is TreeNode => n !== null)
+    .map((n) => toSpatialContext(n, filePath));
 }

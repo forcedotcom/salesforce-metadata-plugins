@@ -108,8 +108,5 @@
   "overrides": {
     "glob": "^11.0.0",
     "test-exclude": ">=7.0.0"
-  },
-  "dependencies": {
-    "@sf-agentscript/agentforce": "^2.5.32"
   }
 }

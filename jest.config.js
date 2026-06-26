@@ -25,7 +25,6 @@ export default {
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
     '\\?raw$': '<rootDir>/src/__mocks__/rawAsset.ts',
-    '\\.css$': '<rootDir>/src/__mocks__/styleMock.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':
       '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',
     // `@sf-agentscript/*` packages use the `exports` field, which Jest's

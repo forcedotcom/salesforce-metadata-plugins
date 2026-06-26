@@ -96,12 +96,6 @@ export default defineConfig(({ mode: _mode }) => {
       alias: {
         '@shared': sharedDir,
       },
-      // Force a single copy of these packages in the bundle. `@xyflow/react` and
-      // React both rely on module-level singletons (React's internal dispatcher,
-      // React Flow's store/context); when a plugin's `ui/` tree resolves a
-      // different copy than a transitive dep, hooks throw "invalid hook call"
-      // or React Flow nodes silently fail to register.
-      dedupe: ['react', 'react-dom', '@xyflow/react'],
     },
     build: {
       outDir: targetOutDir, // Output directly to dist/plugins/{pluginId}/ui/

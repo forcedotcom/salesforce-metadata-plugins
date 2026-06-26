@@ -25,19 +25,11 @@ export default {
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
     '\\?raw$': '<rootDir>/src/__mocks__/rawAsset.ts',
-    '\\.css$': '<rootDir>/src/__mocks__/styleMock.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':
       '<rootDir>/node_modules/@salesforce/metadata-core-sdk/src/sdk/utils/test-helpers/index.ts',
-    // `@sf-agentscript/*` packages use the `exports` field, which Jest's
-    // resolver doesn't fully honor — point each one at its built entry so
-    // ts-jest can transform it (see transformIgnorePatterns).
-    '^@sf-agentscript/([^/]+)$':
-      '<rootDir>/node_modules/@sf-agentscript/$1/dist/index.js',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  transformIgnorePatterns: [
-    '/node_modules/(?!(@salesforce/metadata-core-sdk|@sf-agentscript/[^/]+)/)',
-  ],
+  transformIgnorePatterns: ['/node_modules/(?!@salesforce/metadata-core-sdk/)'],
   transform: {
     '^.+\\.(ts|js)x?$': [
       'ts-jest',

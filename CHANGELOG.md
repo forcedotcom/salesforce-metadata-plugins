@@ -2,6 +2,13 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.2.0
+
+## Added
+
+- We added automatic real-time data update subscription to the shared plugin bootstrap, so any plugin built with `runPluginAppWhenReady` now re-renders with fresh data whenever the host detects file changes — no per-plugin wiring required.
+- We added `extractMetadataInfo()` to the **FlexiPage** and **Schema** parsers, surfacing lightweight metadata about each file for the host to consume.
+
 # 1.1.0
 
 ## Added

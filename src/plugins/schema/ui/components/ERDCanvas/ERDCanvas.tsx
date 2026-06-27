@@ -129,44 +129,47 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
     selectMode,
   });
 
-  // Since the hook auto-generates basic chips/contexts, we need to:
-  // 1. Map the items to contexts using schema-specific logic (decomposed field handling)
-  // 2. Create overlay and panel components manually to display them
+  // Schema-specific context mapping (handles decomposed field file paths)
   const mappedContexts = useMemo(() => {
     return schemaSelectionToContext(items, data);
   }, [items, data]);
 
+  // Toggle button for selection mode
   const toggleButton = (
     <button
-      className={`erd-zoom-bar__btn ${selectMode ? 'erd-zoom-bar__btn--active' : ''}`}
+      className={selectMode ? 'erd-zoom-bar__btn erd-zoom-bar__btn--active' : 'erd-zoom-bar__btn'}
       onClick={() => setSelectMode(!selectMode)}
-      aria-label=”Toggle selection mode”
-      title=”Select elements to edit”
     >
-      <svg width=”16” height=”16” viewBox=”0 0 16 16” fill=”none”>
-        <rect x=”3” y=”3” width=”10” height=”10” stroke=”currentColor” strokeWidth=”1.5” fill=”none” />
-        <circle cx=”8” cy=”8” r=”1.5” fill=”currentColor” />
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <rect x="3" y="3" width="10" height="10" stroke="currentColor" strokeWidth="1.5" fill="none" />
+        <circle cx="8" cy="8" r="1.5" fill="currentColor" />
       </svg>
     </button>
   );
 
-  // Render overlay and panel (simplified for now - can be enhanced later)
+  // Marquee overlay for selection
   const overlay = selectMode ? <MarqueeSelection /> : null;
+
+  // Selection chips panel
   const panel = selectMode ? (
-    <div style={{
-      position: 'fixed',
-      bottom: '80px',
-      right: '20px',
-      background: 'var(--mv-panel-bg)',
-      border: '1px solid var(--mv-border)',
-      borderRadius: '4px',
-      padding: '12px',
-      maxWidth: '300px',
-      maxHeight: '300px',
-      overflowY: 'auto',
-      zIndex: 1000,
-    }}>
-      <div style={{ marginBottom: '12px', fontWeight: 500 }}>Selected ({items.length})</div>
+    <div
+      style={{
+        position: 'fixed',
+        bottom: '80px',
+        right: '20px',
+        background: 'var(--mv-panel-bg)',
+        border: '1px solid var(--mv-border)',
+        borderRadius: '4px',
+        padding: '12px',
+        maxWidth: '300px',
+        maxHeight: '300px',
+        overflowY: 'auto',
+        zIndex: 1000,
+      }}
+    >
+      <div style={{ marginBottom: '12px', fontWeight: 500 }}>
+        Selected ({items.length})
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
         {chips.map((chip, i) => (
           <div

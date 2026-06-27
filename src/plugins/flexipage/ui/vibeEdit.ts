@@ -6,23 +6,34 @@
  **/
 
 /**
- * Vibe-edit selection mapper for the FlexiPage plugin.
+ * Vibe-edit smart-discovery descriptors for the FlexiPage plugin.
  *
- * This is the small, plugin-specific residue the generic `useVibeEdit()` hook
- * (in core-sdk) cannot own: it resolves the raw marquee selection (type + id)
- * back to FlexiPage tree nodes and projects each onto a `SpatialContext`. All
- * edits target the single `.flexipage-meta.xml` file the visualization was
- * opened from; elements are identified semantically (type + definition/name) so
- * the agent can locate them in the XML. The hook owns everything else (overlay,
- * panel, toggle, chips, and the SUBMIT_EDIT handoff).
+ * Phase 3: instead of hand-stamping the `data-mv-*` contract via
+ * getSelectableProps and supplying a `spec.map`, FlexiPage declares a single
+ * descriptor over the tree rows it already marks with `data-node-id`. The
+ * generic `useVibeEdit()` hook auto-tags those rows and builds context from the
+ * descriptor's `buildContext`. All edits target the single `.flexipage-meta.xml`
+ * the visualization was opened from; elements are identified semantically
+ * (type + definition/name) so the agent can locate them in the XML.
  *
  * NOTE: the DOM ids stamped by the visualization are produced by
  * `convertToTreeNode`, which embeds `Math.random()`. Resolution must therefore
  * use the *same* node instances the visualization rendered — so the caller
  * passes its memoized lookup roots in, rather than re-deriving them here.
+ *
+ * The marquee element type is the constant {@link VIBE_NODE_TYPE} ('node')
+ * rather than the per-row UEM type (block/region/field/dataProvider): the tree
+ * rows are flat in the DOM and resolution is by id, so a single type keeps the
+ * selection contract and the row's `isSelected()` styling check in lockstep.
  */
-import type { SelectedItem, SpatialContext } from '@salesforce/metadata-core-sdk';
+import type { SelectableElementDescriptor, SpatialContext } from '@salesforce/metadata-core-sdk';
 import { findNodeById, type TreeNode } from '../../../shared/utils/uemTreeUtils';
+
+/** The marquee element type used for every FlexiPage tree row. */
+export const VIBE_NODE_TYPE = 'node';
+
+/** The DOM attribute the visualization stamps on each tree row (id = node.id). */
+const NODE_ID_ATTR = 'data-node-id';
 
 /**
  * Convert one selected tree node into a SpatialContext. The element's
@@ -48,21 +59,33 @@ function toSpatialContext(node: TreeNode, fileName: string): SpatialContext {
 }
 
 /**
- * Map the marquee selection → `SpatialContext[]` for the FlexiPage hook.
+ * Build the smart-discovery descriptor(s) for FlexiPage's tree rows. `getId`
+ * reads the `data-node-id` the row already renders; `buildContext` resolves that
+ * id back to the rendered TreeNode (via the memoized roots) and projects the
+ * SpatialContext. Returned to `useVibeEdit({ spec: { descriptors } })`.
  *
- * @param selected raw marquee selection (type + id), in selection order
  * @param roots    the memoized tree-node lookup roots the visualization rendered
  *                 (data-provider nodes + the root block) — ids must match the DOM
  * @param fileName the file name of the single open `.flexipage-meta.xml` all edits target
  *                 (e.g., "Property_Record_Page.flexipage-meta.xml")
  */
-export function flexipageSelectionToContext(
-  selected: SelectedItem[],
+export function flexipageSelectionDescriptors(
   roots: TreeNode[],
   fileName: string
-): SpatialContext[] {
-  return selected
-    .map((item) => findNodeById(item.id, roots).node)
-    .filter((n): n is TreeNode => n !== null)
-    .map((n) => toSpatialContext(n, fileName));
+): SelectableElementDescriptor[] {
+  return [
+    {
+      type: VIBE_NODE_TYPE,
+      selector: `[${NODE_ID_ATTR}]`,
+      getId: (el) => el.getAttribute(NODE_ID_ATTR) ?? '',
+      getLabel: (el) => {
+        const node = findNodeById(el.getAttribute(NODE_ID_ATTR) ?? '', roots).node;
+        return node ? node.definition || node.name || node.type : '';
+      },
+      buildContext: (el) => {
+        const node = findNodeById(el.getAttribute(NODE_ID_ATTR) ?? '', roots).node;
+        return node ? toSpatialContext(node, fileName) : undefined;
+      },
+    },
+  ];
 }

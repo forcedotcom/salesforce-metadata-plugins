@@ -9,8 +9,8 @@ import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from '
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
 import { convertToTreeNode, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
-import { useVibeEdit, type SelectableProps } from '@salesforce/metadata-core-sdk';
-import { flexipageSelectionToContext } from '../../../../../plugins/flexipage/ui/vibeEdit';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { flexipageSelectionDescriptors, VIBE_NODE_TYPE } from '../../../../../plugins/flexipage/ui/vibeEdit';
 import './UEMVisualization.css';
 import '../PropertyRenderer/PropertyRenderer.css';
 
@@ -61,19 +61,18 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   );
 
   // Vibe-edit: the core-sdk hook owns the marquee overlay, the prompt panel, the
-  // select-mode toggle, chip generation, and the SUBMIT_EDIT handoff. FlexiPage
-  // supplies only the ~3-line mapper (selection → SpatialContext[]) and tags its
-  // tree rows via getSelectableProps.
-  // Stable mapper reference so the hook's contexts/chips memoization holds across renders.
-  // Pass fileName (not filePath) for portability across all host environments.
-  const mapSelection = useCallback(
-    (selected: Parameters<typeof flexipageSelectionToContext>[0]) =>
-      flexipageSelectionToContext(selected, lookupRoots, context.fileName),
+  // select-mode toggle, chip generation, and the SUBMIT_EDIT handoff. Phase 3
+  // (smart auto-tagging): FlexiPage supplies declarative descriptors over the
+  // tree rows it already marks with data-node-id; the hook auto-tags them and
+  // builds context from each descriptor's buildContext — no manual data-mv-*
+  // tagging. Pass fileName (not filePath) for portability across all hosts.
+  const descriptors = useMemo(
+    () => flexipageSelectionDescriptors(lookupRoots, context.fileName),
     [lookupRoots, context.fileName]
   );
-  const { toggleButton, overlay, panel, selectMode, isSelected, getSelectableProps } = useVibeEdit({
+  const { toggleButton, overlay, panel, selectMode, isSelected } = useVibeEdit({
     data,
-    spec: { map: mapSelection },
+    spec: { descriptors },
     options: {
       placeholder:
         'Describe the change you want… (e.g. “remove the Activities region” or “add a Related Lists component”)',
@@ -94,7 +93,6 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
             onSelectNode={handleSelectNode}
             selectMode={selectMode}
             isSelected={isSelected}
-            getSelectableProps={getSelectableProps}
             rootNode={rootNode}
             dataProviderNodes={dataProviderNodes}
           />
@@ -178,14 +176,12 @@ interface StructureTreeProps {
   onSelectNode: (node: TreeNode | null) => void;
   selectMode: boolean;
   isSelected: (type: string, id: string) => boolean;
-  /** Tagging helper from useVibeEdit() — stamps data-mv-* in select mode. */
-  getSelectableProps: (type: string, id: string) => SelectableProps | Record<string, never>;
   /** Pre-built tree nodes (shared with the parent so DOM ids match selection lookups). */
   rootNode: TreeNode;
   dataProviderNodes: TreeNode[];
 }
 
-function StructureTree({ selectedNode, onSelectNode, selectMode, isSelected, getSelectableProps, rootNode, dataProviderNodes }: StructureTreeProps) {
+function StructureTree({ selectedNode, onSelectNode, selectMode, isSelected, rootNode, dataProviderNodes }: StructureTreeProps) {
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [collapseKey, setCollapseKey] = useState(0);
 
@@ -398,7 +394,6 @@ function StructureTree({ selectedNode, onSelectNode, selectMode, isSelected, get
                   collapseKey={collapseKey}
                   selectMode={selectMode}
                   isSelected={isSelected}
-                  getSelectableProps={getSelectableProps}
                 />
               ))}
             </div>
@@ -413,7 +408,6 @@ function StructureTree({ selectedNode, onSelectNode, selectMode, isSelected, get
             collapseKey={collapseKey}
             selectMode={selectMode}
             isSelected={isSelected}
-            getSelectableProps={getSelectableProps}
           />
         </div>
       </div>
@@ -431,21 +425,17 @@ interface TreeNodeComponentProps {
   collapseKey: number;
   selectMode: boolean;
   isSelected: (type: string, id: string) => boolean;
-  getSelectableProps: (type: string, id: string) => SelectableProps | Record<string, never>;
 }
 
-const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, onSelectNode, onFocusNode, collapseKey, selectMode, isSelected, getSelectableProps }: TreeNodeComponentProps) => {
+const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, onSelectNode, onFocusNode, collapseKey, selectMode, isSelected }: TreeNodeComponentProps) => {
   const [isExpanded, setIsExpanded] = useState(depth < 2);
   const hasChildren = node.children && node.children.length > 0;
   const isSelected_nav = node.id === selectedNodeId;
-  const isMarqueeSelected = selectMode && isSelected(node.type, node.id);
+  // The vibe-edit hook auto-tags every row as VIBE_NODE_TYPE (by its data-node-id
+  // below) in select mode; reflect the marquee-selected state for styling.
+  const isMarqueeSelected = selectMode && isSelected(VIBE_NODE_TYPE, node.id);
   const isFocused = node.id === focusedNodeId;
   const nodeRef = useRef<HTMLDivElement>(null);
-
-  // In select mode, the marquee overlay owns gestures; tag this row as a
-  // selectable element (data-mv-*) so it's hit-testable by id. The hook's
-  // helper returns empty props when select mode is off.
-  const selectableAttrs = getSelectableProps(node.type, node.id);
 
   useEffect(() => {
     if (isFocused && nodeRef.current) {
@@ -555,7 +545,6 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
         aria-expanded={hasChildren ? isExpanded : undefined}
         aria-label={`${getLabel()} (${node.type})`}
         data-node-id={node.id}
-        {...selectableAttrs}
       >
         {indentWidth > 0 && <div className="indent-spacer" style={{ width: `${indentWidth}px` }} />}
 
@@ -599,7 +588,6 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
               collapseKey={collapseKey}
               selectMode={selectMode}
               isSelected={isSelected}
-              getSelectableProps={getSelectableProps}
             />
           ))}
         </div>
@@ -624,8 +612,8 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
   if (prevProps.selectMode !== nextProps.selectMode) {
     return false;
   }
-  const wasMarquee = prevProps.selectMode && prevProps.isSelected(prevProps.node.type, prevProps.node.id);
-  const isNowMarquee = nextProps.selectMode && nextProps.isSelected(nextProps.node.type, nextProps.node.id);
+  const wasMarquee = prevProps.selectMode && prevProps.isSelected(VIBE_NODE_TYPE, prevProps.node.id);
+  const isNowMarquee = nextProps.selectMode && nextProps.isSelected(VIBE_NODE_TYPE, nextProps.node.id);
   if (wasMarquee !== isNowMarquee) {
     return false;
   }
@@ -636,8 +624,7 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
          prevProps.focusedNodeId === nextProps.focusedNodeId &&
          prevProps.onSelectNode === nextProps.onSelectNode &&
          prevProps.onFocusNode === nextProps.onFocusNode &&
-         prevProps.isSelected === nextProps.isSelected &&
-         prevProps.getSelectableProps === nextProps.getSelectableProps;
+         prevProps.isSelected === nextProps.isSelected;
 });
 
 interface DetailsPanelProps {

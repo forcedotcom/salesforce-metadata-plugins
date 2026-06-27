@@ -17,11 +17,8 @@ import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
-import {
-  useVibeEdit,
-  type SelectableProps,
-} from '@salesforce/metadata-core-sdk';
-import { schemaSelectionToContext } from '../../vibeEdit';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { schemaSelectionDescriptors } from '../../vibeEdit';
 import { SchemaSelectionContext } from '../../selectionContext';
 import { getLayoutedElements } from '../../layout';
 import {
@@ -111,16 +108,15 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
   // Vibe-Edit Hook: owns marquee overlay, prompt panel, toggle button, chips, and handoff.
-  // Schema supplies only the context mapper (selection → SpatialContext[]).
-  // This is the ONLY UI code needed in the plugin.
-  const mapSelection = useCallback(
-    (selected) => schemaSelectionToContext(selected, data),
-    [data]
-  );
+  // Phase 3 (smart auto-tagging): Schema supplies declarative descriptors instead
+  // of a mapper + manual data-mv-* tagging. The hook auto-tags the cards/rows (by
+  // their data-object-id / data-field-id hints) and builds context from each
+  // descriptor's buildContext. This is the ONLY vibe-edit code needed in the plugin.
+  const descriptors = useMemo(() => schemaSelectionDescriptors(data), [data]);
 
-  const { toggleButton, overlay, panel, selectMode, isSelected, getSelectableProps } = useVibeEdit({
+  const { toggleButton, overlay, panel, selectMode, isSelected } = useVibeEdit({
     data,
-    spec: { map: mapSelection },
+    spec: { descriptors },
     options: {
       placeholder: 'Describe the change you want… (e.g., "add a required Email text field" or "make Name field required")',
     },

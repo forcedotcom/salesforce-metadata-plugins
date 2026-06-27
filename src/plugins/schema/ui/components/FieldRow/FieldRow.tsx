@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
-import { SELECTABLE_ATTR, TYPE_ATTR, ID_ATTR } from '@shared/selection';
 import { useSchemaSelection, fieldElementId } from '../../selectionContext';
 import './FieldRow.css';
 
@@ -36,23 +35,17 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
   const rowRef = useRef<HTMLDivElement>(null);
   const hasTooltip = field.description || field.helpText;
 
-  // Marquee selection: fields are selectable targets in select mode (except the
-  // identity Name field). The shared overlay handles the gesture (drag/click);
-  // this row only tags itself and reflects its selected state.
+  // Marquee selection: fields are selectable targets (except the identity Name
+  // field). The vibe-edit hook auto-tags this row via the data-field-id hint
+  // below while select-mode is on — no manual data-mv-* stamping here. We only
+  // reflect selected state for styling.
   const selection = useSchemaSelection();
   const selectable = !!selection?.active && !isNameField && !!objectApiName;
   const isSelected =
     selectable && !!selection?.isSelected('field', fieldElementId(objectApiName!, field.apiName));
-  const selectableAttrs = selectable
-    ? {
-        [SELECTABLE_ATTR]: '',
-        [TYPE_ATTR]: 'field',
-        [ID_ATTR]: fieldElementId(objectApiName!, field.apiName),
-      }
-    : {};
 
-  // Semantic data attributes for smart auto-discovery (always present, not just in select mode)
-  // Format: data-field-id="Object::Field" for hook to discover
+  // Semantic id the smart hook discovers + tags by (always present).
+  // Format: data-field-id="Object::Field".
   const semanticAttrs = !isNameField && objectApiName
     ? { 'data-field-id': fieldElementId(objectApiName, field.apiName) }
     : {};
@@ -85,7 +78,6 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
       className={rowClass}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
-      {...selectableAttrs}
       {...semanticAttrs}
     >
       {/* Add source handle for relationship fields */}

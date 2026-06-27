@@ -2,12 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
-import {
-  SELECTABLE_ATTR,
-  TYPE_ATTR,
-  ID_ATTR,
-} from '@shared/selection';
-import { useSchemaSelection, objectElementId } from '../../selectionContext';
+import { useSchemaSelection } from '../../selectionContext';
 import './ObjectCard.css';
 
 interface ObjectCardProps {
@@ -19,18 +14,15 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const activeClass = data.isActive ? 'object-card--active' : '';
   const inactiveClass = data.isInactive ? 'object-card--inactive' : '';
 
-  // Marquee selection: tag the card as a selectable 'object' and reflect its
-  // selected state. Active only in select mode.
-  // Also add semantic data-object-id attribute for smart auto-discovery.
+  // Marquee selection: the vibe-edit hook auto-tags this card as a selectable
+  // 'object' (via the data-object-id hint below) while select-mode is on, so no
+  // manual data-mv-* stamping is needed here. We only reflect selected state for
+  // styling.
   const selection = useSchemaSelection();
-  const selectMode = !!selection?.active;
   const isSelected = !!selection?.isSelected('object', data.apiName);
   const selectedClass = isSelected ? 'object-card--selected' : '';
-  const selectableAttrs = selectMode
-    ? { [SELECTABLE_ATTR]: '', [TYPE_ATTR]: 'object', [ID_ATTR]: objectElementId(data.apiName) }
-    : {};
 
-  // Semantic data attributes for smart auto-discovery (always present, not just in select mode)
+  // Semantic id the smart hook discovers + tags by (always present).
   const semanticAttrs = { 'data-object-id': data.apiName };
 
   const nameField = {
@@ -46,7 +38,6 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   return (
     <div
       className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass} ${selectedClass}`}
-      {...selectableAttrs}
       {...semanticAttrs}
     >
       {data.isActive && (

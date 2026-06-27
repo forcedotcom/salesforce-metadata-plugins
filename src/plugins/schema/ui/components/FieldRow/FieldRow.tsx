@@ -51,6 +51,12 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
       }
     : {};
 
+  // Semantic data attributes for smart auto-discovery (always present, not just in select mode)
+  // Format: data-field-id="Object::Field" for hook to discover
+  const semanticAttrs = !isNameField && objectApiName
+    ? { 'data-field-id': fieldElementId(objectApiName, field.apiName) }
+    : {};
+
   const handleMouseEnter = () => {
     if (!hasTooltip || !rowRef.current) return;
     const rect = rowRef.current.getBoundingClientRect();
@@ -80,6 +86,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
       {...selectableAttrs}
+      {...semanticAttrs}
     >
       {/* Add source handle for relationship fields */}
       {field.isRelationship && handleId && (

@@ -21,6 +21,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
 
   // Marquee selection: tag the card as a selectable 'object' and reflect its
   // selected state. Active only in select mode.
+  // Also add semantic data-object-id attribute for smart auto-discovery.
   const selection = useSchemaSelection();
   const selectMode = !!selection?.active;
   const isSelected = !!selection?.isSelected('object', data.apiName);
@@ -28,6 +29,9 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const selectableAttrs = selectMode
     ? { [SELECTABLE_ATTR]: '', [TYPE_ATTR]: 'object', [ID_ATTR]: objectElementId(data.apiName) }
     : {};
+
+  // Semantic data attributes for smart auto-discovery (always present, not just in select mode)
+  const semanticAttrs = { 'data-object-id': data.apiName };
 
   const nameField = {
     apiName: 'Name',
@@ -43,6 +47,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
     <div
       className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass} ${selectedClass}`}
       {...selectableAttrs}
+      {...semanticAttrs}
     >
       {data.isActive && (
         <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>

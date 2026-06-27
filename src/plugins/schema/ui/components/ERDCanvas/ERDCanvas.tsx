@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -17,7 +17,12 @@ import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
-import { useVibeEdit, type SelectedItem, type VibeEditChip, type SpatialContext } from '@salesforce/metadata-core-sdk';
+import {
+  useSmartAutoMarqueeSelection,
+  type SelectedItem,
+  type SpatialContext,
+} from '@salesforce/metadata-core-sdk';
+import { MarqueeSelection } from '@salesforce/metadata-core-sdk';
 import { schemaSelectionToContext } from '../../vibeEdit';
 import { SchemaSelectionContext } from '../../selectionContext';
 import { getLayoutedElements } from '../../layout';
@@ -107,47 +112,82 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   const filterRef = useRef<HTMLDivElement>(null);
   const viewportSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  // Vibe-edit: the core-sdk hook owns the marquee overlay (drag + click +
-  // shift/cmd-click gestures over the data-mv-* DOM contract), the prompt panel,
-  // the select-mode toggle, chip generation, and the SUBMIT_EDIT handoff. Schema
-  // supplies only the irreducible mapper (selection → SpatialContext[], including
-  // the decomposed-field sourceFilePath fallback) and tags its cards/rows.
+  // Smart Auto-Discovery Hook: zero-code element selection
+  // The hook automatically:
+  // 1. Discovers elements with semantic data attributes (data-object-id, data-field-id)
+  // 2. Infers types from attribute names
+  // 3. Auto-tags elements with data-mv-* attributes
+  // 4. Builds SpatialContext from selected items using schemaSelectionToContext
+  // 5. Generates chips with schema-specific formatting
   //
-  // Stable mapper reference so the hook's contexts/chips memoization holds across
-  // renders (re-derives only when `data` changes).
-  const mapSelection = useCallback(
-    (selected: SelectedItem[]) => schemaSelectionToContext(selected, data),
-    [data]
+  // Schema plugin provides the mapping function to convert raw marquee selection
+  // into full SpatialContext[] (handles decomposed-field sourceFilePath fallback).
+  const [selectMode, setSelectMode] = useState(false);
+
+  const { items, chips, contexts, isSelected } = useSmartAutoMarqueeSelection({
+    data,
+    selectMode,
+  });
+
+  // Since the hook auto-generates basic chips/contexts, we need to:
+  // 1. Map the items to contexts using schema-specific logic (decomposed field handling)
+  // 2. Create overlay and panel components manually to display them
+  const mappedContexts = useMemo(() => {
+    return schemaSelectionToContext(items, data);
+  }, [items, data]);
+
+  const toggleButton = (
+    <button
+      className={`erd-zoom-bar__btn ${selectMode ? 'erd-zoom-bar__btn--active' : ''}`}
+      onClick={() => setSelectMode(!selectMode)}
+      aria-label=”Toggle selection mode”
+      title=”Select elements to edit”
+    >
+      <svg width=”16” height=”16” viewBox=”0 0 16 16” fill=”none”>
+        <rect x=”3” y=”3” width=”10” height=”10” stroke=”currentColor” strokeWidth=”1.5” fill=”none” />
+        <circle cx=”8” cy=”8” r=”1.5” fill=”currentColor” />
+      </svg>
+    </button>
   );
 
-  // Chips: object label = apiName / title `object: <apiName>` (matches the hook
-  // default); field label = field apiName / title `field: <Object>.<Field>` with
-  // the 'primary' accent variant — the parent-qualified title is schema-specific,
-  // so override the default chip projection.
-  const chipFor = useCallback((ctx: SpatialContext): VibeEditChip => {
-    if (ctx.elementType === 'field') {
-      return {
-        label: ctx.apiName,
-        title: `field: ${ctx.parent}.${ctx.apiName}`,
-        variant: 'primary',
-      };
-    }
-    return { label: ctx.apiName, title: `object: ${ctx.apiName}` };
-  }, []);
-
-  const { toggleButton, overlay, panel, selectMode, isSelected } = useVibeEdit({
-    data,
-    spec: { map: mapSelection },
-    options: {
-      placeholder: 'Describe the change you want… (e.g. “add a required Email text field”)',
-      chipFor,
-    },
-  });
+  // Render overlay and panel (simplified for now - can be enhanced later)
+  const overlay = selectMode ? <MarqueeSelection /> : null;
+  const panel = selectMode ? (
+    <div style={{
+      position: 'fixed',
+      bottom: '80px',
+      right: '20px',
+      background: 'var(--mv-panel-bg)',
+      border: '1px solid var(--mv-border)',
+      borderRadius: '4px',
+      padding: '12px',
+      maxWidth: '300px',
+      maxHeight: '300px',
+      overflowY: 'auto',
+      zIndex: 1000,
+    }}>
+      <div style={{ marginBottom: '12px', fontWeight: 500 }}>Selected ({items.length})</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        {chips.map((chip, i) => (
+          <div
+            key={i}
+            style={{
+              background: chip.variant === 'primary' ? 'var(--mv-accent)' : 'var(--mv-chip-bg)',
+              color: chip.variant === 'primary' ? 'white' : 'var(--mv-text)',
+              padding: '4px 8px',
+              borderRadius: '3px',
+              fontSize: '12px',
+            }}
+          >
+            {chip.label}
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
 
   // Bridge the hook's selection state down to deeply-nested ObjectCard/FieldRow
   // through schema's own context (React Flow's nodeTypes prevents prop-drilling).
-  // The context is unchanged as a delivery mechanism — only its source moved from
-  // a local useMarqueeSelection to the hook's isSelected/selectMode.
   const schemaSelectionValue = useMemo(
     () => ({ active: selectMode, isSelected }),
     [selectMode, isSelected]

@@ -28,8 +28,12 @@ import { findNodeById, type TreeNode } from '../../../shared/utils/uemTreeUtils'
  * Convert one selected tree node into a SpatialContext. The element's
  * human-facing identity is its `definition` (component URI) or `name`; salient
  * attributes are passed through so the agent can reason about the edit.
+ *
+ * Only includes `fileName` (portable across all hosts). `filePath` is intentionally
+ * excluded since not all host environments (e.g., web-based IDEs) have access to
+ * the file system.
  */
-function toSpatialContext(node: TreeNode, filePath: string): SpatialContext {
+function toSpatialContext(node: TreeNode, fileName: string): SpatialContext {
   const apiName = node.definition || node.name || node.type;
   return {
     elementType: node.type,
@@ -39,7 +43,7 @@ function toSpatialContext(node: TreeNode, filePath: string): SpatialContext {
       ...(node.definition ? { definition: node.definition } : {}),
       ...(node.attributes ?? {}),
     },
-    filePath,
+    fileName,
   };
 }
 
@@ -49,15 +53,16 @@ function toSpatialContext(node: TreeNode, filePath: string): SpatialContext {
  * @param selected raw marquee selection (type + id), in selection order
  * @param roots    the memoized tree-node lookup roots the visualization rendered
  *                 (data-provider nodes + the root block) — ids must match the DOM
- * @param filePath the single open `.flexipage-meta.xml` all edits target
+ * @param fileName the file name of the single open `.flexipage-meta.xml` all edits target
+ *                 (e.g., "Property_Record_Page.flexipage-meta.xml")
  */
 export function flexipageSelectionToContext(
   selected: SelectedItem[],
   roots: TreeNode[],
-  filePath: string
+  fileName: string
 ): SpatialContext[] {
   return selected
     .map((item) => findNodeById(item.id, roots).node)
     .filter((n): n is TreeNode => n !== null)
-    .map((n) => toSpatialContext(n, filePath));
+    .map((n) => toSpatialContext(n, fileName));
 }

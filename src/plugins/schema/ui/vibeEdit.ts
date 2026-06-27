@@ -52,8 +52,13 @@ function objectFilePath(objectsRoot: string, apiName: string): string {
  * Context for a whole object. Kept lean — a compact field summary (api name +
  * type) rather than the full parsed field objects, so the agent gets signal
  * without a wall of JSON.
+ *
+ * Only includes `fileName` (portable across all hosts). `filePath` is intentionally
+ * excluded since not all host environments (e.g., web-based IDEs) have access to
+ * the file system.
  */
 function objectContext(obj: ObjectNode, objectsRoot: string): SpatialContext {
+  const fileName = `${obj.apiName}.object-meta.xml`;
   return {
     elementType: 'object',
     apiName: obj.apiName,
@@ -63,17 +68,25 @@ function objectContext(obj: ObjectNode, objectsRoot: string): SpatialContext {
       fieldCount: obj.fields.length,
       fields: obj.fields.map((f) => `${f.apiName} (${f.dataType})`),
     },
-    filePath: objectFilePath(objectsRoot, obj.apiName),
+    fileName,
   };
 }
 
 /**
  * Context for a single field. Carries the field's own attributes and names its
- * parent object. Points the agent at the field's own `.field-meta.xml` when the
- * source is decomposed (the common SFDX layout); otherwise falls back to the
- * object's `.object-meta.xml` where inline fields live.
+ * parent object.
+ *
+ * Only includes `fileName` (portable across all hosts). `filePath` is intentionally
+ * excluded since not all host environments (e.g., web-based IDEs) have access to
+ * the file system. For decomposed fields, `fileName` is extracted from the path
+ * (e.g., "fieldName.field-meta.xml"); for inline fields, it defaults to the
+ * parent object's file name (e.g., "Account.object-meta.xml").
  */
 function fieldContext(obj: ObjectNode, field: SchemaField, objectsRoot: string): SpatialContext {
+  // Decomposed field: field.sourceFilePath is the file name (e.g., "fieldName.field-meta.xml")
+  // Inline field: fall back to object's object-meta.xml
+  const fileName = field.sourceFilePath?.split('/').pop() ?? `${obj.apiName}.object-meta.xml`;
+
   return {
     elementType: 'field',
     apiName: field.apiName,
@@ -87,7 +100,7 @@ function fieldContext(obj: ObjectNode, field: SchemaField, objectsRoot: string):
       ...(field.required != null ? { required: field.required } : {}),
       ...(field.isExternalId != null ? { isExternalId: field.isExternalId } : {}),
     },
-    filePath: field.sourceFilePath ?? objectFilePath(objectsRoot, obj.apiName),
+    fileName,
   };
 }
 

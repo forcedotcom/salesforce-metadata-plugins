@@ -65,10 +65,11 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   // supplies only the ~3-line mapper (selection → SpatialContext[]) and tags its
   // tree rows via getSelectableProps.
   // Stable mapper reference so the hook's contexts/chips memoization holds across renders.
+  // Pass fileName (not filePath) for portability across all host environments.
   const mapSelection = useCallback(
     (selected: Parameters<typeof flexipageSelectionToContext>[0]) =>
-      flexipageSelectionToContext(selected, lookupRoots, context.filePath),
-    [lookupRoots, context.filePath]
+      flexipageSelectionToContext(selected, lookupRoots, context.fileName),
+    [lookupRoots, context.fileName]
   );
   const { toggleButton, overlay, panel, selectMode, isSelected, getSelectableProps } = useVibeEdit({
     data,

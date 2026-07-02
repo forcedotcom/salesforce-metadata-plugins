@@ -13,7 +13,12 @@
  */
 
 import dagre from '@dagrejs/dagre';
-import type { GraphEdge, GraphNode, JunctionGraphNode, MetaGraphNode } from './ast-to-graph';
+import type {
+  GraphEdge,
+  GraphNode,
+  JunctionGraphNode,
+  MetaGraphNode,
+} from '../../../extract/ast-to-graph.js';
 
 const NODE_WIDTH = 320;
 

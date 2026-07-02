@@ -8,8 +8,13 @@
 export { Graph } from './Graph';
 export type { GraphProps } from './Graph';
 
-export type { GraphNode, GraphEdge, GraphNodeData, GraphNodeType } from './ast/ast-to-graph';
+export type {
+  GraphNode,
+  GraphEdge,
+  GraphNodeData,
+  GraphNodeType,
+} from '../../extract/ast-to-graph.js';
 export { applyOverviewLayout } from './ast/graph-layout';
-export { type AgentScriptAST } from './ast/ast-utils';
+export { type AgentScriptAST } from '../../extract/ast-utils.js';
 
 export { graphNodeTypes } from './components/nodes';

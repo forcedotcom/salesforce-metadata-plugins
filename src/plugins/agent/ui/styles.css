@@ -1982,25 +1982,6 @@ body,
   outline-offset: 2px;
 }
 
-/* ----- Responsive layout for narrow viewports -----
- * Below 960px, stack the L3 side panel under the card column instead of
- * beside it. Both still live inside the same RF node so pan/zoom applies
- * to them together. */
-@media (max-width: 960px) {
-  .agent-detail-overlay__stage {
-    flex-direction: column;
-    align-items: center;
-    gap: 0;
-  }
-  .agent-detail-overlay__side {
-    width: min(720px, calc(100vw - 48px));
-    padding: 0 24px 24px;
-  }
-  .agent-detail-action-card {
-    width: 100%;
-  }
-}
-
 /* ----- High-contrast mode (forced-colors) ----- */
 /*
  * Note: a `prefers-color-scheme: light` override was deliberately removed.

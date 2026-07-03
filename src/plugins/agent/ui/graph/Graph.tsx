@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Background,
+  BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
   type Node as RFNode,
@@ -150,8 +151,9 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
         aria-label="Agent script overview graph"
       >
         <Background
-          gap={32}
-          size={0.8}
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1.5}
           color="var(--mv-canvas-grid)"
           bgColor="var(--mv-canvas-bg)"
         />

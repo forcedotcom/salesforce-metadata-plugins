@@ -7,6 +7,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Background,
+  BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -444,6 +446,13 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
             proOptions={{ hideAttribution: true }}
             aria-label="Subagent detail canvas — drag or wheel to pan, pinch or +/- to zoom"
           >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={20}
+              size={1.5}
+              color="var(--mv-canvas-grid)"
+              bgColor="var(--mv-canvas-bg)"
+            />
             <ZoomBar legend={<LegendPanel items={L2_LEGEND} />} />
             <FitOnChange fitKey={fitKey} disabled={prefersReducedMotion} />
           </ReactFlow>

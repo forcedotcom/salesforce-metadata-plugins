@@ -50,7 +50,7 @@ export function SubagentHeaderCard({
           >
             System Instructions
           </button>
-          <div className="agent-detail-card__system-popover">
+          <div className="agent-detail-card__system-popover nowheel">
             <div className="agent-detail-card__system-popover-title">System Instructions</div>
             <pre className="agent-detail-card__system-body">{data.systemInstructions}</pre>
           </div>

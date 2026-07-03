@@ -6,6 +6,7 @@
  **/
 
 import React, { useId, useState } from 'react';
+import { InfoIcon } from './icons';
 
 /**
  * Small `(i)` badge anchored to the right of a card header. Hovering shows
@@ -48,9 +49,9 @@ export function InfoBadge({ tooltip }: { tooltip: string }) {
       onBlur={onBlur}
     >
       <span className="agent-detail-card__info-glyph" aria-hidden>
-        i
+        <InfoIcon />
       </span>
-      <div id={tooltipId} className="agent-detail-card__info-tooltip">
+      <div id={tooltipId} className="agent-detail-card__info-tooltip nowheel">
         {tooltip}
       </div>
     </button>

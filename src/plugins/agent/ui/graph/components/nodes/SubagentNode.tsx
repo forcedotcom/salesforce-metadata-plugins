@@ -91,7 +91,7 @@ export const SubagentNode = React.memo(function SubagentNode({ data, selected }:
 
       {actionsCount > 0 && (
         <div className="agent-node-subagent__action-pill">
-          ▶ {actionsCount} {actionsCount === 1 ? 'Action' : 'Actions'}
+          {actionsCount} {actionsCount === 1 ? 'Action' : 'Actions'}
         </div>
       )}
 

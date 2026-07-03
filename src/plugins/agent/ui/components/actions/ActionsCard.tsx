@@ -8,7 +8,7 @@
 import React, { useState } from 'react';
 import type { ActionDetail, ActionParam } from '../../../extract/ast-to-graph.js';
 import { actionTargetDecoration, typeKind } from '../chips/RefChip';
-import { iconForActionKind, iconForVariableKind } from '../icons';
+import { iconForActionKind, iconForVariableKind, ChevronIcon } from '../icons';
 import { InfoBadge, CARD_TOOLTIPS } from '../InfoBadge';
 
 /**
@@ -37,7 +37,7 @@ export function ActionsCard({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="agent-detail-card__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
           ACTIONS

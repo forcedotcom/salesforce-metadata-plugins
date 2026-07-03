@@ -12,6 +12,7 @@ import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
+import { ChevronIcon } from './icons';
 
 /**
  * Collapsible card rendering a `|`-block template (`before_reasoning` /
@@ -49,7 +50,7 @@ export function PromptCard({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="agent-detail-card__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         {/* role+aria-level instead of <h3>: nesting block headings inside
             a <button> is invalid HTML. ARIA roles give SR heading-jump (H)

@@ -483,6 +483,61 @@ export const TimestampVarIconDark: React.FC<IconProps> = ({ size, className }) =
   </svg>
 );
 
+// ─── Chevron ──────────────────────────────────────────────────────────────
+
+/**
+ * Accordion chevron used for collapsible card headers. Rotates via CSS
+ * (`transform: rotate(90deg)`) when the parent header has
+ * `aria-expanded="true"` — see `.agent-detail-card__chevron` in styles.css.
+ * The default-closed orientation points right (▸); the open state rotates to
+ * point down (▾). Rendering as an SVG avoids the font-substitution issue
+ * where certain platforms map the U+25B8 / U+25BE glyphs to a bullet-like
+ * dot.
+ */
+export const ChevronIcon: React.FC<IconProps> = ({ size, className }) => (
+  <svg
+    width={size ?? 12}
+    height={size ?? 12}
+    viewBox="0 0 12 12"
+    fill="none"
+    className={className}
+    aria-hidden
+  >
+    <path
+      d="M4.5 2.5L8 6L4.5 9.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * Info glyph — a circled lowercase `i` — rendered as an SVG so it lines up
+ * pixel-perfectly with the other card header icons and doesn't inherit any
+ * font italics from the surrounding CSS.
+ */
+export const InfoIcon: React.FC<IconProps> = ({ size, className }) => (
+  <svg
+    width={size ?? 14}
+    height={size ?? 14}
+    viewBox="0 0 16 16"
+    fill="none"
+    className={className}
+    aria-hidden
+  >
+    <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.25" fill="none" />
+    <circle cx="8" cy="4.75" r="0.9" fill="currentColor" />
+    <path
+      d="M8 7.25V11.75"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 // ─── Lookup helpers ────────────────────────────────────────────────────────
 
 /**

@@ -6,6 +6,17 @@
  **/
 
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Node as RFNode,
+  type NodeTypes,
+} from '@xyflow/react';
+// @ts-ignore — CSS side-effect import; no type declarations needed.
+import '@xyflow/react/dist/style.css';
+import { LegendPanel, ZoomBar, type LegendItem } from '@salesforce/metadata-core-sdk/components';
+
 import type { ActionDetail, SubagentNodeData } from '../../extract/ast-to-graph.js';
 import { collectActionRefs, parseReasoning } from '../../extract/reasoningParser.js';
 import { ActionsCard, ActionDetailCard } from './actions/ActionsCard';
@@ -21,218 +32,59 @@ export interface SubagentDetailPanelProps {
   onBack: () => void;
 }
 
+// Legend for L2 pan/zoom bar. Reuses the same shared ZoomBar as L1 so the
+// gesture affordance and keyboard shortcuts stay consistent across views.
+const L2_LEGEND: LegendItem[] = [
+  {
+    key: 'subagent',
+    icon: <span className="agent-legend__swatch agent-legend__swatch--subagent" />,
+    label: 'Subagent/Topic',
+  },
+];
+
 /**
- * Full-canvas overlay for a single subagent.
- *
- * Layout:
- *   1. Header card — label, description, back button, optional flow strip
- *      of action references found in the reasoning.
- *   2. ACTIONS card — every action visible upfront. Clicking expands
- *      TARGET / INPUTS / OUTPUTS inline; multi-open with search and
- *      expand-all / collapse-all.
- *   3. REASONING card — the instructions body is parsed into structural
- *      blocks. Each top-level `If` becomes its own collapsible card so
- *      the user can drill into one branch at a time. Non-If blocks
- *      (headers, bullets, declarations, prose) render inline above the
- *      collapsible If cards.
+ * Payload for the single custom node that carries the L2 card column and
+ * the optional L3 action-detail side panel into the React Flow viewport.
+ * Hosting L3 inside the same node means pan/zoom applies to both together.
  */
-export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelProps) {
-  const actions = subagent?.actions ?? [];
-  // Rehydrate variableTypes from JSON-deserialized payload to null-prototype
-  // record. The parser creates `Object.create(null)`, but after JSON
-  // round-trip across the message bus the object has a normal prototype, so
-  // a poisoned key like `constructor` resolves to the inherited function
-  // instead of `undefined`.
-  const variableTypes = useMemo(
-    () => nullProtoRecord(subagent?.variableTypes),
-    [subagent?.variableTypes]
-  );
-  const [selectedAction, setSelectedAction] = useState<string | null>(null);
-  const backButtonRef = React.useRef<HTMLButtonElement>(null);
-  const overlayRef = React.useRef<HTMLDivElement>(null);
-  const firstSentinelRef = React.useRef<HTMLSpanElement>(null);
-  const lastSentinelRef = React.useRef<HTMLSpanElement>(null);
-  // Element that held focus when the overlay opened — restored on close so
-  // keyboard users land back on the originating subagent node in the graph.
-  const triggerRef = React.useRef<Element | null>(null);
-  // Mirror of `selectedAction` for the Escape handler. The keydown listener
-  // is intentionally bound once per `subagent`, so reading the latest value
-  // through a ref avoids rebinding on every selection change.
-  const selectedActionRef = React.useRef<string | null>(null);
-  selectedActionRef.current = selectedAction;
+interface DetailCardsData extends Record<string, unknown> {
+  subagent: SubagentNodeData;
+  actions: ActionDetail[];
+  variableTypes: Record<string, string>;
+  reasoningBlocks: ReturnType<typeof parseReasoning>;
+  flowRefs: string[];
+  selectedAction: string | null;
+  selectedActionDetail: ActionDetail | null;
+  selectAction: (name: string) => void;
+  clearAction: () => void;
+}
 
-  // Reset selection whenever the open subagent changes (or the panel closes).
-  // Keyed on the subagent reference so distinct subagents with the same label
-  // still trigger a reset.
-  useEffect(() => {
-    setSelectedAction(null);
-  }, [subagent]);
-
-  // Restore focus to the back button when the action detail card closes.
-  // When selectedAction transitions from non-null to null (via × or Escape),
-  // return focus to a stable element so keyboard users don't lose their place.
-  const prevSelectedActionRef = React.useRef<string | null>(null);
-  useEffect(() => {
-    const wasSelected = prevSelectedActionRef.current !== null;
-    if (wasSelected && selectedAction === null) {
-      backButtonRef.current?.focus();
-    }
-    prevSelectedActionRef.current = selectedAction;
-  }, [selectedAction]);
-
-  // Auto-focus the back button on open, close the overlay on Escape, trap Tab
-  // inside the overlay using sentinel elements, and restore focus to the
-  // originating node on close.
-  useEffect(() => {
-    if (!subagent) return undefined;
-    triggerRef.current = document.activeElement;
-    // Defensively focus the back button with retry to defeat enter-transition
-    // races. If the button is still in an animation or temporarily unfocusable,
-    // retry once on the next frame; if that still fails, fall back to the first
-    // sentinel which we know is mounted.
-    const focusBackButton = () => {
-      const btn = backButtonRef.current;
-      btn?.focus();
-      const focused = document.activeElement === btn || overlayRef.current?.contains(document.activeElement);
-      if (!focused) {
-        requestAnimationFrame(() => {
-          const btn2 = backButtonRef.current;
-          btn2?.focus();
-          const focused2 = document.activeElement === btn2 || overlayRef.current?.contains(document.activeElement);
-          if (!focused2) {
-            firstSentinelRef.current?.focus();
-          }
-        });
-      }
-    };
-    focusBackButton();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        // Peel the inner ActionDetailCard first if one is open — closing the
-        // whole overlay in a single keystroke loses context for users who
-        // drilled into an action and only want to back out of that view.
-        if (selectedActionRef.current !== null) {
-          setSelectedAction(null);
-        } else {
-          onBack();
-        }
-        return;
-      }
-      // Focus trap using sentinel elements: when Tab lands on a sentinel,
-      // cycle focus to the opposite sentinel. This avoids per-keystroke
-      // querySelectorAll + getClientRects() DOM scans. If focus is outside
-      // the overlay (escaped before the trap was ready), redirect it back in.
-      if (e.key === 'Tab') {
-        const active = document.activeElement;
-        const insideOverlay = overlayRef.current?.contains(active);
-        if (!insideOverlay) {
-          e.preventDefault();
-          (e.shiftKey ? lastSentinelRef.current : backButtonRef.current)?.focus();
-          return;
-        }
-        if (e.shiftKey && active === firstSentinelRef.current) {
-          e.preventDefault();
-          lastSentinelRef.current?.focus();
-        } else if (!e.shiftKey && active === lastSentinelRef.current) {
-          e.preventDefault();
-          firstSentinelRef.current?.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      // Restore focus to the originating element. Guard the ref in case the
-      // node was removed from the DOM between open and close.
-      const trigger = triggerRef.current as HTMLElement | null;
-      if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) {
-        trigger.focus();
-      }
-    };
-  }, [subagent, onBack]);
-
-  const reasoningBlocks = useMemo(
-    () =>
-      subagent?.reasoning?.instructions ? parseReasoning(subagent.reasoning.instructions) : [],
-    [subagent?.reasoning?.instructions]
-  );
-  // Build the three derived maps from `actions` (and `reasoning.actions`) in a
-  // single useMemo, then distribute via context so descendant cards no longer
-  // recompute identical maps. Centralizing here also keeps `actionNames`
-  // available for collectActionRefs without a separate useMemo.
-  const reasoningActionsList = subagent?.reasoning?.actions;
-  const actionMaps = useMemo<SubagentActionsMaps>(
-    () => ({
-      actionNames: new Set(actions.map((a) => a.name)),
-      labelByName: buildLabelMap(actions),
-      actionTargets: buildActionTargets(actions, reasoningActionsList),
-    }),
-    [actions, reasoningActionsList]
-  );
-  const flowRefs = useMemo(
-    () => collectActionRefs(reasoningBlocks, actionMaps.actionNames),
-    [reasoningBlocks, actionMaps]
-  );
-
-  if (!subagent) return null;
-
-  // Selecting an action only opens / re-targets the side panel. Re-clicking
-  // the same action (in the ACTIONS list or in a reasoning pill elsewhere)
-  // is a no-op and keeps the panel open — users close it explicitly via the
-  // × button or Escape, not by accidentally re-clicking the source pill.
-  const selectAction = (name: string) => {
-    setSelectedAction(name);
-  };
-  const clearAction = () => setSelectedAction(null);
-
-  // Selection can come from either the top-level ACTIONS card or the
-  // REASONING card's pill list — the latter resolves against
-  // `reasoning.actions` (inline shorthand actions like `@utils.escalate`).
-  const reasoningActions = subagent.reasoning?.actions ?? [];
-  const selectedActionDetail = selectedAction
-    ? actions.find((a) => a.name === selectedAction) ??
-      reasoningActions.find((a) => a.name === selectedAction) ??
-      null
-    : null;
+/**
+ * Custom React Flow node that renders the L2 card column plus, when a
+ * step is selected, the L3 action-detail card immediately to its right.
+ *
+ * Interactive elements (buttons, pills, expandables) keep native pointer +
+ * keyboard behavior because the node is `selectable:false` and
+ * `focusable:false` (set at the ReactFlow level) so RF never intercepts
+ * events. The wrapper class combines `nopan nodrag nowheel` so pane pan,
+ * node drag, and RF wheel-zoom don't swallow child clicks.
+ */
+function DetailCardsNode({ data }: { data: DetailCardsData }) {
+  const {
+    subagent,
+    actions,
+    variableTypes,
+    reasoningBlocks,
+    flowRefs,
+    selectedAction,
+    selectedActionDetail,
+    selectAction,
+    clearAction,
+  } = data;
 
   return (
-    <SubagentActionsContext.Provider value={actionMaps}>
-    <div
-      ref={overlayRef}
-      className={`agent-detail-overlay${selectedActionDetail ? ' agent-detail-overlay--with-side' : ''}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Subagent details: ${subagent.label}`}
-    >
-      {/* First sentinel for focus trap — invisible but focusable */}
-      <span
-        ref={firstSentinelRef}
-        tabIndex={0}
-        style={{
-          position: 'absolute',
-          width: '1px',
-          height: '1px',
-          opacity: 0,
-          clip: 'rect(0 0 0 0)',
-          overflow: 'hidden',
-        }}
-        aria-hidden="true"
-      />
-      <header className="agent-detail-overlay__header">
-        <button
-          ref={backButtonRef}
-          type="button"
-          className="agent-detail-overlay__back"
-          aria-label="Back to graph"
-          onClick={onBack}
-        >
-          <span aria-hidden>←</span> Go Back
-        </button>
-        <span className="agent-detail-overlay__breadcrumb" aria-hidden>›</span>
-        <h1 className="agent-detail-overlay__title">{subagent.label}</h1>
-      </header>
-      <div className="agent-detail-overlay__scroll">
+    <div className="agent-detail-overlay__stage">
+      <div className="agent-detail-overlay__cards">
         <SubagentHeaderCard
           data={subagent}
           flowRefs={flowRefs}
@@ -278,12 +130,325 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
         )}
       </div>
       {selectedActionDetail && (
-        <ActionDetailCard
-          action={selectedActionDetail}
-          onClose={() => setSelectedAction(null)}
-        />
+        <div className="agent-detail-overlay__side">
+          <ActionDetailCard action={selectedActionDetail} onClose={clearAction} />
+        </div>
       )}
-      {/* Last sentinel for focus trap — invisible but focusable */}
+    </div>
+  );
+}
+
+const nodeTypes: NodeTypes = { detailCards: DetailCardsNode };
+
+/**
+ * Re-fit the card node when the open subagent changes or when the L3 side
+ * panel toggles. Runs inside the ReactFlowProvider so `useReactFlow` is
+ * available; scoped to a tiny component so state changes here don't
+ * rerender the whole overlay.
+ */
+function FitOnChange({
+  fitKey,
+  disabled,
+}: {
+  fitKey: string;
+  disabled: boolean;
+}) {
+  const { fitView } = useReactFlow();
+  // Skip the first run: ReactFlow's own `fitView` prop already fits on mount,
+  // and racing a second fitView call before the node's ResizeObserver has
+  // measured its DOM can leave the viewport off-center.
+  const firstRun = React.useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return undefined;
+    }
+    const id = requestAnimationFrame(() => {
+      fitView({ padding: 0.15, duration: disabled ? 0 : 250, maxZoom: 1 });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [fitKey, disabled, fitView]);
+  return null;
+}
+
+/**
+ * Full-canvas overlay for a single subagent.
+ *
+ * Layout:
+ *   1. Header card — label, description, back button, optional flow strip
+ *      of action references found in the reasoning.
+ *   2. ACTIONS card — every action visible upfront. Clicking expands
+ *      TARGET / INPUTS / OUTPUTS inline; multi-open with search and
+ *      expand-all / collapse-all.
+ *   3. REASONING card — the instructions body is parsed into structural
+ *      blocks. Each top-level `If` becomes its own collapsible card so
+ *      the user can drill into one branch at a time. Non-If blocks
+ *      (headers, bullets, declarations, prose) render inline above the
+ *      collapsible If cards.
+ *
+ * Both the L2 card column and the L3 action detail card live inside a
+ * single React Flow custom node so pan/zoom applies to them together.
+ */
+export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelProps) {
+  const actions = subagent?.actions ?? [];
+  // Rehydrate variableTypes from JSON-deserialized payload to null-prototype
+  // record. The parser creates `Object.create(null)`, but after JSON
+  // round-trip across the message bus the object has a normal prototype, so
+  // a poisoned key like `constructor` resolves to the inherited function
+  // instead of `undefined`.
+  const variableTypes = useMemo(
+    () => nullProtoRecord(subagent?.variableTypes),
+    [subagent?.variableTypes]
+  );
+  const [selectedAction, setSelectedAction] = useState<string | null>(null);
+  const backButtonRef = React.useRef<HTMLButtonElement>(null);
+  const overlayRef = React.useRef<HTMLDivElement>(null);
+  const firstSentinelRef = React.useRef<HTMLSpanElement>(null);
+  const lastSentinelRef = React.useRef<HTMLSpanElement>(null);
+  // Element that held focus when the overlay opened — restored on close so
+  // keyboard users land back on the originating subagent node in the graph.
+  const triggerRef = React.useRef<Element | null>(null);
+  // Mirror of `selectedAction` for the Escape handler. The keydown listener
+  // is intentionally bound once per `subagent`, so reading the latest value
+  // through a ref avoids rebinding on every selection change.
+  const selectedActionRef = React.useRef<string | null>(null);
+  selectedActionRef.current = selectedAction;
+
+  // Respect prefers-reduced-motion for the fitView animation.
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+  useEffect(() => {
+    const mql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    if (!mql) return undefined;
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  // Reset selection whenever the open subagent changes (or the panel closes).
+  useEffect(() => {
+    setSelectedAction(null);
+  }, [subagent]);
+
+  // Restore focus to the back button when the action detail card closes.
+  const prevSelectedActionRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const wasSelected = prevSelectedActionRef.current !== null;
+    if (wasSelected && selectedAction === null) {
+      backButtonRef.current?.focus();
+    }
+    prevSelectedActionRef.current = selectedAction;
+  }, [selectedAction]);
+
+  // Auto-focus the back button on open, close the overlay on Escape, trap Tab
+  // inside the overlay using sentinel elements, and restore focus to the
+  // originating node on close.
+  useEffect(() => {
+    if (!subagent) return undefined;
+    triggerRef.current = document.activeElement;
+    const focusBackButton = () => {
+      const btn = backButtonRef.current;
+      btn?.focus();
+      const focused = document.activeElement === btn || overlayRef.current?.contains(document.activeElement);
+      if (!focused) {
+        requestAnimationFrame(() => {
+          const btn2 = backButtonRef.current;
+          btn2?.focus();
+          const focused2 = document.activeElement === btn2 || overlayRef.current?.contains(document.activeElement);
+          if (!focused2) {
+            firstSentinelRef.current?.focus();
+          }
+        });
+      }
+    };
+    focusBackButton();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (selectedActionRef.current !== null) {
+          setSelectedAction(null);
+        } else {
+          onBack();
+        }
+        return;
+      }
+      if (e.key === 'Tab') {
+        const active = document.activeElement;
+        const insideOverlay = overlayRef.current?.contains(active);
+        if (!insideOverlay) {
+          e.preventDefault();
+          (e.shiftKey ? lastSentinelRef.current : backButtonRef.current)?.focus();
+          return;
+        }
+        if (e.shiftKey && active === firstSentinelRef.current) {
+          e.preventDefault();
+          lastSentinelRef.current?.focus();
+        } else if (!e.shiftKey && active === lastSentinelRef.current) {
+          e.preventDefault();
+          firstSentinelRef.current?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const trigger = triggerRef.current as HTMLElement | null;
+      if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) {
+        trigger.focus();
+      }
+    };
+  }, [subagent, onBack]);
+
+  const reasoningBlocks = useMemo(
+    () =>
+      subagent?.reasoning?.instructions ? parseReasoning(subagent.reasoning.instructions) : [],
+    [subagent?.reasoning?.instructions]
+  );
+  const reasoningActionsList = subagent?.reasoning?.actions;
+  const actionMaps = useMemo<SubagentActionsMaps>(
+    () => ({
+      actionNames: new Set(actions.map((a) => a.name)),
+      labelByName: buildLabelMap(actions),
+      actionTargets: buildActionTargets(actions, reasoningActionsList),
+    }),
+    [actions, reasoningActionsList]
+  );
+  const flowRefs = useMemo(
+    () => collectActionRefs(reasoningBlocks, actionMaps.actionNames),
+    [reasoningBlocks, actionMaps]
+  );
+
+  const selectAction = React.useCallback((name: string) => {
+    setSelectedAction(name);
+  }, []);
+  const clearAction = React.useCallback(() => setSelectedAction(null), []);
+
+  // Selection can come from either the top-level ACTIONS card or the
+  // REASONING card's pill list — the latter resolves against
+  // `reasoning.actions` (inline shorthand actions like `@utils.escalate`).
+  const reasoningActions = subagent?.reasoning?.actions ?? [];
+  const selectedActionDetail = selectedAction
+    ? actions.find((a) => a.name === selectedAction) ??
+      reasoningActions.find((a) => a.name === selectedAction) ??
+      null
+    : null;
+
+  const cardNodes: RFNode<DetailCardsData>[] = useMemo(() => {
+    if (!subagent) return [];
+    return [
+      {
+        id: 'detail-cards',
+        type: 'detailCards',
+        position: { x: 0, y: 0 },
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        data: {
+          subagent,
+          actions,
+          variableTypes,
+          reasoningBlocks,
+          flowRefs,
+          selectedAction,
+          selectedActionDetail,
+          selectAction,
+          clearAction,
+        },
+        // RF opt-out classes: `nopan` disables the d3-zoom pane pan (which
+        // otherwise cancels button clicks), `nodrag` blocks node drag (belt
+        // and suspenders since nodesDraggable=false), `nowheel` lets internal
+        // scrollers handle wheel while RF still zooms via +/- and pinch.
+        className: 'agent-detail-overlay__card-node nopan nodrag nowheel',
+      },
+    ];
+  }, [
+    subagent,
+    actions,
+    variableTypes,
+    reasoningBlocks,
+    flowRefs,
+    selectedAction,
+    selectedActionDetail,
+    selectAction,
+    clearAction,
+  ]);
+
+  if (!subagent) return null;
+
+  // Stable key for FitOnChange. Include selection so re-fit runs when the
+  // L3 side panel opens or closes (node width changes ~380px).
+  const fitKey = `${subagent.name}::${subagent.label}::${selectedActionDetail ? selectedActionDetail.name : '-'}`;
+
+  return (
+    <SubagentActionsContext.Provider value={actionMaps}>
+    <div
+      ref={overlayRef}
+      className={`agent-detail-overlay${selectedActionDetail ? ' agent-detail-overlay--with-side' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Subagent details: ${subagent.label}`}
+    >
+      <span
+        ref={firstSentinelRef}
+        tabIndex={0}
+        style={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          opacity: 0,
+          clip: 'rect(0 0 0 0)',
+          overflow: 'hidden',
+        }}
+        aria-hidden="true"
+      />
+      <header className="agent-detail-overlay__header">
+        <button
+          ref={backButtonRef}
+          type="button"
+          className="agent-detail-overlay__back"
+          aria-label="Back to graph"
+          onClick={onBack}
+        >
+          <span aria-hidden>←</span> Go Back
+        </button>
+        <span className="agent-detail-overlay__breadcrumb" aria-hidden>›</span>
+        <h1 className="agent-detail-overlay__title">{subagent.label}</h1>
+      </header>
+      <div className="agent-detail-overlay__canvas">
+        <ReactFlowProvider>
+          <ReactFlow
+            nodes={cardNodes}
+            edges={[]}
+            nodeTypes={nodeTypes}
+            colorMode="system"
+            fitView
+            fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: prefersReducedMotion ? 0 : undefined }}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            nodesFocusable={false}
+            edgesFocusable={false}
+            elementsSelectable={false}
+            panOnDrag
+            panOnScroll
+            zoomOnScroll={false}
+            zoomOnPinch
+            zoomOnDoubleClick={false}
+            minZoom={0.4}
+            maxZoom={2}
+            proOptions={{ hideAttribution: true }}
+            aria-label="Subagent detail canvas — drag or wheel to pan, pinch or +/- to zoom"
+          >
+            <ZoomBar legend={<LegendPanel items={L2_LEGEND} />} />
+            <FitOnChange fitKey={fitKey} disabled={prefersReducedMotion} />
+          </ReactFlow>
+        </ReactFlowProvider>
+      </div>
       <span
         ref={lastSentinelRef}
         tabIndex={0}
@@ -301,4 +466,3 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
     </SubagentActionsContext.Provider>
   );
 }
-

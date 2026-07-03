@@ -10,7 +10,7 @@ import type { ActionDetail, SubagentNodeData } from '../../extract/ast-to-graph.
 import { hasStructure, parseInline, type ReasoningBlock } from '../../extract/reasoningParser.js';
 import { parseNamespacedRef } from '../../extract/parseNamespacedRef.js';
 import { humanize, variableTypeDecoration, actionTargetDecoration } from './chips/RefChip';
-import { iconForActionKind, iconForVariableKind } from './icons';
+import { iconForActionKind, iconForVariableKind, ChevronIcon } from './icons';
 import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
@@ -55,7 +55,7 @@ export function ReasoningCard({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="agent-detail-card__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
           REASONING

@@ -11,6 +11,7 @@ import type { InlineCtx } from '../types';
 import { Operand, RhsOperand } from './Operand';
 import { InlineNodes } from './InlineNodes';
 import { useOpenCard } from './openCardsContext';
+import { ChevronIcon } from '../icons';
 
 /**
  * True when the clause's left token is either an explicit `@variables.X` /
@@ -148,7 +149,7 @@ export const IfCard = React.memo(function IfCard({
         onClick={toggle}
       >
         <span className="agent-detail-ifcard__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         <ClauseStrip clauses={block.clauses} ctx={ctx} />
       </button>
@@ -203,7 +204,7 @@ export const NestedIf = React.memo(function NestedIf({
         onClick={toggle}
       >
         <span className="agent-detail-ifcard__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         <ClauseStrip clauses={block.clauses} ctx={ctx} />
       </button>

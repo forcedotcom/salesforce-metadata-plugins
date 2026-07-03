@@ -12,6 +12,7 @@ import type { InlineCtx } from '../types';
 import { RefChip, variableTypeDecoration, humanize } from '../chips/RefChip';
 import { Operand, RhsOperand } from './Operand';
 import { useOpenCard } from './openCardsContext';
+import { ChevronIcon } from '../icons';
 
 /**
  * Collapsible `run @action` card. Shows the action name on the header;
@@ -33,7 +34,7 @@ export const RunCard = React.memo(function RunCard({ block, ctx }: { block: RunB
         onClick={toggle}
       >
         <span className="agent-detail-runcard__chevron" aria-hidden>
-          {open ? '▾' : '▸'}
+          <ChevronIcon />
         </span>
         <span className="agent-detail-kw-badge">Run</span>
         <RefChip

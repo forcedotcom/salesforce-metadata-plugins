@@ -55,10 +55,16 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
   // Generate unique handle ID for relationship fields
   const handleId = field.isRelationship ? `${field.apiName}` : undefined;
 
+  // Semantic hint for vibe-edit zero-code auto-discovery: "Object::Field". Only
+  // stamped when we know the parent object (always, in practice — ObjectCard
+  // passes objectApiName), so the field resolves back to its parent's context.
+  const fieldId = objectApiName ? `${objectApiName}::${field.apiName}` : undefined;
+
   return (
     <div
       ref={rowRef}
       className={rowClass}
+      data-field-id={fieldId}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
     >

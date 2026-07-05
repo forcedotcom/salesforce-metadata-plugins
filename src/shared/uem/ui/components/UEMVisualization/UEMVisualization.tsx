@@ -6,9 +6,11 @@
  **/
 
 import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useVibeEdit } from '@salesforce/metadata-visualizer-selection';
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
 import { convertToTreeNode, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
+import { uemBuildContext } from '../../vibeEdit';
 import './UEMVisualization.css';
 import '../PropertyRenderer/PropertyRenderer.css';
 
@@ -38,15 +40,50 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   const fragment = data.fragment;
   const metadata = data.metadata;
 
+  // Compute the tree roots ONCE here and share the SAME objects with both the
+  // rendered StructureTree and the vibe-edit buildContext. Node ids embed
+  // Math.random() (see convertToTreeNode), so they're only stable within a
+  // single memoized computation — resolving selection ids requires the exact
+  // roots the DOM was rendered from, not a re-derived copy.
+  const rootNode = useMemo(() => convertToTreeNode(fragment, 'root'), [fragment]);
+  const dataProviderNodes = useMemo<TreeNode[]>(
+    () =>
+      (fragment.dataProviders || []).map((dp, index) => ({
+        id: `dp-${index}`,
+        type: 'dataProvider' as const,
+        definition: dp.definition,
+        name: dp.expressionKey,
+        attributes: dp.attributes,
+      })),
+    [fragment.dataProviders]
+  );
+
+  // Vibe-Edit (zero-code): FlexiPage/UEM tree rows already render data-node-id,
+  // which the generic hook auto-discovers as the single `node` type — no
+  // descriptors, no mapper. uemBuildContext resolves a selected id back to its
+  // TreeNode (against the shared roots above) and attributes it to the file.
+  const roots = useMemo(() => [...dataProviderNodes, rootNode], [dataProviderNodes, rootNode]);
+  const customBuildContext = useMemo(
+    () => uemBuildContext(roots, context.fileName),
+    [roots, context.fileName]
+  );
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    data,
+    spec: { customBuildContext },
+  });
+
   return (
     <div className="uem-visualizer">
+      {overlay}
       <OverviewPanel
         fragment={fragment}
         metadata={metadata}
+        toggleButton={toggleButton}
       />
       <div className="visualizer-main">
         <StructureTree
-          fragment={fragment}
+          rootNode={rootNode}
+          dataProviderNodes={dataProviderNodes}
           selectedNode={selectedNode}
           onSelectNode={handleSelectNode}
         />
@@ -54,6 +91,7 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
           selectedNode={selectedNode}
         />
       </div>
+      {panel}
     </div>
   );
 }
@@ -61,9 +99,10 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
 interface OverviewPanelProps {
   fragment: UEMFragment;
   metadata: TransformMetadata;
+  toggleButton?: React.ReactNode;
 }
 
-function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
+function OverviewPanel({ fragment, metadata, toggleButton }: OverviewPanelProps) {
   const rootAttributes = fragment.attributes || {};
   const allFields = Object.entries(rootAttributes);
 
@@ -88,6 +127,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
             <span className="badge-label">Components:</span>
             <span className="badge-value">{metadata.blockCount}</span>
           </div>
+          {toggleButton}
         </div>
       </div>
     );
@@ -105,7 +145,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
         </div>
       </div>
 
-      {secondaryFields.length > 0 && (
+      {(secondaryFields.length > 0 || toggleButton) && (
         <div className="overview-header-right">
           {secondaryFields.map(([key, value]) => (
             <div key={key} className="overview-badge">
@@ -113,6 +153,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
               <span className="badge-value mv-truncate">{formatFieldValue(value)}</span>
             </div>
           ))}
+          {toggleButton}
         </div>
       )}
     </div>
@@ -121,27 +162,15 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
 
 
 interface StructureTreeProps {
-  fragment: UEMFragment;
+  rootNode: TreeNode;
+  dataProviderNodes: TreeNode[];
   selectedNode: TreeNode | null;
   onSelectNode: (node: TreeNode | null) => void;
 }
 
-function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreeProps) {
+function StructureTree({ rootNode, dataProviderNodes, selectedNode, onSelectNode }: StructureTreeProps) {
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [collapseKey, setCollapseKey] = useState(0);
-
-  const rootNode = useMemo(() => convertToTreeNode(fragment, 'root'), [fragment]);
-
-  const dataProviderNodes = useMemo(() =>
-    (fragment.dataProviders || []).map((dp, index) => ({
-      id: `dp-${index}`,
-      type: 'dataProvider' as const,
-      definition: dp.definition,
-      name: dp.expressionKey,
-      attributes: dp.attributes
-    })),
-    [fragment.dataProviders]
-  );
 
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 

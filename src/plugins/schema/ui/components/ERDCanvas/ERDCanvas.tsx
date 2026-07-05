@@ -12,11 +12,13 @@ import {
   type Edge,
   BackgroundVariant,
 } from '@xyflow/react';
+import { useVibeEdit } from '@salesforce/metadata-visualizer-selection';
 import { SchemaERDData, ObjectNode } from '../../../types/SchemaERDData';
 import { ObjectCard } from '../ObjectCard/ObjectCard';
 import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
+import { schemaBuildContext } from '../../vibeEdit';
 import { getLayoutedElements } from '../../layout';
 import {
   computeFingerprint,
@@ -286,8 +288,32 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
 
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
+  // Vibe-Edit (zero-code): the generic hook owns the marquee overlay, prompt
+  // panel, toggle button, chips, and the SUBMIT_EDIT handoff. Schema supplies NO
+  // descriptors and NO mapper — its ObjectCard/FieldRow render data-object-id /
+  // data-field-id, which the hook auto-discovers. The only Schema-specific bit is
+  // customBuildContext, resolving those ids back to rich object/field context
+  // (incl. the computed .object-meta.xml file name the DOM can't provide).
+  const customBuildContext = useMemo(() => schemaBuildContext(data), [data]);
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    data,
+    spec: { customBuildContext },
+  });
+
   return (
-    <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
+    // position:relative anchors the vibe-edit marquee overlay (position:absolute;
+    // inset:0) to THIS canvas wrapper. The overlay also hit-tests against its
+    // parentElement, so the wrapper must be the positioned ancestor or the
+    // marquee geometry misaligns with the ERD.
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        visibility: layoutReady ? 'visible' : 'hidden',
+      }}
+    >
+      {overlay}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -335,8 +361,12 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
+        <Panel position="top-left" style={{ margin: 'var(--mv-spacing-md)' }}>
+          {toggleButton}
+        </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>
+      {panel}
     </div>
   );
 }

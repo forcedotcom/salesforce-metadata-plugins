@@ -24,7 +24,12 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const customNonRelFields = data.fields.filter((f) => !f.isRelationship);
 
   return (
-    <div className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}>
+    <div
+      className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}
+      // Semantic hint for vibe-edit zero-code auto-discovery (keyed by
+      // useVibeEdit → smartDiscovery). The value is the object's apiName.
+      data-object-id={data.apiName}
+    >
       {data.isActive && (
         <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>
       )}

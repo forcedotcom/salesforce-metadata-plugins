@@ -2,6 +2,16 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.3.0
+
+## Added
+
+- We added human-friendly **display names** for the plugins in the visualizer UI — the Schema plugin now appears as **"Data Model"** and the FlexiPage plugin as **"Flexipages (Beta)"**.
+
+## Changed
+
+- We set the **FlexiPage Visualizer** to be disabled by default while it is in Beta, so it no longer loads unless explicitly enabled.
+
 # 1.2.0
 
 ## Added

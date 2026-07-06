@@ -31,9 +31,11 @@ export class FlexipageVisualizer extends UemBasedVisualizer {
     const metadata: MetadataPluginInfo = {
       id: 'flexipage',
       name: 'Salesforce FlexiPage Visualizer',
+      displayName: 'Flexipages (Beta)',
       description: 'Visualize Salesforce FlexiPages using UEM transformer',
       author: 'FlexiPage Team',
       filePatterns: ['.flexipage-meta.xml'],
+      defaultEnabled: false,
     };
     super(metadata);
     this.parser = new FlexipageParser(metadata);

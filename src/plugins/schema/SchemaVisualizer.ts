@@ -40,6 +40,7 @@ export class SchemaVisualizer implements IVisualizationPlugin<SchemaERDData> {
   private readonly pluginMetadata: MetadataPluginInfo = {
     id: 'schema',
     name: 'Salesforce Schema (Data Model) Visualizer',
+    displayName: 'Data Model',
     description: 'Interactive ERD visualization of Salesforce objects, fields, and relationships',
     author: 'Schema Team',
     filePatterns: ['.object-meta.xml', '.field-meta.xml'],

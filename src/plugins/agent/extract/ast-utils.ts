@@ -51,6 +51,13 @@ export interface AgentScriptAST {
   /** Optional source-name annotation the host can attach for fallback labels. */
   __sourceName?: string;
   config?: AstBlock;
+  /**
+   * Top-level `system:` block (sibling of `config`). Carries the agent-level
+   * `instructions` template plus `messages.welcome` / `messages.error`.
+   */
+  system?: AstBlock;
+  /** Top-level `variables:` block — each entry's value is the typed declaration. */
+  variables?: AstNamedMap;
   start_agent?: AstNamedMap;
   subagent?: AstNamedMap;
   /** Deprecated v65 keyword for `subagent`. */

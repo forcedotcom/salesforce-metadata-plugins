@@ -21,10 +21,11 @@ describe('graphNodeTypes registry', () => {
     expect(graphNodeTypes.junction).toBe(JunctionNode);
   });
 
-  it('re-exports every node component as functions', () => {
-    expect(typeof MetaInfoNode).toBe('function');
-    expect(typeof StartAgentNode).toBe('function');
-    expect(typeof SubagentNode).toBe('function');
+  it('re-exports every node component as valid React components', () => {
+    // React.memo wraps components in an object, so check for function OR object (memo wrapper)
+    expect(typeof MetaInfoNode === 'function' || typeof MetaInfoNode === 'object').toBe(true);
+    expect(typeof StartAgentNode === 'function' || typeof StartAgentNode === 'object').toBe(true);
+    expect(typeof SubagentNode === 'function' || typeof SubagentNode === 'object').toBe(true);
     expect(typeof JunctionNode).toBe('function');
   });
 });

@@ -5,21 +5,52 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Background,
+  BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
+  type Node as RFNode,
 } from '@xyflow/react';
 // @ts-ignore — CSS side-effect import; no type declarations needed.
 import '@xyflow/react/dist/style.css';
 
 import { LegendPanel, ZoomBar, type LegendItem } from '@salesforce/metadata-core-sdk/components';
 
-import type { GraphEdge, GraphNode } from './ast/ast-to-graph';
+import type { GraphEdge, GraphNode, SubagentNodeData } from '../../extract/ast-to-graph.js';
 import { applyOverviewLayout } from './ast/graph-layout';
 import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
+import { SubagentActivationContext } from './subagentActivationContext';
+
+/**
+ * Live `prefers-reduced-motion` hook — listens for OS-level accessibility
+ * preference changes and re-renders when the user toggles the setting.
+ */
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+
+    if (!mql) return undefined;
+
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  return reduced;
+}
 
 const LEGEND_ITEMS: LegendItem[] = [
   {
@@ -35,7 +66,7 @@ const LEGEND_ITEMS: LegendItem[] = [
   {
     key: 'subagent',
     icon: <span className="agent-legend__swatch agent-legend__swatch--subagent" />,
-    label: 'Subagent',
+    label: 'Subagent/Topic',
   },
 ];
 
@@ -43,6 +74,8 @@ export interface GraphProps {
   /** Pre-built graph payload (host parses + extracts; webview just lays out). */
   graph: { nodes: GraphNode[]; edges: GraphEdge[] } | null;
   emptyMessage?: string;
+  /** Invoked when the user clicks a subagent node. */
+  onSubagentClick?: (data: SubagentNodeData) => void;
 }
 
 const EDGE_STROKE = 'var(--mv-edge-neutral, var(--vscode-editorIndentGuide-activeBackground, #94a3b8))';
@@ -51,13 +84,43 @@ const defaultEdgeOptions = {
   style: { stroke: EDGE_STROKE, strokeWidth: 1.5 },
 };
 
-function GraphInner({ graph, emptyMessage }: GraphProps) {
+function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
+  const prefersReducedMotion = usePrefersReducedMotion();
+
   const laid = useMemo(() => {
     if (!graph || graph.nodes.length === 0) {
       return { nodes: [] as GraphNode[], edges: [] as GraphEdge[] };
     }
     return applyOverviewLayout(graph.nodes, graph.edges);
   }, [graph]);
+
+  const fitViewOptions = useMemo(
+    () => ({
+      padding: 0.1,
+      duration: prefersReducedMotion ? 0 : undefined,
+    }),
+    [prefersReducedMotion]
+  );
+
+  const handleNodeClick = useCallback(
+    (_e: React.MouseEvent, node: RFNode) => {
+      if (!onSubagentClick) return;
+      const data = node.data as { nodeType?: string };
+      if (data?.nodeType === 'subagent') {
+        onSubagentClick(node.data as SubagentNodeData);
+      }
+    },
+    [onSubagentClick]
+  );
+
+  // Keyboard activation path — `SubagentNode` reaches into this via context.
+  // Sharing the same callback keeps click and keyboard behavior identical.
+  const activate = useCallback(
+    (data: SubagentNodeData) => {
+      onSubagentClick?.(data);
+    },
+    [onSubagentClick]
+  );
 
   if (laid.nodes.length === 0) {
     return (
@@ -68,30 +131,35 @@ function GraphInner({ graph, emptyMessage }: GraphProps) {
   }
 
   return (
-    <ReactFlow
-      nodes={laid.nodes}
-      edges={laid.edges}
-      nodeTypes={graphNodeTypes}
-      edgeTypes={graphEdgeTypes}
-      defaultEdgeOptions={defaultEdgeOptions}
-      colorMode="system"
-      fitView
-      fitViewOptions={{ padding: 0.1 }}
-      nodesDraggable
-      nodesConnectable={false}
-      elementsSelectable
-      proOptions={{ hideAttribution: true }}
-      minZoom={0.2}
-      maxZoom={2}
-    >
-      <Background
-        gap={32}
-        size={0.8}
-        color="var(--mv-canvas-grid)"
-        bgColor="var(--mv-canvas-bg)"
-      />
-      <ZoomBar legend={<LegendPanel items={LEGEND_ITEMS} />} />
-    </ReactFlow>
+    <SubagentActivationContext.Provider value={activate}>
+      <ReactFlow
+        nodes={laid.nodes}
+        edges={laid.edges}
+        nodeTypes={graphNodeTypes}
+        edgeTypes={graphEdgeTypes}
+        defaultEdgeOptions={defaultEdgeOptions}
+        colorMode="system"
+        fitView
+        fitViewOptions={fitViewOptions}
+        nodesDraggable
+        nodesConnectable={false}
+        elementsSelectable
+        onNodeClick={handleNodeClick}
+        proOptions={{ hideAttribution: true }}
+        minZoom={0.2}
+        maxZoom={2}
+        aria-label="Agent script overview graph"
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1.5}
+          color="var(--mv-canvas-grid)"
+          bgColor="var(--mv-canvas-bg)"
+        />
+        <ZoomBar legend={<LegendPanel items={LEGEND_ITEMS} />} />
+      </ReactFlow>
+    </SubagentActivationContext.Provider>
   );
 }
 

@@ -44,6 +44,14 @@ import { astToOverviewGraph } from './extract/ast-to-graph.js';
 const LSP_SEVERITY_ERROR = 1;
 
 /**
+ * Extract basename from a file path without importing Node's `path` module.
+ * Handles both `/` and `\` separators.
+ */
+function basename(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath;
+}
+
+/**
  * Format diagnostics into a single-line summary for the thrown error message.
  * Each entry shows `Line L:C — message [code]` with 1-based positions (LSP
  * positions are zero-based; humans read 1-based). The first few errors are
@@ -102,19 +110,20 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
         throw ErrorBuilder.create()
           .category(ErrorCategory.Dependency)
           .message(`Failed to read agent file: ${readResult.error?.message ?? 'unknown error'}`)
-          .context({ filePath })
+          .context({ fileName: basename(filePath) })
           .build();
       }
 
       const source = readResult.data;
-      // `parse()` never throws — it returns a Document with diagnostics. A
-      // non-string source still reaches the official parser, which surfaces
-      // the failure via diagnostics rather than an exception.
+      // Defensive guard: `IFileSystem.readFile` is typed to return string
+      // data, but if a host violates that contract we'd rather throw a
+      // clear Parsing error than feed a non-string into `parse()` (whose
+      // diagnostics wouldn't be meaningful for a raw type mismatch).
       if (typeof source !== 'string') {
         throw ErrorBuilder.create()
           .category(ErrorCategory.Parsing)
           .message('Agent file content is not a string')
-          .context({ filePath })
+          .context({ fileName: basename(filePath) })
           .build();
       }
       const doc = parse(source);
@@ -128,11 +137,11 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
         throw ErrorBuilder.create()
           .category(ErrorCategory.Parsing)
           .message(`Agent script has parse errors: ${summary}`)
-          .context({ filePath, diagnostics: doc.diagnostics })
+          .context({ fileName: basename(filePath), errorSummary: summary })
           .build();
       }
 
-      const graph = astToOverviewGraph(doc.ast);
+      const graph = astToOverviewGraph(doc.ast, source);
 
       log.info(
         `Parsed agent file ${filePath} (nodes=${graph.nodes.length}, edges=${graph.edges.length})`
@@ -147,7 +156,9 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
       if (isPluginError(error)) {
         throw error;
       }
-      throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, { filePath }).build();
+      throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, {
+        fileName: basename(filePath),
+      }).build();
     }
   }
 

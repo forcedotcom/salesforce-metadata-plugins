@@ -5,13 +5,49 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import type { StartAgentGraphNode } from '../../ast/ast-to-graph';
+import type { StartAgentGraphNode } from '../../../../extract/ast-to-graph.js';
 
-export function StartAgentNode({ data }: NodeProps<StartAgentGraphNode>) {
+/**
+ * Start-agent overview node. The description popover is hover/focus-revealed
+ * (CSS) plus Escape-dismissible to satisfy WCAG 1.4.13 Content on Hover or
+ * Focus. See [SubagentNode.tsx](../SubagentNode.tsx) for the same pattern.
+ */
+export const StartAgentNode = React.memo(function StartAgentNode({ data }: NodeProps<StartAgentGraphNode>) {
+  const [popoverHidden, setPopoverHidden] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const ariaLabel = data.description
+    ? `${data.label} — start agent. ${data.description}`
+    : `${data.label} — start agent.`;
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && data.description) {
+      e.stopPropagation();
+      setPopoverHidden(true);
+    }
+  };
+  // Clear on re-entry, not on leave: clearing on leave would reset the flag
+  // when the pointer moves into the L2 detail overlay, and focus restoration
+  // on overlay close would then re-show the popover via :focus-visible. See
+  // [SubagentNode.tsx](../SubagentNode.tsx) for the same pattern.
+  const onPointerEnter = () => {
+    if (popoverHidden) setPopoverHidden(false);
+  };
+  const onClick = () => {
+    if (data.description) setPopoverHidden(true);
+  };
   return (
-    <div className="agent-node-start">
+    <div
+      ref={rootRef}
+      className="agent-node-start"
+      role="group"
+      aria-label={ariaLabel}
+      tabIndex={data.description ? 0 : undefined}
+      data-hide-popover={popoverHidden ? 'true' : undefined}
+      onKeyDown={onKeyDown}
+      onClick={onClick}
+      onPointerEnter={onPointerEnter}
+    >
       <Handle type="target" position={Position.Top} id="top" />
 
       <span className="agent-node-start__icon" aria-hidden>
@@ -21,11 +57,17 @@ export function StartAgentNode({ data }: NodeProps<StartAgentGraphNode>) {
         <div className="agent-node-start__title">{data.label}</div>
         <div className="agent-node-start__subtitle">Start Agent</div>
       </div>
-      
+
       {data.description && (
-              <div className="agent-node-popover">{data.description}</div>
-            )}
+        <div
+          className="agent-node-popover"
+          role="region"
+          aria-label={`${data.label} description`}
+        >
+          {data.description}
+        </div>
+      )}
       <Handle type="source" position={Position.Bottom} id="bottom" />
     </div>
   );
-}
+});

@@ -93,6 +93,19 @@ describe('parseReasoning - If blocks', () => {
     expect(b).toMatchObject({ left: '@variables.data', op: 'is not', right: 'None' });
   });
 
+  it('does not split on an arrow that appears inside a quoted string', () => {
+    // The `→` lives inside the "a → b" string literal, so the whole line is
+    // one condition with no inline consequent.
+    const src = 'If @variables.status == "a → b"';
+    const ifBlock = parseReasoning(src)[0] as IfBlock;
+    expect(ifBlock.consequent).toBeUndefined();
+    expect(ifBlock.clauses[0]).toMatchObject({
+      left: '@variables.status',
+      op: '==',
+      right: 'a → b',
+    });
+  });
+
   it('captures the inline consequent even when no space surrounds the arrow', () => {
     const ifBlock = parseReasoning('If @variables.x is empty→ask')[0] as IfBlock;
     expect(ifBlock.consequent).toBeDefined();

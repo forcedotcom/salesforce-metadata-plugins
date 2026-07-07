@@ -576,6 +576,33 @@ describe('astToOverviewGraph', () => {
       );
     });
 
+    it('falls back to a flat Template with parts[] at the root (no statements wrapper)', () => {
+      // In this dialect, `reasoning.instructions` resolves to a flat
+      // `Template` that exposes `parts[]` directly (no `statements[]`
+      // wrapper). Exercise the fallback path with no source available so
+      // the primary CST-range rebuild is skipped.
+      const ast = {
+        subagent: namedMap([
+          [
+            'S',
+            {
+              reasoning: {
+                instructions: {
+                  parts: [{ value: 'first line\n' }, { value: 'second line' }],
+                },
+              },
+            },
+          ],
+        ]),
+      } as unknown as AgentScriptAST;
+
+      const node = findNode(astToOverviewGraph(ast).nodes, 'subagent-S');
+      if (node.data.nodeType !== 'subagent') {
+        throw new Error('unreachable');
+      }
+      expect(node.data.reasoning?.instructions).toBe('first line\nsecond line');
+    });
+
     it('preserves a plain string instructions leaf (inline form, no template)', () => {
       const ast = {
         subagent: namedMap([

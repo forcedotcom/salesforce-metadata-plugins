@@ -531,6 +531,16 @@ function containsInnerIf(s: string): boolean {
   return /\bif\b/i.test(stripped);
 }
 
+/**
+ * Replace every double-quoted string in `s` with spaces of the same length,
+ * so callers can scan for delimiters (`→`, `->`, `and`, `or`, ...) without
+ * mis-firing on characters inside string literals — while keeping the
+ * resulting indices aligned with the original text for slicing.
+ */
+function maskQuotedStrings(s: string): string {
+  return s.replace(/"(?:[^"\\]|\\.)*"/g, (m) => ' '.repeat(m.length));
+}
+
 interface RunMatch {
   action: string;
 }
@@ -644,7 +654,11 @@ function matchIfLine(line: string): IfMatch | null {
   // surrounded by whitespace — otherwise code-like content such as
   // `response->status` would be mis-parsed as condition=`response` /
   // consequent=`status`.
-  const arrowMatch = body.match(/\s*→\s*|\s+->\s+/);
+  //
+  // Mask quoted strings first (same length so offsets stay aligned) so an
+  // arrow inside a string literal like `"a → b"` doesn't split the line.
+  const masked = maskQuotedStrings(body);
+  const arrowMatch = masked.match(/\s*→\s*|\s+->\s+/);
   if (arrowMatch && arrowMatch.index !== undefined && arrowMatch.index > 0) {
     const idx = arrowMatch.index;
     const conditionText = body.slice(0, idx).trim();

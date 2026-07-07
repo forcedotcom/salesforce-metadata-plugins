@@ -462,19 +462,29 @@ function readInstructions(field: unknown, sourceLines?: readonly string[]): stri
   // template fragments. Indentation is lost — the renderer's structural
   // parser still recognizes top-level `If` / headers / lists, but nested
   // bodies collapse to siblings.
-  const statements = (field as { statements?: unknown[] }).statements;
-  if (!Array.isArray(statements)) {
+  //
+  // The parser can emit two shapes here: a `ProcedureValue` wrapping
+  // `statements[].parts[]` (older/nested contexts), or a flat `Template`
+  // that exposes `parts[]` directly (the shape used for
+  // `reasoning.instructions` in this dialect). Handle both.
+  const f = field as { parts?: unknown[]; statements?: unknown[] };
+  const partsArrays: unknown[][] = [];
+  if (Array.isArray(f.parts)) {
+    partsArrays.push(f.parts);
+  } else if (Array.isArray(f.statements)) {
+    for (const stmt of f.statements) {
+      if (stmt && typeof stmt === 'object') {
+        const parts = (stmt as { parts?: unknown[] }).parts;
+        if (Array.isArray(parts)) {
+          partsArrays.push(parts);
+        }
+      }
+    }
+  } else {
     return undefined;
   }
   const fragments: string[] = [];
-  for (const stmt of statements) {
-    if (!stmt || typeof stmt !== 'object') {
-      continue;
-    }
-    const parts = (stmt as { parts?: unknown[] }).parts;
-    if (!Array.isArray(parts)) {
-      continue;
-    }
+  for (const parts of partsArrays) {
     for (const part of parts) {
       const value = (part as { value?: unknown }).value;
       if (typeof value === 'string') {

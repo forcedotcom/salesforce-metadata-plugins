@@ -385,7 +385,7 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
 
   // Stable key for FitOnChange. Include selection so re-fit runs when the
   // L3 side panel opens or closes (node width changes ~380px).
-  const fitKey = `${subagent.name}::${subagent.label}::${selectedActionDetail ? selectedActionDetail.name : '-'}`;
+  const fitKey = `${subagent.label}::${selectedActionDetail ? selectedActionDetail.name : '-'}`;
 
   return (
     <SubagentActionsContext.Provider value={actionMaps}>

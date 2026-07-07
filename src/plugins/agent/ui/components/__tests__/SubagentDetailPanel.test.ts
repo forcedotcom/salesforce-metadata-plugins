@@ -34,10 +34,10 @@ describe('SubagentDetailPanel integration', () => {
           label: 'Validate Order',
           target: 'apex://OrderValidator',
           inputs: [
-            { name: 'order_id', type: 'String', required: true },
-            { name: 'check_inventory', type: 'Boolean', required: false },
+            { name: 'order_id', type: 'String' },
+            { name: 'check_inventory', type: 'Boolean' },
           ],
-          outputs: [{ name: 'is_valid', type: 'Boolean', required: true }],
+          outputs: [{ name: 'is_valid', type: 'Boolean' }],
         },
         {
           name: 'send_confirmation',

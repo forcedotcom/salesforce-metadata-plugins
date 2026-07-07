@@ -58,8 +58,6 @@ export interface ActionParam {
   type?: string;
   /** Optional label override; falls back to the param name when rendering. */
   label?: string;
-  /** True iff the source explicitly declared this param required. */
-  required?: boolean;
 }
 
 /** Full per-action detail extracted for the subagent detail panel. */
@@ -259,21 +257,9 @@ function readParams(collection: unknown): ActionParam[] {
       name: String(name),
       type: readParamType(entry),
       label: readStringField(entry, 'label'),
-      required: readBooleanField(entry, 'required'),
     });
   }
   return out;
-}
-
-function readBooleanField(block: AstBlock | undefined, key: string): boolean | undefined {
-  if (!block) {
-    return undefined;
-  }
-  const field = block[key] as { value?: unknown } | undefined;
-  if (field && typeof field === 'object' && typeof field.value === 'boolean') {
-    return field.value;
-  }
-  return undefined;
 }
 
 /**
@@ -309,8 +295,8 @@ function readActionDetails(actions: unknown): ActionDetail[] {
 function readShorthandTarget(entry: AstBlock): string | undefined {
   const cst = (entry as { __cst?: { node?: unknown } }).__cst;
   const node = cst?.node as { parent?: unknown } | undefined;
-  const parent = node?.parent as { _children?: unknown } | undefined;
-  const children = parent?._children;
+  const parent = node?.parent as { children?: unknown } | undefined;
+  const children = parent?.children;
   if (!Array.isArray(children)) {
     return undefined;
   }

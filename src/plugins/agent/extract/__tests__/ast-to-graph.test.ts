@@ -266,7 +266,7 @@ describe('astToOverviewGraph', () => {
     /**
      * Build an action entry with a CST shape that mirrors the parser's
      * `mapping_element` surface for shorthand `name: @utils.X` actions:
-     * the action's CST node has a parent whose `_children` contain a
+     * the action's CST node has a parent whose `children` contain a
      * sibling of type `expression_with_to` whose `text` is the shorthand
      * target token.
      */
@@ -276,7 +276,7 @@ describe('astToOverviewGraph', () => {
     ): Record<string, unknown> => {
       const node = {
         parent: {
-          _children: [
+          children: [
             { type: 'key', text: 'name' },
             { type: ':', text: ':' },
             { type: 'expression_with_to', text: shorthand },
@@ -658,7 +658,7 @@ describe('astToOverviewGraph', () => {
   });
 
   describe('action inputs/outputs (param types)', () => {
-    it('reads identifier, subscript, member, legacy and bare-string types — plus label and required', () => {
+    it('reads identifier, subscript, member, legacy and bare-string types — plus label', () => {
       const action = {
         inputs: namedMap([
           ['plain', { type: 'string' }],
@@ -685,7 +685,7 @@ describe('astToOverviewGraph', () => {
           ],
           ['legacy', { type: { value: 'boolean' } }],
           ['untyped', { label: leaf('No Type') }],
-          ['flagged', { type: 'string', required: { value: true }, label: leaf('Req') }],
+          ['flagged', { type: 'string', label: leaf('Req') }],
         ]),
         outputs: namedMap([
           // MemberExpression with no property — falls back to the object's name.
@@ -704,18 +704,18 @@ describe('astToOverviewGraph', () => {
       }
       const a = node.data.actions[0];
       expect(a.inputs).toEqual([
-        { name: 'plain', type: 'string', label: undefined, required: undefined },
-        { name: 'ident', type: 'number', label: undefined, required: undefined },
-        { name: 'listed', type: 'list[string]', label: undefined, required: undefined },
-        { name: 'member', type: 'Schema.Account', label: undefined, required: undefined },
-        { name: 'legacy', type: 'boolean', label: undefined, required: undefined },
-        { name: 'untyped', type: undefined, label: 'No Type', required: undefined },
-        { name: 'flagged', type: 'string', label: 'Req', required: true },
+        { name: 'plain', type: 'string', label: undefined },
+        { name: 'ident', type: 'number', label: undefined },
+        { name: 'listed', type: 'list[string]', label: undefined },
+        { name: 'member', type: 'Schema.Account', label: undefined },
+        { name: 'legacy', type: 'boolean', label: undefined },
+        { name: 'untyped', type: undefined, label: 'No Type' },
+        { name: 'flagged', type: 'string', label: 'Req' },
       ]);
       expect(a.outputs).toEqual([
-        { name: 'solo', type: 'X', label: undefined, required: undefined },
-        { name: 'blank', type: undefined, label: undefined, required: undefined },
-        { name: 'weird', type: undefined, label: undefined, required: undefined },
+        { name: 'solo', type: 'X', label: undefined },
+        { name: 'blank', type: undefined, label: undefined },
+        { name: 'weird', type: undefined, label: undefined },
       ]);
     });
 
@@ -739,7 +739,7 @@ describe('astToOverviewGraph', () => {
         __cst: {
           node: {
             parent: {
-              _children: [
+              children: [
                 { type: 'key', text: 'name' },
                 { type: ':', text: ':' },
               ],
@@ -762,7 +762,7 @@ describe('astToOverviewGraph', () => {
         __cst: {
           node: {
             parent: {
-              _children: [{ type: 'expression_with_to', text: '   ' }],
+              children: [{ type: 'expression_with_to', text: '   ' }],
             },
           },
         },

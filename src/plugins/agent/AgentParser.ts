@@ -23,6 +23,7 @@ import {
   MetadataFileInfo,
   IPlatformContext,
   ILogger,
+  ITelemetry,
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
@@ -88,10 +89,12 @@ function formatErrorSummary(diagnostics: unknown): string {
 export class AgentParser implements IMetadataParser<AgentScriptData> {
   private platformContext?: IPlatformContext;
   private logger?: ILogger;
+  private telemetry?: ITelemetry;
 
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
     this.logger = context.logger.createChild('AgentParser');
+    this.telemetry = context.telemetry.createChild({ component: 'AgentParser' });
   }
 
   async parse(filePath: string, _versionInfo: VersionInfo): Promise<AgentScriptData> {
@@ -102,64 +105,114 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
         .build();
     }
 
-    const log = this.logger ?? this.platformContext.logger.createChild('AgentParser');
+    const ctx = this.platformContext;
+    const log = this.logger ?? ctx.logger.createChild('AgentParser');
+    const telemetry = this.telemetry ?? ctx.telemetry.createChild({ component: 'AgentParser' });
+    // Basename is retained for the ErrorBuilder `context` (host-side error
+    // chrome shows it to the user) but is intentionally NEVER shipped in a
+    // telemetry event — `.agent` filenames are customer-authored and can
+    // reveal product / feature names.
+    const fileName = basename(filePath);
 
-    try {
-      const readResult = await this.platformContext.fileSystem.readFile(filePath);
-      if (!readResult.success || !readResult.data) {
-        throw ErrorBuilder.create()
-          .category(ErrorCategory.Dependency)
-          .message(`Failed to read agent file: ${readResult.error?.message ?? 'unknown error'}`)
-          .context({ fileName: basename(filePath) })
-          .build();
-      }
+    return telemetry.withSpan(
+      'agent.parse',
+      async (span) => {
+        try {
+          const readResult = await ctx.fileSystem.readFile(filePath);
+          if (!readResult.success || !readResult.data) {
+            throw ErrorBuilder.create()
+              .category(ErrorCategory.Dependency)
+              .message(`Failed to read agent file: ${readResult.error?.message ?? 'unknown error'}`)
+              .context({ fileName })
+              .build();
+          }
 
-      const source = readResult.data;
-      // Defensive guard: `IFileSystem.readFile` is typed to return string
-      // data, but if a host violates that contract we'd rather throw a
-      // clear Parsing error than feed a non-string into `parse()` (whose
-      // diagnostics wouldn't be meaningful for a raw type mismatch).
-      if (typeof source !== 'string') {
-        throw ErrorBuilder.create()
-          .category(ErrorCategory.Parsing)
-          .message('Agent file content is not a string')
-          .context({ fileName: basename(filePath) })
-          .build();
-      }
-      const doc = parse(source);
+          const source = readResult.data;
+          // Defensive guard: `IFileSystem.readFile` is typed to return string
+          // data, but if a host violates that contract we'd rather throw a
+          // clear Parsing error than feed a non-string into `parse()` (whose
+          // diagnostics wouldn't be meaningful for a raw type mismatch).
+          if (typeof source !== 'string') {
+            throw ErrorBuilder.create()
+              .category(ErrorCategory.Parsing)
+              .message('Agent file content is not a string')
+              .context({ fileName })
+              .build();
+          }
+          span.setAttribute('sourceLength', String(source.length));
+          const doc = parse(source);
 
-      // A script with parse errors must fail the plugin — there's no useful
-      // visualization to show, and silently rendering a possibly-empty graph
-      // hides the real problem from the user. The host surfaces this as a
-      // plugin error in the webview chrome.
-      if (doc.hasErrors) {
-        const summary = formatErrorSummary(doc.diagnostics);
-        throw ErrorBuilder.create()
-          .category(ErrorCategory.Parsing)
-          .message(`Agent script has parse errors: ${summary}`)
-          .context({ fileName: basename(filePath), errorSummary: summary })
-          .build();
-      }
+          // A script with parse errors must fail the plugin — there's no useful
+          // visualization to show, and silently rendering a possibly-empty graph
+          // hides the real problem from the user. The host surfaces this as a
+          // plugin error in the webview chrome.
+          if (doc.hasErrors) {
+            const summary = formatErrorSummary(doc.diagnostics);
+            throw ErrorBuilder.create()
+              .category(ErrorCategory.Parsing)
+              .message(`Agent script has parse errors: ${summary}`)
+              .context({ fileName, errorSummary: summary })
+              .build();
+          }
 
-      const graph = astToOverviewGraph(doc.ast, source);
+          const graph = astToOverviewGraph(doc.ast, source);
 
-      log.info(
-        `Parsed agent file ${filePath} (nodes=${graph.nodes.length}, edges=${graph.edges.length})`
-      );
+          const subagentCount = graph.nodes.filter((n) => n.data.nodeType === 'subagent').length;
 
-      return {
-        filePath,
-        graph,
-      };
-    } catch (error) {
-      log.error(`Error parsing agent file ${filePath}:`, error);
-      if (isPluginError(error)) {
-        throw error;
-      }
-      throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, {
-        fileName: basename(filePath),
-      }).build();
-    }
+          // Requirement 1.2 — agent complexity. `subagentCount` is the only
+          // shape metric we emit; anything richer (node/edge counts, start-agent
+          // presence, source length) belongs in the webview layer or not at all.
+          span.setAttribute('subagentCount', String(subagentCount));
+
+          // Requirement 4.3 — parse reliability. The AgentScript parser
+          // accepts a file without error yet the graph builder can still
+          // produce an empty or incomplete diagram if the source uses
+          // syntax the extractor hasn't caught up with (new top-level
+          // keywords, renamed collections, etc). Two shapes count as
+          // silent failures:
+          //   - `empty`     — only the meta node was produced (no
+          //                   `start_agent`, no `subagent`/`topic`)
+          //   - `no_edges`  — multiple nodes but zero connecting edges
+          // A rise in either signal means the extractor is falling
+          // behind the syntax. `reason` is a fixed low-cardinality string
+          // so it's safe on the properties dimension.
+          const edgeCount = graph.edges.length;
+          const nodeCount = graph.nodes.length;
+          let incompleteReason: 'empty' | 'no_edges' | undefined;
+          if (nodeCount <= 1) {
+            incompleteReason = 'empty';
+          } else if (edgeCount === 0) {
+            incompleteReason = 'no_edges';
+          }
+          if (incompleteReason) {
+            telemetry.sendEvent(
+              'agent.parse_incomplete',
+              { pluginId: 'agent', reason: incompleteReason },
+              { nodeCount, edgeCount, subagentCount }
+            );
+            log.warn(
+              `Agent parse produced ${incompleteReason} diagram (nodes=${nodeCount}, edges=${edgeCount})`
+            );
+          }
+
+          telemetry.sendEvent('agent.parse_complete', { pluginId: 'agent' }, { subagentCount });
+
+          log.info(`Parsed agent file (subagentCount=${subagentCount})`);
+
+          return {
+            filePath,
+            graph,
+          };
+        } catch (error) {
+          log.error('Error parsing agent file:', error);
+          if (isPluginError(error)) {
+            throw error;
+          }
+          throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, { fileName }).build();
+        }
+      },
+      { pluginId: 'agent' }
+    );
   }
 
   /**

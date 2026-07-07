@@ -29,9 +29,21 @@ function createMockLogger(): jest.Mocked<ILogger> {
   } as unknown as jest.Mocked<ILogger>;
 }
 
+function createMockTelemetry(): unknown {
+  const child = {
+    sendEvent: jest.fn(),
+    sendException: jest.fn(),
+    withSpan: jest.fn((_name: string, _attrs: unknown, fn: () => unknown) => fn()),
+    createChild: jest.fn(),
+  };
+  child.createChild.mockReturnValue(child);
+  return child;
+}
+
 function createMockContext(): IPlatformContext {
   return {
     logger: createMockLogger(),
+    telemetry: createMockTelemetry(),
     fileSystem: {
       readFile: jest.fn(),
     },

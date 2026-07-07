@@ -5,7 +5,12 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
+import {
+  IPlatformContext,
+  ILogger,
+  ITelemetry,
+  ITelemetrySpan,
+} from '@salesforce/metadata-core-sdk';
 
 import { AgentParser } from '../AgentParser';
 
@@ -28,14 +33,47 @@ function createMockLogger(): jest.Mocked<ILogger> {
   } as unknown as jest.Mocked<ILogger>;
 }
 
+function createMockTelemetry(): jest.Mocked<ITelemetry> {
+  const mockSpan: jest.Mocked<ITelemetrySpan> = {
+    setAttribute: jest.fn(),
+    setAttributes: jest.fn(),
+    addEvent: jest.fn(),
+    recordException: jest.fn(),
+    setStatus: jest.fn(),
+    end: jest.fn(),
+  };
+  const child: jest.Mocked<ITelemetry> = {
+    sendEvent: jest.fn(),
+    sendException: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(mockSpan),
+    withSpan: jest.fn(
+      async (_name: string, fn: (span: ITelemetrySpan) => unknown) => await fn(mockSpan)
+    ),
+    createChild: jest.fn(),
+  } as unknown as jest.Mocked<ITelemetry>;
+  child.createChild.mockReturnValue(child);
+  const t: jest.Mocked<ITelemetry> = {
+    sendEvent: jest.fn(),
+    sendException: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(mockSpan),
+    withSpan: jest.fn(
+      async (_name: string, fn: (span: ITelemetrySpan) => unknown) => await fn(mockSpan)
+    ),
+    createChild: jest.fn().mockReturnValue(child),
+  } as unknown as jest.Mocked<ITelemetry>;
+  return t;
+}
+
 function createMockContext(readResult: {
   success: boolean;
   data?: string;
   error?: { message: string };
 }): IPlatformContext {
   const logger = createMockLogger();
+  const telemetry = createMockTelemetry();
   return {
     logger,
+    telemetry,
     fileSystem: {
       readFile: jest.fn().mockResolvedValue(readResult),
     },
@@ -154,6 +192,95 @@ describe('AgentParser', () => {
       },
     });
     expect(info?.label).toBe('Support Agent (v66)');
+  });
+
+  describe('telemetry', () => {
+    it('creates a child telemetry client on setPlatformContext', () => {
+      const parser = new AgentParser();
+      const ctx = createMockContext({ success: true, data: SAMPLE_AGENT });
+      parser.setPlatformContext(ctx);
+      expect(ctx.telemetry.createChild).toHaveBeenCalledWith({ component: 'AgentParser' });
+    });
+
+    it('wraps the parse in a `agent.parse` span with graph-shape attributes', async () => {
+      const parser = new AgentParser();
+      const ctx = createMockContext({ success: true, data: SAMPLE_AGENT });
+      parser.setPlatformContext(ctx);
+      await parser.parse('/tmp/sample.agent', {} as never);
+
+      const child = (ctx.telemetry.createChild as jest.Mock).mock.results[0]
+        .value as jest.Mocked<ITelemetry>;
+      expect(child.withSpan).toHaveBeenCalledWith('agent.parse', expect.any(Function), {
+        pluginId: 'agent',
+      });
+      // The `startSpan` mock returns the same span instance the `withSpan`
+      // callback receives, so calling it once here yields the span used
+      // inside `parse()` with all attribute records preserved.
+      //
+      // `fileName` is intentionally NOT recorded as a span attribute —
+      // `.agent` filenames are customer-authored and can leak product /
+      // feature names.
+      const span = (child.startSpan as jest.Mock)('agent.parse') as jest.Mocked<ITelemetrySpan>;
+      expect(span.setAttribute).not.toHaveBeenCalledWith('fileName', expect.anything());
+      expect(span.setAttribute).toHaveBeenCalledWith('subagentCount', expect.any(String));
+    });
+
+    it('emits `agent.parse_complete` with only subagentCount on success', async () => {
+      const parser = new AgentParser();
+      const ctx = createMockContext({ success: true, data: SAMPLE_AGENT });
+      parser.setPlatformContext(ctx);
+      await parser.parse('/tmp/sample.agent', {} as never);
+
+      const child = (ctx.telemetry.createChild as jest.Mock).mock.results[0]
+        .value as jest.Mocked<ITelemetry>;
+      expect(child.sendEvent).toHaveBeenCalledWith(
+        'agent.parse_complete',
+        { pluginId: 'agent' },
+        { subagentCount: expect.any(Number) }
+      );
+      const parseCompleteCall = (child.sendEvent as jest.Mock).mock.calls.find(
+        (c) => c[0] === 'agent.parse_complete'
+      );
+      expect(parseCompleteCall?.[1]).not.toHaveProperty('fileName');
+      expect(parseCompleteCall?.[2]).toEqual({ subagentCount: expect.any(Number) });
+    });
+
+    it('emits `agent.parse_incomplete` with reason=empty when only meta node is produced', async () => {
+      const parser = new AgentParser();
+      // Parses cleanly but declares no `start_agent` and no subagents, so the
+      // graph builder emits only the meta node — a silent-failure shape
+      // (Requirement 4.3).
+      const configOnly = `config:\n  agent_label: "Test"\n  developer_name: "test"\n  description: "desc"\n`;
+      const ctx = createMockContext({ success: true, data: configOnly });
+      parser.setPlatformContext(ctx);
+      await parser.parse('/tmp/config-only.agent', {} as never);
+
+      const child = (ctx.telemetry.createChild as jest.Mock).mock.results[0]
+        .value as jest.Mocked<ITelemetry>;
+      expect(child.sendEvent).toHaveBeenCalledWith(
+        'agent.parse_incomplete',
+        { pluginId: 'agent', reason: 'empty' },
+        expect.objectContaining({ nodeCount: 1, edgeCount: 0 })
+      );
+      const incompleteCall = (child.sendEvent as jest.Mock).mock.calls.find(
+        (c) => c[0] === 'agent.parse_incomplete'
+      );
+      expect(incompleteCall?.[1]).not.toHaveProperty('fileName');
+    });
+
+    it('does not emit `agent.parse_incomplete` when the graph has edges', async () => {
+      const parser = new AgentParser();
+      const ctx = createMockContext({ success: true, data: SAMPLE_AGENT });
+      parser.setPlatformContext(ctx);
+      await parser.parse('/tmp/sample.agent', {} as never);
+
+      const child = (ctx.telemetry.createChild as jest.Mock).mock.results[0]
+        .value as jest.Mocked<ITelemetry>;
+      const incompleteCall = (child.sendEvent as jest.Mock).mock.calls.find(
+        (c) => c[0] === 'agent.parse_incomplete'
+      );
+      expect(incompleteCall).toBeUndefined();
+    });
   });
 
   it('extractMetadataInfo returns null when the graph has no meta node', () => {

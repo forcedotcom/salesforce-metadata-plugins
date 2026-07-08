@@ -362,11 +362,14 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
           selectAction,
           clearAction,
         },
-        // RF opt-out classes: `nopan` disables the d3-zoom pane pan (which
-        // otherwise cancels button clicks), `nodrag` blocks node drag (belt
-        // and suspenders since nodesDraggable=false), `nowheel` lets internal
-        // scrollers handle wheel while RF still zooms via +/- and pinch.
-        className: 'agent-detail-overlay__card-node nopan nodrag nowheel',
+        // `nodrag` blocks node drag (belt-and-suspenders since
+        // nodesDraggable=false). We deliberately DO NOT set `nopan` /
+        // `nowheel` — the card node fills most of the viewport, so
+        // suppressing pane pan/scroll there would make pan and scroll-pan
+        // feel broken. Interactive elements (buttons, pills) still get
+        // their clicks because RF only starts a pan on mousemove after
+        // mousedown, not on the click itself.
+        className: 'agent-detail-overlay__card-node nodrag',
       },
     ];
   }, [

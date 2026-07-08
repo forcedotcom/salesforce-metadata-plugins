@@ -1078,7 +1078,7 @@ body,
  * apply to it together with L2 — no fixed positioning, no z-index stacking
  * relative to the overlay chrome. */
 .agent-detail-action-card {
-  width: clamp(280px, 30vw, 380px);
+  width: min(720px, calc(100vw - 48px));
   background: var(--mv-node-bg, var(--vscode-editorWidget-background, #1a1d24));
   border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
   border-top: 3px solid var(--mv-status-positive, var(--vscode-charts-green, #34d399));

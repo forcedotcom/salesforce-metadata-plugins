@@ -58,7 +58,15 @@ export function AgentApp({ data }: AgentAppProps) {
         />
       </div>
       {selected && (
-        <SubagentDetailPanel subagent={selected} onBack={handleBack} />
+        // Keyed by subagent label so React discards the entire panel subtree
+        // when the user opens a different subagent. That resets internal
+        // state (selected action, ReactFlow viewport, derived legend) and
+        // guarantees the pill icons rebuild from the new subagent's data.
+        <SubagentDetailPanel
+          key={selected.label}
+          subagent={selected}
+          onBack={handleBack}
+        />
       )}
     </div>
   );

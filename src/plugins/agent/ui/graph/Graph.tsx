@@ -23,6 +23,7 @@ import { applyOverviewLayout } from './ast/graph-layout';
 import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
 import { SubagentActivationContext } from './subagentActivationContext';
+import { AgentAvatarGlyph } from './components/nodes/MetaInfoNode';
 
 /**
  * Live `prefers-reduced-motion` hook — listens for OS-level accessibility
@@ -52,20 +53,36 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+// Legend entries mirror the on-canvas node avatars: a rounded tile in the
+// same accent colour that the node itself uses, with the same glyph inside.
+// Keeping the legend visually identical to the node lets a first-time
+// viewer point at the diagram and the legend and see the same shape.
 const LEGEND_ITEMS: LegendItem[] = [
   {
     key: 'agent',
-    icon: <span className="agent-legend__swatch agent-legend__swatch--agent" />,
+    icon: (
+      <span className="agent-legend__avatar agent-legend__avatar--agent" aria-hidden>
+        <AgentAvatarGlyph size={20} />
+      </span>
+    ),
     label: 'Agent',
   },
   {
     key: 'start-agent',
-    icon: <span className="agent-legend__swatch agent-legend__swatch--start" />,
+    icon: (
+      <span className="agent-legend__avatar agent-legend__avatar--start" aria-hidden>
+        #
+      </span>
+    ),
     label: 'Start Agent',
   },
   {
     key: 'subagent',
-    icon: <span className="agent-legend__swatch agent-legend__swatch--subagent" />,
+    icon: (
+      <span className="agent-legend__avatar agent-legend__avatar--subagent" aria-hidden>
+        #
+      </span>
+    ),
     label: 'Subagent/Topic',
   },
 ];

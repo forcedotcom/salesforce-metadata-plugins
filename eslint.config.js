@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025, Salesforce, Inc.
+ * Copyright (c) 2026, Salesforce, Inc.
  * All rights reserved.
  * Licensed under the BSD 3-Clause license.
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
@@ -10,6 +10,19 @@ import prettier from 'eslint-plugin-prettier';
 import header from '@tony.ganchev/eslint-plugin-header';
 import jest from 'eslint-plugin-jest';
 import globals from 'globals';
+
+const HEADER_RULE = [
+  'error',
+   'block',
+   [
+      '*',
+      ' * Copyright (c) 2026, Salesforce, Inc.',
+      ' * All rights reserved.',
+      ' * Licensed under the BSD 3-Clause license.',
+      ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+      ' *',
+    ],
+]
 
 export default tseslint.config(
   // Base configs
@@ -64,18 +77,7 @@ export default tseslint.config(
       '@typescript-eslint/no-floating-promises': 'off',
       '@typescript-eslint/no-misused-promises': 'off',
       'no-console': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the BSD 3-Clause license.',
-          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-          ' *',
-        ],
-      ],
+      'header/header': HEADER_RULE,
     },
   },
 
@@ -96,18 +98,7 @@ export default tseslint.config(
     rules: {
       'prettier/prettier': 'error',
       'no-console': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the BSD 3-Clause license.',
-          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-          ' *',
-        ],
-      ],
+      'header/header': HEADER_RULE,
     },
   },
 
@@ -158,18 +149,7 @@ export default tseslint.config(
       complexity: 'off',
       'max-lines-per-function': 'off',
       'max-depth': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the BSD 3-Clause license.',
-          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-          ' *',
-        ],
-      ],
+      'header/header': HEADER_RULE,
     },
   },
 
@@ -242,18 +222,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-return': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
       'no-console': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the BSD 3-Clause license.',
-          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-          ' *',
-        ],
-      ],
+      'header/header': HEADER_RULE,
     },
   },
 
@@ -294,18 +263,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-return': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
       'no-console': 'off',
-      'header/header': [
-        'error',
-        'block',
-        [
-          '*',
-          ' * Copyright (c) 2025, Salesforce, Inc.',
-          ' * All rights reserved.',
-          ' * Licensed under the BSD 3-Clause license.',
-          ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-          ' *',
-        ],
-      ],
+      'header/header': HEADER_RULE,
     },
   }
 );

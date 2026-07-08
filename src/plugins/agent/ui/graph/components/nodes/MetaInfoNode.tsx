@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { MetaGraphNode } from '../../../../extract/ast-to-graph.js';
 
@@ -35,26 +35,13 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
     (typeof data.welcomeMessage === 'string' && data.welcomeMessage.length > 0) ||
     (typeof data.errorMessage === 'string' && data.errorMessage.length > 0);
   const hasActions = hasSystemInstructions || hasMessages;
-  // The popovers carry rich content (preformatted system instructions, full
-  // welcome / error messages) and are too large to be tooltips. Track open
-  // state so keyboard users can toggle disclosure with Enter / Space.
-  const [openPopover, setOpenPopover] = useState<'system' | 'messages' | null>(null);
   const [popoverHidden, setPopoverHidden] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const toggle = (key: 'system' | 'messages') => {
-    // Clear any prior Escape-driven hide flag so a fresh button click always
-    // reveals the requested popover instead of opening it under a hidden layer.
-    setPopoverHidden(false);
-    setOpenPopover((curr) => (curr === key ? null : key));
-  };
-  const systemPopoverId = useId();
-  const messagesPopoverId = useId();
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && hasActions) {
       e.stopPropagation();
       setPopoverHidden(true);
-      setOpenPopover(null);
     }
   };
 
@@ -112,38 +99,18 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
       {hasActions && (
         <div className="agent-node-meta__actions">
           {hasSystemInstructions && (
-            <div
-              className={`agent-node-meta__action${openPopover === 'system' ? ' agent-node-meta__action--open' : ''}`}
-            >
-              <button
-                type="button"
-                className="agent-node-meta__action-label"
-                aria-expanded={openPopover === 'system'}
-                aria-controls={systemPopoverId}
-                onClick={() => toggle('system')}
-              >
-                System Instructions
-              </button>
-              <div id={systemPopoverId} className="agent-node-meta__popover">
+            <div className="agent-node-meta__action">
+              <span className="agent-node-meta__action-label">System Instructions</span>
+              <div className="agent-node-meta__popover" role="tooltip">
                 <div className="agent-node-meta__popover-title">System Instructions</div>
                 <pre className="agent-node-meta__popover-body">{data.systemInstructions}</pre>
               </div>
             </div>
           )}
           {hasMessages && (
-            <div
-              className={`agent-node-meta__action${openPopover === 'messages' ? ' agent-node-meta__action--open' : ''}`}
-            >
-              <button
-                type="button"
-                className="agent-node-meta__action-label"
-                aria-expanded={openPopover === 'messages'}
-                aria-controls={messagesPopoverId}
-                onClick={() => toggle('messages')}
-              >
-                Messages
-              </button>
-              <div id={messagesPopoverId} className="agent-node-meta__popover">
+            <div className="agent-node-meta__action">
+              <span className="agent-node-meta__action-label">Messages</span>
+              <div className="agent-node-meta__popover" role="tooltip">
                 <div className="agent-node-meta__popover-title">Messages</div>
                 {data.welcomeMessage && (
                   <div className="agent-node-meta__popover-section">

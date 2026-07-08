@@ -160,17 +160,9 @@ body,
   font-size: 12px;
   font-weight: 500;
   color: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
-  cursor: pointer;
-  /* Disclosure trigger renders as a plain inline button. */
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-family: inherit;
 }
 
-.agent-node-meta__action:hover .agent-node-meta__action-label,
-.agent-node-meta__action-label:focus-visible,
-.agent-node-meta__action-label[aria-expanded='true'] {
+.agent-node-meta__action:hover .agent-node-meta__action-label {
   text-decoration: underline;
 }
 
@@ -196,8 +188,7 @@ body,
   transition: opacity 120ms ease, visibility 0s linear 120ms;
 }
 
-.agent-node-meta__action:hover .agent-node-meta__popover,
-.agent-node-meta__action--open .agent-node-meta__popover {
+.agent-node-meta__action:hover .agent-node-meta__popover {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -811,17 +802,9 @@ body,
   font-size: 13px;
   font-weight: 500;
   color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
-  cursor: pointer;
-  /* Disclosure trigger renders as a plain inline button. */
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-family: inherit;
 }
 
-.agent-detail-card__system:hover .agent-detail-card__system-link,
-.agent-detail-card__system-link:focus-visible,
-.agent-detail-card__system-link[aria-expanded='true'] {
+.agent-detail-card__system:hover .agent-detail-card__system-link {
   text-decoration: underline;
 }
 
@@ -848,8 +831,7 @@ body,
   transition: opacity 120ms ease, visibility 0s linear 120ms;
 }
 
-.agent-detail-card__system:hover .agent-detail-card__system-popover,
-.agent-detail-card__system--open .agent-detail-card__system-popover {
+.agent-detail-card__system:hover .agent-detail-card__system-popover {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -1912,7 +1894,6 @@ body,
     transition: none;
   }
   .agent-node-meta__action:hover .agent-node-meta__popover,
-  .agent-node-meta__action--open .agent-node-meta__popover,
   .agent-node-start:hover .agent-node-popover,
   .agent-node-subagent:hover .agent-node-popover,
   .agent-node-start:focus-visible .agent-node-popover,
@@ -1920,7 +1901,6 @@ body,
   .agent-node-start:focus-within .agent-node-popover,
   .agent-node-subagent:focus-within .agent-node-popover,
   .agent-detail-card__system:hover .agent-detail-card__system-popover,
-  .agent-detail-card__system--open .agent-detail-card__system-popover,
   .agent-detail-card__info:hover .agent-detail-card__info-tooltip,
   .agent-detail-card__info:focus-visible .agent-detail-card__info-tooltip,
   .agent-detail-card__collapsible-header:hover .agent-detail-card__info-tooltip,

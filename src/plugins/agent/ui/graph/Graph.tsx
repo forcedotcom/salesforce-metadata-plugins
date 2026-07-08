@@ -57,35 +57,50 @@ function usePrefersReducedMotion(): boolean {
 // same accent colour that the node itself uses, with the same glyph inside.
 // Keeping the legend visually identical to the node lets a first-time
 // viewer point at the diagram and the legend and see the same shape.
-const LEGEND_ITEMS: LegendItem[] = [
-  {
-    key: 'agent',
-    icon: (
-      <span className="agent-legend__avatar agent-legend__avatar--agent" aria-hidden>
-        <AgentAvatarGlyph size={20} />
-      </span>
-    ),
-    label: 'Agent',
-  },
-  {
-    key: 'start-agent',
-    icon: (
-      <span className="agent-legend__avatar agent-legend__avatar--start" aria-hidden>
-        #
-      </span>
-    ),
-    label: 'Start Agent',
-  },
-  {
-    key: 'subagent',
-    icon: (
-      <span className="agent-legend__avatar agent-legend__avatar--subagent" aria-hidden>
-        #
-      </span>
-    ),
-    label: 'Subagent/Topic',
-  },
-];
+//
+// The legend is data-driven — only kinds actually present in the current
+// graph produce a row, so an agent script without a `start_agent` or
+// without any subagents won't list them as if they were missing.
+function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
+  const kinds = new Set<string>();
+  for (const n of nodes) kinds.add(n.data.nodeType);
+
+  const items: LegendItem[] = [];
+  if (kinds.has('meta')) {
+    items.push({
+      key: 'agent',
+      icon: (
+        <span className="agent-legend__avatar agent-legend__avatar--agent" aria-hidden>
+          <AgentAvatarGlyph size={20} />
+        </span>
+      ),
+      label: 'Agent',
+    });
+  }
+  if (kinds.has('start-agent')) {
+    items.push({
+      key: 'start-agent',
+      icon: (
+        <span className="agent-legend__avatar agent-legend__avatar--start" aria-hidden>
+          #
+        </span>
+      ),
+      label: 'Start Agent',
+    });
+  }
+  if (kinds.has('subagent')) {
+    items.push({
+      key: 'subagent',
+      icon: (
+        <span className="agent-legend__avatar agent-legend__avatar--subagent" aria-hidden>
+          #
+        </span>
+      ),
+      label: 'Subagent/Topic',
+    });
+  }
+  return items;
+}
 
 export interface GraphProps {
   /** Pre-built graph payload (host parses + extracts; webview just lays out). */
@@ -110,6 +125,8 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
     }
     return applyOverviewLayout(graph.nodes, graph.edges);
   }, [graph]);
+
+  const legendItems = useMemo(() => buildL1Legend(laid.nodes), [laid.nodes]);
 
   const fitViewOptions = useMemo(
     () => ({
@@ -174,7 +191,7 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
           color="var(--mv-canvas-grid)"
           bgColor="var(--mv-canvas-bg)"
         />
-        <ZoomBar legend={<LegendPanel items={LEGEND_ITEMS} />} />
+        <ZoomBar legend={<LegendPanel items={legendItems} />} />
       </ReactFlow>
     </SubagentActivationContext.Provider>
   );

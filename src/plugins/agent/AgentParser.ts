@@ -148,6 +148,15 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
           // plugin error in the webview chrome.
           if (doc.hasErrors) {
             const summary = formatErrorSummary(doc.diagnostics);
+            const errorCount = Array.isArray(doc.diagnostics)
+              ? doc.diagnostics.filter(
+                  (d): d is Record<string, unknown> =>
+                    !!d &&
+                    typeof d === 'object' &&
+                    (d as Record<string, unknown>).severity === LSP_SEVERITY_ERROR
+                ).length
+              : 0;
+            telemetry.sendEvent('agent.parse_error', { pluginId: 'agent' }, { errorCount });
             throw ErrorBuilder.create()
               .category(ErrorCategory.Parsing)
               .message(`Agent script has parse errors: ${summary}`)

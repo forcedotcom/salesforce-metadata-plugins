@@ -27,6 +27,8 @@ import { SubagentHeaderCard } from './SubagentHeaderCard';
 import { ReasoningCard } from './ReasoningCard';
 import { buildLabelMap, buildActionTargets, nullProtoRecord } from './labelMaps';
 import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActionsContext';
+import { actionTargetDecoration, typeKind } from './chips/RefChip';
+import { iconForActionKind, iconForVariableKind } from './icons';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -34,15 +36,146 @@ export interface SubagentDetailPanelProps {
   onBack: () => void;
 }
 
-// Legend for L2 pan/zoom bar. Reuses the same shared ZoomBar as L1 so the
-// gesture affordance and keyboard shortcuts stay consistent across views.
-const L2_LEGEND: LegendItem[] = [
-  {
-    key: 'subagent',
-    icon: <span className="agent-legend__swatch agent-legend__swatch--subagent" />,
-    label: 'Subagent/Topic',
-  },
-];
+// Human-readable labels for the action-target and variable-type kinds that
+// `actionTargetDecoration()` / `typeKind()` produce. Only kinds we render
+// need entries; anything missing falls back to a title-cased kind string.
+const ACTION_KIND_LABELS: Record<string, string> = {
+  flow: 'Flow',
+  apex: 'Apex',
+  prompt: 'Prompt Template',
+  knowledge: 'Knowledge',
+  retriever: 'Retriever',
+  mcp: 'MCP Tool',
+  mulesoft: 'MuleSoft',
+  placeholder: 'Placeholder',
+  quickaction: 'Quick Action',
+  runexpressionset: 'Expression Set',
+  external: 'External Service',
+  transition: 'Transition',
+  'standard-invocable': 'Standard',
+  escalate: 'Escalate',
+  'end-session': 'End Session',
+  subagent: 'Subagent Transfer',
+  'subagent-util': 'Subagent Transfer',
+  'connected-subagent': 'Connected Subagent'
+};
+
+const VARIABLE_KIND_LABELS: Record<string, string> = {
+  string: 'String',
+  number: 'Number',
+  boolean: 'Boolean',
+  date: 'Date',
+  timestamp: 'Timestamp',
+  id: 'ID',
+  object: 'Object',
+  array: 'List',
+  currency: 'Currency',
+  knowledge: 'Knowledge',
+  system: 'System'
+};
+
+function titleCase(kind: string): string {
+  return kind
+    .split(/[-_]/g)
+    .map((s) => (s.length > 0 ? s[0].toUpperCase() + s.slice(1) : s))
+    .join(' ');
+}
+
+/**
+ * Build the L2 legend from the kinds actually present in the subagent's
+ * data — action-target kinds from the ACTIONS card + inline reasoning
+ * actions, and variable-type kinds derived from every action's INPUTS /
+ * OUTPUTS. Empty kinds are skipped so the legend only shows what the
+ * user can actually see rendered on the panel.
+ *
+ * The script-wide `variables:` map is intentionally NOT consulted here:
+ * it's identical across every subagent, so including it would make the
+ * legend static instead of reflecting the currently opened subagent.
+ */
+function buildL2Legend(
+  actions: ActionDetail[],
+  reasoningActions: ActionDetail[]
+): LegendItem[] {
+  const actionKinds = new Set<string>();
+  for (const a of [...actions, ...reasoningActions]) {
+    if (!a.target) continue;
+    const kind = actionTargetDecoration(a.target).kind;
+    // 'ref' is an alias indirection (target starts with `@actions.…`) — it
+    // doesn't represent a distinct action type, so hide it from the legend.
+    // 'setvar' (`@utils.setVariables`) is a variable-mutation helper, not
+    // a distinct action type worth calling out in the legend.
+    if (kind === 'ref' || kind === 'setvar') continue;
+    actionKinds.add(kind);
+  }
+
+  const variableKinds = new Set<string>();
+  for (const a of [...actions, ...reasoningActions]) {
+    for (const p of [...a.inputs, ...a.outputs]) {
+      const kind = typeKind(p.type);
+      if (kind && kind !== 'unknown') variableKinds.add(kind);
+    }
+  }
+
+  // Section-header pseudo-item. The shared LegendPanel renders every
+  // entry as `<icon><label>` — we emit a header by leaving the icon slot
+  // empty and tagging the label with `agent-legend__section` so CSS can
+  // style it distinctly from a real legend row.
+  const section = (key: string, label: string): LegendItem => ({
+    key: `section:${key}`,
+    icon: <span className="agent-legend__section-icon" aria-hidden />,
+    label: (<span className="agent-legend__section">{label}</span>) as unknown as string,
+  });
+
+  const items: LegendItem[] = [
+    section('type', 'Type'),
+    {
+      key: 'subagent-header',
+      icon: (
+        <span className="agent-legend__avatar agent-legend__avatar--subagent" aria-hidden>
+          #
+        </span>
+      ),
+      label: 'Subagent/Topic',
+    },
+  ];
+  const actionKindsSorted = Array.from(actionKinds).sort();
+  if (actionKindsSorted.length > 0) items.push(section('action', 'Action'));
+  for (const kind of actionKindsSorted) {
+    const Icon = iconForActionKind(kind);
+    items.push({
+      key: `action:${kind}`,
+      icon: (
+        <span
+          className={`agent-legend__glyph agent-detail-actions-pill__icon agent-detail-actions-pill__icon--${kind} agent-detail-actions-pill__icon--svg`}
+          aria-hidden
+        >
+          <Icon size={14} />
+        </span>
+      ),
+      label: ACTION_KIND_LABELS[kind] ?? titleCase(kind),
+    });
+  }
+
+  const variableKindsSorted = Array.from(variableKinds).sort();
+  if (variableKindsSorted.length > 0) items.push(section('variable', 'Variable'));
+  for (const kind of variableKindsSorted) {
+    const Icon = iconForVariableKind(kind);
+    items.push({
+      key: `var:${kind}`,
+      icon: (
+        <span
+          className={`agent-legend__glyph agent-detail-param-pill__icon agent-detail-param-pill__icon--svg`}
+          aria-hidden
+        >
+          <Icon size={14} />
+        </span>
+      ),
+      label: VARIABLE_KIND_LABELS[kind] ?? titleCase(kind),
+    });
+  }
+
+  return items;
+}
 
 /**
  * Payload for the single custom node that carries the L2 card column and
@@ -335,6 +468,11 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
   // REASONING card's pill list — the latter resolves against
   // `reasoning.actions` (inline shorthand actions like `@utils.escalate`).
   const reasoningActions = subagent?.reasoning?.actions ?? [];
+
+  const legendItems = useMemo(
+    () => buildL2Legend(actions, reasoningActions),
+    [actions, reasoningActions]
+  );
   const selectedActionDetail = selectedAction
     ? actions.find((a) => a.name === selectedAction) ??
       reasoningActions.find((a) => a.name === selectedAction) ??
@@ -456,7 +594,7 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
               color="var(--mv-canvas-grid)"
               bgColor="var(--mv-canvas-bg)"
             />
-            <ZoomBar legend={<LegendPanel items={L2_LEGEND} />} />
+            <ZoomBar legend={<LegendPanel items={legendItems} />} />
             <FitOnChange fitKey={fitKey} disabled={prefersReducedMotion} />
           </ReactFlow>
         </ReactFlowProvider>

@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useState } from 'react';
+import React from 'react';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import { humanize } from './chips/RefChip';
 import { useSubagentActions } from './subagentActionsContext';
@@ -22,7 +22,6 @@ export function SubagentHeaderCard({
   selectedAction: string | null;
 }) {
   const { labelByName } = useSubagentActions();
-  const [systemOpen, setSystemOpen] = useState(false);
 
   return (
     <div className="agent-detail-card agent-detail-card--subagent">
@@ -39,18 +38,9 @@ export function SubagentHeaderCard({
       </div>
       {data.description && <div className="agent-detail-card__description">{data.description}</div>}
       {data.systemInstructions && (
-        <div
-          className={`agent-detail-card__system${systemOpen ? ' agent-detail-card__system--open' : ''}`}
-        >
-          <button
-            type="button"
-            className="agent-detail-card__system-link"
-            aria-expanded={systemOpen}
-            onClick={() => setSystemOpen((v) => !v)}
-          >
-            System Instructions
-          </button>
-          <div className="agent-detail-card__system-popover nowheel">
+        <div className="agent-detail-card__system">
+          <span className="agent-detail-card__system-link">System Instructions</span>
+          <div className="agent-detail-card__system-popover nowheel" role="tooltip">
             <div className="agent-detail-card__system-popover-title">System Instructions</div>
             <pre className="agent-detail-card__system-body">{data.systemInstructions}</pre>
           </div>

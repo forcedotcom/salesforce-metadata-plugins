@@ -160,17 +160,9 @@ body,
   font-size: 12px;
   font-weight: 500;
   color: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
-  cursor: pointer;
-  /* Disclosure trigger renders as a plain inline button. */
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-family: inherit;
 }
 
-.agent-node-meta__action:hover .agent-node-meta__action-label,
-.agent-node-meta__action-label:focus-visible,
-.agent-node-meta__action-label[aria-expanded='true'] {
+.agent-node-meta__action:hover .agent-node-meta__action-label {
   text-decoration: underline;
 }
 
@@ -196,8 +188,7 @@ body,
   transition: opacity 120ms ease, visibility 0s linear 120ms;
 }
 
-.agent-node-meta__action:hover .agent-node-meta__popover,
-.agent-node-meta__action--open .agent-node-meta__popover {
+.agent-node-meta__action:hover .agent-node-meta__popover {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -540,6 +531,73 @@ body,
   border-top-color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
 }
 
+/* Rounded-square avatar tiles for the L1 legend. Match the on-canvas node
+   icons: purple Astro glyph for Agent, green `#` for Start Agent, blue
+   `#` for Subagent/Topic. Corner radius is a rounded square (not a full
+   circle) so the tile reads as a "node badge" rather than a chip icon. */
+.agent-legend__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mv-text-on-accent, #ffffff);
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+.agent-legend__avatar--agent {
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  padding: 4px;
+}
+.agent-legend__avatar--agent svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.agent-legend__avatar--start {
+  background: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+}
+.agent-legend__avatar--subagent {
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+/* L2 legend cells reuse the same round chip icons that appear in the
+   ACTIONS / param pills, sized to match the Subagent/Topic avatar tile
+   above so every row in the legend shares the same 28 px icon column.
+   Doubled selectors bump specificity above the pill's own `--svg`
+   sizing rules (which set 16/20 px and appear later in the file). */
+.agent-legend__glyph.agent-legend__glyph {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.agent-legend__glyph.agent-legend__glyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Section-header row inside the L2 legend. The row's icon slot is left
+   empty (`.agent-legend__section-icon`) and the label is wrapped in
+   `.agent-legend__section` so it reads as a category heading, not a
+   real legend entry. */
+.agent-legend__section-icon {
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+}
+.agent-legend__section {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  padding-top: 6px;
+}
+
 /* ============================================================
  * L2 detail overlay — opens when a subagent node is clicked.
  * Layout: dim full-canvas backdrop + scrollable column of cards
@@ -744,17 +802,9 @@ body,
   font-size: 13px;
   font-weight: 500;
   color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
-  cursor: pointer;
-  /* Disclosure trigger renders as a plain inline button. */
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-family: inherit;
 }
 
-.agent-detail-card__system:hover .agent-detail-card__system-link,
-.agent-detail-card__system-link:focus-visible,
-.agent-detail-card__system-link[aria-expanded='true'] {
+.agent-detail-card__system:hover .agent-detail-card__system-link {
   text-decoration: underline;
 }
 
@@ -781,8 +831,7 @@ body,
   transition: opacity 120ms ease, visibility 0s linear 120ms;
 }
 
-.agent-detail-card__system:hover .agent-detail-card__system-popover,
-.agent-detail-card__system--open .agent-detail-card__system-popover {
+.agent-detail-card__system:hover .agent-detail-card__system-popover {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -1845,7 +1894,6 @@ body,
     transition: none;
   }
   .agent-node-meta__action:hover .agent-node-meta__popover,
-  .agent-node-meta__action--open .agent-node-meta__popover,
   .agent-node-start:hover .agent-node-popover,
   .agent-node-subagent:hover .agent-node-popover,
   .agent-node-start:focus-visible .agent-node-popover,
@@ -1853,7 +1901,6 @@ body,
   .agent-node-start:focus-within .agent-node-popover,
   .agent-node-subagent:focus-within .agent-node-popover,
   .agent-detail-card__system:hover .agent-detail-card__system-popover,
-  .agent-detail-card__system--open .agent-detail-card__system-popover,
   .agent-detail-card__info:hover .agent-detail-card__info-tooltip,
   .agent-detail-card__info:focus-visible .agent-detail-card__info-tooltip,
   .agent-detail-card__collapsible-header:hover .agent-detail-card__info-tooltip,

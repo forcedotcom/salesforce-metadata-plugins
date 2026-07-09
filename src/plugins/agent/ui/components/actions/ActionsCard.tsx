@@ -163,7 +163,11 @@ export function ParamList({
       <div className="agent-detail-card__param-pills">
         {params.map((p) => {
           const kind = typeKind(p.type);
-          const Icon = iconForVariableKind(kind);
+          // Neutral (#6B7281) variant: this list is the L3 Action Details
+          // side panel — the surrounding chip already provides the type
+          // signal via its own tint, so the icon uses a neutral background
+          // to avoid competing colour blocks.
+          const Icon = iconForVariableKind(kind, { neutral: true });
           return (
             <span
               key={p.name}

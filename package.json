@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/metadata-plugins",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Visualizer implementations for Salesforce metadata",
   "type": "module",
   "main": "./dist/index.js",
@@ -58,14 +58,14 @@
     "url": "https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues"
   },
   "peerDependencies": {
-    "@salesforce/metadata-core-sdk": "^1.3.0"
+    "@salesforce/metadata-core-sdk": "^1.4.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.6.0",
     "@commitlint/config-conventional": "^19.6.0",
     "@dagrejs/dagre": "^2.0.4",
     "@eslint/js": "^9.15.0",
-    "@salesforce/metadata-core-sdk": "^1.3.0",
+    "@salesforce/metadata-core-sdk": "^1.4.0",
     "@salesforce/salesforcedx-vscode-test-tools": "^1.2.5",
     "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "@types/chai": "^4.3.11",

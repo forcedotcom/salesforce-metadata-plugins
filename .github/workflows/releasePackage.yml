@@ -157,9 +157,7 @@ jobs:
 
       - name: Install visualizer dependencies
         working-directory: salesforce-metadata-visualizer
-        run: |
-          rm -f package-lock.json
-          npm install
+        run: npm ci
 
       - name: Build core-sdk
         working-directory: salesforce-metadata-visualizer
@@ -242,7 +240,10 @@ jobs:
     with:
       githubTag: v${{ needs.detect.outputs.version }}
       packageManager: npm
-      nodeVersion: '20'
+      # Node 22+: @salesforce/plugin-release-management's bundled undici calls
+      # webidl.util.markAsUncloneable, which only exists in Node 22+. On Node 20
+      # sf-release crashes with "webidl.util.markAsUncloneable is not a function".
+      nodeVersion: '22'
       prerelease: false
     secrets:
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

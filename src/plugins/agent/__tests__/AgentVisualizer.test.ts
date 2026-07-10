@@ -61,8 +61,9 @@ describe('AgentVisualizer', () => {
     const info = visualizer.getMetadataPluginInfo();
     expect(info.id).toBe('agent');
     expect(info.name).toBe('Salesforce Agent Script Visualizer');
+    expect(info.displayName).toBe('Agent Script');
     expect(info.description).toBe('Interactive topic graph for AgentScript (.agent) files');
-    expect(info.author).toBe('Agent Team');
+    expect(info.author).toBe('Metadata Visualizer Team');
     expect(info.filePatterns).toEqual(['.agent']);
     expect(info.priority).toBe(10);
   });

@@ -27,9 +27,9 @@ export class AgentVisualizer implements IVisualizationPlugin<AgentScriptData> {
   private readonly pluginMetadata: MetadataPluginInfo = {
     id: 'agent',
     name: 'Salesforce Agent Script Visualizer',
-    displayName: 'AI Agents',
+    displayName: 'Agent Script',
     description: 'Interactive topic graph for AgentScript (.agent) files',
-    author: 'Agent Team',
+    author: 'Metadata Visualizer Team',
     filePatterns: ['.agent'],
     priority: 10,
   };

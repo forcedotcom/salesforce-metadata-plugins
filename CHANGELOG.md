@@ -2,6 +2,18 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.4.0
+
+## Added
+
+- We added the **Agent Visualizer** plugin that parses AgentScript files and renders an interactive graph of the agent's meta info, start-agent, and subagents, with a detailed subagent overlay showing reasoning, actions, and structured instructions.
+- We added a rich reasoning parser that classifies `If`, `Run`, `Set`, and `Transition` blocks along with their run-clauses, and displays them as chip-based cards with resolved `@variables.*`, `@actions.*`, `@subagent.*`, `@connected_subagent.*`, `@topic.*`, and `@utils.*` references (including alias pass-throughs), each mapped to SLDS-family icons and human-readable labels.
+- We added a dotted canvas background and a stable side action panel to the subagent detail view so the layout stays consistent with the Schema ERD and at any viewport width.
+
+## Changed
+
+- We updated the Salesforce copyright year to 2026 across all source files.
+
 # 1.3.0
 
 ## Added

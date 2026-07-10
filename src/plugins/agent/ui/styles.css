@@ -1,0 +1,2078 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/*
+ * Styles use the `--mv-*` design tokens from core-sdk's
+ * `vscode-design-system.css` (loaded by the host) so the visualizer follows
+ * the user's VS Code theme. Every fallback below is a sane default for when
+ * the stylesheet isn't loaded (e.g. unit tests, Vite preview).
+ */
+
+:root {
+  /* Chip/pill color tokens for action types (blue tint) */
+  --mv-chip-action-bg: #032d60;
+  --mv-chip-action-text: #ffffff;
+
+  /* Chip/pill color tokens for variable types (purple tint) */
+  --mv-chip-variable-bg: #5b21b6;
+  --mv-chip-variable-text: #ffffff;
+
+  /* Keyword badge tokens (blue pill backgrounds + borders) */
+  --mv-chip-keyword-bg: rgba(91, 141, 239, 0.18);
+  --mv-chip-keyword-bg-fallback: #5b8def;
+  --mv-chip-keyword-border: rgba(91, 141, 239, 0.85);
+  --mv-chip-keyword-border-fallback: #5b8def;
+  /* VS Code foreground auto-inverts with editor theme; the 18% blue tint stays
+     subtle enough for the editor's own text color to read on either side. */
+  --mv-chip-keyword-text: var(--vscode-foreground, #c7d7ff);
+
+  /* Selected pill tokens (green tint) */
+  --mv-chip-selected-bg: rgba(52, 211, 153, 0.12);
+  --mv-chip-selected-bg-hover: rgba(52, 211, 153, 0.2);
+  --mv-chip-selected-border: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  --mv-chip-selected-text: var(--vscode-foreground, #d1fae5);
+
+  /* Special-purpose chip tokens */
+  --mv-chip-input-output-bg: #000000;
+  --mv-chip-input-output-text: var(--mv-text-on-accent, #ffffff);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family:
+    var(--mv-font-family, var(--vscode-font-family, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, Helvetica, Arial, sans-serif));
+}
+
+.agent-app {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #1e1e1e));
+  color: var(--mv-text-primary, var(--vscode-foreground, #cccccc));
+  overflow: hidden;
+}
+
+.agent-app__graph {
+  height: 100%;
+  width: 100%;
+}
+
+.agent-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--mv-text-muted, var(--vscode-disabledForeground, #71717a));
+}
+
+/* ----- Meta info node ----- */
+.agent-node-meta {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  border-radius: 8px;
+  padding: 14px 16px;
+  width: 320px;
+  box-sizing: border-box;
+  box-shadow: var(--mv-panel-shadow, 0 6px 18px rgba(0, 0, 0, 0.35));
+  color: var(--mv-node-fg, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-node-meta__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-node-meta__avatar {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agent-node-meta__avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.agent-node-meta__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-meta__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-meta__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+.agent-node-meta__description {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+}
+
+.agent-node-meta__actions {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+.agent-node-meta__action {
+  position: relative;
+}
+
+.agent-node-meta__action-label {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+}
+
+.agent-node-meta__action:hover .agent-node-meta__action-label {
+  text-decoration: underline;
+}
+
+.agent-node-meta__popover {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 0;
+  width: min(320px, calc(100vw - 32px));
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--mv-bg-elevated, var(--vscode-dropdown-background, #18181b));
+  border: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+  border-radius: 8px;
+  box-shadow: var(--mv-panel-shadow, 0 12px 24px rgba(0, 0, 0, 0.5));
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  font-size: 12px;
+  line-height: 1.5;
+  z-index: 100;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, visibility 0s linear 120ms;
+}
+
+.agent-node-meta__action:hover .agent-node-meta__popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 120ms ease, visibility 0s linear 0s;
+}
+
+/* React Flow wraps each node in its own stacking context, so a popover
+ * inside the meta node can be hidden behind sibling node wrappers (start
+ * agent / subagents). Lift the entire meta wrapper on hover so its
+ * popover paints above every neighbor. */
+.react-flow__node.is-meta-hover {
+  z-index: 1000 !important;
+}
+.react-flow__node:has(.agent-node-meta:hover) {
+  z-index: 1000 !important;
+}
+
+.agent-node-meta__popover-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  margin-bottom: 8px;
+}
+
+.agent-node-meta__popover-body {
+  margin: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-node-meta__popover-section + .agent-node-meta__popover-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+}
+
+.agent-node-meta__popover-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-bottom: 4px;
+}
+
+.agent-node-meta__popover-text {
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ----- Start Agent node ----- */
+.agent-node-start {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  border-radius: 8px;
+  padding: 12px 14px;
+  width: 320px;
+  box-sizing: border-box;
+  color: var(--mv-node-fg, var(--vscode-foreground, #fafafa));
+  box-shadow: var(--mv-panel-shadow, 0 4px 12px rgba(0, 0, 0, 0.3));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: default;
+}
+
+.agent-node-start__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.agent-node-start__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-start__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-start__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+/* ----- Subagent node ----- */
+.agent-node-subagent {
+  position: relative;
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top: 3px solid var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  border-radius: 8px;
+  padding: 12px 14px;
+  width: 320px;
+  box-sizing: border-box;
+  color: var(--mv-node-fg, var(--vscode-foreground, #fafafa));
+  box-shadow: var(--mv-panel-shadow, 0 4px 12px rgba(0, 0, 0, 0.3));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.agent-node-subagent__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-node-subagent__action-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  background: transparent;
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-radius: 999px;
+}
+
+.agent-node-subagent__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  color: var(--mv-text-on-accent, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.agent-node-subagent__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-node-subagent__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-node-subagent__subtitle {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+/* ----- Shared description popover (revealed on node hover) ----- */
+.agent-node-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: min(320px, calc(100vw - 32px));
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--mv-bg-elevated, var(--vscode-dropdown-background, #18181b));
+  border: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+  border-radius: 8px;
+  box-shadow: var(--mv-panel-shadow, 0 12px 24px rgba(0, 0, 0, 0.5));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-text-primary, var(--vscode-foreground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+  z-index: 20;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 120ms;
+}
+
+/* ----- Junction node (invisible elbow used by grid layout) ----- */
+.agent-node-junction {
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.agent-node-junction .react-flow__handle.react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  opacity: 0;
+}
+
+/* Visible circular handle dots at edge endpoints. Override React Flow's
+ * default (4px square) — selectors must out-specify `.react-flow__handle`.
+ * Only target handles get a visible dot; source handles are hidden so the
+ * line emerges seamlessly from the trunk/node body. */
+.agent-node-start .react-flow__handle.react-flow__handle.target,
+.agent-node-subagent .react-flow__handle.react-flow__handle.target,
+.agent-node-meta .react-flow__handle.react-flow__handle.target {
+  width: 12px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #1e1e1e));
+  border: 1.5px solid var(--mv-edge-neutral, var(--vscode-editorIndentGuide-activeBackground, #94a3b8));
+  border-bottom: none;
+  /* True semicircle: top corners rounded to full half-width, bottom flat. */
+  border-radius: 12px 12px 0 0;
+  /* Anchor the dome's flat edge above the colored top border. React Flow
+   * places handles at top: 0 (the node's bounding-box edge, which is also
+   * the top of the 3px accent border). translate fully up + extra to clear
+   * the colored stripe so the half-circle sits ABOVE the line, not on it. */
+  top: 0;
+  transform: translate(-50%, calc(-100% - 3px));
+}
+
+.agent-node-start .react-flow__handle.react-flow__handle.source,
+.agent-node-subagent .react-flow__handle.react-flow__handle.source,
+.agent-node-meta .react-flow__handle.react-flow__handle.source {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  opacity: 0;
+}
+
+.agent-node-start:hover .agent-node-popover,
+.agent-node-subagent:hover .agent-node-popover,
+.agent-node-start:focus-visible .agent-node-popover,
+.agent-node-subagent:focus-visible .agent-node-popover,
+.agent-node-start:focus-within .agent-node-popover,
+.agent-node-subagent:focus-within .agent-node-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 0s;
+}
+
+/* Force-show popover when the "…" affordance button is tapped — supports
+   touch and zero-mouse environments where the hover-reveal path is unreachable. */
+.agent-node-subagent[data-show-popover='true'] .agent-node-popover,
+.agent-node-start[data-show-popover='true'] .agent-node-popover,
+.agent-node-meta[data-show-popover='true'] .agent-node-popover {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.agent-node-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+.agent-node-more:hover,
+.agent-node-more:focus-visible {
+  opacity: 1;
+}
+
+.agent-node-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* WCAG 1.4.13 — Escape on the node sets data-hide-popover; suppress the
+   popover until pointer leaves and focus changes, even while still hovered. */
+.agent-node-start[data-hide-popover='true'] .agent-node-popover,
+.agent-node-subagent[data-hide-popover='true'] .agent-node-popover,
+.agent-node-meta[data-hide-popover='true'] .agent-node-meta__popover {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ----- Legend swatches (agent-specific tokens for shared LegendPanel) ----- */
+.agent-legend__swatch {
+  width: 26px;
+  height: 18px;
+  border-radius: var(--mv-radius-sm, 3px);
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #454545));
+  border-top-width: 3px;
+  box-sizing: border-box;
+}
+
+.agent-legend__swatch--agent {
+  border-top-color: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+}
+
+.agent-legend__swatch--start {
+  border-top-color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+}
+
+.agent-legend__swatch--subagent {
+  border-top-color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+/* Rounded-square avatar tiles for the L1 legend. Match the on-canvas node
+   icons: purple Astro glyph for Agent, green `#` for Start Agent, blue
+   `#` for Subagent/Topic. Corner radius is a rounded square (not a full
+   circle) so the tile reads as a "node badge" rather than a chip icon. */
+.agent-legend__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mv-text-on-accent, #ffffff);
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+.agent-legend__avatar--agent {
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  padding: 4px;
+}
+.agent-legend__avatar--agent svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.agent-legend__avatar--start {
+  background: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+}
+.agent-legend__avatar--subagent {
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+/* L2 legend cells reuse the same round chip icons that appear in the
+   ACTIONS / param pills, sized to match the Subagent/Topic avatar tile
+   above so every row in the legend shares the same 28 px icon column.
+   Doubled selectors bump specificity above the pill's own `--svg`
+   sizing rules (which set 16/20 px and appear later in the file). */
+.agent-legend__glyph.agent-legend__glyph {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.agent-legend__glyph.agent-legend__glyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Section-header row inside the L2 legend. The row's icon slot is left
+   empty (`.agent-legend__section-icon`) and the label is wrapped in
+   `.agent-legend__section` so it reads as a category heading, not a
+   real legend entry. */
+.agent-legend__section-icon {
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+}
+.agent-legend__section {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  padding-top: 6px;
+}
+
+/* ============================================================
+ * L2 detail overlay — opens when a subagent node is clicked.
+ * Layout: dim full-canvas backdrop + scrollable column of cards
+ * (header, ACTIONS, BEFORE REASONING, REASONING, AFTER REASONING).
+ * ============================================================ */
+.agent-detail-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #0f1115));
+  z-index: 50;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-detail-overlay__header {
+  flex: 0 0 auto;
+  z-index: 51;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px;
+  background: var(--mv-surface-elevated, var(--vscode-editor-background, #1e1e1e));
+  border-bottom: 1px solid var(--mv-border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.agent-detail-overlay__breadcrumb {
+  opacity: 0.5;
+  font-size: 16px;
+}
+
+.agent-detail-overlay__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+}
+
+.agent-detail-overlay__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  background: var(--mv-bg-elevated, var(--vscode-editorWidget-background, #1a1d24));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #3f3f46));
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.agent-detail-overlay__back:hover {
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #252526));
+}
+
+/* Canvas host — React Flow viewport. Fills the remaining space below the
+ * sticky header and provides pan/zoom over the card column, matching the L1
+ * graph panel gesture affordance. */
+.agent-detail-overlay__canvas {
+  flex: 1 1 auto;
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  background: var(--mv-canvas-bg, var(--vscode-editor-background, #0f1115));
+}
+
+/* React Flow injects its own background; we already have one on the canvas
+ * host, and we don't render a <Background> for L2. Keep the internal wrapper
+ * transparent so the overlay bg reads through cleanly. */
+.agent-detail-overlay__canvas .react-flow,
+.agent-detail-overlay__canvas .react-flow__pane {
+  background: transparent;
+}
+
+/* Custom node wrapper — no border, no shadow, no default node chrome. The
+ * card column carries all visual weight.
+ *
+ * `pointer-events: all !important` overrides the inline style RF sets on
+ * non-draggable/non-selectable nodes (`pointer-events: none`). Without this,
+ * every button inside the card column receives no pointer events and every
+ * click silently no-ops. RF chooses `none` because we opted out of drag,
+ * select, and node click handlers — but the card children still need clicks. */
+.agent-detail-overlay__card-node {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: default;
+  pointer-events: all !important;
+}
+/* React Flow marks the selected node with a ring; we opted out of selection
+ * (elementsSelectable={false}) but belt-and-suspenders. */
+.agent-detail-overlay__card-node.selected,
+.agent-detail-overlay__card-node.selectable {
+  box-shadow: none;
+  outline: none;
+}
+
+/* Stage — holds the card column plus the optional L3 side panel side-by-side
+ * inside the RF viewport node. Because both live in the same node, pan/zoom
+ * applies to them together. */
+.agent-detail-overlay__stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+/* Card column — the actual flex stack, now hosted inside the RF viewport
+ * node so it participates in pan and zoom. */
+.agent-detail-overlay__cards {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  box-sizing: border-box;
+  /* React Flow needs an initial size to position the node; the cards
+   * themselves already width-clamp at 720px, so we mirror that here. */
+  width: min(720px, calc(100vw - 48px));
+}
+
+/* L3 side panel wrapper — sits next to the card column inside the same RF
+ * node. Kept flush to the top so long reasoning columns can scroll past
+ * without leaving the action card visually anchored to the wrong row. */
+.agent-detail-overlay__side {
+  padding: 24px 0;
+  flex: 0 0 auto;
+}
+
+.agent-detail-card {
+  width: min(720px, 100%);
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #1a1d24));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  border-radius: 10px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  box-sizing: border-box;
+}
+
+.agent-detail-card--subagent {
+  padding: 20px 22px 18px;
+  border-top: 3px solid var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+.agent-detail-card__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-detail-card__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mv-text-on-accent, #ffffff);
+  flex-shrink: 0;
+}
+
+.agent-detail-card__icon--subagent {
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+.agent-detail-card__heading-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-detail-card__heading {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-detail-card__subheading {
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+}
+
+.agent-detail-card__description {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+}
+
+.agent-detail-card__system {
+  position: relative;
+  display: block;
+  margin-top: 14px;
+  border-top: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  padding-top: 12px;
+}
+
+.agent-detail-card__system-link {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+.agent-detail-card__system:hover .agent-detail-card__system-link {
+  text-decoration: underline;
+}
+
+.agent-detail-card__system-popover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 6px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--mv-bg-elevated, var(--vscode-dropdown-background, #18181b));
+  border: 1px solid var(--mv-border-default, var(--vscode-panel-border, #3f3f46));
+  border-radius: 8px;
+  box-shadow: var(--mv-panel-shadow, 0 12px 24px rgba(0, 0, 0, 0.5));
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  font-size: 12px;
+  line-height: 1.5;
+  z-index: 60;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, visibility 0s linear 120ms;
+}
+
+.agent-detail-card__system:hover .agent-detail-card__system-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 120ms ease, visibility 0s linear 0s;
+}
+
+.agent-detail-card__system-popover-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-bottom: 8px;
+}
+
+.agent-detail-card__system-body {
+  margin: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Collapsible card header (BEFORE REASONING / REASONING / AFTER REASONING) */
+.agent-detail-card--prompt,
+.agent-detail-card--reasoning {
+  padding: 0;
+}
+
+.agent-detail-card__collapsible-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  background: transparent;
+  border: none;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  text-align: left;
+}
+
+.agent-detail-card__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  transition: transform 120ms ease;
+}
+
+.agent-detail-card__collapsible-header[aria-expanded='true'] .agent-detail-card__chevron {
+  transform: rotate(90deg);
+}
+
+.agent-detail-card__badge-text {
+  flex: 1;
+}
+
+/* Small info `(i)` badge anchored at the right end of a card header.
+   Hover (or focus on the parent header) reveals a description tooltip. */
+.agent-detail-card__info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 8px;
+  /* Render as a focusable button without inheriting any browser chrome. */
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: help;
+  font: inherit;
+}
+
+.agent-detail-card__info-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  background: transparent;
+}
+
+.agent-detail-card__info-glyph svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.agent-detail-card__info-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  padding: 10px 12px;
+  background: var(--mv-bg-elevated, var(--vscode-editorHoverWidget-background, #1f2128));
+  border: 1px solid var(--mv-border-default, var(--vscode-editorHoverWidget-border, #3f3f46));
+  border-radius: 6px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  text-transform: none;
+  box-shadow: var(--mv-panel-shadow, 0 8px 16px rgba(0, 0, 0, 0.5));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, visibility 0s linear 120ms;
+  z-index: 60;
+}
+
+.agent-detail-card__info:hover .agent-detail-card__info-tooltip,
+.agent-detail-card__info:focus-visible .agent-detail-card__info-tooltip,
+.agent-detail-card__collapsible-header:hover .agent-detail-card__info-tooltip,
+.agent-detail-card__collapsible-header:focus-visible .agent-detail-card__info-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms ease, visibility 0s linear 0s;
+}
+
+/* WCAG 1.4.13 — Escape on the info badge sets data-hide-tooltip; suppress
+   the tooltip until pointer leaves and focus changes. */
+.agent-detail-card__info[data-hide-tooltip='true'] .agent-detail-card__info-tooltip {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.agent-detail-card__collapsible-body {
+  padding: 0 18px 16px;
+}
+
+/* ACTIONS card — pill chips */
+.agent-detail-card--actions {
+  padding: 0;
+}
+
+.agent-detail-actions-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 16px;
+}
+
+/* Sub-section appearing at the end of the REASONING card body: a small label
+   plus the same pill list used in the top-level ACTIONS card. Visually
+   separated from the reasoning body above by a soft divider. */
+.agent-detail-reasoning-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mv-border-subtle, var(--vscode-panel-border, rgba(255, 255, 255, 0.08)));
+}
+
+.agent-detail-reasoning-actions__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+}
+
+.agent-detail-reasoning-actions__label {
+  flex: 1;
+}
+
+.agent-detail-reasoning-actions .agent-detail-actions-pills {
+  padding-bottom: 4px;
+}
+
+.agent-detail-actions-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #181b22));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #3f3f46));
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.agent-detail-actions-pill:not(.agent-detail-actions-pill--static):hover {
+  border-color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+}
+
+.agent-detail-actions-pill--selected {
+  border-color: var(--mv-chip-selected-border, #34d399);
+  border-width: 2px;
+  background: var(--mv-chip-selected-bg, rgba(52, 211, 153, 0.12));
+  color: var(--mv-chip-selected-text, #fafafa);
+}
+
+.agent-detail-actions-pill--selected .agent-detail-actions-pill__icon {
+  color: var(--mv-chip-selected-border, #34d399);
+}
+
+.agent-detail-actions-pill__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  font-family: var(--mv-font-mono, var(--vscode-editor-font-family, monospace));
+}
+
+/* Per-action-type tints for the action-pill icon, mirroring the chip badges. */
+.agent-detail-actions-pill__icon--flow {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--apex {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--prompt {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--knowledge {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--var {
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--generic {
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+.agent-detail-actions-pill__icon--standard-invocable {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+/* Non-clickable variant — same shape as a pill button but no hover affordance. */
+.agent-detail-actions-pill--static {
+  cursor: default;
+}
+
+.agent-detail-actions-pill__label {
+  white-space: nowrap;
+}
+
+.agent-detail-actions-pill__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  background: transparent;
+  border: none;
+  color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.agent-detail-actions-pill__clear:hover {
+  background: var(--mv-chip-selected-bg-hover, rgba(52, 211, 153, 0.2));
+}
+
+.agent-detail-actions-pill__clear:focus-visible {
+  outline: 2px solid var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  outline-offset: 1px;
+}
+
+/* Action detail side card. Now hosted inside the same React Flow node as
+ * the main card column (via `agent-detail-overlay__stage`) so pan and zoom
+ * apply to it together with L2 — no fixed positioning, no z-index stacking
+ * relative to the overlay chrome. */
+.agent-detail-action-card {
+  width: min(720px, calc(100vw - 48px));
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #1a1d24));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  border-top: 3px solid var(--mv-status-positive, var(--vscode-charts-green, #34d399));
+  border-radius: 10px;
+  box-shadow: var(--mv-panel-shadow, 0 12px 24px rgba(0, 0, 0, 0.5));
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  box-sizing: border-box;
+}
+
+.agent-detail-action-card__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+
+.agent-detail-action-card__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-family: var(--mv-font-mono, var(--vscode-editor-font-family, monospace));
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #0f1115));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #3f3f46));
+  color: var(--mv-text-primary, #ffffff);
+  flex-shrink: 0;
+}
+
+.agent-detail-action-card__icon--flow {
+  background: var(--mv-chip-action-bg, #032d60);
+  border-color: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-action-card__icon--apex {
+  background: var(--mv-chip-action-bg, #032d60);
+  border-color: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-action-card__icon--prompt {
+  background: var(--mv-chip-action-bg, #032d60);
+  border-color: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+.agent-detail-action-card__icon--knowledge {
+  background: var(--mv-chip-action-bg, #032d60);
+  border-color: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-detail-action-card__heading-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-detail-action-card__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  line-height: 1.2;
+}
+
+.agent-detail-action-card__subtitle {
+  font-size: 11px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.agent-detail-action-card__close {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.agent-detail-action-card__close:hover {
+  background: var(--mv-bg-elevated, var(--vscode-toolbar-hoverBackground, #2d2f36));
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+}
+
+.agent-detail-action-card__body {
+  padding: 0 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-detail-action-card__name {
+  font-size: 13px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.agent-detail-action-card__target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.agent-detail-action-card__target-label {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.agent-detail-action-card__target-value {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  font-family: var(--mv-font-mono, var(--vscode-editor-font-family, monospace));
+  word-break: break-all;
+}
+
+.agent-detail-card__section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  margin: 6px 0 4px;
+}
+
+.agent-detail-card__params {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-detail-card__param-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-detail-param-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #0f1115));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.agent-detail-param-pill__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  color: var(--mv-text-on-accent, #ffffff);
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--mv-font-mono, var(--vscode-editor-font-family, monospace));
+  flex-shrink: 0;
+}
+
+.agent-detail-param-pill__name {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  font-weight: 500;
+}
+
+.agent-detail-param-pill__type {
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  font-size: 10px;
+}
+
+/* Flow strip + reasoning rendering */
+.agent-detail-flowstrip {
+  margin-top: 12px;
+}
+
+.agent-detail-flowstrip__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-detail-flowstrip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-detail-flowstrip__arrow {
+  color: var(--mv-text-muted, var(--vscode-disabledForeground, #71717a));
+}
+
+.agent-detail-flowstrip__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #181b22));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #3f3f46));
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+  cursor: pointer;
+}
+
+.agent-detail-flowstrip__step--current {
+  background: var(--mv-chip-selected-bg, rgba(52, 211, 153, 0.18));
+  border-color: var(--mv-chip-selected-border, #34d399);
+  border-width: 2px;
+  color: var(--mv-chip-selected-text, #fafafa);
+}
+
+.agent-detail-flowstrip__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  color: var(--mv-text-on-accent, #ffffff);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.agent-detail-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-detail-ifcard {
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  border-radius: 6px;
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #0f1115));
+  min-width: 0;
+  overflow: hidden;
+}
+
+.agent-detail-ifcard__header {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.agent-detail-ifcard__header > .agent-detail-clauses {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.agent-detail-ifcard__header > .agent-detail-ifcard__chevron {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.agent-detail-ifcard__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  transition: transform 120ms ease;
+}
+
+.agent-detail-ifcard__header[aria-expanded='true'] .agent-detail-ifcard__chevron {
+  transform: rotate(90deg);
+}
+
+.agent-detail-ifcard__body {
+  padding: 0 12px 12px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-detail-ifcard--nested {
+  margin-left: 12px;
+}
+
+.agent-detail-ifcard__else-label {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  /* Outdent so `Else` aligns with the `If` keyword in the header above
+     (header padding 10px + chevron 8px + gap 8px ≈ 22px from body edge,
+     body padding-left is 32px, so pull back by 22px). */
+  margin-left: -22px;
+}
+
+.agent-detail-ifcard__else-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Match the If body's content indent — body is already at padding-left
+     32px; we want else children at the same column, so no extra padding. */
+  padding-left: 0;
+}
+
+.agent-detail-runcard {
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  border-radius: 6px;
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #0f1115));
+}
+
+.agent-detail-runcard__header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.agent-detail-runcard__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.agent-detail-runcard__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  transition: transform 120ms ease;
+}
+
+.agent-detail-runcard__header[aria-expanded='true'] .agent-detail-runcard__chevron {
+  transform: rotate(90deg);
+}
+
+.agent-detail-runcard__body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-detail-runcard__clause {
+  /* Indent one level so `With Input` / `Set Output` / `Transition to` lines
+     sit visually under the `Run` header instead of flush against it. */
+  margin-left: 24px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+/* Inside a `With input:` row, the left-hand operand is the action's input
+   parameter — tint its icon background black so the action-side reference is
+   visually distinct from the right-hand value's variable icon. */
+.agent-detail-runcard__clause--with > .agent-chip:first-of-type .agent-chip__icon {
+  background: var(--mv-chip-input-output-bg, #000000);
+  color: var(--mv-chip-input-output-text, #ffffff);
+}
+
+/* Inside a `Set output:` row, the right-hand operand is the action output
+   field — give its icon the same black tint. */
+.agent-detail-runcard__clause--set > .agent-chip:last-of-type .agent-chip__icon {
+  background: var(--mv-chip-input-output-bg, #000000);
+  color: var(--mv-chip-input-output-text, #ffffff);
+}
+
+.agent-detail-flow__statement {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+/* Inline RHS for `set` / `with` clauses whose value is a template or expression
+   that mixes text with refs — render as flowing text+chips, not one big chip. */
+.agent-detail-flow__inline-rhs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-detail-clauses {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.agent-detail-clauses__joiner {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--mv-chip-keyword-bg, rgba(91, 141, 239, 0.18));
+  background: color-mix(in srgb, var(--mv-chip-keyword-bg-fallback, #5b8def) 18%, transparent);
+  border: 1px solid var(--mv-chip-keyword-border, rgba(91, 141, 239, 0.85));
+  border: 1px solid color-mix(in srgb, var(--mv-chip-keyword-border-fallback, #5b8def) 60%, transparent);
+  color: var(--mv-chip-keyword-text, #5b8def);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.agent-detail-clauses__paren {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mv-text-muted, var(--vscode-descriptionForeground, #6b7280));
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.agent-detail-clause--group {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-detail-clause {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-detail-flow__kw {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--mv-chip-keyword-bg, rgba(91, 141, 239, 0.18));
+  background: color-mix(in srgb, var(--mv-chip-keyword-bg-fallback, #5b8def) 18%, transparent);
+  border: 1px solid var(--mv-chip-keyword-border, rgba(91, 141, 239, 0.85));
+  border: 1px solid color-mix(in srgb, var(--mv-chip-keyword-border-fallback, #5b8def) 60%, transparent);
+  color: var(--mv-chip-keyword-text, #5b8def);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.agent-detail-flow__op {
+  color: var(--mv-text-muted, var(--vscode-disabledForeground, #71717a));
+}
+
+.agent-detail-flow__consequent,
+.agent-detail-flow__prose {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+}
+
+.agent-detail-flow__bullet,
+.agent-detail-flow__numbered {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+}
+
+.agent-detail-flow__bullet-mark,
+.agent-detail-flow__numbered-mark {
+  color: var(--mv-text-secondary, var(--vscode-descriptionForeground, #9ca3af));
+  flex-shrink: 0;
+}
+
+.agent-detail-flow__decl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.agent-detail-flow__decl-label {
+  font-weight: 600;
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-detail-flow__header {
+  margin: 6px 0 2px;
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+}
+
+.agent-detail-flow__arrow {
+  color: var(--mv-text-muted, var(--vscode-disabledForeground, #71717a));
+}
+
+.agent-detail-card__instructions {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mv-node-fg-secondary, var(--vscode-descriptionForeground, #d4d4d8));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Inline chips (clauses, references, action shortcuts) */
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: var(--mv-font-mono, var(--vscode-editor-font-family, monospace));
+  background: var(--mv-node-bg, var(--vscode-editorWidget-background, #1a1d24));
+  border: 1px solid var(--mv-node-border, var(--vscode-widget-border, #2d2f36));
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-chip--var {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-chip--value {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-chip--step {
+  color: var(--mv-text-primary, var(--vscode-foreground, #fafafa));
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #181b22));
+}
+
+.agent-chip--clickable {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.agent-chip--clickable:hover {
+  border-color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+}
+
+/* Subagent chip (◇ blue diamond + "subagent X" label). */
+.agent-chip--subagent {
+  color: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  background: var(--mv-bg-elevated, var(--vscode-textBlockQuote-background, #181b22));
+}
+
+/* Per-variable-type chip tints — chip label stays light; the violet accent
+   is carried by `.agent-chip__icon` so the readable text contrasts well
+   against the chip's dark background. */
+.agent-chip--var.var-string,
+.agent-chip--var.var-number,
+.agent-chip--var.var-boolean,
+.agent-chip--var.var-array,
+.agent-chip--var.var-timestamp,
+.agent-chip--var.var-date,
+.agent-chip--var.var-currency,
+.agent-chip--var.var-id,
+.agent-chip--var.var-object,
+.agent-chip--var.var-generic,
+.agent-chip--var.var-unknown {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-chip__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+
+.agent-chip--subagent .agent-chip__icon {
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  color: var(--mv-text-on-accent, #ffffff);
+}
+
+.agent-chip--step .agent-chip__icon {
+  background: var(--mv-accent-logic, var(--vscode-charts-blue, #5b8def));
+  color: var(--mv-text-on-accent, #ffffff);
+}
+
+/* System-variable chip (`@system_variables.X`) — globe + variable glyph,
+   styled with the same violet icon-badge as user variables. */
+.agent-chip--sysvar {
+  color: var(--mv-text-primary, var(--vscode-foreground, #e4e4e7));
+}
+
+.agent-chip--sysvar .agent-chip__icon {
+  background: var(--mv-accent-data, var(--vscode-charts-purple, #b180d7));
+  color: var(--mv-text-on-accent, #ffffff);
+}
+
+/* Per-action-type icon tints for `@actions.X` chips. Each action's target
+   (`flow://`, `apex://`, `prompt://`, `knowledge://`) picks a distinct
+   icon-badge color so the kind is recognisable at a glance. */
+.agent-chip--step.action-flow .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-apex .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-prompt .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-knowledge .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+/* Extended action-target kinds — each gets a distinct icon tint so the
+   action's runtime (standard, http, mulesoft, …) is recognisable at a
+   glance. The labels stay neutral; only the icon badge is colored. */
+.agent-chip--step.action-standard .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-standard-invocable .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-http .agent-chip__icon {
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+
+.agent-chip--step.action-mulesoft .agent-chip__icon {
+  background: #00a1df;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-external .agent-chip__icon,
+.agent-chip--step.action-connector .agent-chip__icon {
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+
+.agent-chip--step.action-subagent .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-topic .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-mcp .agent-chip__icon {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-query .agent-chip__icon {
+  background: #0ea5e9;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-dml .agent-chip__icon {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-record-action .agent-chip__icon {
+  background: #0ea5e9;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-function .agent-chip__icon {
+  background: #6b21a8;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-omnistudio .agent-chip__icon {
+  background: #f59e0b;
+  color: #1f2937;
+}
+
+.agent-chip--step.action-datacloud .agent-chip__icon {
+  background: #0ea5e9;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-setvar .agent-chip__icon {
+  background: var(--mv-chip-variable-bg, #5b21b6);
+  color: var(--mv-chip-variable-text, #ffffff);
+}
+
+.agent-chip--step.action-subagent-util .agent-chip__icon {
+  background: var(--mv-chip-action-bg, #032d60);
+  color: var(--mv-chip-action-text, #ffffff);
+}
+
+.agent-chip--step.action-util .agent-chip__icon {
+  background: #4b5563;
+  color: #ffffff;
+}
+
+.agent-chip--step.action-ref .agent-chip__icon {
+  background: #1f2937;
+}
+
+.agent-chip--step.action-generic .agent-chip__icon {
+  background: #4b5563;
+}
+
+/* ============================================================
+ * Reduced motion — strip the hover-fade transitions on popovers,
+ * tooltips, and other open/close states for users who request
+ * reduced motion. Animations carry no information here.
+ * ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .agent-node-meta__popover,
+  .agent-node-popover,
+  .agent-detail-card__system-popover,
+  .agent-detail-card__info-tooltip {
+    transition: none;
+  }
+  .agent-node-meta__action:hover .agent-node-meta__popover,
+  .agent-node-start:hover .agent-node-popover,
+  .agent-node-subagent:hover .agent-node-popover,
+  .agent-node-start:focus-visible .agent-node-popover,
+  .agent-node-subagent:focus-visible .agent-node-popover,
+  .agent-node-start:focus-within .agent-node-popover,
+  .agent-node-subagent:focus-within .agent-node-popover,
+  .agent-detail-card__system:hover .agent-detail-card__system-popover,
+  .agent-detail-card__info:hover .agent-detail-card__info-tooltip,
+  .agent-detail-card__info:focus-visible .agent-detail-card__info-tooltip,
+  .agent-detail-card__collapsible-header:hover .agent-detail-card__info-tooltip,
+  .agent-detail-card__collapsible-header:focus-visible .agent-detail-card__info-tooltip {
+    transition: none;
+  }
+  /* React Flow's own selection/highlight transitions and viewport tweens. The
+   * library doesn't honor `prefers-reduced-motion` itself; strip transitions
+   * on the elements it renders inside our container. */
+  .react-flow__node,
+  .react-flow__edge,
+  .react-flow__viewport {
+    transition: none !important;
+  }
+}
+
+/* Unified keyword badge used for "Run", "Set Variable", "Transition to",
+   "With Input", "Set Output" — small blue pill with white-on-blue text. */
+.agent-detail-kw-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--mv-chip-keyword-bg, rgba(91, 141, 239, 0.18));
+  background: color-mix(in srgb, var(--mv-chip-keyword-bg-fallback, #5b8def) 18%, transparent);
+  border: 1px solid var(--mv-chip-keyword-border, rgba(91, 141, 239, 0.85));
+  border: 1px solid color-mix(in srgb, var(--mv-chip-keyword-border-fallback, #5b8def) 60%, transparent);
+  color: var(--mv-chip-keyword-text, #5b8def);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* SVG icon variants for action/variable chips.
+ *
+ * When the icon slot renders one of the inline SLDS SVGs (apex, flow,
+ * prompt, knowledge, api, standard, predictive-model, text/number/boolean/
+ * date/timestamp/id/object/array/currency/knowledge-variable), the SVG
+ * already carries its own colored background rect. The wrapper just needs
+ * to host the SVG cleanly: drop the text-glyph background/padding/font and
+ * make the slot a square sized to the SVG. */
+.agent-detail-actions-pill__icon--svg,
+.agent-detail-action-card__icon--svg,
+.agent-detail-param-pill__icon--svg,
+.agent-chip__icon--svg {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  overflow: hidden;
+}
+
+.agent-detail-param-pill__icon--svg {
+  min-width: 16px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.agent-detail-param-pill__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.agent-detail-actions-pill__icon--svg {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.agent-detail-actions-pill__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.agent-detail-action-card__icon--svg {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.agent-detail-action-card__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.agent-chip__icon--svg {
+  min-width: 14px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.agent-chip__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+/* ----- Focus indicators (WCAG 2.4.7) -----
+ * Explicit focus rings for keyboard navigation. Browser defaults vary
+ * (Safari hides outlines, some Chromium themes wash them out against the
+ * VS Code dark background), so we paint our own 2px ring in the focus
+ * accent color with a small offset to keep the indicator visible against
+ * any neighboring border. */
+.agent-detail-overlay__back:focus-visible,
+.agent-detail-actions-pill:focus-visible,
+.agent-detail-flowstrip__step:focus-visible,
+.agent-detail-card__collapsible-header:focus-visible,
+.agent-detail-ifcard__header:focus-visible,
+.agent-detail-runcard__toggle:focus-visible,
+.agent-chip:focus-visible,
+.agent-chip--action:focus-visible,
+.agent-node-subagent:focus-visible,
+.agent-node-start:focus-visible,
+.agent-node-meta:focus-visible,
+.agent-detail-action-card__close:focus-visible {
+  outline: 2px solid var(--mv-focus-ring, var(--vscode-focusBorder, #4f86d6));
+  outline-offset: 2px;
+}
+
+/* ----- High-contrast mode (forced-colors) ----- */
+/*
+ * Note: a `prefers-color-scheme: light` override was deliberately removed.
+ * VS Code webviews inherit the OS color scheme — which can disagree with the
+ * active VS Code theme — so flipping chip text to a dark hue under that media
+ * query made the badges invisible when OS=light + editor=dark. The dark-default
+ * pale text (`#c7d7ff` / `#d1fae5`) reads against both the tinted dark chip
+ * and a light-themed chip, so a single value covers both.
+ */
+
+@media (forced-colors: active) {
+  .agent-detail-actions-pill,
+  .agent-detail-action-card__icon,
+  .agent-detail-param-pill,
+  .agent-chip,
+  .agent-detail-clauses__joiner,
+  .agent-detail-flow__kw,
+  .agent-detail-kw-badge {
+    background: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .agent-detail-actions-pill--selected {
+    background: Highlight;
+    border-color: HighlightText;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .agent-detail-actions-pill__icon,
+  .agent-detail-action-card__icon,
+  .agent-detail-param-pill__icon,
+  .agent-chip__icon {
+    background: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  .agent-detail-actions-pill--selected .agent-detail-actions-pill__icon {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

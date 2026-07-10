@@ -114,6 +114,50 @@ describe('parseReasoning - If blocks', () => {
     expect(ifBlock.consequent!.some((p) => p.kind === 'text' && /ask/.test(p.text))).toBe(true);
   });
 
+  it('keeps a quoted RHS literal when the arrow follows it (== operator)', () => {
+    // Regression: masking blanks `"done"` to spaces; a leading `\s*` in the
+    // arrow regex used to swallow that run and chop the RHS off the condition.
+    const ifBlock = parseReasoning('If @variables.status == "done" → transition')[0] as IfBlock;
+    expect(ifBlock.clauses[0]).toMatchObject({
+      left: '@variables.status',
+      op: '==',
+      right: 'done',
+      rightIsString: true,
+    });
+    expect(ifBlock.consequent).toBeDefined();
+    expect(ifBlock.consequent!.some((p) => p.kind === 'text' && /transition/.test(p.text))).toBe(
+      true
+    );
+  });
+
+  it('keeps a quoted RHS literal when the arrow follows it (is operator)', () => {
+    const ifBlock = parseReasoning('If @variables.name is "Bob" → greet')[0] as IfBlock;
+    expect(ifBlock.clauses[0]).toMatchObject({
+      left: '@variables.name',
+      op: 'is',
+      right: 'Bob',
+      rightIsString: true,
+    });
+    expect(ifBlock.consequent).toBeDefined();
+    expect(ifBlock.consequent!.some((p) => p.kind === 'text' && /greet/.test(p.text))).toBe(true);
+  });
+
+  it('keeps the trailing RHS of a multi-clause condition ending in a quoted string', () => {
+    const ifBlock = parseReasoning(
+      'If @variables.a == "x" or @variables.b == "y" → go'
+    )[0] as IfBlock;
+    expect(ifBlock.clauses).toHaveLength(2);
+    expect(ifBlock.clauses[1]).toMatchObject({
+      joiner: 'or',
+      left: '@variables.b',
+      op: '==',
+      right: 'y',
+      rightIsString: true,
+    });
+    expect(ifBlock.consequent).toBeDefined();
+    expect(ifBlock.consequent!.some((p) => p.kind === 'text' && /go/.test(p.text))).toBe(true);
+  });
+
   it('groups `and` runs above `or` to honor standard precedence', () => {
     // `A or B and C` should bind as `A or (B and C)`.
     const ifBlock = parseReasoning(

@@ -657,8 +657,15 @@ function matchIfLine(line: string): IfMatch | null {
   //
   // Mask quoted strings first (same length so offsets stay aligned) so an
   // arrow inside a string literal like `"a → b"` doesn't split the line.
+  //
+  // Anchor the match on the arrow glyph itself — do NOT include leading
+  // whitespace. Masking blanks quoted literals to spaces, so a leading `\s*`
+  // would greedily swallow the run of whitespace that used to be a masked
+  // literal (e.g. `== "done" → x` → the `\s*` consumes `"done"`'s mask and
+  // the RHS gets sliced off). `.trim()` on the condition and consequent
+  // handles the surrounding whitespace instead.
   const masked = maskQuotedStrings(body);
-  const arrowMatch = masked.match(/\s*→\s*|\s+->\s+/);
+  const arrowMatch = masked.match(/→|(?<=\s)->(?=\s)/);
   if (arrowMatch && arrowMatch.index !== undefined && arrowMatch.index > 0) {
     const idx = arrowMatch.index;
     const conditionText = body.slice(0, idx).trim();

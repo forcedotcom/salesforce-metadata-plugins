@@ -7,11 +7,13 @@
 
 import {
   convertToTreeNode,
+  flattenToSelectableNodes,
   findNodeById,
   formatFieldLabel,
   formatFieldValue,
   TreeNode,
 } from '../uemTreeUtils.js';
+import type { UEMFragment } from '../../uem/types/UemMetadata.js';
 
 describe('uemTreeUtils', () => {
   describe('formatFieldLabel', () => {
@@ -49,32 +51,74 @@ describe('uemTreeUtils', () => {
   });
 
   describe('convertToTreeNode', () => {
-    it('should convert node and children recursively', () => {
-      const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.123456);
-      const input = {
-        type: 'block',
-        definition: 'root/block',
-        attributes: { type: 'HomePage' },
-        children: [
-          {
-            type: 'region',
-            name: 'main',
-            children: [{ type: 'field', definition: 'force/detailPanel' }],
-          },
-        ],
-      };
+    const input = {
+      type: 'block' as const,
+      definition: 'root/block',
+      attributes: { type: 'HomePage' },
+      children: [
+        {
+          type: 'region' as const,
+          name: 'main',
+          children: [{ type: 'field' as const, definition: 'force/detailPanel' }],
+        },
+      ],
+    };
 
-      const result = convertToTreeNode(input, 'root');
+    it('should convert node and children recursively', () => {
+      const result = convertToTreeNode(input);
 
       expect(result.type).toBe('block');
       expect(result.definition).toBe('root/block');
       expect(result.attributes).toEqual({ type: 'HomePage' });
-      expect(result.id).toContain('root-root/block-');
+      // SelectionGraph (C4): ids are now deterministic (type_<hash8>), NOT
+      // Math.random()-based. This is what lets host + render agree on ids.
+      expect(result.id).toMatch(/^block_[0-9a-f]{8}$/);
       expect(result.children).toHaveLength(1);
       expect(result.children?.[0].type).toBe('region');
       expect(result.children?.[0].children?.[0].type).toBe('field');
+    });
 
-      randomSpy.mockRestore();
+    it('produces STABLE ids across repeated conversions (no Math.random)', () => {
+      // The old random-id impl could never satisfy this — it is the whole point
+      // of C4: the parser (host) and the UI (render) derive identical ids.
+      expect(convertToTreeNode(input).id).toBe(convertToTreeNode(input).id);
+      expect(convertToTreeNode(input).children?.[0].id).toBe(
+        convertToTreeNode(input).children?.[0].id
+      );
+    });
+  });
+
+  describe('flattenToSelectableNodes (SelectionGraph / C1)', () => {
+    const fragment: UEMFragment = {
+      type: 'block',
+      definition: 'root/block',
+      attributes: { type: 'HomePage' },
+      children: [
+        {
+          type: 'region',
+          name: 'main',
+          children: [{ type: 'field', definition: 'force/detailPanel' }],
+        },
+      ],
+    };
+
+    it('emits one SelectableNode per element, all attributed to the file', () => {
+      const nodes = flattenToSelectableNodes(fragment, 'MyPage.flexipage-meta.xml');
+      expect(nodes.map((n) => n.type)).toEqual(['block', 'region', 'field']);
+      expect(nodes.every((n) => n.filePath === 'MyPage.flexipage-meta.xml')).toBe(true);
+      // parent linkage is by id
+      expect(nodes[1].parentId).toBe(nodes[0].id);
+      expect(nodes[2].parentId).toBe(nodes[1].id);
+    });
+
+    it('ACCEPTANCE: node ids === the ids convertToTreeNode renders (host==render)', () => {
+      // The crux of B3: the parser-emitted node id and the UI-rendered data-mv-id
+      // are identical, so the generic engine resolves selection by pure lookup.
+      const nodes = flattenToSelectableNodes(fragment, 'f.xml');
+      const tree = convertToTreeNode(fragment);
+      expect(nodes[0].id).toBe(tree.id);
+      expect(nodes[1].id).toBe(tree.children?.[0].id);
+      expect(nodes[2].id).toBe(tree.children?.[0].children?.[0].id);
     });
   });
 

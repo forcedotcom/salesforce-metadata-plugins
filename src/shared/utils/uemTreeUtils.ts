@@ -6,6 +6,7 @@
  **/
 
 import { UEMFragment, Block, Region, Field, DataProvider } from '../uem/types/UemMetadata.js';
+import { structuralId, type SelectableNode } from '@salesforce/metadata-core-sdk';
 
 /**
  * Tree node structure for UEM visualization
@@ -20,14 +21,32 @@ export interface TreeNode {
 }
 
 /**
- * Converts a UEM fragment node to a TreeNode structure with unique IDs
+ * Derive a UEM node's api-name-ish label — the human identifier used for the
+ * SelectionGraph apiName and the deterministic id. Mirrors the tree's display
+ * label precedence (definition → name → type).
+ */
+function nodeLabel(definition: string | undefined, name: string | undefined, type: string): string {
+  return definition || name || type;
+}
+
+/**
+ * Converts a UEM fragment node to a TreeNode structure with DETERMINISTIC ids.
+ *
+ * SelectionGraph (C4): the id is derived from the node's structural position via
+ * the shared `structuralId`, NOT `Math.random()`. This is what lets the parser
+ * (host-side, {@link flattenToSelectableNodes}) and this render pass compute the
+ * SAME id, so a selected DOM element (`data-mv-id`) resolves to its node by pure
+ * lookup — the old random id never existed in the parsed data and broke that.
+ *
  * @param node - The source node to convert
  * @param parentId - The parent node's ID for ID generation
- * @returns A TreeNode with unique IDs for the tree structure
+ * @param index - Sibling index (disambiguates same-label siblings under a parent)
+ * @returns A TreeNode with stable, deterministic IDs for the tree structure
  */
 export function convertToTreeNode(
   node: UEMFragment | Block | Region | Field | DataProvider,
-  parentId = ''
+  parentId = '',
+  index = 0
 ): TreeNode {
   const definition = 'definition' in node ? node.definition : undefined;
   const name = 'name' in node ? node.name : undefined;
@@ -38,7 +57,7 @@ export function convertToTreeNode(
   const type: 'block' | 'region' | 'dataProvider' | 'field' =
     'expressionKey' in node ? 'dataProvider' : node.type;
 
-  const id = `${parentId}-${definition || name || type}-${Math.random()}`;
+  const id = structuralId(parentId, type, nodeLabel(definition, name, type), index);
 
   return {
     id,
@@ -46,8 +65,51 @@ export function convertToTreeNode(
     definition,
     name,
     attributes,
-    children: children?.map((child, index: number) => convertToTreeNode(child, `${id}-${index}`)),
+    children: children?.map((child, i: number) => convertToTreeNode(child, id, i)),
   };
+}
+
+/**
+ * SelectionGraph (C1): flatten a UEM fragment into `SelectableNode[]` for vibe-edit.
+ *
+ * This is the FlexiPage parser's one-time, feature-agnostic projection: it walks
+ * the same tree the UI renders and emits a uniform node per element, using the
+ * SAME deterministic ids as {@link convertToTreeNode} so DOM id === graph id. No
+ * per-element resolver, no `Math.random()`. Every node is attributed to the
+ * flexipage file (`filePath`) so the agent knows what to edit.
+ *
+ * @param fragment  the parsed UEM fragment (root block)
+ * @param filePath  the flexipage metadata file this fragment came from
+ * @returns the flat selectable-node list for the SelectionGraph
+ */
+export function flattenToSelectableNodes(
+  fragment: UEMFragment,
+  filePath: string
+): SelectableNode[] {
+  const nodes: SelectableNode[] = [];
+  const walk = (
+    node: UEMFragment | Block | Region | Field,
+    parentId: string,
+    index: number
+  ): void => {
+    const definition = 'definition' in node ? node.definition : undefined;
+    const name = 'name' in node ? node.name : undefined;
+    const attributes = 'attributes' in node ? node.attributes : undefined;
+    const type = node.type;
+    const id = structuralId(parentId, type, nodeLabel(definition, name, type), index);
+    nodes.push({
+      id,
+      type,
+      apiName: nodeLabel(definition, name, type),
+      parentId: parentId || undefined,
+      attributes,
+      filePath,
+    });
+    const children = 'children' in node ? node.children : undefined;
+    children?.forEach((child, i) => walk(child, id, i));
+  };
+  walk(fragment, '', 0);
+  return nodes;
 }
 
 /**

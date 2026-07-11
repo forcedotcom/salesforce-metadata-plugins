@@ -8,7 +8,8 @@
 import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
-import { convertToTreeNode, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { convertToTreeNode, flattenToSelectableNodes, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
 import './UEMVisualization.css';
 import '../PropertyRenderer/PropertyRenderer.css';
 
@@ -38,11 +39,28 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
   const fragment = data.fragment;
   const metadata = data.metadata;
 
+  // Vibe-edit (SelectionGraph / C1): the ONLY plugin-side vibe-edit code is
+  // (a) rendering data-mv-id={node.id} on each tree row (see TreeNodeComponent),
+  // and (b) handing the nodes to useVibeEdit. The nodes are the same flat list
+  // the parser emits via getSelectableNodes (deterministic ids → identical), so
+  // the generic core-sdk engine tags + builds context + hands off with NO
+  // per-element buildContext or descriptor here.
+  const selectableNodes = useMemo(
+    () => flattenToSelectableNodes(fragment, context.filePath),
+    [fragment, context.filePath]
+  );
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    data,
+    spec: { nodes: selectableNodes },
+  });
+
   return (
     <div className="uem-visualizer">
+      {overlay}
       <OverviewPanel
         fragment={fragment}
         metadata={metadata}
+        toggleButton={toggleButton}
       />
       <div className="visualizer-main">
         <StructureTree
@@ -54,6 +72,7 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
           selectedNode={selectedNode}
         />
       </div>
+      {panel}
     </div>
   );
 }
@@ -61,9 +80,10 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
 interface OverviewPanelProps {
   fragment: UEMFragment;
   metadata: TransformMetadata;
+  toggleButton?: React.ReactNode;
 }
 
-function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
+function OverviewPanel({ fragment, metadata, toggleButton }: OverviewPanelProps) {
   const rootAttributes = fragment.attributes || {};
   const allFields = Object.entries(rootAttributes);
 
@@ -88,6 +108,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
             <span className="badge-label">Components:</span>
             <span className="badge-value">{metadata.blockCount}</span>
           </div>
+          {toggleButton}
         </div>
       </div>
     );
@@ -105,7 +126,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
         </div>
       </div>
 
-      {secondaryFields.length > 0 && (
+      {(secondaryFields.length > 0 || toggleButton) && (
         <div className="overview-header-right">
           {secondaryFields.map(([key, value]) => (
             <div key={key} className="overview-badge">
@@ -113,6 +134,7 @@ function OverviewPanel({ fragment, metadata }: OverviewPanelProps) {
               <span className="badge-value mv-truncate">{formatFieldValue(value)}</span>
             </div>
           ))}
+          {toggleButton}
         </div>
       )}
     </div>
@@ -130,7 +152,9 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [collapseKey, setCollapseKey] = useState(0);
 
-  const rootNode = useMemo(() => convertToTreeNode(fragment, 'root'), [fragment]);
+  // Root parentId defaults to '' to match flattenToSelectableNodes (the parser's
+  // SelectionGraph projection), so convertToTreeNode ids === the emitted node ids.
+  const rootNode = useMemo(() => convertToTreeNode(fragment), [fragment]);
 
   const dataProviderNodes = useMemo(() =>
     (fragment.dataProviders || []).map((dp, index) => ({
@@ -494,6 +518,9 @@ const TreeNodeComponent = memo(({ node, depth, selectedNodeId, focusedNodeId, on
         aria-expanded={hasChildren ? isExpanded : undefined}
         aria-label={`${getLabel()} (${node.type})`}
         data-node-id={node.id}
+        // SelectionGraph (C1): the node's deterministic id === the emitted
+        // SelectableNode id, so the generic engine resolves selection by lookup.
+        data-mv-id={node.id}
       >
         {indentWidth > 0 && <div className="indent-spacer" style={{ width: `${indentWidth}px` }} />}
 

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
+import { fieldNodeId } from '../../schemaSelectionGraph';
 import './FieldRow.css';
 
 interface FieldRowProps {
@@ -55,10 +56,16 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
   // Generate unique handle ID for relationship fields
   const handleId = field.isRelationship ? `${field.apiName}` : undefined;
 
+  // SelectionGraph (C1): deterministic id === the field node the parser emits
+  // (keyed on object + field apiName), so vibe-edit selection resolves by lookup.
+  // Only stamped when the parent object is known (always, in practice).
+  const mvId = objectApiName ? fieldNodeId(objectApiName, field.apiName) : undefined;
+
   return (
     <div
       ref={rowRef}
       className={rowClass}
+      data-mv-id={mvId}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
     >

@@ -37,9 +37,11 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
+  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
 import { SchemaERDData, ObjectNode, SchemaField, RelationshipEdge } from './types/SchemaERDData.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
+import { schemaSelectableNodes } from './ui/schemaSelectionGraph.js';
 
 /** Internal structure for discovered object directories */
 interface DiscoveredObject {
@@ -248,6 +250,20 @@ export class SchemaParser implements IMetadataParser<SchemaERDData> {
       return null;
     }
     return { label, pluralLabel };
+  }
+
+  /**
+   * SelectionGraph (C1): emit the flat, normalized selectable nodes for vibe-edit.
+   *
+   * Schema's ENTIRE per-plugin vibe-edit contribution — a single forward
+   * projection of the parsed ERD (objects + fields + the synthetic Name row) into
+   * uniform SelectableNodes, keyed on stable apiName so the ids match what
+   * ObjectCard/FieldRow render as data-mv-id. No `::`-split inverse resolver, no
+   * per-type buildContext, no descriptor: the generic core-sdk engine does the
+   * tagging + context + handoff. See ui/schemaSelectionGraph.ts.
+   */
+  getSelectableNodes(data: SchemaERDData): SelectableNode[] {
+    return schemaSelectableNodes(data);
   }
 
   /**

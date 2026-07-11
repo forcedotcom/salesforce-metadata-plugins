@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
+import { objectNodeId } from '../../schemaSelectionGraph';
 import './ObjectCard.css';
 
 interface ObjectCardProps {
@@ -24,7 +25,12 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const customNonRelFields = data.fields.filter((f) => !f.isRelationship);
 
   return (
-    <div className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}>
+    <div
+      className={`object-card object-card--${typeClass} ${activeClass} ${inactiveClass}`}
+      // SelectionGraph (C1): deterministic id === the object node the parser emits,
+      // so vibe-edit selection resolves by lookup (no per-element resolver).
+      data-mv-id={objectNodeId(data.apiName)}
+    >
       {data.isActive && (
         <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>
       )}

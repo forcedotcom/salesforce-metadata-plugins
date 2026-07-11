@@ -18,6 +18,8 @@ import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { schemaSelectableNodes } from '../../schemaSelectionGraph';
 import {
   computeFingerprint,
   resolveInitialRestore,
@@ -286,8 +288,29 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
 
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
+  // Vibe-edit (SelectionGraph / C1): Schema's per-plugin code is (a) rendering
+  // data-mv-id on ObjectCard/FieldRow (done in those components) and (b) handing
+  // the emitted nodes to useVibeEdit. Nodes come from the same shared projection
+  // the parser uses (deterministic ids → identical), so the generic core-sdk
+  // engine tags + builds context + hands off with NO buildContext/descriptor here.
+  const selectableNodes = useMemo(() => schemaSelectableNodes(data), [data]);
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    data,
+    spec: { nodes: selectableNodes },
+  });
+
   return (
-    <div style={{ width: '100%', height: '100%', visibility: layoutReady ? 'visible' : 'hidden' }}>
+    // position:relative anchors the marquee overlay (absolute; inset:0) to this
+    // canvas wrapper, which is also the overlay's hit-test root.
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        visibility: layoutReady ? 'visible' : 'hidden',
+      }}
+    >
+      {overlay}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -335,8 +358,12 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
+        <Panel position="top-left" style={{ margin: 'var(--mv-spacing-md)' }}>
+          {toggleButton}
+        </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>
+      {panel}
     </div>
   );
 }

@@ -294,10 +294,7 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   // the parser uses (deterministic ids → identical), so the generic core-sdk
   // engine tags + builds context + hands off with NO buildContext/descriptor here.
   const selectableNodes = useMemo(() => schemaSelectableNodes(data), [data]);
-  const { toggleButton, overlay, panel } = useVibeEdit({
-    data,
-    spec: { nodes: selectableNodes },
-  });
+  const { toggleButton, overlay, panel } = useVibeEdit({ nodes: selectableNodes });
 
   return (
     // position:relative anchors the marquee overlay (absolute; inset:0) to this

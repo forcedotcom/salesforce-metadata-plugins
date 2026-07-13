@@ -49,10 +49,7 @@ export default function UEMVisualization({ data, context }: VisualizationProps) 
     () => flattenToSelectableNodes(fragment, context.filePath),
     [fragment, context.filePath]
   );
-  const { toggleButton, overlay, panel } = useVibeEdit({
-    data,
-    spec: { nodes: selectableNodes },
-  });
+  const { toggleButton, overlay, panel } = useVibeEdit({ nodes: selectableNodes });
 
   return (
     <div className="uem-visualizer">

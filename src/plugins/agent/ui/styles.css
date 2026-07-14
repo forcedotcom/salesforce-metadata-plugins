@@ -66,6 +66,15 @@ body,
   width: 100%;
 }
 
+/* Vibe-edit select-mode toggle — floats over the canvas, top-right, above the
+   React Flow surface but below the marquee overlay (z-index 15) and panel. */
+.agent-app__vibe-toggle {
+  position: absolute;
+  top: var(--mv-spacing-md, 12px);
+  right: var(--mv-spacing-md, 12px);
+  z-index: 10;
+}
+
 .agent-empty {
   height: 100%;
   display: flex;

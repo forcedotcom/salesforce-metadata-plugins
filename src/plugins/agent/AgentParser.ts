@@ -27,7 +27,9 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
+  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
+import { agentSelectableNodes } from './agentSelectionGraph.js';
 // Official AgentScript parser (public npm package). The default entry uses
 // the pure-TS `parser-javascript` backend — no WASM, no native bindings, no
 // async init — so it runs fine in the Node extension host. It accepts both
@@ -232,5 +234,14 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
   extractMetadataInfo(data: AgentScriptData): MetadataFileInfo | null {
     const metaNode = data.graph?.nodes.find((n) => n.data.nodeType === 'meta');
     return metaNode?.data.label ? { label: metaNode.data.label } : null;
+  }
+
+  /**
+   * SelectionGraph (vibe-edit): project the subagent nodes into the normalized
+   * selectable-node contract. Delegates to the shared projection so the ids
+   * match the `data-mv-id` the webview renders on each subagent node.
+   */
+  getSelectableNodes(data: AgentScriptData): SelectableNode[] {
+    return agentSelectableNodes(data);
   }
 }

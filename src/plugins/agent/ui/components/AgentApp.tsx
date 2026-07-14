@@ -5,10 +5,12 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk';
 import { Graph } from '../graph/Graph';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import type { AgentScriptData } from '../../types/AgentScriptData';
+import { agentSelectableNodes } from '../../agentSelectionGraph.js';
 import { SubagentDetailPanel } from './SubagentDetailPanel';
 
 export interface AgentAppProps {
@@ -30,9 +32,24 @@ export interface AgentAppProps {
 export function AgentApp({ data }: AgentAppProps) {
   const [selected, setSelected] = useState<SubagentNodeData | null>(null);
 
-  const handleSubagentClick = useCallback((node: SubagentNodeData) => {
-    setSelected(node);
-  }, []);
+  // Vibe-edit selection: project the subagent nodes and wire the marquee
+  // overlay + prompt panel. The hook owns select-mode state, DOM tagging,
+  // chip generation, and the SUBMIT_EDIT handoff to the host.
+  const selectableNodes = useMemo(() => agentSelectableNodes(data), [data]);
+  const { toggleButton, overlay, panel, selectMode } = useVibeEdit({
+    nodes: selectableNodes,
+    options: { selectLabel: 'Select', selectingLabel: 'Selecting' },
+  });
+
+  const handleSubagentClick = useCallback(
+    (node: SubagentNodeData) => {
+      // While selecting, a node click is a selection gesture (handled by the
+      // marquee overlay) — don't also pop the L2 detail overlay.
+      if (selectMode) return;
+      setSelected(node);
+    },
+    [selectMode]
+  );
 
   const handleBack = useCallback(() => setSelected(null), []);
 
@@ -44,6 +61,10 @@ export function AgentApp({ data }: AgentAppProps) {
   const overlayOpen = selected !== null;
   return (
     <div className="agent-app">
+      {/* Select-mode toggle — floats over the canvas, top-right. */}
+      <div className="agent-app__vibe-toggle">{toggleButton}</div>
+      {/* Marquee overlay — covers the canvas; inert unless select-mode is on. */}
+      {overlay}
       <div
         className="agent-app__graph"
         aria-hidden={overlayOpen ? true : undefined}
@@ -57,6 +78,8 @@ export function AgentApp({ data }: AgentAppProps) {
           onSubagentClick={handleSubagentClick}
         />
       </div>
+      {/* Prompt / chip / submit panel — bottom-docked when a selection exists. */}
+      {panel}
       {selected && (
         // Keyed by subagent label so React discards the entire panel subtree
         // when the user opens a different subagent. That resets internal

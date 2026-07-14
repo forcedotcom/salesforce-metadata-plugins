@@ -20,7 +20,7 @@ import { SubagentActivationContext } from '../../subagentActivationContext';
  * node has focus stamps a `data-hide-popover` flag that the CSS uses to
  * suppress the popover until pointer leaves and re-enters (or focus changes).
  */
-export const SubagentNode = React.memo(function SubagentNode({ data, selected }: NodeProps<SubagentGraphNode>) {
+export const SubagentNode = React.memo(function SubagentNode({ id, data, selected }: NodeProps<SubagentGraphNode>) {
   const actionsCount = data.actionsCount ?? 0;
   const activate = useContext(SubagentActivationContext);
   const descriptionId = useId();
@@ -68,6 +68,7 @@ export const SubagentNode = React.memo(function SubagentNode({ data, selected }:
     <div
       ref={rootRef}
       className="agent-node-subagent"
+      data-mv-id={id}
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}

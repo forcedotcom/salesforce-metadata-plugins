@@ -32,19 +32,42 @@ export interface AgentAppProps {
 export function AgentApp({ data }: AgentAppProps) {
   const [selected, setSelected] = useState<SubagentNodeData | null>(null);
 
+  // Look up a subagent's node data by its selectable node id (`subagent-<name>`),
+  // so a double-click in select-mode can open the right detail overlay.
+  const subagentById = useMemo(() => {
+    const map = new Map<string, SubagentNodeData>();
+    for (const n of data.graph.nodes) {
+      if (n.data.nodeType === 'subagent') {
+        map.set(n.id, n.data as SubagentNodeData);
+      }
+    }
+    return map;
+  }, [data]);
+
   // Vibe-edit selection: project the subagent nodes and wire the marquee
   // overlay + prompt panel. The hook owns select-mode state, DOM tagging,
-  // chip generation, and the SUBMIT_EDIT handoff to the host.
+  // chip generation, and the SUBMIT_EDIT handoff to the host. `onActivate`
+  // (double-click) drills into a subagent WITHOUT leaving select-mode, so the
+  // user can then select that subagent's actions at L2.
   const selectableNodes = useMemo(() => agentSelectableNodes(data), [data]);
   const { toggleButton, overlay, panel, selectMode } = useVibeEdit({
     nodes: selectableNodes,
-    options: { selectLabel: 'Select', selectingLabel: 'Selecting' },
+    options: {
+      // Label is always just "Select" — consistent across every layer.
+      selectLabel: 'Select',
+      selectingLabel: 'Select',
+      onActivate: (nodeId) => {
+        const node = subagentById.get(nodeId);
+        if (node) setSelected(node);
+      },
+    },
   });
 
   const handleSubagentClick = useCallback(
     (node: SubagentNodeData) => {
-      // While selecting, a node click is a selection gesture (handled by the
-      // marquee overlay) — don't also pop the L2 detail overlay.
+      // While selecting, a single click is a selection gesture (handled by the
+      // marquee overlay). Drilling into a subagent in select-mode is a
+      // double-click, routed through the hook's onActivate above.
       if (selectMode) return;
       setSelected(node);
     },
@@ -89,6 +112,7 @@ export function AgentApp({ data }: AgentAppProps) {
           key={selected.label}
           subagent={selected}
           onBack={handleBack}
+          filePath={data.filePath}
         />
       )}
     </div>

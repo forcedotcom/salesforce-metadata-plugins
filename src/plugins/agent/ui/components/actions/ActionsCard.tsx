@@ -7,6 +7,11 @@
 
 import React, { useState } from 'react';
 import type { ActionDetail, ActionParam } from '../../../extract/ast-to-graph.js';
+import {
+  actionNodeId,
+  actionTargetNodeId,
+  actionParamNodeId,
+} from '../../../agentSelectionGraph.js';
 import { actionTargetDecoration, typeKind } from '../chips/RefChip';
 import { iconForActionKind, iconForVariableKind, ChevronIcon } from '../icons';
 import { InfoBadge, CARD_TOOLTIPS } from '../InfoBadge';
@@ -55,6 +60,7 @@ export function ActionsCard({
                 key={action.name}
                 type="button"
                 className={`agent-detail-actions-pill${isSelected ? ' agent-detail-actions-pill--selected' : ''}`}
+                data-mv-id={actionNodeId(action.name)}
                 onClick={() => onSelect(action.name)}
                 aria-pressed={isSelected}
                 title={action.name}
@@ -132,14 +138,17 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
       <div className="agent-detail-action-card__body">
         <div className="agent-detail-action-card__name">{action.name}</div>
         {action.target && (
-          <div className="agent-detail-action-card__target">
+          <div
+            className="agent-detail-action-card__target"
+            data-mv-id={actionTargetNodeId(action.name)}
+          >
             <span aria-hidden>◎</span>
             <span className="agent-detail-action-card__target-label">TARGET</span>
             <span className="agent-detail-action-card__target-value">{action.target}</span>
           </div>
         )}
-        <ParamList label="INPUTS" icon="↓" params={action.inputs} />
-        <ParamList label="OUTPUTS" icon="↑" params={action.outputs} />
+        <ParamList label="INPUTS" icon="↓" params={action.inputs} actionName={action.name} direction="input" />
+        <ParamList label="OUTPUTS" icon="↑" params={action.outputs} actionName={action.name} direction="output" />
       </div>
     </aside>
   );
@@ -149,10 +158,16 @@ export function ParamList({
   label,
   icon,
   params,
+  actionName,
+  direction,
 }: {
   label: string;
   icon: string;
   params: ActionParam[];
+  /** Owning action name — used to build each param's selectable id. */
+  actionName?: string;
+  /** Which slot these params belong to — namespaces the selectable id. */
+  direction?: 'input' | 'output';
 }) {
   if (params.length === 0) return null;
   return (
@@ -168,11 +183,14 @@ export function ParamList({
           // signal via its own tint, so the icon uses a neutral background
           // to avoid competing colour blocks.
           const Icon = iconForVariableKind(kind, { neutral: true });
+          const mvId =
+            actionName && direction ? actionParamNodeId(actionName, direction, p.name) : undefined;
           return (
             <span
               key={p.name}
               className={`agent-detail-param-pill agent-detail-param-pill--${kind}`}
               title={p.label ?? p.name}
+              data-mv-id={mvId}
             >
               <span
                 className="agent-detail-param-pill__icon agent-detail-param-pill__icon--svg"

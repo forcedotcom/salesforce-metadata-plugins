@@ -9,6 +9,7 @@ import React from 'react';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import { humanize } from './chips/RefChip';
 import { useSubagentActions } from './subagentActionsContext';
+import { subagentDetailNodeId } from '../../agentSelectionGraph.js';
 
 export function SubagentHeaderCard({
   data,
@@ -24,7 +25,10 @@ export function SubagentHeaderCard({
   const { labelByName } = useSubagentActions();
 
   return (
-    <div className="agent-detail-card agent-detail-card--subagent">
+    <div
+      className="agent-detail-card agent-detail-card--subagent"
+      data-mv-id={subagentDetailNodeId(data.label)}
+    >
       <div className="agent-detail-card__row">
         <span className="agent-detail-card__icon agent-detail-card__icon--subagent" aria-hidden>
           #

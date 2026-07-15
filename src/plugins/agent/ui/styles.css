@@ -66,13 +66,56 @@ body,
   width: 100%;
 }
 
-/* Vibe-edit select-mode toggle — floats over the canvas, top-right, above the
-   React Flow surface but below the marquee overlay (z-index 15) and panel. */
+/* Vibe-edit select-mode toggle — floats over the canvas, top-right. MUST sit
+   ABOVE the marquee overlay (z-index 15), otherwise the overlay covers the
+   toggle in select-mode and the user can't click it to turn selecting OFF. */
 .agent-app__vibe-toggle {
   position: absolute;
   top: var(--mv-spacing-md, 12px);
   right: var(--mv-spacing-md, 12px);
-  z-index: 10;
+  z-index: 25;
+}
+
+/* L2 (detail overlay) select-actions toggle — lives inline in the header,
+   pushed to the right of the title. */
+.agent-detail-overlay__vibe-toggle {
+  margin-left: auto;
+}
+
+/* ----- Visible selected state (vibe-edit) -----
+   The useVibeEdit hook stamps data-mv-selected on the DOM element whose
+   data-mv-id is in the current selection. Without a visible state, selection
+   and click-to-deselect give no feedback. */
+.agent-node-subagent[data-mv-selected] {
+  border-color: var(--mv-interactive-primary, var(--vscode-focusBorder, #5b8def));
+  box-shadow:
+    0 0 0 2px var(--mv-interactive-primary, var(--vscode-focusBorder, #5b8def)),
+    var(--mv-panel-shadow, 0 4px 12px rgba(0, 0, 0, 0.3));
+}
+
+.agent-detail-actions-pill[data-mv-selected] {
+  border-color: var(--mv-interactive-primary, var(--vscode-focusBorder, #5b8def));
+  border-width: 2px;
+  background: color-mix(
+    in srgb,
+    var(--mv-interactive-primary, #5b8def) 14%,
+    transparent
+  );
+}
+
+/* L2 detail cards (subagent / reasoning / before+after reasoning) selected. */
+.agent-detail-card[data-mv-selected] {
+  outline: 2px solid var(--mv-interactive-primary, var(--vscode-focusBorder, #5b8def));
+  outline-offset: 1px;
+  border-radius: 8px;
+}
+
+/* L3 granular selectables: the TARGET row and each INPUT/OUTPUT param pill. */
+.agent-detail-action-card__target[data-mv-selected],
+.agent-detail-param-pill[data-mv-selected] {
+  outline: 2px solid var(--mv-interactive-primary, var(--vscode-focusBorder, #5b8def));
+  outline-offset: 1px;
+  border-radius: 6px;
 }
 
 .agent-empty {

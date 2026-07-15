@@ -5,7 +5,16 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { agentSelectableNodes, subagentApiName } from '../agentSelectionGraph.js';
+import {
+  agentSelectableNodes,
+  subagentApiName,
+  agentDetailSelectableNodes,
+  subagentDetailNodeId,
+  reasoningNodeId,
+  actionNodeId,
+  actionTargetNodeId,
+  actionParamNodeId,
+} from '../agentSelectionGraph.js';
 import type { AgentScriptData } from '../types/AgentScriptData.js';
 
 const DATA = {
@@ -93,5 +102,79 @@ describe('agentSelectableNodes (SelectionGraph / vibe-edit)', () => {
 
   it('subagentApiName strips the id prefix', () => {
     expect(subagentApiName('subagent-CaseManagement')).toBe('CaseManagement');
+  });
+});
+
+describe('agentDetailSelectableNodes (L2 — everything editable is selectable)', () => {
+  const subagent = {
+    label: 'Case Management',
+    sourceKeyword: 'subagent',
+    description: 'Handles cases.',
+    systemInstructions: 'Be helpful.',
+    reasoning: { instructions: 'Think first.' },
+    beforeReasoning: 'Prep.',
+    afterReasoning: 'Wrap up.',
+    actions: [
+      {
+        name: 'CreateCase',
+        label: 'Create Case',
+        target: '@flow.CreateCase',
+        inputs: [{ name: 'Subject', type: 'string' }],
+        outputs: [{ name: 'CaseId', type: 'id' }],
+      },
+      { name: 'CloseCase', label: 'Close Case', inputs: [], outputs: [] },
+    ],
+  };
+  const FILE = 'x/y/Agent.agent';
+  const nodes = agentDetailSelectableNodes(subagent as never, FILE);
+
+  it('emits subagent, reasoning slots, actions, and each action’s target/params', () => {
+    expect(nodes.map((n) => n.id)).toEqual([
+      subagentDetailNodeId('Case Management'),
+      reasoningNodeId('reasoning'),
+      reasoningNodeId('before'),
+      reasoningNodeId('after'),
+      actionNodeId('CreateCase'),
+      actionTargetNodeId('CreateCase'),
+      actionParamNodeId('CreateCase', 'input', 'Subject'),
+      actionParamNodeId('CreateCase', 'output', 'CaseId'),
+      actionNodeId('CloseCase'),
+    ]);
+  });
+
+  it('types each node so the agent knows what it is editing', () => {
+    const byId = new Map(nodes.map((n) => [n.id, n.type]));
+    expect(byId.get(subagentDetailNodeId('Case Management'))).toBe('subagent');
+    expect(byId.get(reasoningNodeId('reasoning'))).toBe('reasoning');
+    expect(byId.get(actionNodeId('CreateCase'))).toBe('action');
+    expect(byId.get(actionTargetNodeId('CreateCase'))).toBe('action-target');
+    expect(byId.get(actionParamNodeId('CreateCase', 'input', 'Subject'))).toBe('action-input');
+    expect(byId.get(actionParamNodeId('CreateCase', 'output', 'CaseId'))).toBe('action-output');
+  });
+
+  it('links children to their parent (subagent, then action) for spatial context', () => {
+    const subId = subagentDetailNodeId('Case Management');
+    const actId = actionNodeId('CreateCase');
+    // reasoning + top-level actions hang off the subagent
+    expect(nodes.find((n) => n.id === reasoningNodeId('reasoning'))?.parentId).toBe(subId);
+    expect(nodes.find((n) => n.id === actId)?.parentId).toBe(subId);
+    // target + params hang off their action
+    expect(nodes.find((n) => n.id === actionTargetNodeId('CreateCase'))?.parentId).toBe(actId);
+    expect(
+      nodes.find((n) => n.id === actionParamNodeId('CreateCase', 'input', 'Subject'))?.parentId
+    ).toBe(actId);
+  });
+
+  it('carries the subagent description + file path for the edit handoff', () => {
+    expect(nodes[0].attributes).toMatchObject({ description: 'Handles cases.' });
+    expect(nodes.every((n) => n.filePath === FILE)).toBe(true);
+  });
+
+  it('omits reasoning slots that are absent', () => {
+    const minimal = agentDetailSelectableNodes(
+      { label: 'Bare', sourceKeyword: 'subagent' } as never,
+      FILE
+    );
+    expect(minimal.map((n) => n.id)).toEqual([subagentDetailNodeId('Bare')]);
   });
 });

@@ -15,6 +15,7 @@ import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
+import { reasoningNodeId } from '../../agentSelectionGraph.js';
 
 // `reasoning.actions:` aliases like `myAlias: @actions.foo` resolve through
 // this pattern — capture group is the dotted path after the namespace.
@@ -47,7 +48,10 @@ export function ReasoningCard({
   );
 
   return (
-    <div className={`agent-detail-card agent-detail-card--reasoning${open ? ' agent-detail-card--open' : ''}`}>
+    <div
+      className={`agent-detail-card agent-detail-card--reasoning${open ? ' agent-detail-card--open' : ''}`}
+      data-mv-id={reasoningNodeId('reasoning')}
+    >
       <button
         type="button"
         className="agent-detail-card__collapsible-header"

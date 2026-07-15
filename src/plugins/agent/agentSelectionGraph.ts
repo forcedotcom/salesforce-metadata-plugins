@@ -19,12 +19,161 @@
  */
 
 import type { SelectableNode } from '@salesforce/metadata-core-sdk';
-import type { SubagentGraphNode } from './extract/ast-to-graph.js';
+import type { ActionDetail, ActionParam, SubagentGraphNode } from './extract/ast-to-graph.js';
 import type { AgentScriptData } from './types/AgentScriptData.js';
 
 /** Strip the graph-node id prefix to recover the source block name. */
 export function subagentApiName(nodeId: string): string {
   return nodeId.replace(/^subagent-/, '');
+}
+
+// --- L2 (detail overlay) selectable-node ids ---
+// The detail overlay shows one subagent at a time, so ids only need to be
+// unique within that subagent. Each id maps 1:1 to the `data-mv-id` the
+// corresponding card renders, so selection resolves by pure lookup.
+
+/** The subagent header card (its label / description / system instructions). */
+export function subagentDetailNodeId(label: string): string {
+  return `subagent-detail-${label}`;
+}
+/** A reasoning block card. `which` distinguishes the three reasoning slots. */
+export function reasoningNodeId(which: 'reasoning' | 'before' | 'after'): string {
+  return `reasoning-${which}`;
+}
+/** An individual action pill. */
+export function actionNodeId(actionName: string): string {
+  return `action-${actionName}`;
+}
+/** The TARGET row inside an action's L3 detail. */
+export function actionTargetNodeId(actionName: string): string {
+  return `action-${actionName}-target`;
+}
+/**
+ * A single INPUT / OUTPUT param inside an action's L3 detail. Namespaced by
+ * action + direction because a param name can repeat across inputs/outputs and
+ * across actions.
+ */
+export function actionParamNodeId(
+  actionName: string,
+  direction: 'input' | 'output',
+  paramName: string
+): string {
+  return `action-${actionName}-${direction}-${paramName}`;
+}
+
+/**
+ * Project everything editable inside a subagent's detail overlay into selectable
+ * nodes: the subagent itself (its description/instructions), its reasoning
+ * blocks (main / before / after), and each of its actions. The user can select
+ * any of these to send to the agent for editing. Ids match the `data-mv-id`
+ * each card renders; `parentId` links children to the subagent so the spatial
+ * context carries the owning subagent's name.
+ */
+export function agentDetailSelectableNodes(
+  subagent: {
+    label: string;
+    sourceKeyword: string;
+    description?: string;
+    systemInstructions?: string;
+    reasoning?: { instructions?: string } | undefined;
+    beforeReasoning?: string;
+    afterReasoning?: string;
+    actions?: ReadonlyArray<ActionDetail>;
+  },
+  filePath?: string
+): SelectableNode[] {
+  const label = subagent.label;
+  const subId = subagentDetailNodeId(label);
+  const nodes: SelectableNode[] = [];
+
+  // The subagent itself — selecting it targets its description / instructions.
+  nodes.push({
+    id: subId,
+    type: subagent.sourceKeyword === 'topic' ? 'topic' : 'subagent',
+    apiName: label,
+    attributes: {
+      ...(subagent.description ? { description: subagent.description } : {}),
+      hasSystemInstructions: Boolean(subagent.systemInstructions),
+    },
+    filePath,
+  });
+
+  // Reasoning blocks (only the ones that exist).
+  const reasoningNode = (
+    which: 'reasoning' | 'before' | 'after',
+    apiSuffix: string
+  ): SelectableNode => ({
+    id: reasoningNodeId(which),
+    type: 'reasoning',
+    apiName: `${label}.${apiSuffix}`,
+    parentId: subId,
+    attributes: { subagent: label, slot: apiSuffix },
+    filePath,
+  });
+  if (subagent.reasoning?.instructions) {
+    nodes.push(reasoningNode('reasoning', 'reasoning'));
+  }
+  if (subagent.beforeReasoning) {
+    nodes.push(reasoningNode('before', 'before_reasoning'));
+  }
+  if (subagent.afterReasoning) {
+    nodes.push(reasoningNode('after', 'after_reasoning'));
+  }
+
+  // Each action, plus its granular parts (target + each input/output param) so
+  // the user can vibe-edit at any level: the whole action, or just one field.
+  for (const a of subagent.actions ?? []) {
+    const actId = actionNodeId(a.name);
+    nodes.push({
+      id: actId,
+      type: 'action',
+      apiName: a.name,
+      parentId: subId,
+      attributes: {
+        label: a.label ?? a.name,
+        subagent: label,
+        ...(a.target ? { target: a.target } : {}),
+      },
+      filePath,
+    });
+
+    // TARGET row.
+    if (a.target) {
+      nodes.push({
+        id: actionTargetNodeId(a.name),
+        type: 'action-target',
+        apiName: `${a.name}.target`,
+        parentId: actId,
+        attributes: { action: a.name, subagent: label, target: a.target },
+        filePath,
+      });
+    }
+
+    // INPUT / OUTPUT params.
+    const paramNode = (p: ActionParam, direction: 'input' | 'output'): SelectableNode => ({
+      id: actionParamNodeId(a.name, direction, p.name),
+      type: direction === 'input' ? 'action-input' : 'action-output',
+      apiName: `${a.name}.${direction}.${p.name}`,
+      parentId: actId,
+      attributes: {
+        param: p.name,
+        direction,
+        action: a.name,
+        subagent: label,
+        ...(p.type ? { dataType: p.type } : {}),
+        ...(p.label ? { label: p.label } : {}),
+      },
+      filePath,
+    });
+    for (const p of a.inputs ?? []) {
+      nodes.push(paramNode(p, 'input'));
+    }
+    for (const p of a.outputs ?? []) {
+      nodes.push(paramNode(p, 'output'));
+    }
+  }
+
+  return nodes;
 }
 
 /**

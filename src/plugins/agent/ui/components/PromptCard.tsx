@@ -13,6 +13,7 @@ import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
 import { ChevronIcon } from './icons';
+import { reasoningNodeId } from '../../agentSelectionGraph.js';
 
 /**
  * Collapsible card rendering a `|`-block template (`before_reasoning` /
@@ -41,8 +42,15 @@ export function PromptCard({
   const { actionNames, labelByName, actionTargets } = useSubagentActions();
   const structured = hasStructure(blocks);
   const inlineTokens = useMemo(() => (open ? parseInline(text) : []), [open, text]);
+  // `label` is "BEFORE REASONING" / "AFTER REASONING" — map to the reasoning slot.
+  const mvId = label.toUpperCase().startsWith('BEFORE')
+    ? reasoningNodeId('before')
+    : reasoningNodeId('after');
   return (
-    <div className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}>
+    <div
+      className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}
+      data-mv-id={mvId}
+    >
       <button
         type="button"
         className="agent-detail-card__collapsible-header"

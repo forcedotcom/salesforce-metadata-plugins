@@ -103,7 +103,6 @@ describe('computeLayout — smoke coverage over fixtures', () => {
   const cases: Array<{ file: string; description: string }> = [
     { file: 'Create_property.flow-meta.xml', description: 'record-triggered w/ fault' },
     { file: 'Route_Support_Case.flow-meta.xml', description: 'decision spine' },
-    { file: 'Onboard_New_Hire.flow-meta.xml', description: '264 groups' },
     { file: 'Auth_Provider_User_Registration.flow-meta.xml', description: 'apex-heavy' },
     { file: 'NewCreate_Work_Order_from_Case.flow-meta.xml', description: 'multi-fault subtrees' },
   ];

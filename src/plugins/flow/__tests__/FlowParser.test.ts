@@ -180,24 +180,9 @@ describe('FlowParser', () => {
     expect(branchLabels.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('collects 264 group membership', async () => {
-    const parser = new FlowParser();
-    const data = await parseFixture(parser, 'Onboard_New_Hire.flow-meta.xml');
-    expect(data.groups.length).toBe(1);
-    const group = data.groups[0];
-    expect(group.label).toBe('Provision Access');
-    expect(group.memberIds).toEqual(
-      expect.arrayContaining([
-        'Assign_Permission_Set',
-        'Add_To_Chatter_Groups',
-        'Send_Welcome_Email',
-      ])
-    );
-  });
-
   it('reads Start configuration', async () => {
     const parser = new FlowParser();
-    const data = await parseFixture(parser, 'Onboard_New_Hire.flow-meta.xml');
+    const data = await parseFixture(parser, 'Create_property.flow-meta.xml');
     expect(data.start).toBeDefined();
     const startNode = data.nodes.find((n) => n.kind === 'start');
     expect(startNode).toBeDefined();

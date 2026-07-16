@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>64.0</apiVersion>
+    <description>Onboards a new hire: creates the user, provisions access (grouped), then marks onboarding complete. Exercises 264 canvas grouping and 262 expand/collapse.</description>
+    <interviewLabel>Onboard New Hire {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Onboard New Hire</label>
+    <processType>AutoLaunchedFlow</processType>
+    <status>Active</status>
+
+    <start>
+        <locationX>176</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Create_User_Record</targetReference>
+        </connector>
+    </start>
+
+    <recordCreates>
+        <name>Create_User_Record</name>
+        <label>Create User Record</label>
+        <locationX>176</locationX>
+        <locationY>120</locationY>
+        <object>User</object>
+        <connector>
+            <targetReference>Assign_Permission_Set</targetReference>
+        </connector>
+    </recordCreates>
+
+    <!-- ===== Group "Provision Access" (264 grouping) ===== -->
+    <actionCalls>
+        <name>Assign_Permission_Set</name>
+        <label>Assign Permission Set</label>
+        <locationX>176</locationX>
+        <locationY>240</locationY>
+        <actionName>PermissionSetAssign</actionName>
+        <actionType>apex</actionType>
+        <groupName>Provision_Access</groupName>
+        <connector>
+            <targetReference>Add_To_Chatter_Groups</targetReference>
+        </connector>
+    </actionCalls>
+    <actionCalls>
+        <name>Add_To_Chatter_Groups</name>
+        <label>Add to Chatter Groups</label>
+        <locationX>176</locationX>
+        <locationY>360</locationY>
+        <actionName>ChatterGroupAdd</actionName>
+        <actionType>apex</actionType>
+        <groupName>Provision_Access</groupName>
+        <connector>
+            <targetReference>Send_Welcome_Email</targetReference>
+        </connector>
+    </actionCalls>
+    <actionCalls>
+        <name>Send_Welcome_Email</name>
+        <label>Send Welcome Email</label>
+        <locationX>176</locationX>
+        <locationY>480</locationY>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+        <groupName>Provision_Access</groupName>
+        <connector>
+            <targetReference>Update_Onboarding_Status</targetReference>
+        </connector>
+    </actionCalls>
+
+    <recordUpdates>
+        <name>Update_Onboarding_Status</name>
+        <label>Update Onboarding Status</label>
+        <locationX>176</locationX>
+        <locationY>600</locationY>
+        <object>Onboarding__c</object>
+    </recordUpdates>
+
+    <!-- ===== Canvas group container (264, gated ALC_GENERIC_GROUP) ===== -->
+    <groups>
+        <name>Provision_Access</name>
+        <label>Provision Access</label>
+        <groupType>FlowElementGroup</groupType>
+        <members>Assign_Permission_Set</members>
+        <members>Add_To_Chatter_Groups</members>
+        <members>Send_Welcome_Email</members>
+    </groups>
+
+    <variables>
+        <name>newHireRecordId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

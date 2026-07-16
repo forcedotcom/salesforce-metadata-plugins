@@ -1,0 +1,42 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/*
+ * Flow legend: the shared LegendPanel from core-sdk uses
+ * `position: absolute; bottom: 100%; right: 0`, so it renders above its
+ * wrapper's top edge — with a tall legend (Flow enumerates every element kind
+ * present, 20+ rows), its top is clipped by the viewport's `overflow: hidden`.
+ *
+ * Fix (flow-only): anchor the wrapper at bottom-right just above the zoom
+ * pill and override the panel's positioning to sit inside the wrapper at
+ * natural height. No scrollbar — the panel grows upward from its bottom edge.
+ */
+.flow-legend-wrap {
+  position: absolute;
+  right: 16px;
+  bottom: 68px;
+  width: 220px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.flow-legend-wrap .mv-legend-panel {
+  position: relative;
+  bottom: auto;
+  right: auto;
+  width: 100%;
+  pointer-events: auto;
+}

@@ -31,18 +31,38 @@ function placed(id: string, x: number, y: number, w = NODE_W, h = NODE_H): Place
   return { node: node(id), x, y, w, h, cx: x + w / 2 };
 }
 
-/** Regex helper: how many "L x y" segments the path contains (excluding the M). */
+/**
+ * Count polyline legs in a path. Corners are rounded as `L p1 Q corner p2`,
+ * which keeps the original `L` count intact (each interior corner still
+ * bookends two straight legs). So counting `L` commands still yields the
+ * original leg count.
+ */
 function segmentCount(d: string): number {
   return (d.match(/L /g) ?? []).length;
 }
 
-/** Parse `M x y L x y L x y ...` into an ordered list of (x,y) waypoints. */
+/**
+ * Parse a path into an ordered list of waypoints. Understands `M x y`,
+ * `L x y`, and `Q cx cy x y` (rounded corners); for `Q` we take the corner
+ * control point (`cx cy`) as the waypoint so downstream tests can reason
+ * about the original orthogonal geometry.
+ */
 function pathPoints(d: string): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];
-  const re = /[ML] (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(d)) !== null) {
-    out.push({ x: Number(m[1]), y: Number(m[2]) });
+  const tokens = d.trim().split(/\s+/);
+  let i = 0;
+  while (i < tokens.length) {
+    const cmd = tokens[i];
+    if (cmd === 'M' || cmd === 'L') {
+      out.push({ x: Number(tokens[i + 1]), y: Number(tokens[i + 2]) });
+      i += 3;
+    } else if (cmd === 'Q') {
+      // Q cx cy x y — treat the control point as the corner waypoint.
+      out.push({ x: Number(tokens[i + 1]), y: Number(tokens[i + 2]) });
+      i += 5;
+    } else {
+      i += 1;
+    }
   }
   return out;
 }

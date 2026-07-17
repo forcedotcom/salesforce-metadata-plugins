@@ -36,6 +36,49 @@ import {
 /** Half the clearance a routed line keeps from a node box. */
 const ROUTE_CLEAR = 14;
 
+/** Corner radius applied to elbows on orthogonal connectors. */
+export const CORNER_R = 8;
+
+export type Pt = { x: number; y: number };
+
+/**
+ * Convert an orthogonal polyline (sequence of waypoints) into an SVG path with
+ * rounded corners of radius `r`. Each interior corner shortens its adjacent
+ * legs by `r` and joins them with a quadratic Bézier whose control point is
+ * the original corner vertex. The number of straight `L` segments stays the
+ * same as the input polyline — only the corners change shape.
+ */
+export function roundedPath(points: Pt[], r: number): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  const parts: string[] = [`M ${points[0].x} ${points[0].y}`];
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1];
+    const cur = points[i];
+    const next = points[i + 1];
+    const legIn = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+    const legOut = Math.hypot(next.x - cur.x, next.y - cur.y);
+    // Cap the radius so it never eats more than half of either leg — otherwise
+    // very short legs would overshoot and reverse direction.
+    const rr = Math.min(r, legIn / 2, legOut / 2);
+    if (rr <= 0 || legIn === 0 || legOut === 0) {
+      parts.push(`L ${cur.x} ${cur.y}`);
+      continue;
+    }
+    const tIn = rr / legIn;
+    const x1 = cur.x - (cur.x - prev.x) * tIn;
+    const y1 = cur.y - (cur.y - prev.y) * tIn;
+    const tOut = rr / legOut;
+    const x2 = cur.x + (next.x - cur.x) * tOut;
+    const y2 = cur.y + (next.y - cur.y) * tOut;
+    parts.push(`L ${x1} ${y1}`);
+    parts.push(`Q ${cur.x} ${cur.y} ${x2} ${y2}`);
+  }
+  const last = points[points.length - 1];
+  parts.push(`L ${last.x} ${last.y}`);
+  return parts.join(' ');
+}
+
 /**
  * Does a vertical segment at `x` spanning `y1..y2` pass through any node box
  * (other than the edge's own endpoints)? Used to decide whether a long
@@ -148,7 +191,13 @@ export function edgeGeometry(
     const sx = from.x + from.w;
     const sy = from.y + from.h / 2;
     const ex = sx + FAULT_STUB_LEN;
-    d = `M ${sx} ${sy} L ${ex} ${sy}`;
+    d = roundedPath(
+      [
+        { x: sx, y: sy },
+        { x: ex, y: sy },
+      ],
+      CORNER_R
+    );
     lx = ex + FAULT_BADGE_W / 2;
     ly = sy;
   } else if (edge.isFault && to) {
@@ -160,12 +209,26 @@ export function edgeGeometry(
     const ex = to.x;
     const ey = to.y + to.h / 2;
     if (Math.abs(sy - ey) < 1) {
-      d = `M ${sx} ${sy} L ${ex} ${sy}`;
+      d = roundedPath(
+        [
+          { x: sx, y: sy },
+          { x: ex, y: sy },
+        ],
+        CORNER_R
+      );
     } else {
       const exclude = new Set([from.node.id, to.node.id]);
       const preferred = ex - COL_GAP / 2;
       const turnX = clearGutterX(preferred, sy, ey, boxes, exclude);
-      d = `M ${sx} ${sy} L ${turnX} ${sy} L ${turnX} ${ey} L ${ex} ${ey}`;
+      d = roundedPath(
+        [
+          { x: sx, y: sy },
+          { x: turnX, y: sy },
+          { x: turnX, y: ey },
+          { x: ex, y: ey },
+        ],
+        CORNER_R
+      );
     }
     lx = (sx + ex) / 2;
     ly = sy;
@@ -190,7 +253,13 @@ export function edgeGeometry(
     const ex = to.x + to.w / 2 + laneOffset;
     const ey = to.y;
     if (Math.abs(sx - ex) < 2) {
-      d = `M ${sx} ${sy} L ${ex} ${ey}`;
+      d = roundedPath(
+        [
+          { x: sx, y: sy },
+          { x: ex, y: ey },
+        ],
+        CORNER_R
+      );
       lx = ex;
       ly = Math.min(sy + BRANCH_STUB + LABEL_DROP, ey - 2);
     } else {
@@ -223,12 +292,28 @@ export function edgeGeometry(
       const turnY = preferNearTarget ? nearTargetTurnY : sy + BRANCH_STUB;
       const gutterX = clearGutterX(ex, turnY, ey, boxes, exclude);
       if (gutterX === ex) {
-        d = `M ${sx} ${sy} L ${sx} ${turnY} L ${ex} ${turnY} L ${ex} ${ey}`;
+        d = roundedPath(
+          [
+            { x: sx, y: sy },
+            { x: sx, y: turnY },
+            { x: ex, y: turnY },
+            { x: ex, y: ey },
+          ],
+          CORNER_R
+        );
       } else {
         const approachY = ey - Math.min(LAYER_GAP / 2, 24);
-        d =
-          `M ${sx} ${sy} L ${sx} ${turnY} L ${gutterX} ${turnY} ` +
-          `L ${gutterX} ${approachY} L ${ex} ${approachY} L ${ex} ${ey}`;
+        d = roundedPath(
+          [
+            { x: sx, y: sy },
+            { x: sx, y: turnY },
+            { x: gutterX, y: turnY },
+            { x: gutterX, y: approachY },
+            { x: ex, y: approachY },
+            { x: ex, y: ey },
+          ],
+          CORNER_R
+        );
       }
       lx = ex;
       ly = Math.min(turnY + LABEL_DROP, ey - 2);

@@ -21,7 +21,7 @@
 
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
-import { edgeGeometry } from '../routing';
+import { CORNER_R, edgeGeometry, roundedPath } from '../routing';
 import type { Layout } from '../layout';
 import type { FlowModelView } from '../../../../types/FlowData';
 import { GroupBox, GroupHeader } from './GroupBox';
@@ -33,19 +33,20 @@ import { GoToChip } from './GoToChip';
 import { FAULT_STUB_LEN } from '../layout/types';
 
 /**
- * GoTo chip vertical placement below the source card's exit slot.
+ * GoTo chip placement relative to the source card's exit slot.
  *
  * - `GOTO_ORPHAN_STUB` — chip top y-offset when the source has no other drawn
- *   outgoing branch. Short stub so the chip hangs just below the card.
- * - `GOTO_FANOUT_STUB` — chip top y-offset when the source also fans out to
- *   real branches (e.g. Decision with N outcomes + one GoTo). Chip drops
- *   past the fan-out bar so it reads as an additional branch alongside the
- *   drawn outcomes rather than floating over the bar.
+ *   outgoing branch. Short vertical stub so the chip hangs just below the card.
+ * - `GOTO_FANOUT_SIDE_STUB` — horizontal stub length when the source ALSO has
+ *   drawn branches. In that case the GoTo chip routes to the RIGHT of the
+ *   source card (mid-height) instead of stacking below with the outcome
+ *   labels — otherwise the chip lands on top of a sibling outcome's label
+ *   chip and the two overlap.
  * - `GOTO_CHIP_STACK` — vertical gap between stacked GoTo chips from the
  *   same source (rare — a Decision with multiple GoTo outcomes).
  */
 const GOTO_ORPHAN_STUB = 6;
-const GOTO_FANOUT_STUB = 46;
+const GOTO_FANOUT_SIDE_STUB = 24;
 const GOTO_CHIP_STACK = 22;
 
 export interface CanvasProps {
@@ -340,7 +341,14 @@ export function Canvas({
               {sources.map((p) => (
                 <path
                   key={`loopreturn-${loop.loopId}-${p.node.id}`}
-                  d={`M ${p.cx} ${p.y + p.h} V ${convergeY} H ${spineX}`}
+                  d={roundedPath(
+                    [
+                      { x: p.cx, y: p.y + p.h },
+                      { x: p.cx, y: convergeY },
+                      { x: spineX, y: convergeY },
+                    ],
+                    CORNER_R
+                  )}
                   stroke={T.edgeNeutral}
                   strokeWidth={1.6}
                   fill="none"
@@ -396,7 +404,15 @@ export function Canvas({
           const lower =
             sx === tx
               ? `M ${sx} ${chipBottom} V ${ty}`
-              : `M ${sx} ${chipBottom} V ${(chipBottom + ty) / 2} H ${tx} V ${ty}`;
+              : roundedPath(
+                  [
+                    { x: sx, y: chipBottom },
+                    { x: sx, y: (chipBottom + ty) / 2 },
+                    { x: tx, y: (chipBottom + ty) / 2 },
+                    { x: tx, y: ty },
+                  ],
+                  CORNER_R
+                );
           return (
             <g key={`foreach-${loop.loopId}`}>
               <path d={upper} stroke={T.edgeNeutral} strokeWidth={1.6} fill="none" />
@@ -500,8 +516,8 @@ export function Canvas({
             edges route to the RIGHT side (fault lane) with a red stub. */}
         {(() => {
           // Count non-fault, non-GoTo, non-suppressed outgoing edges per source
-          // — used to know whether a fan-out bar exists (and thus how far the
-          // stub must run to clear it).
+          // — used to decide whether the source is a fan-out parent (chip
+          // routes to the RIGHT) or an orphan (chip drops BELOW).
           const drawnOut = new Map<string, number>();
           for (const e of model.edges) {
             if (e.isFault || e.isGoTo) continue;
@@ -516,14 +532,28 @@ export function Canvas({
             const stackIndex = perSource.get(e.from) ?? 0;
             perSource.set(e.from, stackIndex + 1);
             const hasFanOut = (drawnOut.get(e.from) ?? 0) > 0;
+            if (hasFanOut) {
+              // Fan-out parent: draw a short horizontal stub off the right
+              // edge of the source, mid-height. Multiple GoTo chips from the
+              // same source stack vertically along that stub's y.
+              const sx = from.x + from.w;
+              const sy = from.y + from.h / 2 + stackIndex * GOTO_CHIP_STACK;
+              return (
+                <line
+                  key={`goto-stub-${e.from}-${e.to}-${i}`}
+                  x1={sx}
+                  y1={sy}
+                  x2={sx + GOTO_FANOUT_SIDE_STUB}
+                  y2={sy}
+                  stroke={T.edgeNeutral}
+                  strokeWidth={1.6}
+                />
+              );
+            }
+            // Orphan: short vertical stub to the chip's top edge.
             const x = from.cx;
             const y1 = from.y + from.h;
-            // Fan-out case: run the stub through the bar's Y so the GoTo
-            // reads as its own dropped branch. Orphan case: short stub to
-            // the chip's top edge, matching the chip y math below.
-            const y2 = hasFanOut
-              ? from.y + from.h + GOTO_FANOUT_STUB + stackIndex * GOTO_CHIP_STACK
-              : from.y + from.h + GOTO_ORPHAN_STUB + stackIndex * GOTO_CHIP_STACK;
+            const y2 = from.y + from.h + GOTO_ORPHAN_STUB + stackIndex * GOTO_CHIP_STACK;
             return (
               <line
                 key={`goto-stub-${e.from}-${e.to}-${i}`}
@@ -675,12 +705,26 @@ export function Canvas({
           const stackIndex = perSource.get(e.from) ?? 0;
           perSource.set(e.from, stackIndex + 1);
           const hasFanOut = (drawnOut.get(e.from) ?? 0) > 0;
+          if (hasFanOut) {
+            // Fan-out parent: chip lives to the RIGHT of the source card,
+            // its LEFT edge anchored just past the horizontal stub, centered
+            // on the stub's mid-height. Keeps the chip out of the outcome
+            // label column below the source.
+            const x = from.x + from.w + GOTO_FANOUT_SIDE_STUB;
+            const y = from.y + from.h / 2 + stackIndex * GOTO_CHIP_STACK;
+            return (
+              <GoToChip
+                key={`goto-${e.from}-${e.to}-${i}`}
+                x={x}
+                y={y}
+                targetLabel={label}
+                onSelect={targetPlaced ? () => onSelect(e.to) : undefined}
+                variant="right"
+              />
+            );
+          }
           const x = from.cx;
-          const y =
-            from.y +
-            from.h +
-            (hasFanOut ? GOTO_FANOUT_STUB : GOTO_ORPHAN_STUB) +
-            stackIndex * GOTO_CHIP_STACK;
+          const y = from.y + from.h + GOTO_ORPHAN_STUB + stackIndex * GOTO_CHIP_STACK;
           return (
             <GoToChip
               key={`goto-${e.from}-${e.to}-${i}`}

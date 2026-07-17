@@ -5,5 +5,5 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-export { edgeGeometry } from './edges.js';
+export { edgeGeometry, roundedPath, CORNER_R } from './edges.js';
 export type { EdgeSiblingContext } from './edges.js';

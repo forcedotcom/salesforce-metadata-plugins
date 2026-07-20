@@ -129,6 +129,13 @@ export function branchMergePoint(
 /**
  * Apply 262 expand/collapse: reroute collapsed branches to their merge point,
  * fold fault-collapsed subtrees, and drop everything now unreachable.
+ *
+ * Two flavors of branch collapse, keyed off the source's kind:
+ *   - Loop     — suppress the non-default (For Each) outgoing; keep the
+ *                default (After Last) so the spine continues past the loop.
+ *   - Decision — reroute to the merge point when branches reconverge; when
+ *                they don't, suppress every non-fault outgoing so the diverging
+ *                subtrees fold away.
  */
 export function applyCollapse(
   model: FlowModelView,
@@ -140,12 +147,49 @@ export function applyCollapse(
   }
 
   const idset = new Set(model.nodes.map((n) => n.id));
+  const nodeById = new Map(model.nodes.map((n) => [n.id, n]));
   const outgoing = buildOutgoingIndex(model.edges);
   const syntheticEdges: FlowEdgeView[] = [];
   const suppressedFrom = new Set<string>();
+  // Loop collapse suppresses ONLY the For-Each edge (the non-default outgoing),
+  // preserving the After-Last default so the spine continues past the loop.
+  const loopCollapsed = new Set<string>();
+
+  // Fault-subtree fold: for every collapsed fault source, gather the fault
+  // target and every node reachable from it via non-fault, non-GoTo edges. The
+  // fault stub survives (badge stays visible on the source), but the whole
+  // downstream branch folds — including targets that would otherwise remain
+  // visible via an alternate incoming edge. Matches Flow Builder's fault
+  // collapse, which treats the entire fault branch as one unit.
+  const faultHidden = new Set<string>();
+  for (const source of collapsedFaults) {
+    if (!idset.has(source)) continue;
+    for (const e of outgoing.get(source) ?? []) {
+      if (!e.isFault || e.isGoTo) continue;
+      // Walk non-fault descendants of the fault target.
+      const stack = [e.to];
+      while (stack.length) {
+        const cur = stack.pop()!;
+        if (faultHidden.has(cur) || cur === source) continue;
+        faultHidden.add(cur);
+        for (const o of outgoing.get(cur) ?? []) {
+          if (o.isFault || o.isGoTo) continue;
+          if (faultHidden.has(o.to) || o.to === source) continue;
+          stack.push(o.to);
+        }
+      }
+    }
+  }
 
   for (const id of collapsedBranches) {
     if (!idset.has(id)) {
+      continue;
+    }
+    const node = nodeById.get(id);
+    if (node?.kind === 'loop') {
+      // Loop: fold the For-Each body away; the After-Last default outgoing
+      // stays so the spine continues past the loop.
+      loopCollapsed.add(id);
       continue;
     }
     const merge = branchMergePoint(model, id, outgoing);
@@ -160,12 +204,21 @@ export function applyCollapse(
   }
 
   const keptEdges = model.edges.filter((e) => {
+    if (loopCollapsed.has(e.from)) {
+      // Preserve the After-Last (default) outgoing so the spine continues;
+      // drop the For-Each so the body becomes unreachable and folds away.
+      // Fault edges from the loop are handled by the normal collapse rules
+      // below — they keep flowing to their fault target unless the badge is
+      // separately collapsed.
+      if (e.isFault) return true;
+      return !!e.isDefault;
+    }
     if (suppressedFrom.has(e.from)) {
-      const hasMerge = syntheticEdges.some((s) => s.from === e.from);
-      if (hasMerge) {
-        return false;
-      }
-      return !e.isFault;
+      // Fault edges are handled separately (they render as stubs when the
+      // fault badge is collapsed, and route normally otherwise). Every
+      // non-fault outgoing gets suppressed — either replaced by the synthetic
+      // merge hop or dropped entirely when there's no reconvergence.
+      return !!e.isFault;
     }
     return true;
   });
@@ -179,7 +232,7 @@ export function applyCollapse(
   // Rebuild an outgoing index over the surviving edges for reachability.
   const survivingOutgoing = buildOutgoingIndex(allEdges);
   const reachable = new Set<string>();
-  const q = [...rootIds(model)];
+  const q = [...rootIds(model)].filter((id) => !faultHidden.has(id));
   while (q.length) {
     const cur = q.shift()!;
     if (reachable.has(cur)) {
@@ -187,7 +240,7 @@ export function applyCollapse(
     }
     reachable.add(cur);
     for (const e of survivingOutgoing.get(cur) ?? []) {
-      if (reachable.has(e.to) || isCollapsedFaultEdge(e)) {
+      if (reachable.has(e.to) || isCollapsedFaultEdge(e) || faultHidden.has(e.to)) {
         continue;
       }
       q.push(e.to);
@@ -199,10 +252,14 @@ export function applyCollapse(
     if (!reachable.has(e.from)) {
       continue;
     }
-    if (reachable.has(e.to)) {
-      edges.push(e);
-    } else if (isCollapsedFaultEdge(e)) {
+    // Collapsed fault edges ALWAYS render as a stub — even when the fault
+    // target survives via a non-fault path (a Decision branch that lands on
+    // the same downstream node). The stub keeps the fault hop distinct from
+    // the main flow so "collapse" is visibly honored on every fault path.
+    if (isCollapsedFaultEdge(e)) {
       edges.push({ ...e, isFaultStub: true });
+    } else if (reachable.has(e.to)) {
+      edges.push(e);
     }
   }
 
@@ -317,9 +374,13 @@ export function visibleModel(
 /**
  * Classify every source id in one pass over the original model's edges:
  *   - `faultSources`  — has any fault out-edge
- *   - `branchSources` — has ≥2 non-fault out-edges AND those branches reconverge
+ *   - `branchSources` — every Decision and every Loop that carries at least one
+ *     non-fault outgoing edge. Decision merge-point rerouting still happens
+ *     inside `applyCollapse` when a reconvergence exists; when it doesn't, the
+ *     collapse falls back to hiding the diverging subtrees so the chevron
+ *     stays honored either way. Loops always fold their For-Each body.
  *
- * Used to drive the sidebar's collapse-toggle affordances. Computing both from
+ * Used to drive the canvas's collapse-toggle affordances. Computing both from
  * a shared outgoing index avoids two full edge scans on every model change.
  */
 export function collectCollapseSources(model: FlowModelView | undefined): {
@@ -331,13 +392,18 @@ export function collectCollapseSources(model: FlowModelView | undefined): {
   if (!model) {
     return { faultSources, branchSources };
   }
+  const kindById = new Map(model.nodes.map((n) => [n.id, n.kind]));
   const outgoing = buildOutgoingIndex(model.edges);
   for (const [from, outs] of outgoing) {
     if (outs.some((e) => e.isFault)) {
       faultSources.add(from);
     }
-    const branchOuts = outs.filter((e) => !e.isFault).length;
-    if (branchOuts >= 2 && branchMergePoint(model, from, outgoing)) {
+    const kind = kindById.get(from);
+    if (kind !== 'decision' && kind !== 'loop') {
+      continue;
+    }
+    const hasNonFaultOut = outs.some((e) => !e.isFault && !e.isGoTo);
+    if (hasNonFaultOut) {
       branchSources.add(from);
     }
   }

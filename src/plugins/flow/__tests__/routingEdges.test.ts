@@ -124,9 +124,24 @@ describe('edgeGeometry — fault to target', () => {
     expect(d).toMatch(/^M \d+ \d+ L \d+ \d+$/);
   });
 
-  it('elbow-routes when source and target rows disagree', () => {
+  it('L-routes into target top when target sits below the source', () => {
     const from = placed('A', 100, 100);
     const to = placed('B', 500, 300);
+    const edge: FlowEdgeView = { from: 'A', to: 'B', isFault: true };
+    const { d } = edgeGeometry(edge, from, to, [from, to]);
+    // L-shape has 2 legs: horizontal from source-right → vertical drop into
+    // target-top. Flow Builder parity for a Decision-branch fault chain.
+    expect(segmentCount(d)).toBe(2);
+    const pts = pathPoints(d);
+    // Final waypoint is the target's top-center.
+    const last = pts[pts.length - 1];
+    expect(last.x).toBe(to.cx);
+    expect(last.y).toBe(to.y);
+  });
+
+  it('elbow-routes when source and target rows disagree but target sits above the source', () => {
+    const from = placed('A', 100, 300);
+    const to = placed('B', 500, 100);
     const edge: FlowEdgeView = { from: 'A', to: 'B', isFault: true };
     const { d } = edgeGeometry(edge, from, to, [from, to]);
     // Elbow has 3 legs: horizontal, vertical, horizontal.

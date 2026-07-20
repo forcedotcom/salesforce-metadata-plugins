@@ -154,7 +154,7 @@ describe('applyCollapse — branch collapse', () => {
     expect(out.edges.some((e) => e.to === 'A' || e.to === 'B')).toBe(false);
   });
 
-  it('leaves non-reconverging branches untouched (no synthetic merge to hoist to)', () => {
+  it('folds non-reconverging branches away when collapsed (no merge to hoist to)', () => {
     const m = model(
       [n('S', 'start'), n('D', 'decision'), n('A', 'end'), n('B', 'end')],
       [
@@ -164,11 +164,9 @@ describe('applyCollapse — branch collapse', () => {
       ]
     );
     const out = applyCollapse(m, new Set(['D']), new Set());
-    // D and its branches remain visible — the collapse has nowhere to route to.
-    expect(out.nodes.map((x) => x.id).sort()).toEqual(['A', 'B', 'D', 'S']);
-    // No synthetic edge was added.
-    const dOut = out.edges.filter((e) => e.from === 'D');
-    expect(dOut.map((e) => e.to).sort()).toEqual(['A', 'B']);
+    // D stays; its diverging branches drop out with no merge target to route to.
+    expect(out.nodes.map((x) => x.id).sort()).toEqual(['D', 'S']);
+    expect(out.edges.some((e) => e.from === 'D')).toBe(false);
   });
 
   it('skips unknown branch ids', () => {
@@ -283,7 +281,7 @@ describe('collectCollapseSources', () => {
     expect(out.branchSources.has('R')).toBe(false);
   });
 
-  it('does not flag diverging decisions with no merge point', () => {
+  it('flags diverging decisions with no merge point (fallback fold)', () => {
     const m = model(
       [n('D', 'decision'), n('A', 'end'), n('B', 'end')],
       [
@@ -292,6 +290,83 @@ describe('collectCollapseSources', () => {
       ]
     );
     const out = collectCollapseSources(m);
-    expect(out.branchSources.has('D')).toBe(false);
+    expect(out.branchSources.has('D')).toBe(true);
+  });
+
+  it('flags loop elements as branch sources', () => {
+    const m = model(
+      [n('S', 'start'), n('L', 'loop'), n('B'), n('A')],
+      [
+        { from: 'S', to: 'L' },
+        { from: 'L', to: 'B' },
+        { from: 'B', to: 'L' },
+        { from: 'L', to: 'A', isDefault: true },
+      ]
+    );
+    const out = collectCollapseSources(m);
+    expect(out.branchSources.has('L')).toBe(true);
+  });
+
+  it('does not flag non-decision/loop nodes even with multiple non-fault outs', () => {
+    const m = model(
+      [n('A'), n('B'), n('C')],
+      [
+        { from: 'A', to: 'B' },
+        { from: 'A', to: 'C' },
+      ]
+    );
+    const out = collectCollapseSources(m);
+    expect(out.branchSources.has('A')).toBe(false);
+  });
+});
+
+describe('applyCollapse — loop collapse', () => {
+  it('folds the For-Each body away and keeps the After-Last spine', () => {
+    const m = model(
+      [n('S', 'start'), n('L', 'loop'), n('B'), n('C'), n('A')],
+      [
+        { from: 'S', to: 'L' },
+        { from: 'L', to: 'B' }, // For Each
+        { from: 'B', to: 'C' },
+        { from: 'C', to: 'L' }, // body → loop back-edge
+        { from: 'L', to: 'A', isDefault: true }, // After Last
+      ]
+    );
+    const out = applyCollapse(m, new Set(['L']), new Set());
+    const ids = out.nodes.map((n) => n.id).sort();
+    expect(ids).toEqual(['A', 'L', 'S']);
+    // Only the After-Last edge survives from the loop.
+    const loopOuts = out.edges.filter((e) => e.from === 'L');
+    expect(loopOuts.length).toBe(1);
+    expect(loopOuts[0].to).toBe('A');
+    expect(loopOuts[0].isDefault).toBe(true);
+  });
+
+  it('folds a body-less loop cleanly (only After-Last survives)', () => {
+    const m = model(
+      [n('S', 'start'), n('L', 'loop'), n('A')],
+      [
+        { from: 'S', to: 'L' },
+        { from: 'L', to: 'A', isDefault: true },
+      ]
+    );
+    const out = applyCollapse(m, new Set(['L']), new Set());
+    expect(out.nodes.map((n) => n.id).sort()).toEqual(['A', 'L', 'S']);
+  });
+});
+
+describe('applyCollapse — decision without merge point', () => {
+  it('folds every diverging branch when collapsed', () => {
+    const m = model(
+      [n('S', 'start'), n('D', 'decision'), n('A', 'end'), n('B', 'end')],
+      [
+        { from: 'S', to: 'D' },
+        { from: 'D', to: 'A' },
+        { from: 'D', to: 'B' },
+      ]
+    );
+    const out = applyCollapse(m, new Set(['D']), new Set());
+    expect(out.nodes.map((n) => n.id).sort()).toEqual(['D', 'S']);
+    expect(out.edges.some((e) => e.from === 'D')).toBe(false);
   });
 });

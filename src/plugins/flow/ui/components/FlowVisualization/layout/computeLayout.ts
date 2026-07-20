@@ -492,10 +492,43 @@ export function computeLayout(model: FlowModelView): Layout {
   }
   const layer = computeLayers(ids, incoming, backEdges);
 
-  // Fault subtrees: a fault target sits at the SAME row as its faulting source
-  // (so the horizontal "Fault" hop is level), with anything hanging off it
-  // stepping down one row. This overrides longest-path rows, which are
-  // meaningless for nodes only reachable through fault edges.
+  // Which main-spine nodes descend from a Decision element? These are the
+  // "inside a Decision branch" fault sources. Their fault targets land one row
+  // BELOW the source and get anchored in the column immediately right of the
+  // source (Flow Builder parity — the fault hop reads as an L: right then
+  // down into the target's top). Every other fault source keeps the older
+  // same-row, far-right-fault-lane placement.
+  const inDecisionBranch = new Set<string>();
+  {
+    // BFS from each Decision's non-fault, non-GoTo, non-back-edge outputs;
+    // everything reachable in main-set is "inside a decision branch".
+    const decisionIds = model.nodes.filter((n) => n.kind === 'decision').map((n) => n.id);
+    const q: string[] = [];
+    for (const dId of decisionIds) {
+      for (const e of outgoing.get(dId) ?? []) {
+        if (e.isFault || e.isGoTo) continue;
+        if (!mainSet.has(e.to)) continue;
+        q.push(e.to);
+      }
+    }
+    while (q.length) {
+      const id = q.shift()!;
+      if (inDecisionBranch.has(id)) continue;
+      inDecisionBranch.add(id);
+      for (const e of outgoing.get(id) ?? []) {
+        if (e.isFault || e.isGoTo) continue;
+        if (!mainSet.has(e.to)) continue;
+        q.push(e.to);
+      }
+    }
+  }
+
+  // Fault subtrees: for fault sources inside a Decision branch, the target
+  // sits ONE ROW BELOW the source (L-shape fault edge). For every other fault
+  // source the target sits at the SAME row as its source (horizontal "Fault"
+  // hop is level), with anything hanging off it stepping down one row.
+  // Longest-path rows are meaningless for nodes only reachable through fault
+  // edges, so we override them here either way.
   const faultParent = new Map<string, string>();
   for (const e of model.edges) {
     if (e.isFault && !e.isGoTo) {
@@ -503,7 +536,8 @@ export function computeLayout(model: FlowModelView): Layout {
     }
   }
   for (const [target, source] of faultParent) {
-    const baseRow = layer.get(source) ?? 0;
+    const sourceRow = layer.get(source) ?? 0;
+    const baseRow = inDecisionBranch.has(source) ? sourceRow + 1 : sourceRow;
     stampFaultSubtreeIterative(target, baseRow, outgoing, mainSet, layer);
   }
 
@@ -760,26 +794,143 @@ export function computeLayout(model: FlowModelView): Layout {
     }
   }
 
-  // Fault lane: each independent fault subtree gets its OWN column so
-  // separate fault targets don't overlap in a shared lane. Sources are
-  // ordered by their originating source's row (bottom-first) so the
-  // leftmost fault column — the one nearest the main spine — belongs to
-  // the LOWER fault source. Its End marker lands on the row nearest the
-  // main spine's exit; earlier-in-flow fault subtrees fan further right.
-  const faultRoots: { rootId: string; sourceRow: number }[] = [];
+  // Fault columns:
+  //  - IN-DECISION fault sources: insert a dedicated column IMMEDIATELY RIGHT
+  //    of the source, shifting all main-tree nodes at or past that column
+  //    further right by one slot. This mirrors Flow Builder's canonical
+  //    layout — a Decision with N faulting branches lays out as
+  //    (branch, fault, branch, fault, …), each pair adjacent.
+  //  - OTHER fault sources: the far-right fault lane — each independent fault
+  //    subtree gets its own column, ordered so the leftmost lane column
+  //    belongs to the LOWER fault source.
+  const faultRoots: {
+    rootId: string;
+    sourceId: string;
+    sourceRow: number;
+    inDecision: boolean;
+  }[] = [];
   for (const e of model.edges) {
     if (!e.isFault || e.isGoTo) continue;
     if (mainSet.has(e.to) || bodyFaultPlaced.has(e.to)) continue;
     if (faultRoots.some((r) => r.rootId === e.to)) continue;
-    faultRoots.push({ rootId: e.to, sourceRow: layer.get(e.from) ?? 0 });
+    faultRoots.push({
+      rootId: e.to,
+      sourceId: e.from,
+      sourceRow: layer.get(e.from) ?? 0,
+      inDecision: inDecisionBranch.has(e.from) && mainSet.has(e.from),
+    });
   }
-  faultRoots.sort((a, b) => b.sourceRow - a.sourceRow);
   const faultAssigned = new Set<string>();
+  // Process in-decision fault sources one at a time (top-down, then left-to-
+  // right by current source cx). Each insertion widens the layout by one slot
+  // for the fault chain's column.
+  const inDecisionRoots = faultRoots.filter((r) => r.inDecision);
+  const processedSources = new Set<string>();
+  while (processedSources.size < inDecisionRoots.length) {
+    let next: (typeof inDecisionRoots)[0] | undefined;
+    let bestRow = Infinity;
+    let bestCx = Infinity;
+    for (const s of inDecisionRoots) {
+      if (processedSources.has(s.sourceId)) continue;
+      const sCx = cx.get(s.sourceId) ?? 0;
+      if (s.sourceRow < bestRow || (s.sourceRow === bestRow && sCx < bestCx)) {
+        bestRow = s.sourceRow;
+        bestCx = sCx;
+        next = s;
+      }
+    }
+    if (!next) break;
+    processedSources.add(next.sourceId);
+    const sourceCx = cx.get(next.sourceId) ?? 0;
+    const targetCx = sourceCx + slot;
+    // Shift every main-tree node whose column sits AT OR BEYOND the target
+    // column right by one slot. Nodes in the source's column and to its left
+    // stay put.
+    for (const id of ids) {
+      if (!mainSet.has(id)) continue;
+      const c = cx.get(id);
+      if (c === undefined) continue;
+      if (c >= targetCx - 0.5) {
+        cx.set(id, c + slot);
+      }
+    }
+    // Any already-placed fault subtree at or beyond the target column also
+    // shifts right so we don't stack fault columns on top of each other.
+    for (const id of faultAssigned) {
+      const c = cx.get(id);
+      if (c === undefined) continue;
+      if (c >= targetCx - 0.5) {
+        cx.set(id, c + slot);
+      }
+    }
+    for (const id of bodyFaultPlaced) {
+      const c = cx.get(id);
+      if (c === undefined) continue;
+      if (c >= targetCx - 0.5) {
+        cx.set(id, c + slot);
+      }
+    }
+    // Walk the fault subtree over non-fault, non-GoTo edges and anchor every
+    // node in it at targetCx.
+    const subQ: string[] = [next.rootId];
+    while (subQ.length) {
+      const id = subQ.shift()!;
+      if (faultAssigned.has(id) || mainSet.has(id) || bodyFaultPlaced.has(id)) continue;
+      faultAssigned.add(id);
+      cx.set(id, targetCx);
+      for (const oe of outgoing.get(id) ?? []) {
+        if (oe.isFault) continue;
+        if (oe.isGoTo) continue;
+        subQ.push(oe.to);
+      }
+    }
+  }
+  // Re-center main-tree fan-out parents bottom-up. Once inner columns shift
+  // right, a Decision that previously sat above its two outcome branches
+  // needs to slide to the mean of its (now-shifted) children so the fan-out
+  // reads as symmetric rather than skewed left.
+  {
+    const layerDesc = ids
+      .filter((id) => mainSet.has(id))
+      .sort((a, b) => (layer.get(b) ?? 0) - (layer.get(a) ?? 0));
+    for (const id of layerDesc) {
+      const fanOut = treeChildren.get(id) ?? [];
+      const pj = postJoinChild.get(id);
+      if (fanOut.length === 0 && !pj) continue;
+      let sum = 0;
+      let count = 0;
+      for (const c of fanOut) {
+        const v = cx.get(c);
+        if (v !== undefined) {
+          sum += v;
+          count++;
+        }
+      }
+      if (count > 0) {
+        cx.set(id, sum / count);
+      } else if (pj) {
+        const v = cx.get(pj);
+        if (v !== undefined) cx.set(id, v);
+      }
+    }
+  }
+  // Recompute the main-set envelope after shifts + re-centering.
+  minCx = Infinity;
+  maxMainCx = -Infinity;
+  for (const v of cx.values()) {
+    minCx = Math.min(minCx, v);
+    maxMainCx = Math.max(maxMainCx, v);
+  }
+  if (!Number.isFinite(minCx)) {
+    minCx = 0;
+    maxMainCx = 0;
+  }
+  // Non-decision fault sources: the classic far-right lane.
+  const laneRoots = faultRoots
+    .filter((r) => !r.inDecision)
+    .sort((a, b) => b.sourceRow - a.sourceRow);
   let laneCx = maxMainCx + slot + FAULT_LANE_GAP;
-  for (const { rootId } of faultRoots) {
-    // BFS over non-fault, non-GoTo outgoing edges — every node reachable
-    // from this fault root (that isn't already on the main spine or an
-    // in-loop fault subtree) sits in this subtree's column.
+  for (const { rootId } of laneRoots) {
     const q: string[] = [rootId];
     while (q.length) {
       const id = q.shift()!;
@@ -843,6 +994,12 @@ export function computeLayout(model: FlowModelView): Layout {
     // GoTo fault edges render as a chip on the source; the target keeps its
     // structural placement, so we must NOT drag it up onto the source's row.
     if (e.isGoTo) {
+      continue;
+    }
+    // In-decision fault sources deliberately place their target one row BELOW
+    // the source (Flow Builder parity — the fault hop L-drops into the target's
+    // top). Aligning the target to the source's row would undo that; skip.
+    if (inDecisionBranch.has(e.from)) {
       continue;
     }
     const from = byId.get(e.from);
@@ -922,6 +1079,17 @@ export function computeLayout(model: FlowModelView): Layout {
     if (!Number.isFinite(minX)) continue;
     minX = Math.min(minX, loopCard.x);
     maxX = Math.max(maxX, loopCard.x + loopCard.w);
+    // Collapsed fault stubs (dashed hop + "Fault" badge) hang off a body
+    // node's right edge with no target box, so their footprint isn't in the
+    // node bounds above. Widen the bracket to include them so the chip stays
+    // inside the loop.
+    for (const e of model.edges) {
+      if (!e.isFaultStub) continue;
+      if (!body.has(e.from)) continue;
+      const src = byId.get(e.from);
+      if (!src) continue;
+      maxX = Math.max(maxX, src.x + src.w + FAULT_STUB_LEN + FAULT_BADGE_W);
+    }
     const bx = minX - LOOP_PAD_X;
     // Bracket sits entirely BELOW the loop card. Top rail passes above the
     // body's first row with breathing room (LOOP_PAD_TOP), so the loop card

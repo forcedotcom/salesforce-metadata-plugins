@@ -201,14 +201,17 @@ export function edgeGeometry(
     lx = ex + FAULT_BADGE_W / 2;
     ly = sy;
   } else if (edge.isFault && to) {
-    // Fault target is vertically aligned to source's center by the layout pass,
-    // so a straight horizontal hop is the common case. Fall back to an elbow if
-    // alignment couldn't fully match (e.g. shared parent on the spine).
+    // Three fault geometries:
+    //  - Same row (target center aligned with source center): straight
+    //    horizontal hop from source-right into target-left.
+    //  - Target BELOW source (Flow Builder in-decision layout): L-shape —
+    //    exit source-right, turn down at target's column, enter target-top.
+    //  - Otherwise: 3-leg elbow through a clear gutter.
     const sx = from.x + from.w;
     const sy = from.y + from.h / 2;
-    const ex = to.x;
-    const ey = to.y + to.h / 2;
-    if (Math.abs(sy - ey) < 1) {
+    const targetMidY = to.y + to.h / 2;
+    if (Math.abs(sy - targetMidY) < 1) {
+      const ex = to.x;
       d = roundedPath(
         [
           { x: sx, y: sy },
@@ -216,7 +219,25 @@ export function edgeGeometry(
         ],
         CORNER_R
       );
+      lx = (sx + ex) / 2;
+      ly = sy;
+    } else if (to.y > from.y + from.h) {
+      // Fault target sits on a lower row — L-shape into its top.
+      const tcx = to.x + to.w / 2;
+      const ey = to.y;
+      d = roundedPath(
+        [
+          { x: sx, y: sy },
+          { x: tcx, y: sy },
+          { x: tcx, y: ey },
+        ],
+        CORNER_R
+      );
+      lx = (sx + tcx) / 2;
+      ly = sy;
     } else {
+      const ex = to.x;
+      const ey = targetMidY;
       const exclude = new Set([from.node.id, to.node.id]);
       const preferred = ex - COL_GAP / 2;
       const turnX = clearGutterX(preferred, sy, ey, boxes, exclude);
@@ -229,9 +250,9 @@ export function edgeGeometry(
         ],
         CORNER_R
       );
+      lx = (sx + ex) / 2;
+      ly = sy;
     }
-    lx = (sx + ex) / 2;
-    ly = sy;
   } else if (!to) {
     const sx = from.x + from.w / 2;
     const sy = from.y + from.h;

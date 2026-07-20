@@ -30,7 +30,7 @@ import { NodeView } from './NodeView';
 import { FaultBadge } from './FaultBadge';
 import { LoopBracket } from './LoopBracket';
 import { GoToChip } from './GoToChip';
-import { FAULT_STUB_LEN } from '../layout/types';
+import { FAULT_BADGE_W, FAULT_STUB_LEN } from '../layout/types';
 
 /**
  * GoTo chip placement relative to the source card's exit slot.
@@ -567,26 +567,43 @@ export function Canvas({
             );
           });
         })()}
-        {/* Fault-GoTo stub: short dashed red hop from the source's right edge
-            into the fault-lane chip. Mirrors the collapsed-fault stub geometry
-            so a fault path that GoTo-jumps elsewhere still reads visually as a
-            fault branch — right of the card, red, dashed. */}
+        {/* Fault-GoTo rails: mirrors a regular fault edge — a dashed red hop
+            from the source's right edge into the "Fault" badge, then a second
+            dashed red hop with an arrowhead from the badge into the "→ Target"
+            chip. Reads visually the same as a fault path that lands on a fault
+            node, just with a chip standing in for the target. When the fault
+            is collapsed, only the near stub is drawn (the arrowed segment and
+            the chip are suppressed to match the regular fault-collapse look). */}
         {model.edges.map((e, i) => {
           if (!e.isGoTo || !e.isFault) return null;
           const from = layout.byId.get(e.from);
           if (!from) return null;
           const sx = from.x + from.w;
           const sy = from.y + from.h / 2;
-          const ex = sx + FAULT_STUB_LEN;
+          const badgeLeft = sx + FAULT_STUB_LEN;
+          const badgeRight = badgeLeft + FAULT_BADGE_W;
+          const chipLeft = badgeRight + FAULT_STUB_LEN;
+          const collapsed = collapsedFaults.has(e.from);
           return (
-            <path
-              key={`fault-goto-stub-${e.from}-${e.to}-${i}`}
-              d={`M ${sx} ${sy} L ${ex} ${sy}`}
-              stroke={T.statusNegative}
-              strokeWidth={1.6}
-              fill="none"
-              strokeDasharray="5 4"
-            />
+            <g key={`fault-goto-stub-${e.from}-${e.to}-${i}`}>
+              <path
+                d={`M ${sx} ${sy} L ${badgeLeft} ${sy}`}
+                stroke={T.statusNegative}
+                strokeWidth={1.6}
+                fill="none"
+                strokeDasharray="5 4"
+              />
+              {!collapsed && (
+                <path
+                  d={`M ${badgeRight} ${sy} L ${chipLeft} ${sy}`}
+                  stroke={T.statusNegative}
+                  strokeWidth={1.6}
+                  fill="none"
+                  strokeDasharray="5 4"
+                  markerEnd="url(#fd-arrow-fault)"
+                />
+              )}
+            </g>
           );
         })}
       </svg>
@@ -630,13 +647,31 @@ export function Canvas({
       {/* Interactive "Fault" badges — one per fault edge, always shown (Flow
           Builder parity). The SVG connector layer is pointer-events:none, so
           the clickable chevron chip is an HTML overlay in the same coordinate
-          space. Rendered after cards so it sits on top. */}
+          space. Rendered after cards so it sits on top.
+
+          Fault-GoTo edges also get a badge — the "→ Target" chip sits further
+          right and is hidden when collapsed, but the collapse control lives on
+          the same fault stub so every fault path is collapsible. */}
       {model.edges.map((e, i) => {
         if (!e.isFault) return null;
-        // GoTo-fault edges render as a "→ Target" chip in the GoTo pass below.
-        if (e.isGoTo) return null;
         const from = layout.byId.get(e.from);
         if (!from) return null;
+        if (e.isGoTo) {
+          // Badge sits at the center of the fault-GoTo stub, mirroring the
+          // regular fault stub geometry.
+          const sx = from.x + from.w;
+          const sy = from.y + from.h / 2;
+          const lx = sx + FAULT_STUB_LEN + FAULT_BADGE_W / 2;
+          return (
+            <FaultBadge
+              key={`fault-${e.from}-${e.to}-${i}`}
+              x={lx}
+              y={sy}
+              collapsed={collapsedFaults.has(e.from)}
+              onToggle={() => onToggleFault(e.from)}
+            />
+          );
+        }
         const to = layout.byId.get(e.to);
         const { lx, ly } = edgeGeometry(e, from, to, layout.placed);
         return (
@@ -683,25 +718,31 @@ export function Canvas({
           const from = layout.byId.get(e.from);
           const targetNode = nodeById.get(e.to);
           if (!from || !targetNode) return null;
-          const label = e.label ? `${e.label}: ${targetNode.label}` : targetNode.label;
           const targetPlaced = layout.byId.get(e.to);
           if (e.isFault) {
-            // Right-side variant: anchor the chip's LEFT edge just past the
-            // fault stub, centered on the source's mid-height.
-            const x = from.x + from.w + FAULT_STUB_LEN;
+            // Fault path is collapsible — when the "Fault" badge is collapsed,
+            // suppress the "→ Target" chip so the badge stands alone (matches
+            // the regular fault-collapse look).
+            if (collapsedFaults.has(e.from)) return null;
+            // The "Fault" badge already carries the fault label, so the chip
+            // itself just names the target (no `Fault: ` prefix).
+            // Right-side variant: chip sits past the badge and the second
+            // dashed segment, centered on the source's mid-height.
+            const x = from.x + from.w + FAULT_STUB_LEN + FAULT_BADGE_W + FAULT_STUB_LEN;
             const y = from.y + from.h / 2;
             return (
               <GoToChip
                 key={`goto-${e.from}-${e.to}-${i}`}
                 x={x}
                 y={y}
-                targetLabel={label}
+                targetLabel={targetNode.label}
                 onSelect={targetPlaced ? () => onSelect(e.to) : undefined}
                 variant="right"
                 fault
               />
             );
           }
+          const label = e.label ? `${e.label}: ${targetNode.label}` : targetNode.label;
           const stackIndex = perSource.get(e.from) ?? 0;
           perSource.set(e.from, stackIndex + 1);
           const hasFanOut = (drawnOut.get(e.from) ?? 0) > 0;

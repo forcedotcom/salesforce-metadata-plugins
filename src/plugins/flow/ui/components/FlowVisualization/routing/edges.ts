@@ -271,9 +271,22 @@ export function edgeGeometry(
     const sx = from.x + from.w / 2;
     const sy = from.y + from.h;
     const laneOffset = siblingLaneOffset(siblings);
-    const ex = to.x + to.w / 2 + laneOffset;
+    // Where this sibling's label chip sits — spread by lane so each outcome's
+    // label reads above its own vertical column.
+    const outcomeX = to.x + to.w / 2 + laneOffset;
+    // Where the arrow actually terminates. When siblings converge on a small
+    // target (e.g. many Decision outcomes fanning into one shared End circle),
+    // the outcome-column x can sit far outside the target box — the arrowhead
+    // would land in empty space beside the End. Clamp the arrival to the
+    // target box's center so every arrow lands ON the target; a convergence
+    // elbow just above the target hooks each outcome column into that center.
+    const halfW = Math.max(0, to.w / 2 - 4);
+    const targetCenterX = to.x + to.w / 2;
+    const arrivalX = Math.abs(laneOffset) <= halfW ? outcomeX : targetCenterX;
+    const needsConvergence = arrivalX !== outcomeX;
+    const ex = arrivalX;
     const ey = to.y;
-    if (Math.abs(sx - ex) < 2) {
+    if (Math.abs(sx - outcomeX) < 2 && !needsConvergence) {
       d = roundedPath(
         [
           { x: sx, y: sy },
@@ -283,6 +296,26 @@ export function edgeGeometry(
       );
       lx = ex;
       ly = Math.min(sy + BRANCH_STUB + LABEL_DROP, ey - 2);
+    } else if (needsConvergence) {
+      // Double-elbow: fan-out bar under source → drop through outcome column
+      // (where the label rides) → convergence bar just above target → land on
+      // target center. Every sibling ends up with an arrowhead on the target,
+      // regardless of how wide the label spread is.
+      const turnY = sy + BRANCH_STUB;
+      const approachY = ey - Math.min(LAYER_GAP / 2, 24);
+      d = roundedPath(
+        [
+          { x: sx, y: sy },
+          { x: sx, y: turnY },
+          { x: outcomeX, y: turnY },
+          { x: outcomeX, y: approachY },
+          { x: arrivalX, y: approachY },
+          { x: arrivalX, y: ey },
+        ],
+        CORNER_R
+      );
+      lx = outcomeX;
+      ly = Math.min(turnY + LABEL_DROP, approachY - 2);
     } else {
       const exclude = new Set([from.node.id, to.node.id]);
       const rowSpan = ey - sy;

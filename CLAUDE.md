@@ -9,7 +9,9 @@ Visualization plugin implementations for the Salesforce Metadata Visualizer. Eac
 ```
 src/
   plugins/
+    agent/        # Agent script visualizer — standalone
     flexipage/    # FlexiPage (Lightning Page) visualizer — UEM-based
+    flow/         # Flow visualizer — standalone
     schema/       # Schema (Object/ERD) visualizer — React Flow-based
   shared/
     bootstrap/    # runPluginAppWhenReady, createPluginApp
@@ -66,6 +68,25 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
   - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
   - Components: `ERDCanvas`, `ObjectCard`, `FieldRow`, `FilterPanel`, `LegendPanel`, `RelationshipEdge`
   - `layout.ts` — dagre graph layout algorithm
+
+### agent (standalone — not UEM-based)
+
+- `AgentVisualizer` implements `IVisualizationPlugin<AgentScriptData>` directly
+- `AgentParser` parses `.agent` script files
+- `extract/` — reasoning parser that classifies `If` / `Run` / `Set` / `Transition` blocks and resolves `@variables.*`, `@actions.*`, `@subagent.*`, `@connected_subagent.*`, `@topic.*`, `@utils.*` references
+- File pattern: `.agent`
+- UI: Full React app rendering agent meta, start-agent, and subagents with a detailed subagent overlay (chip-based reasoning cards, SLDS-family icons)
+  - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
+
+### flow (standalone — not UEM-based)
+
+- `FlowVisualizer` implements `IVisualizationPlugin<FlowModel>` directly
+- `FlowParser` parses `.flow-meta.xml` files
+- `parser/` — flow-element parsing helpers (decisions, loops, faults, GoTo, etc.)
+- File pattern: `.flow-meta.xml`
+- UI: Custom React canvas with hand-rolled column-based layout — decisions, loops, and fault paths rendered with a Flow Builder-style vertical spine
+  - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
+  - Components (under `ui/components/FlowVisualization/`): `FlowCanvas`, node components, `LoopBracket`, `GoToChip`, plus `transforms.ts` (group / branch / fault collapse, per-Decision End merging) and `layout/computeLayout.ts` (column-and-row placement with fault-subtree and merged-End convergence handling)
 
 ## Shared Bootstrap
 

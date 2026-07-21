@@ -357,6 +357,90 @@ export function applyGroupCollapse(
   return { ...model, nodes, edges };
 }
 
+/**
+ * Merge End sinks per Decision: for each Decision, walk each of its non-fault,
+ * non-GoTo outcome branches down its linear main chain (single non-fault,
+ * non-GoTo outgoing at each step) until it terminates at an `end`-kind node.
+ * Collapse two or more such branch-terminal Ends into a single shared End so
+ * the Decision reads as fanning into one End circle rather than N — matching
+ * how Flow Builder groups terminal outcomes.
+ *
+ * "Linear main chain" means: skip past intermediate elements (Create Records,
+ * Actions, Assignments, etc.) as long as the branch keeps flowing in a single
+ * direction on non-fault edges. If a branch splits again mid-way, joins another
+ * branch, or dead-ends at a non-End, we don't merge that arm — its terminal
+ * doesn't converge cleanly.
+ *
+ * Scope stays per-Decision: Ends reached from different Decisions remain
+ * distinct so each Decision's convergence stays visually local.
+ */
+export function mergeDecisionEndSinks(model: FlowModelView): FlowModelView {
+  const kindById = new Map(model.nodes.map((n) => [n.id, n.kind]));
+  const decisionIds = model.nodes.filter((n) => n.kind === 'decision').map((n) => n.id);
+  if (decisionIds.length === 0) {
+    return model;
+  }
+  const outgoing = buildOutgoingIndex(model.edges);
+
+  // Walk one main-chain step from `id`: if it has exactly one non-fault,
+  // non-GoTo outgoing edge, return its target. Otherwise stop (branches,
+  // dead-end, or GoTo/fault-only).
+  function mainSuccessor(id: string): string | undefined {
+    const outs = (outgoing.get(id) ?? []).filter((e) => !e.isFault && !e.isGoTo);
+    return outs.length === 1 ? outs[0].to : undefined;
+  }
+
+  // Follow the linear main chain from `startId` until an End is reached; give
+  // up on any non-linear step. Returns the terminal End id, or undefined.
+  function terminalEnd(startId: string): string | undefined {
+    const seen = new Set<string>();
+    let cur: string | undefined = startId;
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      if (kindById.get(cur) === 'end') return cur;
+      cur = mainSuccessor(cur);
+    }
+    return undefined;
+  }
+
+  // Aliases: End node id → canonical End id it should collapse into.
+  const alias = new Map<string, string>();
+  for (const dId of decisionIds) {
+    const endTargets: string[] = [];
+    for (const e of outgoing.get(dId) ?? []) {
+      if (e.isFault || e.isGoTo) continue;
+      const endId = terminalEnd(e.to);
+      if (!endId) continue;
+      const resolved = alias.get(endId) ?? endId;
+      endTargets.push(resolved);
+    }
+    if (endTargets.length < 2) continue;
+    const canonical = endTargets[0];
+    for (const t of endTargets) {
+      if (t === canonical) continue;
+      alias.set(t, canonical);
+    }
+  }
+  if (alias.size === 0) {
+    return model;
+  }
+
+  const resolve = (id: string): string => alias.get(id) ?? id;
+  const edges = model.edges.map((e) => (alias.has(e.to) ? { ...e, to: resolve(e.to) } : e));
+
+  // Drop aliased End nodes that no longer have any incoming edges. An End with
+  // surviving edges (e.g. an explicit End referenced from outside these
+  // Decisions) stays, but its Decision-branch edges have already been merged
+  // into the canonical End.
+  const referenced = new Set<string>();
+  for (const e of edges) {
+    referenced.add(e.from);
+    referenced.add(e.to);
+  }
+  const nodes = model.nodes.filter((n) => !(alias.has(n.id) && !referenced.has(n.id)));
+  return { ...model, nodes, edges };
+}
+
 /** Full view transform: group collapse first, then branch/fault collapse. */
 export function visibleModel(
   model: FlowModelView,
@@ -364,10 +448,8 @@ export function visibleModel(
   collapsedFaults: Set<string>,
   collapsedGroups: Set<string>
 ): FlowModelView {
-  return applyCollapse(
-    applyGroupCollapse(model, collapsedGroups),
-    collapsedBranches,
-    collapsedFaults
+  return mergeDecisionEndSinks(
+    applyCollapse(applyGroupCollapse(model, collapsedGroups), collapsedBranches, collapsedFaults)
   );
 }
 

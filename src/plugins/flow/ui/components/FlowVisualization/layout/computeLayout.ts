@@ -541,6 +541,80 @@ export function computeLayout(model: FlowModelView): Layout {
     stampFaultSubtreeIterative(target, baseRow, outgoing, mainSet, layer);
   }
 
+  // Merged End convergence: when `mergeDecisionEndSinks` collapses multiple
+  // Decision branches into one End, that End can otherwise land at the same
+  // row as a fault-subtree node hanging off one of its predecessors (e.g. a
+  // Post Notification fault chain from Create Contact). Push the merged End
+  // below the deepest node in any fault subtree reachable from its ancestor
+  // chain so the convergence renders CLEARLY below the fault content.
+  {
+    // Ends with ≥2 non-fault, non-GoTo, non-back-edge main-set predecessors —
+    // these are the ones that got merged.
+    const isMergedEnd = (id: string): boolean => {
+      const node = model.nodes.find((n) => n.id === id);
+      if (!node || node.kind !== 'end') return false;
+      const preds = (incoming.get(id) ?? []).filter(
+        (e) => !e.isFault && !e.isGoTo && !backEdges.has(e) && mainSet.has(e.from)
+      );
+      return new Set(preds.map((e) => e.from)).size >= 2;
+    };
+    for (const id of ids) {
+      if (!mainSet.has(id) || !isMergedEnd(id)) continue;
+      // Walk back over main-set predecessors, collecting the deepest row of any
+      // fault subtree hanging off any node in that ancestor chain.
+      const visited = new Set<string>();
+      const q: string[] = [id];
+      let deepestFaultRow = -Infinity;
+      while (q.length) {
+        const cur = q.shift()!;
+        if (visited.has(cur)) continue;
+        visited.add(cur);
+        for (const oe of outgoing.get(cur) ?? []) {
+          if (!oe.isFault || oe.isGoTo) continue;
+          // Walk the fault subtree from oe.to and take max layer.
+          const fq: string[] = [oe.to];
+          const fseen = new Set<string>();
+          while (fq.length) {
+            const fid = fq.shift()!;
+            if (fseen.has(fid) || mainSet.has(fid)) continue;
+            fseen.add(fid);
+            const l = layer.get(fid);
+            if (l !== undefined) deepestFaultRow = Math.max(deepestFaultRow, l);
+            for (const foe of outgoing.get(fid) ?? []) {
+              if (foe.isFault || foe.isGoTo) continue;
+              fq.push(foe.to);
+            }
+          }
+        }
+        for (const pe of incoming.get(cur) ?? []) {
+          if (pe.isFault || pe.isGoTo || backEdges.has(pe)) continue;
+          if (!mainSet.has(pe.from)) continue;
+          q.push(pe.from);
+        }
+      }
+      if (!Number.isFinite(deepestFaultRow)) continue;
+      const currentRow = layer.get(id) ?? 0;
+      const targetRow = deepestFaultRow + 1;
+      if (targetRow > currentRow) {
+        // Shift the End and everything reachable from it (non-fault) uniformly
+        // downward so any trailing spine stays contiguous.
+        const delta = targetRow - currentRow;
+        const bumped = new Set<string>();
+        const bumpQ: string[] = [id];
+        while (bumpQ.length) {
+          const b = bumpQ.shift()!;
+          if (bumped.has(b)) continue;
+          bumped.add(b);
+          layer.set(b, (layer.get(b) ?? 0) + delta);
+          for (const oe of outgoing.get(b) ?? []) {
+            if (oe.isFault || backEdges.has(oe) || oe.isGoTo) continue;
+            bumpQ.push(oe.to);
+          }
+        }
+      }
+    }
+  }
+
   // Loop After-Last targets: the default outgoing of a Loop is the "After Last"
   // branch — everything downstream of it must sit BELOW the entire For-Each
   // body so the branch reads as exiting the bottom of the bracket, not as a
@@ -911,6 +985,29 @@ export function computeLayout(model: FlowModelView): Layout {
       } else if (pj) {
         const v = cx.get(pj);
         if (v !== undefined) cx.set(id, v);
+      }
+    }
+    // Post-join children (merged Ends, decision-branch join points) must sit
+    // under the MEAN of their actual main-set predecessors — not under the
+    // branching ancestor's original column. Once the fan-out shifts push
+    // branches outward, the branching ancestor slides right (above) and the
+    // postJoinChild must slide too or the End reads as leaning under one
+    // branch instead of centered under the whole fan.
+    for (const [parent, pj] of postJoinChild) {
+      const predXs: number[] = [];
+      for (const e of incoming.get(pj) ?? []) {
+        if (e.isFault || e.isGoTo || backEdges.has(e)) continue;
+        if (!mainSet.has(e.from)) continue;
+        const v = cx.get(e.from);
+        if (v !== undefined) predXs.push(v);
+      }
+      if (predXs.length >= 2) {
+        const mean = predXs.reduce((a, b) => a + b, 0) / predXs.length;
+        cx.set(pj, mean);
+      } else {
+        // Single predecessor (e.g. loop After-Last) — sit under the parent.
+        const v = cx.get(parent);
+        if (v !== undefined) cx.set(pj, v);
       }
     }
   }

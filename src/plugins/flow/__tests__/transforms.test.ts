@@ -11,7 +11,9 @@ import {
   branchMergePoint,
   buildOutgoingIndex,
   collectCollapseSources,
+  mergeDecisionEndSinks,
   rootIds,
+  visibleModel,
 } from '../ui/components/FlowVisualization/transforms';
 import type { FlowEdgeView, FlowModelView, FlowNodeKind, FlowNodeView } from '../types/FlowData';
 
@@ -368,5 +370,149 @@ describe('applyCollapse — decision without merge point', () => {
     const out = applyCollapse(m, new Set(['D']), new Set());
     expect(out.nodes.map((n) => n.id).sort()).toEqual(['D', 'S']);
     expect(out.edges.some((e) => e.from === 'D')).toBe(false);
+  });
+});
+
+describe('mergeDecisionEndSinks', () => {
+  it("collapses a Decision's multiple End targets into one", () => {
+    const m = model(
+      [n('S', 'start'), n('D', 'decision'), n('E1', 'end'), n('E2', 'end'), n('E3', 'end')],
+      [
+        { from: 'S', to: 'D' },
+        { from: 'D', to: 'E1', label: 'Yes' },
+        { from: 'D', to: 'E2', label: 'No' },
+        { from: 'D', to: 'E3', label: 'Default', isDefault: true },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    // Only one End survives; the other two are collapsed away.
+    const ends = out.nodes.filter((x) => x.kind === 'end');
+    expect(ends.length).toBe(1);
+    const canonical = ends[0].id;
+    // All three Decision outcomes now point at the canonical End, preserving labels.
+    const dOuts = out.edges.filter((e) => e.from === 'D');
+    expect(dOuts.length).toBe(3);
+    expect(dOuts.every((e) => e.to === canonical)).toBe(true);
+    expect(dOuts.map((e) => e.label).sort()).toEqual(['Default', 'No', 'Yes']);
+  });
+
+  it('leaves a Decision alone when only one branch dead-ends', () => {
+    const m = model(
+      [n('S', 'start'), n('D', 'decision'), n('A'), n('E1', 'end')],
+      [
+        { from: 'S', to: 'D' },
+        { from: 'D', to: 'A' },
+        { from: 'D', to: 'E1' },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    expect(out.nodes.length).toBe(m.nodes.length);
+    expect(out.edges).toEqual(m.edges);
+  });
+
+  it('does not merge Ends across different Decisions', () => {
+    const m = model(
+      [
+        n('S', 'start'),
+        n('D1', 'decision'),
+        n('D2', 'decision'),
+        n('E1', 'end'),
+        n('E2', 'end'),
+        n('E3', 'end'),
+        n('E4', 'end'),
+      ],
+      [
+        { from: 'S', to: 'D1' },
+        { from: 'D1', to: 'E1' },
+        { from: 'D1', to: 'E2' },
+        { from: 'D1', to: 'D2' },
+        { from: 'D2', to: 'E3' },
+        { from: 'D2', to: 'E4' },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    // Two Ends survive — one canonical per Decision.
+    expect(out.nodes.filter((x) => x.kind === 'end').length).toBe(2);
+  });
+
+  it('merges across linear intermediate elements (e.g. Create Records → End)', () => {
+    // Real fixture from screenshot: Customer Opp decision → Create Contact →
+    // End, and → Create Decision Maker → End. Both branches walk one linear
+    // step to their terminal End and converge on a single shared End.
+    const m = model(
+      [
+        n('D', 'decision'),
+        n('A', 'recordCreate'),
+        n('B', 'recordCreate'),
+        n('E1', 'end'),
+        n('E2', 'end'),
+      ],
+      [
+        { from: 'D', to: 'A' },
+        { from: 'D', to: 'B' },
+        { from: 'A', to: 'E1' },
+        { from: 'B', to: 'E2' },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    expect(out.nodes.filter((x) => x.kind === 'end').length).toBe(1);
+    const canonical = out.nodes.find((x) => x.kind === 'end')!.id;
+    // Both intermediates now flow into the canonical End.
+    expect(out.edges.filter((e) => e.to === canonical).length).toBe(2);
+  });
+
+  it('does not merge when an intermediate branch splits again', () => {
+    // D → A → E1, D → B → { C, D2 }. B's arm isn't a linear main chain, so
+    // leave both terminal Ends alone.
+    const m = model(
+      [
+        n('D', 'decision'),
+        n('A'),
+        n('B', 'decision'),
+        n('C'),
+        n('D2'),
+        n('E1', 'end'),
+        n('E2', 'end'),
+      ],
+      [
+        { from: 'D', to: 'A' },
+        { from: 'D', to: 'B' },
+        { from: 'A', to: 'E1' },
+        { from: 'B', to: 'C' },
+        { from: 'B', to: 'D2' },
+        { from: 'C', to: 'E2' },
+        { from: 'D2', to: 'E2' },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    expect(out.nodes.filter((x) => x.kind === 'end').length).toBe(2);
+  });
+
+  it('ignores fault and GoTo outcomes when collecting End targets', () => {
+    // D has one main branch to E1 and a fault to E2 — only one non-fault End
+    // outcome, so nothing to merge.
+    const m = model(
+      [n('D', 'decision'), n('E1', 'end'), n('E2', 'end')],
+      [
+        { from: 'D', to: 'E1' },
+        { from: 'D', to: 'E2', isFault: true },
+      ]
+    );
+    const out = mergeDecisionEndSinks(m);
+    expect(out.nodes.filter((x) => x.kind === 'end').length).toBe(2);
+  });
+
+  it('is composed into visibleModel', () => {
+    const m = model(
+      [n('S', 'start'), n('D', 'decision'), n('E1', 'end'), n('E2', 'end')],
+      [
+        { from: 'S', to: 'D' },
+        { from: 'D', to: 'E1' },
+        { from: 'D', to: 'E2' },
+      ]
+    );
+    const out = visibleModel(m, new Set(), new Set(), new Set());
+    expect(out.nodes.filter((x) => x.kind === 'end').length).toBe(1);
+    expect(out.edges.filter((e) => e.from === 'D').length).toBe(2);
   });
 });

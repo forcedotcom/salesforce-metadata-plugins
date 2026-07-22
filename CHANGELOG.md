@@ -2,6 +2,14 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.5.0
+
+## Added
+
+- We added the **Flow Visualizer** plugin that parses `.flow-meta.xml` files and renders an interactive canvas of the flow, laid out with a Flow Builder-style vertical spine that handles decisions, loops, fault paths, and GoTo connectors.
+- We added a rich sidebar for Flow visualization that surfaces flow properties, resources (variables, constants, formulas, choices), and detailed views for selected steps, groups, and elements.
+- We added smart layout behavior for flows, including per-decision fault columns, shared terminal End convergence, fan-out sibling merging, and rounded loop-bracket corners, so complex flows stay readable without manual arrangement.
+
 # 1.4.0
 
 ## Added

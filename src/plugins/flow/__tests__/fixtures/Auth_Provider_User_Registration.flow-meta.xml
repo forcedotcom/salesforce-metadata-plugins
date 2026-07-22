@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>64.0</apiVersion>
+    <description>Authentication Provider user registration handler. Links or creates a Salesforce user from a third-party identity.</description>
+    <interviewLabel>Auth Provider User Registration {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Authentication Provider User Registration</label>
+    <processType>AutoLaunchedFlow</processType>
+    <status>Active</status>
+
+    <start>
+        <locationX>176</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Get_User_Data_from_JSON_String</targetReference>
+        </connector>
+    </start>
+
+    <actionCalls>
+        <name>Get_User_Data_from_JSON_String</name>
+        <label>Get User Data from JSON String</label>
+        <locationX>176</locationX>
+        <locationY>120</locationY>
+        <actionName>ParseUserJson</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Is_Third_Party_Account_Linked</targetReference>
+        </connector>
+    </actionCalls>
+
+    <!-- Top decision: splits into shallow Yes (right) and deep No (left) -->
+    <decisions>
+        <name>Is_Third_Party_Account_Linked</name>
+        <label>Is Third-Party Account Linked?</label>
+        <locationX>176</locationX>
+        <locationY>240</locationY>
+        <defaultConnector>
+            <targetReference>Find_Existing_User</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <rules>
+            <name>Yes</name>
+            <label>Yes</label>
+            <connector>
+                <targetReference>Update_Linked_User</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <!-- ===== Shallow YES branch ===== -->
+    <recordUpdates>
+        <name>Update_Linked_User</name>
+        <label>Update Linked User</label>
+        <locationX>500</locationX>
+        <locationY>360</locationY>
+        <object>User</object>
+        <connector>
+            <targetReference>Assign_Linked_User_ID_to_Output</targetReference>
+        </connector>
+    </recordUpdates>
+    <assignments>
+        <name>Assign_Linked_User_ID_to_Output</name>
+        <label>Assign Linked User ID to Output</label>
+        <description>Copies the linked user's Id into the flow's output variable.</description>
+        <locationX>500</locationX>
+        <locationY>480</locationY>
+        <assignmentItems>
+            <assignToReference>userIdOutput</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Update_Linked_User</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Manage_Permission_Sets_for_Linked_User</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <name>Manage_Permission_Sets_for_Linked_User</name>
+        <label>Manage Permission Sets for Linked User</label>
+        <description>Builds the permission set add/remove collections for the linked user.</description>
+        <locationX>500</locationX>
+        <locationY>600</locationY>
+        <assignmentItems>
+            <assignToReference>permissionSetsToAdd</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <stringValue>Standard_User_Access</stringValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>permissionSetsToRemove</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <stringValue>Guest_Access</stringValue>
+            </value>
+        </assignmentItems>
+    </assignments>
+
+    <!-- ===== Deep NO branch ===== -->
+    <recordLookups>
+        <name>Find_Existing_User</name>
+        <label>Find Existing User</label>
+        <locationX>50</locationX>
+        <locationY>360</locationY>
+        <object>User</object>
+        <connector>
+            <targetReference>Was_Existing_User_Found</targetReference>
+        </connector>
+    </recordLookups>
+
+    <decisions>
+        <name>Was_Existing_User_Found</name>
+        <label>Was Existing User Found?</label>
+        <locationX>50</locationX>
+        <locationY>480</locationY>
+        <defaultConnector>
+            <targetReference>Generate_User_Data</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <rules>
+            <name>Yes</name>
+            <label>Yes</label>
+            <connector>
+                <targetReference>Update_Existing_User</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <!-- Was Existing User Found? = Yes -->
+    <recordUpdates>
+        <name>Update_Existing_User</name>
+        <label>Update Existing User</label>
+        <locationX>-150</locationX>
+        <locationY>600</locationY>
+        <object>User</object>
+        <connector>
+            <targetReference>Assign_Updated_User_ID_to_Output_Variable</targetReference>
+        </connector>
+    </recordUpdates>
+    <assignments>
+        <name>Assign_Updated_User_ID_to_Output_Variable</name>
+        <label>Assign Updated User ID to Output Variable</label>
+        <locationX>-150</locationX>
+        <locationY>720</locationY>
+        <connector>
+            <targetReference>Manage_Permission_Sets_for_Updated_User</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <name>Manage_Permission_Sets_for_Updated_User</name>
+        <label>Manage Permission Sets for Updated User</label>
+        <locationX>-150</locationX>
+        <locationY>840</locationY>
+    </assignments>
+
+    <!-- Was Existing User Found? = No -->
+    <actionCalls>
+        <name>Generate_User_Data</name>
+        <label>Generate User Data</label>
+        <locationX>150</locationX>
+        <locationY>600</locationY>
+        <actionName>GenerateUserData</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Is_User_External</targetReference>
+        </connector>
+    </actionCalls>
+
+    <decisions>
+        <name>Is_User_External</name>
+        <label>Is User External?</label>
+        <locationX>150</locationX>
+        <locationY>720</locationY>
+        <defaultConnector>
+            <targetReference>Get_User_Profile</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <rules>
+            <name>Yes</name>
+            <label>Yes</label>
+            <connector>
+                <targetReference>Is_Default_Account_Defined</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <!-- Is User External? = No  → converges to Create_User -->
+    <recordLookups>
+        <name>Get_User_Profile</name>
+        <label>Get User Profile</label>
+        <locationX>0</locationX>
+        <locationY>840</locationY>
+        <object>Profile</object>
+        <connector>
+            <targetReference>Create_User</targetReference>
+        </connector>
+    </recordLookups>
+
+    <!-- Is User External? = Yes → nested decision -->
+    <decisions>
+        <name>Is_Default_Account_Defined</name>
+        <label>Is Default Account Defined?</label>
+        <locationX>300</locationX>
+        <locationY>840</locationY>
+        <defaultConnector>
+            <targetReference>Create_Default_Account</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <rules>
+            <name>Yes</name>
+            <label>Yes</label>
+            <connector>
+                <targetReference>Create_Contact</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <recordCreates>
+        <name>Create_Default_Account</name>
+        <label>Create Default Account</label>
+        <locationX>250</locationX>
+        <locationY>960</locationY>
+        <object>Account</object>
+        <connector>
+            <targetReference>Create_Contact</targetReference>
+        </connector>
+    </recordCreates>
+
+    <!-- Create_Contact: convergence point for both Is_Default_Account_Defined outcomes -->
+    <recordCreates>
+        <name>Create_Contact</name>
+        <label>Create Contact</label>
+        <locationX>300</locationX>
+        <locationY>1080</locationY>
+        <object>Contact</object>
+        <connector>
+            <targetReference>Create_User</targetReference>
+        </connector>
+    </recordCreates>
+
+    <!-- Create_User: convergence point for Get_User_Profile AND Create_Contact paths -->
+    <recordCreates>
+        <name>Create_User</name>
+        <label>Create User</label>
+        <locationX>150</locationX>
+        <locationY>1200</locationY>
+        <object>User</object>
+        <connector>
+            <targetReference>Assign_Created_User_ID_to_Output_Variable</targetReference>
+        </connector>
+    </recordCreates>
+    <assignments>
+        <name>Assign_Created_User_ID_to_Output_Variable</name>
+        <label>Assign Created User ID to Output Variable</label>
+        <locationX>150</locationX>
+        <locationY>1320</locationY>
+        <connector>
+            <targetReference>Manage_Permission_Sets_for_Created_User</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <name>Manage_Permission_Sets_for_Created_User</name>
+        <label>Manage Permission Sets for Created User</label>
+        <locationX>150</locationX>
+        <locationY>1440</locationY>
+    </assignments>
+
+    <!-- ===== Resources (mirrors the Flow Builder Toolbox) ===== -->
+
+    <!-- Apex-Defined Variables (2) -->
+    <variables>
+        <name>authUserData</name>
+        <dataType>Apex</dataType>
+        <apexClass>Auth.UserData</apexClass>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>federationIdentifier</name>
+        <dataType>Apex</dataType>
+        <apexClass>Auth.FederationIdentifier</apexClass>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <!-- Collection Variables (2) -->
+    <variables>
+        <name>permissionSetsToAdd</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>permissionSetsToRemove</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <!-- Record (Single) Variable -->
+    <variables>
+        <name>defaultAccountRecord</name>
+        <dataType>SObject</dataType>
+        <objectType>Account</objectType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <!-- Plain Variables (6) -->
+    <variables>
+        <name>defaultAccountId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>defaultProfileId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>existingUserIdFromTpal</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>userIdOutput</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
+    </variables>
+    <variables>
+        <name>networkId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>isExternalUser</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

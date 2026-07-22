@@ -355,11 +355,13 @@ salesforce-metadata-plugins/
 │   └── watch-plugins.js        # Watch and sync plugin changes
 ├── src/                          # Source code
 │   ├── plugins/                  # Plugin implementations
+│   │   ├── agent/                # Agent script plugin
+│   │   ├── flexipage/            # FlexiPage (Lightning Page) plugin — UEM-based
 │   │   ├── flow/                 # Flow metadata plugin
-│   │   ├── object/               # Object metadata plugin
-│   │   ├── permissionset/        # Permission Set plugin
-│   │   └── flexipage/            # FlexiPage plugin
-│   └── __tests__/               # Unit test files
+│   │   └── schema/               # Schema (Object/ERD) plugin
+│   ├── shared/                   # Shared bootstrap, UEM types, components, utils
+│   ├── __tests__/                # Architecture and index tests
+│   └── __mocks__/                # Jest mocks (vscode, rawAsset)
 ├── dist/                         # Built plugins (gitignored)
 ├── coverage/                     # Test coverage reports (gitignored)
 └── node_modules/                 # Dependencies (gitignored)

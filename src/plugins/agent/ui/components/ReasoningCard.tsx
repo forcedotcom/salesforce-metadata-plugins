@@ -15,7 +15,7 @@ import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
-import { reasoningNodeId } from '../../agentSelectionGraph.js';
+import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
 
 // `reasoning.actions:` aliases like `myAlias: @actions.foo` resolve through
 // this pattern — capture group is the dotted path after the namespace.
@@ -61,7 +61,12 @@ export function ReasoningCard({
         <span className="agent-detail-card__chevron" aria-hidden>
           <ChevronIcon />
         </span>
-        <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
+        <span
+          className="agent-detail-card__badge-text"
+          role="heading"
+          aria-level={2}
+          data-mv-id={headingNodeId('reasoning')}
+        >
           REASONING
         </span>
         <InfoBadge tooltip={CARD_TOOLTIPS.REASONING} />
@@ -140,7 +145,12 @@ export function ReasoningActionsSection({
   return (
     <div className="agent-detail-reasoning-actions">
       <div className="agent-detail-reasoning-actions__header">
-        <span className="agent-detail-reasoning-actions__label">ACTIONS AVAILABLE FOR REASONING</span>
+        <span
+          className="agent-detail-reasoning-actions__label"
+          data-mv-id={headingNodeId('reasoning-actions')}
+        >
+          ACTIONS AVAILABLE FOR REASONING
+        </span>
       </div>
       <div className="agent-detail-actions-pills">
         {actionRefs.map((rawName) => {

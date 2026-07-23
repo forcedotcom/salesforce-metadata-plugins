@@ -13,7 +13,7 @@ import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
 import { ChevronIcon } from './icons';
-import { reasoningNodeId } from '../../agentSelectionGraph.js';
+import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
 
 /**
  * Collapsible card rendering a `|`-block template (`before_reasoning` /
@@ -43,9 +43,10 @@ export function PromptCard({
   const structured = hasStructure(blocks);
   const inlineTokens = useMemo(() => (open ? parseInline(text) : []), [open, text]);
   // `label` is "BEFORE REASONING" / "AFTER REASONING" — map to the reasoning slot.
-  const mvId = label.toUpperCase().startsWith('BEFORE')
-    ? reasoningNodeId('before')
-    : reasoningNodeId('after');
+  const isBefore = label.toUpperCase().startsWith('BEFORE');
+  const mvId = isBefore ? reasoningNodeId('before') : reasoningNodeId('after');
+  // The heading text itself is separately selectable from the card body.
+  const headingId = headingNodeId(isBefore ? 'before-reasoning' : 'after-reasoning');
   return (
     <div
       className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}
@@ -63,7 +64,12 @@ export function PromptCard({
         {/* role+aria-level instead of <h3>: nesting block headings inside
             a <button> is invalid HTML. ARIA roles give SR heading-jump (H)
             something to land on for each card section. */}
-        <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
+        <span
+          className="agent-detail-card__badge-text"
+          role="heading"
+          aria-level={2}
+          data-mv-id={headingId}
+        >
           {label}
         </span>
         {CARD_TOOLTIPS[label] && <InfoBadge tooltip={CARD_TOOLTIPS[label]} />}

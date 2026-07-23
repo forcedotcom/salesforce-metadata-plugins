@@ -10,10 +10,14 @@ import {
   subagentApiName,
   agentDetailSelectableNodes,
   subagentDetailNodeId,
+  subagentDescriptionNodeId,
+  subagentSystemNodeId,
   reasoningNodeId,
+  headingNodeId,
   actionNodeId,
   actionTargetNodeId,
   actionParamNodeId,
+  actionHeadingNodeId,
 } from '../agentSelectionGraph.js';
 import type { AgentScriptData } from '../types/AgentScriptData.js';
 
@@ -128,18 +132,57 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
   const FILE = 'x/y/Agent.agent';
   const nodes = agentDetailSelectableNodes(subagent as never, FILE);
 
-  it('emits subagent, reasoning slots, actions, and each action’s target/params', () => {
+  it('emits subagent, its headings/description/system, reasoning slots, actions, and each action’s target/params/headings', () => {
     expect(nodes.map((n) => n.id)).toEqual([
       subagentDetailNodeId('Case Management'),
+      headingNodeId('subagent-role'),
+      subagentDescriptionNodeId(),
+      subagentSystemNodeId(),
+      headingNodeId('actions'),
+      headingNodeId('before-reasoning'),
+      headingNodeId('reasoning'),
+      headingNodeId('after-reasoning'),
       reasoningNodeId('reasoning'),
       reasoningNodeId('before'),
       reasoningNodeId('after'),
       actionNodeId('CreateCase'),
+      actionHeadingNodeId('CreateCase', 'title'),
+      actionHeadingNodeId('CreateCase', 'name'),
+      actionHeadingNodeId('CreateCase', 'inputs'),
+      actionHeadingNodeId('CreateCase', 'outputs'),
       actionTargetNodeId('CreateCase'),
       actionParamNodeId('CreateCase', 'input', 'Subject'),
       actionParamNodeId('CreateCase', 'output', 'CaseId'),
       actionNodeId('CloseCase'),
+      actionHeadingNodeId('CloseCase', 'title'),
+      actionHeadingNodeId('CloseCase', 'name'),
     ]);
+  });
+
+  it('types pure-label headings, description, and system-instructions distinctly', () => {
+    const byId = new Map(nodes.map((n) => [n.id, n.type]));
+    expect(byId.get(headingNodeId('subagent-role'))).toBe('heading');
+    expect(byId.get(headingNodeId('actions'))).toBe('heading');
+    expect(byId.get(actionHeadingNodeId('CreateCase', 'inputs'))).toBe('heading');
+    expect(byId.get(subagentDescriptionNodeId())).toBe('description');
+    expect(byId.get(subagentSystemNodeId())).toBe('system-instructions');
+  });
+
+  it('carries the visible heading text as apiName so the agent knows the label', () => {
+    const byId = new Map(nodes.map((n) => [n.id, n.apiName]));
+    expect(byId.get(headingNodeId('actions'))).toBe('ACTIONS');
+    expect(byId.get(headingNodeId('reasoning'))).toBe('REASONING');
+    expect(byId.get(actionHeadingNodeId('CreateCase', 'inputs'))).toBe('INPUTS');
+    expect(byId.get(actionHeadingNodeId('CreateCase', 'outputs'))).toBe('OUTPUTS');
+  });
+
+  it('parents action headings to their action, and card headings to the subagent', () => {
+    const subId = subagentDetailNodeId('Case Management');
+    const actId = actionNodeId('CreateCase');
+    expect(nodes.find((n) => n.id === headingNodeId('actions'))?.parentId).toBe(subId);
+    expect(nodes.find((n) => n.id === actionHeadingNodeId('CreateCase', 'inputs'))?.parentId).toBe(
+      actId
+    );
   });
 
   it('types each node so the agent knows what it is editing', () => {
@@ -170,11 +213,15 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
     expect(nodes.every((n) => n.filePath === FILE)).toBe(true);
   });
 
-  it('omits reasoning slots that are absent', () => {
+  it('omits reasoning slots / description / system / section headings that are absent', () => {
     const minimal = agentDetailSelectableNodes(
       { label: 'Bare', sourceKeyword: 'subagent' } as never,
       FILE
     );
-    expect(minimal.map((n) => n.id)).toEqual([subagentDetailNodeId('Bare')]);
+    // Only the subagent itself and its always-present title heading remain.
+    expect(minimal.map((n) => n.id)).toEqual([
+      subagentDetailNodeId('Bare'),
+      headingNodeId('subagent-role'),
+    ]);
   });
 });

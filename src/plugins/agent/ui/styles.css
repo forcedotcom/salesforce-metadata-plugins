@@ -118,6 +118,35 @@ body,
   border-radius: 6px;
 }
 
+/* Pure-label heading / title / description selectables (subagent role, card
+   section headings, action title/name, INPUTS/OUTPUTS labels). These are inline
+   or heading elements, so keep the outline tight and inline-block so it wraps
+   the text box rather than the full-width line. The hover/selected outline
+   colour comes from the core-sdk `[data-mv-hover] / [data-mv-selected]` rule;
+   this only sizes the box. */
+.agent-detail-card__heading[data-mv-id],
+.agent-detail-card__description[data-mv-id],
+.agent-detail-card__badge-text[data-mv-id],
+.agent-detail-reasoning-actions__label[data-mv-id],
+.agent-detail-card__section-label[data-mv-id],
+.agent-detail-action-card__title[data-mv-id],
+.agent-detail-action-card__name[data-mv-id],
+.agent-detail-card__system[data-mv-id] {
+  border-radius: 4px;
+}
+.agent-detail-card__badge-text[data-mv-selected],
+.agent-detail-card__badge-text[data-mv-hover],
+.agent-detail-reasoning-actions__label[data-mv-selected],
+.agent-detail-reasoning-actions__label[data-mv-hover],
+.agent-detail-card__section-label[data-mv-selected],
+.agent-detail-card__section-label[data-mv-hover],
+.agent-detail-action-card__title[data-mv-selected],
+.agent-detail-action-card__title[data-mv-hover],
+.agent-detail-action-card__name[data-mv-selected],
+.agent-detail-action-card__name[data-mv-hover] {
+  display: inline-block;
+}
+
 .agent-empty {
   height: 100%;
   display: flex;

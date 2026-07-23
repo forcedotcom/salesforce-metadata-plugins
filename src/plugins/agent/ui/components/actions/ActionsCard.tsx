@@ -11,6 +11,8 @@ import {
   actionNodeId,
   actionTargetNodeId,
   actionParamNodeId,
+  actionHeadingNodeId,
+  headingNodeId,
 } from '../../../agentSelectionGraph.js';
 import { actionTargetDecoration, typeKind } from '../chips/RefChip';
 import { iconForActionKind, iconForVariableKind, ChevronIcon } from '../icons';
@@ -44,7 +46,12 @@ export function ActionsCard({
         <span className="agent-detail-card__chevron" aria-hidden>
           <ChevronIcon />
         </span>
-        <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
+        <span
+          className="agent-detail-card__badge-text"
+          role="heading"
+          aria-level={2}
+          data-mv-id={headingNodeId('actions')}
+        >
           ACTIONS
         </span>
         <InfoBadge tooltip={CARD_TOOLTIPS.ACTIONS} />
@@ -121,7 +128,10 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
           <Icon size={28} />
         </span>
         <div className="agent-detail-action-card__heading-group">
-          <h2 className="agent-detail-action-card__title">
+          <h2
+            className="agent-detail-action-card__title"
+            data-mv-id={actionHeadingNodeId(action.name, 'title')}
+          >
             {action.label ?? action.name}
           </h2>
           <div className="agent-detail-action-card__subtitle">{action.name}</div>
@@ -136,7 +146,12 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
         </button>
       </div>
       <div className="agent-detail-action-card__body">
-        <div className="agent-detail-action-card__name">{action.name}</div>
+        <div
+          className="agent-detail-action-card__name"
+          data-mv-id={actionHeadingNodeId(action.name, 'name')}
+        >
+          {action.name}
+        </div>
         {action.target && (
           <div
             className="agent-detail-action-card__target"
@@ -170,9 +185,13 @@ export function ParamList({
   direction?: 'input' | 'output';
 }) {
   if (params.length === 0) return null;
+  const headingId =
+    actionName && direction
+      ? actionHeadingNodeId(actionName, direction === 'input' ? 'inputs' : 'outputs')
+      : undefined;
   return (
     <div className="agent-detail-card__params">
-      <div className="agent-detail-card__section-label">
+      <div className="agent-detail-card__section-label" data-mv-id={headingId}>
         <span aria-hidden>{icon}</span> {label}
       </div>
       <div className="agent-detail-card__param-pills">

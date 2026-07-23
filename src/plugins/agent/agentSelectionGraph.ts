@@ -36,9 +36,44 @@ export function subagentApiName(nodeId: string): string {
 export function subagentDetailNodeId(label: string): string {
   return `subagent-detail-${label}`;
 }
+/** The subagent's description paragraph, on its own so it can be edited alone. */
+export function subagentDescriptionNodeId(): string {
+  return 'subagent-description';
+}
+/** The subagent's system-instructions block, selectable on its own. */
+export function subagentSystemNodeId(): string {
+  return 'subagent-system-instructions';
+}
 /** A reasoning block card. `which` distinguishes the three reasoning slots. */
 export function reasoningNodeId(which: 'reasoning' | 'before' | 'after'): string {
   return `reasoning-${which}`;
+}
+
+// --- Pure-label heading selectables ---
+// Section headings and card titles carry no child data of their own, but the
+// user can still select one to tell the agent "edit this label / this section".
+// Each becomes a standalone `heading` node whose apiName is the visible text.
+
+/** Keys for the card / section headings that live once per subagent. */
+export type HeadingKey =
+  | 'subagent-role'
+  | 'reasoning'
+  | 'before-reasoning'
+  | 'after-reasoning'
+  | 'actions'
+  | 'reasoning-actions';
+
+/** A card / section heading rendered once per subagent (e.g. ACTIONS, REASONING). */
+export function headingNodeId(key: HeadingKey): string {
+  return `heading-${key}`;
+}
+
+/** A heading inside a single action's L3 detail (title, name, INPUTS, OUTPUTS). */
+export function actionHeadingNodeId(
+  actionName: string,
+  key: 'title' | 'name' | 'inputs' | 'outputs'
+): string {
+  return `action-${actionName}-heading-${key}`;
 }
 /** An individual action pill. */
 export function actionNodeId(actionName: string): string {
@@ -75,7 +110,7 @@ export function agentDetailSelectableNodes(
     sourceKeyword: string;
     description?: string;
     systemInstructions?: string;
-    reasoning?: { instructions?: string } | undefined;
+    reasoning?: { instructions?: string; actionRefs?: string[] } | undefined;
     beforeReasoning?: string;
     afterReasoning?: string;
     actions?: ReadonlyArray<ActionDetail>;
@@ -85,6 +120,24 @@ export function agentDetailSelectableNodes(
   const label = subagent.label;
   const subId = subagentDetailNodeId(label);
   const nodes: SelectableNode[] = [];
+
+  // A pure-label heading / title. Carries the visible text as apiName so the
+  // agent knows which label the user picked; parented to the subagent for
+  // spatial context. `parent` overrides the default (subId) when the heading
+  // belongs to a specific action's L3 detail.
+  const heading = (
+    id: string,
+    text: string,
+    extra?: Record<string, unknown>,
+    parent: string = subId
+  ): SelectableNode => ({
+    id,
+    type: 'heading',
+    apiName: text,
+    parentId: parent,
+    attributes: { subagent: label, ...(extra ?? {}) },
+    filePath,
+  });
 
   // The subagent itself — selecting it targets its description / instructions.
   nodes.push({
@@ -97,6 +150,48 @@ export function agentDetailSelectableNodes(
     },
     filePath,
   });
+
+  // Header card: title heading + role subheading are individually selectable.
+  nodes.push(heading(headingNodeId('subagent-role'), label, { role: 'title' }));
+
+  // The description paragraph and system-instructions block, each editable alone.
+  if (subagent.description) {
+    nodes.push({
+      id: subagentDescriptionNodeId(),
+      type: 'description',
+      apiName: `${label}.description`,
+      parentId: subId,
+      attributes: { subagent: label, description: subagent.description },
+      filePath,
+    });
+  }
+  if (subagent.systemInstructions) {
+    nodes.push({
+      id: subagentSystemNodeId(),
+      type: 'system-instructions',
+      apiName: `${label}.system_instructions`,
+      parentId: subId,
+      attributes: { subagent: label },
+      filePath,
+    });
+  }
+
+  // Section headings that exist once per subagent (only when their card renders).
+  if ((subagent.actions?.length ?? 0) > 0) {
+    nodes.push(heading(headingNodeId('actions'), 'ACTIONS'));
+  }
+  if (subagent.beforeReasoning) {
+    nodes.push(heading(headingNodeId('before-reasoning'), 'BEFORE REASONING'));
+  }
+  if (subagent.reasoning?.instructions) {
+    nodes.push(heading(headingNodeId('reasoning'), 'REASONING'));
+  }
+  if (subagent.afterReasoning) {
+    nodes.push(heading(headingNodeId('after-reasoning'), 'AFTER REASONING'));
+  }
+  if ((subagent.reasoning?.actionRefs?.length ?? 0) > 0) {
+    nodes.push(heading(headingNodeId('reasoning-actions'), 'ACTIONS AVAILABLE FOR REASONING'));
+  }
 
   // Reasoning blocks (only the ones that exist).
   const reasoningNode = (
@@ -136,6 +231,25 @@ export function agentDetailSelectableNodes(
       },
       filePath,
     });
+
+    // L3 detail headings — the action title, its api-name row, and the
+    // INPUTS / OUTPUTS section labels. These only render once the action's
+    // detail card is open, but the engine re-tags DOM on open via its
+    // MutationObserver, so listing them up-front is safe.
+    nodes.push(
+      heading(actionHeadingNodeId(a.name, 'title'), a.label ?? a.name, { action: a.name }, actId)
+    );
+    nodes.push(heading(actionHeadingNodeId(a.name, 'name'), a.name, { action: a.name }, actId));
+    if ((a.inputs?.length ?? 0) > 0) {
+      nodes.push(
+        heading(actionHeadingNodeId(a.name, 'inputs'), 'INPUTS', { action: a.name }, actId)
+      );
+    }
+    if ((a.outputs?.length ?? 0) > 0) {
+      nodes.push(
+        heading(actionHeadingNodeId(a.name, 'outputs'), 'OUTPUTS', { action: a.name }, actId)
+      );
+    }
 
     // TARGET row.
     if (a.target) {

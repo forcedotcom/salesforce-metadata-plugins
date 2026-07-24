@@ -19,7 +19,7 @@ import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
 import { useVibeEdit } from '@salesforce/metadata-core-sdk';
-import { schemaSelectableNodes } from '../../schemaSelectionGraph';
+import { schemaSelectableNodes } from '../../../schemaSelectionGraph';
 import {
   computeFingerprint,
   resolveInitialRestore,
@@ -294,7 +294,14 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   // the parser uses (deterministic ids → identical), so the generic core-sdk
   // engine tags + builds context + hands off with NO buildContext/descriptor here.
   const selectableNodes = useMemo(() => schemaSelectableNodes(data), [data]);
-  const { toggleButton, overlay, panel } = useVibeEdit({ nodes: selectableNodes });
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    nodes: selectableNodes,
+    options: {
+      selectLabel: 'Select to Edit',
+      selectingLabel: 'Selecting…',
+      placeholder: 'Describe your changes…',
+    },
+  });
 
   return (
     // position:relative anchors the marquee overlay (absolute; inset:0) to this
@@ -355,7 +362,7 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
-        <Panel position="top-left" style={{ margin: 'var(--mv-spacing-md)' }}>
+        <Panel position="top-right" style={{ margin: 'var(--mv-spacing-md)' }}>
           {toggleButton}
         </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />

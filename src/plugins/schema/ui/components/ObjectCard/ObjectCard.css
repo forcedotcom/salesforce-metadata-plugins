@@ -24,6 +24,12 @@
   opacity: 1;
 }
 
+.object-card[data-mv-selected] {
+  outline: 2px solid var(--mv-interactive-primary, #0176d3);
+  outline-offset: 2px;
+  box-shadow: var(--mv-shadow-xl);
+}
+
 .object-card__active-badge {
   position: absolute;
   top: -36px;

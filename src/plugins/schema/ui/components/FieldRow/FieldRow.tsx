@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
-import { fieldNodeId } from '../../schemaSelectionGraph';
+import { fieldNodeId } from '../../../schemaSelectionGraph';
 import './FieldRow.css';
 
 interface FieldRowProps {

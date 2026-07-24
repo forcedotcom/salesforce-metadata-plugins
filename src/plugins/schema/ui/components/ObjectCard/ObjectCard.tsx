@@ -2,7 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
-import { objectNodeId } from '../../schemaSelectionGraph';
+import { objectNodeId } from '../../../schemaSelectionGraph';
 import './ObjectCard.css';
 
 interface ObjectCardProps {

@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { schemaSelectableNodes, objectNodeId, fieldNodeId } from '../schemaSelectionGraph.js';
+import { schemaSelectableNodes, objectNodeId, fieldNodeId } from '../../schemaSelectionGraph.js';
 import { SchemaERDData } from '../../types/SchemaERDData.js';
 
 const DATA = {

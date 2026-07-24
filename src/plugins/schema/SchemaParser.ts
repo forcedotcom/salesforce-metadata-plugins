@@ -41,7 +41,7 @@ import {
 } from '@salesforce/metadata-core-sdk';
 import { SchemaERDData, ObjectNode, SchemaField, RelationshipEdge } from './types/SchemaERDData.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
-import { schemaSelectableNodes } from './ui/schemaSelectionGraph.js';
+import { schemaSelectableNodes } from './schemaSelectionGraph.js';
 
 /** Internal structure for discovered object directories */
 interface DiscoveredObject {

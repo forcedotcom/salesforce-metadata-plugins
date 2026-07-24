@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025, Salesforce, Inc.
+ * Copyright (c) 2026, Salesforce, Inc.
  * All rights reserved.
  * Licensed under the BSD 3-Clause license.
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
@@ -21,7 +21,7 @@
  * special case). Here it's a single emit walk; the inverse is gone.
  */
 import { structuralId, sfdxPath, type SelectableNode } from '@salesforce/metadata-core-sdk';
-import { ObjectNode, SchemaField, SchemaERDData } from '../types/SchemaERDData';
+import { ObjectNode, SchemaField, SchemaERDData } from './types/SchemaERDData.js';
 
 /** Deterministic id for an object node — keyed on its (globally-unique) apiName. */
 export function objectNodeId(objectApiName: string): string {
@@ -85,5 +85,5 @@ function objectToNodes(obj: ObjectNode, objectsRoot: string): SelectableNode[] {
  */
 export function schemaSelectableNodes(data: SchemaERDData): SelectableNode[] {
   const objectsRoot = data.metadata.objectsRoot;
-  return data.objects.flatMap((obj) => objectToNodes(obj, objectsRoot));
+  return data.objects.flatMap((obj: ObjectNode) => objectToNodes(obj, objectsRoot));
 }

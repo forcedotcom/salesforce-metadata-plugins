@@ -40,12 +40,8 @@ const NAME_FIELD_API = 'Name';
 function objectToNodes(obj: ObjectNode, objectsRoot: string): SelectableNode[] {
   const objId = objectNodeId(obj.apiName);
   const objectFile = sfdxPath({ type: 'object', apiName: obj.apiName, objectsRoot });
-  const fieldFile = sfdxPath({
-    type: 'field',
-    apiName: '', // inline fields inherit the object's file (Schema has no decomposed fields)
-    parentApiName: obj.apiName,
-    objectsRoot,
-  });
+  // Schema has no decomposed fields — inline fields inherit the object's file
+  const fieldFile = objectFile;
 
   const fieldNode = (apiName: string, extra: Record<string, unknown>): SelectableNode => ({
     id: fieldNodeId(obj.apiName, apiName),
@@ -85,5 +81,8 @@ function objectToNodes(obj: ObjectNode, objectsRoot: string): SelectableNode[] {
  */
 export function schemaSelectableNodes(data: SchemaERDData): SelectableNode[] {
   const objectsRoot = data.metadata.objectsRoot;
+  if (!objectsRoot) {
+    throw new Error('schemaSelectableNodes: data.metadata.objectsRoot is required');
+  }
   return data.objects.flatMap((obj: ObjectNode) => objectToNodes(obj, objectsRoot));
 }

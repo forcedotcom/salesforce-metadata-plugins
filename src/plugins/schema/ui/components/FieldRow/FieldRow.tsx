@@ -11,7 +11,7 @@ interface FieldRowProps {
     'apiName' | 'label' | 'dataType' | 'isRelationship' | 'description' | 'helpText' | 'isExternalId'
   >;
   isNameField?: boolean;
-  objectApiName?: string;
+  objectApiName: string;
 }
 
 const IdentityIcon: React.FC = () => (
@@ -58,8 +58,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
 
   // SelectionGraph (C1): deterministic id === the field node the parser emits
   // (keyed on object + field apiName), so vibe-edit selection resolves by lookup.
-  // Only stamped when the parent object is known (always, in practice).
-  const mvId = objectApiName ? fieldNodeId(objectApiName, field.apiName) : undefined;
+  const mvId = fieldNodeId(objectApiName, field.apiName);
 
   return (
     <div

@@ -57,7 +57,8 @@ export function convertToTreeNode(
   const type: 'block' | 'region' | 'dataProvider' | 'field' =
     'expressionKey' in node ? 'dataProvider' : node.type;
 
-  const id = structuralId(parentId, type, nodeLabel(definition, name, type), index);
+  const label = nodeLabel(definition, name, type);
+  const id = structuralId(parentId, type, label, index);
 
   return {
     id,
@@ -78,6 +79,13 @@ export function convertToTreeNode(
  * per-element resolver, no `Math.random()`. Every node is attributed to the
  * flexipage file (`filePath`) so the agent knows what to edit.
  *
+ * NOTE: Sibling index disambiguation — The `structuralId` includes the child's
+ * index under its parent. This makes ids stable as long as the tree structure
+ * remains the same, BUT reordering siblings will produce new ids for shifted nodes.
+ * This is acceptable for the current use case (selection tied to structure, not
+ * persistent element identity across edits), but be aware that drag-and-drop
+ * reordering would invalidate selections.
+ *
  * @param fragment  the parsed UEM fragment (root block)
  * @param filePath  the flexipage metadata file this fragment came from
  * @returns the flat selectable-node list for the SelectionGraph
@@ -87,6 +95,8 @@ export function flattenToSelectableNodes(
   filePath: string
 ): SelectableNode[] {
   const nodes: SelectableNode[] = [];
+
+  // Walk the main fragment tree (blocks, regions, fields)
   const walk = (
     node: UEMFragment | Block | Region | Field,
     parentId: string,
@@ -96,12 +106,13 @@ export function flattenToSelectableNodes(
     const name = 'name' in node ? node.name : undefined;
     const attributes = 'attributes' in node ? node.attributes : undefined;
     const type = node.type;
-    const id = structuralId(parentId, type, nodeLabel(definition, name, type), index);
+    const label = nodeLabel(definition, name, type);
+    const id = structuralId(parentId, type, label, index);
     nodes.push({
       id,
       type,
-      apiName: nodeLabel(definition, name, type),
-      parentId: parentId || undefined,
+      apiName: label,
+      parentId: parentId || undefined, // Coerce empty string to undefined for cleaner API
       attributes,
       filePath,
     });
@@ -109,6 +120,23 @@ export function flattenToSelectableNodes(
     children?.forEach((child, i) => walk(child, id, i));
   };
   walk(fragment, '', 0);
+
+  // Also include DataProvider nodes (they're stamped with data-mv-id but were
+  // missing from the graph, causing silent selection failure). DataProviders are
+  // top-level (no parent), so parentId is empty string.
+  fragment.dataProviders?.forEach((dp, index) => {
+    const label = nodeLabel(dp.definition, dp.expressionKey, 'dataProvider');
+    const id = structuralId('', 'dataProvider', label, index);
+    nodes.push({
+      id,
+      type: 'dataProvider',
+      apiName: label,
+      parentId: undefined,
+      attributes: dp.attributes,
+      filePath,
+    });
+  });
+
   return nodes;
 }
 

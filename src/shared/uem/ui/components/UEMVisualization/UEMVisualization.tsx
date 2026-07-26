@@ -10,6 +10,7 @@ import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
 import { useVibeEdit } from '@salesforce/metadata-core-sdk';
 import { convertToTreeNode, flattenToSelectableNodes, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
+import { structuralId } from '@salesforce/metadata-core-sdk';
 import './UEMVisualization.css';
 import '../PropertyRenderer/PropertyRenderer.css';
 
@@ -153,14 +154,19 @@ function StructureTree({ fragment, selectedNode, onSelectNode }: StructureTreePr
   // SelectionGraph projection), so convertToTreeNode ids === the emitted node ids.
   const rootNode = useMemo(() => convertToTreeNode(fragment), [fragment]);
 
+  // DataProvider nodes must use the SAME id generation as flattenToSelectableNodes
+  // (structuralId with empty parentId) so data-mv-id matches the graph node id.
   const dataProviderNodes = useMemo(() =>
-    (fragment.dataProviders || []).map((dp, index) => ({
-      id: `dp-${index}`,
-      type: 'dataProvider' as const,
-      definition: dp.definition,
-      name: dp.expressionKey,
-      attributes: dp.attributes
-    })),
+    (fragment.dataProviders || []).map((dp, index) => {
+      const label = dp.definition || dp.expressionKey || 'dataProvider';
+      return {
+        id: structuralId('', 'dataProvider', label, index),
+        type: 'dataProvider' as const,
+        definition: dp.definition,
+        name: dp.expressionKey,
+        attributes: dp.attributes
+      };
+    }),
     [fragment.dataProviders]
   );
 

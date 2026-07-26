@@ -33,8 +33,8 @@ export function subagentApiName(nodeId: string): string {
 // corresponding card renders, so selection resolves by pure lookup.
 
 /** The subagent header card (its label / description / system instructions). */
-export function subagentDetailNodeId(label: string): string {
-  return `subagent-detail-${label}`;
+export function subagentDetailNodeId(apiName: string): string {
+  return `subagent-detail-${apiName}`;
 }
 /** The subagent's description paragraph, on its own so it can be edited alone. */
 export function subagentDescriptionNodeId(): string {
@@ -106,6 +106,7 @@ export function actionParamNodeId(
  */
 export function agentDetailSelectableNodes(
   subagent: {
+    apiName: string;
     label: string;
     sourceKeyword: string;
     description?: string;
@@ -118,7 +119,7 @@ export function agentDetailSelectableNodes(
   filePath?: string
 ): SelectableNode[] {
   const label = subagent.label;
-  const subId = subagentDetailNodeId(label);
+  const subId = subagentDetailNodeId(subagent.apiName);
   const nodes: SelectableNode[] = [];
 
   // A pure-label heading / title. Carries the visible text as apiName so the

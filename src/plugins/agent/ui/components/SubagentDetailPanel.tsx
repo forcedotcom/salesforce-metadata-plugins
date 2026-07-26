@@ -35,6 +35,7 @@ import { buildLabelMap, buildActionTargets, nullProtoRecord } from './labelMaps'
 import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActionsContext';
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
+import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -245,6 +246,7 @@ function DetailCardsNode({ data }: { data: DetailCardsData }) {
         {subagent.beforeReasoning && (
           <PromptCard
             label="BEFORE REASONING"
+            slot="before"
             text={subagent.beforeReasoning}
             actions={actions}
             onSelectAction={selectAction}
@@ -265,6 +267,7 @@ function DetailCardsNode({ data }: { data: DetailCardsData }) {
         {subagent.afterReasoning && (
           <PromptCard
             label="AFTER REASONING"
+            slot="after"
             text={subagent.afterReasoning}
             actions={actions}
             onSelectAction={selectAction}
@@ -354,9 +357,7 @@ export function SubagentDetailPanel({ subagent, onBack, filePath }: SubagentDeta
   } = useVibeEdit({
     nodes: detailNodes,
     options: {
-      // Label is always just "Select" — consistent across every layer.
-      selectLabel: 'Select',
-      selectingLabel: 'Select',
+      ...SHARED_VIBE_EDIT_OPTIONS,
       // Double-click an action pill in select-mode → open its L3 detail (so its
       // TARGET / INPUTS / OUTPUTS become selectable) WITHOUT leaving select-mode.
       // Only the base `action` node opens a detail; its target/param children

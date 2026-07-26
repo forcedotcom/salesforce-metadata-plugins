@@ -18,6 +18,15 @@ export interface AgentAppProps {
 }
 
 /**
+ * Shared vibe-edit options: all layers (L1 graph, L2 detail) use the same
+ * "Select" label for consistency.
+ */
+export const SHARED_VIBE_EDIT_OPTIONS = {
+  selectLabel: 'Select',
+  selectingLabel: 'Select',
+} as const;
+
+/**
  * Webview wrapper for the AgentScript overview graph.
  *
  * The host already parsed the `.agent` source and built a JSON-safe graph
@@ -53,9 +62,7 @@ export function AgentApp({ data }: AgentAppProps) {
   const { toggleButton, overlay, panel, selectMode } = useVibeEdit({
     nodes: selectableNodes,
     options: {
-      // Label is always just "Select" — consistent across every layer.
-      selectLabel: 'Select',
-      selectingLabel: 'Select',
+      ...SHARED_VIBE_EDIT_OPTIONS,
       onActivate: (nodeId) => {
         const node = subagentById.get(nodeId);
         if (node) setSelected(node);

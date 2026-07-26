@@ -32,7 +32,7 @@ export function SubagentHeaderCard({
   return (
     <div
       className="agent-detail-card agent-detail-card--subagent"
-      data-mv-id={subagentDetailNodeId(data.label)}
+      data-mv-id={subagentDetailNodeId(data.apiName)}
     >
       <div className="agent-detail-card__row">
         <span className="agent-detail-card__icon agent-detail-card__icon--subagent" aria-hidden>

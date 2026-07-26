@@ -43,6 +43,7 @@ const DATA = {
         position: { x: 0, y: 0 },
         data: {
           nodeType: 'subagent',
+          apiName: 'CaseManagement',
           label: 'Case Management',
           sourceKeyword: 'subagent',
           actionsCount: 5,
@@ -55,6 +56,7 @@ const DATA = {
         position: { x: 0, y: 0 },
         data: {
           nodeType: 'subagent',
+          apiName: 'OffTopic',
           label: 'Off Topic',
           sourceKeyword: 'topic',
           actionsCount: 0,
@@ -111,6 +113,7 @@ describe('agentSelectableNodes (SelectionGraph / vibe-edit)', () => {
 
 describe('agentDetailSelectableNodes (L2 — everything editable is selectable)', () => {
   const subagent = {
+    apiName: 'CaseManagement',
     label: 'Case Management',
     sourceKeyword: 'subagent',
     description: 'Handles cases.',
@@ -134,7 +137,7 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
 
   it('emits subagent, its headings/description/system, reasoning slots, actions, and each action’s target/params/headings', () => {
     expect(nodes.map((n) => n.id)).toEqual([
-      subagentDetailNodeId('Case Management'),
+      subagentDetailNodeId('CaseManagement'),
       headingNodeId('subagent-role'),
       subagentDescriptionNodeId(),
       subagentSystemNodeId(),
@@ -177,7 +180,7 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
   });
 
   it('parents action headings to their action, and card headings to the subagent', () => {
-    const subId = subagentDetailNodeId('Case Management');
+    const subId = subagentDetailNodeId('CaseManagement');
     const actId = actionNodeId('CreateCase');
     expect(nodes.find((n) => n.id === headingNodeId('actions'))?.parentId).toBe(subId);
     expect(nodes.find((n) => n.id === actionHeadingNodeId('CreateCase', 'inputs'))?.parentId).toBe(
@@ -187,7 +190,7 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
 
   it('types each node so the agent knows what it is editing', () => {
     const byId = new Map(nodes.map((n) => [n.id, n.type]));
-    expect(byId.get(subagentDetailNodeId('Case Management'))).toBe('subagent');
+    expect(byId.get(subagentDetailNodeId('CaseManagement'))).toBe('subagent');
     expect(byId.get(reasoningNodeId('reasoning'))).toBe('reasoning');
     expect(byId.get(actionNodeId('CreateCase'))).toBe('action');
     expect(byId.get(actionTargetNodeId('CreateCase'))).toBe('action-target');
@@ -196,7 +199,7 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
   });
 
   it('links children to their parent (subagent, then action) for spatial context', () => {
-    const subId = subagentDetailNodeId('Case Management');
+    const subId = subagentDetailNodeId('CaseManagement');
     const actId = actionNodeId('CreateCase');
     // reasoning + top-level actions hang off the subagent
     expect(nodes.find((n) => n.id === reasoningNodeId('reasoning'))?.parentId).toBe(subId);
@@ -215,7 +218,7 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
 
   it('omits reasoning slots / description / system / section headings that are absent', () => {
     const minimal = agentDetailSelectableNodes(
-      { label: 'Bare', sourceKeyword: 'subagent' } as never,
+      { apiName: 'Bare', label: 'Bare', sourceKeyword: 'subagent' } as never,
       FILE
     );
     // Only the subagent itself and its always-present title heading remain.

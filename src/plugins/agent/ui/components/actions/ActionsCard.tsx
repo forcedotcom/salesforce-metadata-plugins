@@ -180,15 +180,12 @@ export function ParamList({
   icon: string;
   params: ActionParam[];
   /** Owning action name — used to build each param's selectable id. */
-  actionName?: string;
+  actionName: string;
   /** Which slot these params belong to — namespaces the selectable id. */
-  direction?: 'input' | 'output';
+  direction: 'input' | 'output';
 }) {
   if (params.length === 0) return null;
-  const headingId =
-    actionName && direction
-      ? actionHeadingNodeId(actionName, direction === 'input' ? 'inputs' : 'outputs')
-      : undefined;
+  const headingId = actionHeadingNodeId(actionName, direction === 'input' ? 'inputs' : 'outputs');
   return (
     <div className="agent-detail-card__params">
       <div className="agent-detail-card__section-label" data-mv-id={headingId}>
@@ -202,8 +199,7 @@ export function ParamList({
           // signal via its own tint, so the icon uses a neutral background
           // to avoid competing colour blocks.
           const Icon = iconForVariableKind(kind, { neutral: true });
-          const mvId =
-            actionName && direction ? actionParamNodeId(actionName, direction, p.name) : undefined;
+          const mvId = actionParamNodeId(actionName, direction, p.name);
           return (
             <span
               key={p.name}

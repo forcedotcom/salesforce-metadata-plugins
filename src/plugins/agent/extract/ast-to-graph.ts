@@ -85,6 +85,8 @@ export interface ReasoningDetail {
 
 export interface SubagentNodeData extends Record<string, unknown> {
   nodeType: 'subagent';
+  /** API name (key) of the subagent block in the `.agent` source. */
+  apiName: string;
   label: string;
   description?: string;
   /** Number of `actions` declared on this subagent block. */
@@ -698,6 +700,7 @@ export function astToOverviewGraph(
         position: { x: 0, y: 0 },
         data: {
           nodeType: 'subagent',
+          apiName: String(name),
           label: readBlockLabel(block, String(name)),
           description: readBlockDescription(block),
           actionsCount: readActionsCount(block),

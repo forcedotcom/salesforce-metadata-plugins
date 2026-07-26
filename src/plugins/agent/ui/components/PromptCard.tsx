@@ -26,12 +26,14 @@ import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
  */
 export function PromptCard({
   label,
+  slot,
   text,
   actions,
   onSelectAction,
   variableTypes,
 }: {
   label: string;
+  slot: 'before' | 'after';
   text: string;
   actions: ActionDetail[];
   onSelectAction: (name: string) => void;
@@ -42,11 +44,9 @@ export function PromptCard({
   const { actionNames, labelByName, actionTargets } = useSubagentActions();
   const structured = hasStructure(blocks);
   const inlineTokens = useMemo(() => (open ? parseInline(text) : []), [open, text]);
-  // `label` is "BEFORE REASONING" / "AFTER REASONING" — map to the reasoning slot.
-  const isBefore = label.toUpperCase().startsWith('BEFORE');
-  const mvId = isBefore ? reasoningNodeId('before') : reasoningNodeId('after');
+  const mvId = reasoningNodeId(slot);
   // The heading text itself is separately selectable from the card body.
-  const headingId = headingNodeId(isBefore ? 'before-reasoning' : 'after-reasoning');
+  const headingId = headingNodeId(slot === 'before' ? 'before-reasoning' : 'after-reasoning');
   return (
     <div
       className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}

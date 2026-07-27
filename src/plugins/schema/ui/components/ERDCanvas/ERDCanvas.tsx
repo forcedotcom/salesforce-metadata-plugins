@@ -18,8 +18,7 @@ import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
-import { useVibeEdit } from '@salesforce/metadata-core-sdk';
-import { schemaSelectableNodes } from '../../../schemaSelectionGraph';
+import { useVibeEdit, type SelectableNode } from '@salesforce/metadata-core-sdk';
 import {
   computeFingerprint,
   resolveInitialRestore,
@@ -79,6 +78,14 @@ function persistViewState(viewport?: { x: number; y: number; zoom: number }): vo
 interface ERDCanvasProps {
   data: SchemaERDData;
   activeObjectName?: string;
+  /**
+   * Host-forwarded SelectionGraph nodes (vibe-edit). The host is the single
+   * source of truth: the parser emits these via getSelectableNodes(), the host
+   * relays them on PLUGIN_DATA_RESPONSE, and it withholds them when the feature
+   * is gated off. We no longer recompute them client-side, so their absence is
+   * the feature-off signal and vibe-edit degrades to a plain diagram.
+   */
+  selectableNodes?: SelectableNode[];
 }
 
 const nodeTypes = { objectCard: ObjectCard };
@@ -97,7 +104,7 @@ interface ERDCanvasInnerProps extends ERDCanvasProps {
   dataFingerprint: string;
 }
 
-function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasInnerProps) {
+function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNodes }: ERDCanvasInnerProps) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const { zoom } = useViewport();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -290,12 +297,16 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
 
   // Vibe-edit (SelectionGraph / C1): Schema's per-plugin code is (a) rendering
   // data-mv-id on ObjectCard/FieldRow (done in those components) and (b) handing
-  // the emitted nodes to useVibeEdit. Nodes come from the same shared projection
-  // the parser uses (deterministic ids → identical), so the generic core-sdk
-  // engine tags + builds context + hands off with NO buildContext/descriptor here.
-  const selectableNodes = useMemo(() => schemaSelectableNodes(data), [data]);
+  // the host-forwarded nodes to useVibeEdit. The HOST is the single source of
+  // truth — the parser emits nodes via getSelectableNodes(), the framework
+  // relays them on PLUGIN_DATA_RESPONSE, and it withholds them when vibe-edit is
+  // gated off (e.g. App Studio's SPA drops them when the gate is closed). We no
+  // longer recompute nodes client-side, so their absence is the feature-off
+  // signal: useVibeEdit renders no selection UI and the diagram degrades to a
+  // plain ERD. Node ids are deterministic (structuralId), so they match the
+  // data-mv-id the cards render by construction.
   const { toggleButton, overlay, panel } = useVibeEdit({
-    nodes: selectableNodes,
+    nodes: selectableNodes ?? [],
     options: {
       selectLabel: 'Select to Edit',
       selectingLabel: 'Selecting…',
@@ -372,11 +383,16 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint }: ERDCanvasIn
   );
 }
 
-export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName }) => {
+export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName, selectableNodes }) => {
   const dataFingerprint = useMemo(() => computeFingerprint(data), [data]);
   return (
     <ReactFlowProvider key={dataFingerprint}>
-      <ERDCanvasInner data={data} activeObjectName={activeObjectName} dataFingerprint={dataFingerprint} />
+      <ERDCanvasInner
+        data={data}
+        activeObjectName={activeObjectName}
+        dataFingerprint={dataFingerprint}
+        selectableNodes={selectableNodes}
+      />
     </ReactFlowProvider>
   );
 };

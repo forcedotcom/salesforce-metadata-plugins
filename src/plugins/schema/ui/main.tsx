@@ -33,7 +33,13 @@ runPluginAppWhenReady<SchemaERDData>({
   rootClass: 'schema-app',
   render: (data, context) => {
     const activeObjectName = extractObjectNameFromFilePath(context.filePath);
-    return <SchemaVisualization data={data} activeObjectName={activeObjectName} />;
+    return (
+      <SchemaVisualization
+        data={data}
+        activeObjectName={activeObjectName}
+        selectableNodes={context.selectableNodes}
+      />
+    );
   },
   validateData: (data) => {
     if (!data.objects || !data.relationships) {

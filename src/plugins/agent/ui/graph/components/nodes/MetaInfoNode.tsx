@@ -8,6 +8,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { MetaGraphNode } from '../../../../extract/ast-to-graph.js';
+import {
+  metaMessagesNodeId,
+  metaSystemInstructionsNodeId,
+  metaTitleNodeId,
+} from '../../../../agentSelectionGraph.js';
 
 /**
  * Astro-mascot glyph rendered in `currentColor` (no background), so a
@@ -28,7 +33,7 @@ export const AgentAvatarGlyph = ({ size = 32 }: { size?: number }) => (
   </svg>
 );
 
-export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps<MetaGraphNode>) {
+export const MetaInfoNode = React.memo(function MetaInfoNode({ id, data }: NodeProps<MetaGraphNode>) {
   const hasSystemInstructions =
     typeof data.systemInstructions === 'string' && data.systemInstructions.length > 0;
   const hasMessages =
@@ -73,6 +78,7 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
     <div
       ref={rootRef}
       className="agent-node-meta"
+      data-mv-id={id}
       role="group"
       aria-label={ariaLabel}
       tabIndex={0}
@@ -87,7 +93,9 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
           <AgentAvatarGlyph />
         </span>
         <div className="agent-node-meta__heading">
-          <div className="agent-node-meta__title">{data.label}</div>
+          <div className="agent-node-meta__title" data-mv-id={metaTitleNodeId()}>
+            {data.label}
+          </div>
           <div className="agent-node-meta__subtitle">Agent</div>
         </div>
       </div>
@@ -99,7 +107,7 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
       {hasActions && (
         <div className="agent-node-meta__actions">
           {hasSystemInstructions && (
-            <div className="agent-node-meta__action">
+            <div className="agent-node-meta__action" data-mv-id={metaSystemInstructionsNodeId()}>
               <span className="agent-node-meta__action-label">System Instructions</span>
               <div className="agent-node-meta__popover" role="tooltip">
                 <div className="agent-node-meta__popover-title">System Instructions</div>
@@ -108,7 +116,7 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ data }: NodeProps
             </div>
           )}
           {hasMessages && (
-            <div className="agent-node-meta__action">
+            <div className="agent-node-meta__action" data-mv-id={metaMessagesNodeId()}>
               <span className="agent-node-meta__action-label">Messages</span>
               <div className="agent-node-meta__popover" role="tooltip">
                 <div className="agent-node-meta__popover-title">Messages</div>

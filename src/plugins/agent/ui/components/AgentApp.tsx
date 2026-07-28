@@ -6,24 +6,34 @@
  **/
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { useVibeEdit, type SelectableNode } from '@salesforce/metadata-core-sdk';
 import { Graph } from '../graph/Graph';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import type { AgentScriptData } from '../../types/AgentScriptData';
-import { agentSelectableNodes } from '../../agentSelectionGraph.js';
 import { SubagentDetailPanel } from './SubagentDetailPanel';
 
 export interface AgentAppProps {
   data: AgentScriptData;
+  /**
+   * SelectionGraph (vibe-edit): the host-forwarded selectable nodes for this
+   * `.agent` file, taken verbatim from `PLUGIN_DATA_RESPONSE.selectableNodes`.
+   * The host produces them from the parser's `getSelectableNodes()` and
+   * WITHHOLDS them (undefined) when vibe-edit is gated off — so their absence
+   * is the feature-off signal. We pass them straight to `useVibeEdit`; there is
+   * NO client-side recompute (the parser is the single source of truth), which
+   * is what makes the host-side gate actually close the Select-to-Edit toggle.
+   */
+  selectableNodes?: SelectableNode[];
 }
 
 /**
  * Shared vibe-edit options: all layers (L1 graph, L2 detail) use the same
- * "Select" label for consistency.
+ * "Select to Edit" / "Selecting…" labels — matching the schema plugin so the
+ * toggle reads consistently across visualizations.
  */
 export const SHARED_VIBE_EDIT_OPTIONS = {
-  selectLabel: 'Select',
-  selectingLabel: 'Select',
+  selectLabel: 'Select to Edit',
+  selectingLabel: 'Selecting…',
 } as const;
 
 /**
@@ -38,7 +48,7 @@ export const SHARED_VIBE_EDIT_OPTIONS = {
  * Scripts with parse errors never reach this component — the parser throws
  * and the host's plugin-error chrome takes over.
  */
-export function AgentApp({ data }: AgentAppProps) {
+export function AgentApp({ data, selectableNodes }: AgentAppProps) {
   const [selected, setSelected] = useState<SubagentNodeData | null>(null);
 
   // Look up a subagent's node data by its selectable node id (`subagent-<name>`),
@@ -53,14 +63,17 @@ export function AgentApp({ data }: AgentAppProps) {
     return map;
   }, [data]);
 
-  // Vibe-edit selection: project the subagent nodes and wire the marquee
-  // overlay + prompt panel. The hook owns select-mode state, DOM tagging,
-  // chip generation, and the SUBMIT_EDIT handoff to the host. `onActivate`
+  // Vibe-edit selection: feed the marquee overlay + prompt panel the
+  // HOST-PROVIDED selectable nodes (no client-side recompute — the parser's
+  // getSelectableNodes is the single source of truth). When the host withholds
+  // them (vibe-edit gated off), `selectableNodes` is undefined → we pass `[]`
+  // and `useVibeEdit` renders NO toggle/overlay/panel (graceful degradation to
+  // a plain graph). The hook owns select-mode state, DOM tagging, chip
+  // generation, and the SUBMIT_EDIT handoff to the host. `onActivate`
   // (double-click) drills into a subagent WITHOUT leaving select-mode, so the
   // user can then select that subagent's actions at L2.
-  const selectableNodes = useMemo(() => agentSelectableNodes(data), [data]);
   const { toggleButton, overlay, panel, selectMode } = useVibeEdit({
-    nodes: selectableNodes,
+    nodes: selectableNodes ?? [],
     options: {
       ...SHARED_VIBE_EDIT_OPTIONS,
       onActivate: (nodeId) => {
@@ -120,6 +133,11 @@ export function AgentApp({ data }: AgentAppProps) {
           subagent={selected}
           onBack={handleBack}
           filePath={data.filePath}
+          // Gate L2 on the same signal as L1: only offer detail selection when
+          // the host actually forwarded selectable nodes (vibe-edit enabled).
+          // L2's node list is view-dependent (per open subagent) so it can't be
+          // host-provided directly, but its availability follows the host gate.
+          vibeEditEnabled={(selectableNodes?.length ?? 0) > 0}
         />
       )}
     </div>

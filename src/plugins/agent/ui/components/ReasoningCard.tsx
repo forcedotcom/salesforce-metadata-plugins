@@ -15,7 +15,7 @@ import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
-import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
+import { reasoningNodeId, headingNodeId, reasoningActionNodeId } from '../../agentSelectionGraph.js';
 
 // `reasoning.actions:` aliases like `myAlias: @actions.foo` resolve through
 // this pattern — capture group is the dotted path after the namespace.
@@ -180,6 +180,7 @@ export function ReasoningActionsSection({
               pillClass={pillClass}
               isSelected={isSelected}
               actionName={resolvedRoot}
+              mvId={reasoningActionNodeId(rawName)}
               onSelect={onSelect}
               onClear={onClear}
             >
@@ -202,6 +203,7 @@ function PillWrapper({
   pillClass,
   isSelected,
   actionName,
+  mvId,
   onSelect,
   onClear,
   children,
@@ -210,17 +212,23 @@ function PillWrapper({
   pillClass: string;
   isSelected: boolean;
   actionName?: string;
+  mvId: string;
   onSelect: (name: string) => void;
   onClear: () => void;
   children: React.ReactNode;
 }) {
   if (!isClickable) {
-    return <span className={pillClass}>{children}</span>;
+    return (
+      <span className={pillClass} data-mv-id={mvId}>
+        {children}
+      </span>
+    );
   }
   return (
     <button
       type="button"
       className={pillClass}
+      data-mv-id={mvId}
       onClick={actionName ? () => onSelect(actionName) : undefined}
       aria-pressed={isSelected}
     >

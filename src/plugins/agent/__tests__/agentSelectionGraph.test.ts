@@ -76,34 +76,61 @@ const DATA = {
 
 describe('agentSelectableNodes (SelectionGraph / vibe-edit)', () => {
   const nodes = agentSelectableNodes(DATA);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
 
-  it('emits one selectable per subagent/topic node and ignores meta/start/junction', () => {
-    expect(nodes.map((n) => n.apiName)).toEqual(['CaseManagement', 'OffTopic']);
+  it('emits a selectable for the meta tile, the start-agent, and every subagent/topic (ignores junction)', () => {
+    // The overview projection emits the parent tiles PLUS their editable
+    // children (titles, the meta rows, the "N Actions" chip); only junction
+    // layout nodes are excluded.
+    expect(byId.has('meta')).toBe(true);
+    expect(byId.has('start-agent-Router')).toBe(true);
+    expect(byId.has('subagent-CaseManagement')).toBe(true);
+    expect(byId.has('subagent-OffTopic')).toBe(true);
+    expect(nodes.some((n) => n.id.startsWith('junction'))).toBe(false);
   });
 
-  it('reuses the graph node id verbatim (host id === rendered data-mv-id)', () => {
+  it('reuses the graph node id verbatim for each tile (host id === rendered data-mv-id)', () => {
     // The crux of determinism: SubagentNode renders data-mv-id={id} where id is
     // the same `subagent-<name>` graph id this projection emits, so the generic
     // engine resolves selection by pure lookup.
-    expect(nodes[0].id).toBe('subagent-CaseManagement');
-    expect(nodes[1].id).toBe('subagent-OffTopic');
+    expect(byId.get('subagent-CaseManagement')?.apiName).toBe('CaseManagement');
+    expect(byId.get('subagent-OffTopic')?.apiName).toBe('OffTopic');
   });
 
-  it('carries the source keyword as the type (subagent vs topic)', () => {
-    expect(nodes[0].type).toBe('subagent');
-    expect(nodes[1].type).toBe('topic');
+  it('carries the source keyword as the tile type (subagent vs topic; agent for meta)', () => {
+    expect(byId.get('meta')?.type).toBe('agent');
+    expect(byId.get('start-agent-Router')?.type).toBe('start-agent');
+    expect(byId.get('subagent-CaseManagement')?.type).toBe('subagent');
+    expect(byId.get('subagent-OffTopic')?.type).toBe('topic');
   });
 
   it('attributes every node to the single .agent source file', () => {
     expect(nodes.every((n) => n.filePath === DATA.filePath)).toBe(true);
   });
 
-  it('surfaces label + actionsCount in attributes for the agent', () => {
-    expect(nodes[0].attributes).toMatchObject({
+  it('surfaces label + actionsCount in attributes for the subagent tile', () => {
+    expect(byId.get('subagent-CaseManagement')?.attributes).toMatchObject({
       label: 'Case Management',
       sourceKeyword: 'subagent',
       actionsCount: 5,
     });
+  });
+
+  it('emits selectable children: the meta / start-agent / subagent titles and the actions chip', () => {
+    // Each tile's title label is independently selectable (a pure-label heading).
+    expect(byId.get('meta-title')?.type).toBe('heading');
+    expect(byId.get('start-agent-Router-title')?.type).toBe('heading');
+    expect(byId.get('subagent-CaseManagement-title')?.type).toBe('heading');
+    // The "N Actions" chip is emitted only when the tile has actions.
+    expect(byId.get('subagent-CaseManagement-actions')?.type).toBe('actions-pill');
+    expect(byId.has('subagent-OffTopic-actions')).toBe(false);
+  });
+
+  it('parents every child node to its owning tile for spatial context', () => {
+    expect(byId.get('meta-title')?.parentId).toBe('meta');
+    expect(byId.get('start-agent-Router-title')?.parentId).toBe('start-agent-Router');
+    expect(byId.get('subagent-CaseManagement-title')?.parentId).toBe('subagent-CaseManagement');
+    expect(byId.get('subagent-CaseManagement-actions')?.parentId).toBe('subagent-CaseManagement');
   });
 
   it('subagentApiName strips the id prefix', () => {

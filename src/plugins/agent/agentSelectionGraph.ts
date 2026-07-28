@@ -19,12 +19,62 @@
  */
 
 import type { SelectableNode } from '@salesforce/metadata-core-sdk';
-import type { ActionDetail, ActionParam, SubagentGraphNode } from './extract/ast-to-graph.js';
+import type {
+  ActionDetail,
+  ActionParam,
+  MetaGraphNode,
+  StartAgentGraphNode,
+  SubagentGraphNode,
+} from './extract/ast-to-graph.js';
 import type { AgentScriptData } from './types/AgentScriptData.js';
 
 /** Strip the graph-node id prefix to recover the source block name. */
 export function subagentApiName(nodeId: string): string {
   return nodeId.replace(/^subagent-/, '');
+}
+
+// --- L1 (overview graph) meta-tile child selectable ids ---
+// The root agent (`meta`) tile is itself selectable, but its title label and
+// its System Instructions / Messages action rows are ALSO individually
+// selectable, so the user can vibe-edit just the agent's name, its system
+// instructions, or its messages without selecting the whole tile. Each id maps
+// 1:1 to a `data-mv-id` the MetaInfoNode renders; the click resolver picks the
+// innermost (smallest) match, so a click on a row targets the row, a click on
+// tile chrome targets the tile.
+
+/** The agent title label inside the meta tile (a pure-label heading). */
+export function metaTitleNodeId(): string {
+  return 'meta-title';
+}
+/** The meta tile's System Instructions action row. */
+export function metaSystemInstructionsNodeId(): string {
+  return 'meta-system-instructions';
+}
+/** The meta tile's Messages action row (welcome / error messages). */
+export function metaMessagesNodeId(): string {
+  return 'meta-messages';
+}
+
+// --- L1 (overview graph) subagent/topic-tile child selectable ids ---
+// The subagent/topic tile is itself selectable, and its title label and its
+// "N Actions" chip are ALSO individually selectable. Scoped by the owning graph
+// node id (`subagent-<name>`) because the overview shows many subagent tiles at
+// once, so child ids must be unique per tile.
+
+/** The title label inside a subagent/topic tile. */
+export function subagentTitleNodeId(nodeId: string): string {
+  return `${nodeId}-title`;
+}
+/** The "N Actions" chip inside a subagent/topic tile. */
+export function subagentActionsPillNodeId(nodeId: string): string {
+  return `${nodeId}-actions`;
+}
+
+// --- L1 (overview graph) start-agent-tile child selectable ids ---
+
+/** The title label inside the start-agent tile. */
+export function startAgentTitleNodeId(nodeId: string): string {
+  return `${nodeId}-title`;
 }
 
 // --- L2 (detail overlay) selectable-node ids ---
@@ -78,6 +128,16 @@ export function actionHeadingNodeId(
 /** An individual action pill. */
 export function actionNodeId(actionName: string): string {
   return `action-${actionName}`;
+}
+/**
+ * A pill in the "ACTIONS AVAILABLE FOR REASONING" list. Kept DISTINCT from
+ * `actionNodeId` because the same action name also appears in the top-level
+ * ACTIONS card — a shared id would produce two DOM elements with the same
+ * `data-mv-id`, making selection ambiguous. Keyed by the raw ref so aliased
+ * refs stay unique.
+ */
+export function reasoningActionNodeId(ref: string): string {
+  return `reasoning-action-${ref}`;
 }
 /** The TARGET row inside an action's L3 detail. */
 export function actionTargetNodeId(actionName: string): string {
@@ -192,6 +252,19 @@ export function agentDetailSelectableNodes(
   }
   if ((subagent.reasoning?.actionRefs?.length ?? 0) > 0) {
     nodes.push(heading(headingNodeId('reasoning-actions'), 'ACTIONS AVAILABLE FOR REASONING'));
+    // Each "available for reasoning" pill is selectable on its own. Distinct id
+    // from the top-level ACTIONS card (reasoningActionNodeId) so the same action
+    // appearing in both places gets two unambiguous DOM targets.
+    for (const ref of subagent.reasoning?.actionRefs ?? []) {
+      nodes.push({
+        id: reasoningActionNodeId(ref),
+        type: 'reasoning-action',
+        apiName: ref,
+        parentId: subId,
+        attributes: { subagent: label, ref },
+        filePath,
+      });
+    }
   }
 
   // Reasoning blocks (only the ones that exist).
@@ -292,22 +365,130 @@ export function agentDetailSelectableNodes(
 }
 
 /**
- * Project the overview graph's subagent/topic nodes into selectable nodes.
- * Only subagents are selectable — meta and junction nodes are chrome/layout,
- * and start-agent is a routing marker with no editable body.
+ * Project the overview graph's editable nodes into selectable nodes. The root
+ * agent (`meta`) card, the start-agent node, and every subagent/topic node are
+ * all selectable — each carries editable content (the agent's description /
+ * system instructions / messages, the start-agent's routing, and each
+ * subagent's body). Only `junction` layout nodes are excluded (pure chrome).
+ *
+ * The node id is reused verbatim as the `SelectableNode.id`, so it matches the
+ * `data-mv-id` each node component renders (C4 determinism).
  */
 export function agentSelectableNodes(data: AgentScriptData): SelectableNode[] {
-  return data.graph.nodes
-    .filter((n): n is SubagentGraphNode => n.data.nodeType === 'subagent')
-    .map((n) => ({
-      id: n.id,
-      type: n.data.sourceKeyword,
-      apiName: subagentApiName(n.id),
-      attributes: {
-        label: n.data.label,
-        sourceKeyword: n.data.sourceKeyword,
-        actionsCount: n.data.actionsCount ?? 0,
-      },
-      filePath: data.filePath,
-    }));
+  const nodes: SelectableNode[] = [];
+  for (const n of data.graph.nodes) {
+    if (n.data.nodeType === 'meta') {
+      const meta = n as MetaGraphNode;
+      const hasSystemInstructions =
+        typeof meta.data.systemInstructions === 'string' && meta.data.systemInstructions.length > 0;
+      const hasMessages =
+        (typeof meta.data.welcomeMessage === 'string' && meta.data.welcomeMessage.length > 0) ||
+        (typeof meta.data.errorMessage === 'string' && meta.data.errorMessage.length > 0);
+      nodes.push({
+        id: n.id,
+        type: 'agent',
+        apiName: meta.data.label,
+        attributes: {
+          label: meta.data.label,
+          ...(meta.data.description ? { description: meta.data.description } : {}),
+          hasSystemInstructions,
+        },
+        filePath: data.filePath,
+      });
+      // The agent title label — selectable on its own so the user can rename the
+      // agent without picking up the whole tile. A pure-label heading whose
+      // apiName is the visible text.
+      nodes.push({
+        id: metaTitleNodeId(),
+        type: 'heading',
+        apiName: meta.data.label,
+        parentId: n.id,
+        attributes: { role: 'title', agent: meta.data.label },
+        filePath: data.filePath,
+      });
+      // System Instructions row — only present when the tile renders it.
+      if (hasSystemInstructions) {
+        nodes.push({
+          id: metaSystemInstructionsNodeId(),
+          type: 'system-instructions',
+          apiName: `${meta.data.label}.system_instructions`,
+          parentId: n.id,
+          attributes: { agent: meta.data.label },
+          filePath: data.filePath,
+        });
+      }
+      // Messages row — welcome and/or error messages.
+      if (hasMessages) {
+        nodes.push({
+          id: metaMessagesNodeId(),
+          type: 'messages',
+          apiName: `${meta.data.label}.messages`,
+          parentId: n.id,
+          attributes: {
+            agent: meta.data.label,
+            ...(meta.data.welcomeMessage ? { welcomeMessage: meta.data.welcomeMessage } : {}),
+            ...(meta.data.errorMessage ? { errorMessage: meta.data.errorMessage } : {}),
+          },
+          filePath: data.filePath,
+        });
+      }
+    } else if (n.data.nodeType === 'start-agent') {
+      const start = n as StartAgentGraphNode;
+      nodes.push({
+        id: n.id,
+        type: 'start-agent',
+        apiName: start.data.subtitle ?? start.data.label,
+        attributes: {
+          label: start.data.label,
+          ...(start.data.description ? { description: start.data.description } : {}),
+        },
+        filePath: data.filePath,
+      });
+      // The start-agent title label — selectable on its own.
+      nodes.push({
+        id: startAgentTitleNodeId(n.id),
+        type: 'heading',
+        apiName: start.data.label,
+        parentId: n.id,
+        attributes: { role: 'title', startAgent: start.data.label },
+        filePath: data.filePath,
+      });
+    } else if (n.data.nodeType === 'subagent') {
+      const sub = n as SubagentGraphNode;
+      const actionsCount = sub.data.actionsCount ?? 0;
+      nodes.push({
+        id: n.id,
+        type: sub.data.sourceKeyword,
+        apiName: subagentApiName(n.id),
+        attributes: {
+          label: sub.data.label,
+          sourceKeyword: sub.data.sourceKeyword,
+          actionsCount,
+        },
+        filePath: data.filePath,
+      });
+      // The subagent/topic title label — selectable on its own.
+      nodes.push({
+        id: subagentTitleNodeId(n.id),
+        type: 'heading',
+        apiName: sub.data.label,
+        parentId: n.id,
+        attributes: { role: 'title', subagent: sub.data.label },
+        filePath: data.filePath,
+      });
+      // The "N Actions" chip — selectable on its own (only when it renders).
+      if (actionsCount > 0) {
+        nodes.push({
+          id: subagentActionsPillNodeId(n.id),
+          type: 'actions-pill',
+          apiName: `${sub.data.label}.actions`,
+          parentId: n.id,
+          attributes: { subagent: sub.data.label, actionsCount },
+          filePath: data.filePath,
+        });
+      }
+    }
+    // junction nodes: pure layout, not selectable.
+  }
+  return nodes;
 }

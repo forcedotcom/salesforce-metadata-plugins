@@ -43,6 +43,14 @@ export interface SubagentDetailPanelProps {
   onBack: () => void;
   /** The `.agent` file path — surfaced to the agent as edit context for L2 selections. */
   filePath?: string;
+  /**
+   * Whether vibe-edit is enabled for this file — mirrors the host gate that L1
+   * reads from `PLUGIN_DATA_RESPONSE.selectableNodes`. L2's selectable nodes are
+   * view-dependent (computed per open subagent) so they can't be forwarded by
+   * the host the way L1's are; instead we follow the SAME gate signal here. When
+   * off, we feed `useVibeEdit` an empty list so it renders no Select-to-Edit UI.
+   */
+  vibeEditEnabled?: boolean;
 }
 
 // Human-readable labels for the action-target and variable-type kinds that
@@ -335,7 +343,12 @@ function FitOnChange({
  * Both the L2 card column and the L3 action detail card live inside a
  * single React Flow custom node so pan/zoom applies to them together.
  */
-export function SubagentDetailPanel({ subagent, onBack, filePath }: SubagentDetailPanelProps) {
+export function SubagentDetailPanel({
+  subagent,
+  onBack,
+  filePath,
+  vibeEditEnabled = false,
+}: SubagentDetailPanelProps) {
   const actions = subagent?.actions ?? [];
   // Which action's L3 detail is open (also opened via double-click in select-mode).
   const [selectedAction, setSelectedAction] = useState<string | null>(null);
@@ -346,9 +359,12 @@ export function SubagentDetailPanel({ subagent, onBack, filePath }: SubagentDeta
   // INPUT / OUTPUT params. Scoped to the open subagent, so the node list changes
   // as the L3 detail opens/closes. Each card/pill carries the matching
   // data-mv-id; the marquee overlay + prompt panel are mounted over the canvas.
+  // Only project L2 selectables when the host gate is open (vibeEditEnabled).
+  // Gated off → empty list → useVibeEdit renders no toggle/overlay/panel, so L2
+  // degrades to a plain detail view exactly like L1.
   const detailNodes = useMemo(
-    () => (subagent ? agentDetailSelectableNodes(subagent, filePath) : []),
-    [subagent, filePath]
+    () => (vibeEditEnabled && subagent ? agentDetailSelectableNodes(subagent, filePath) : []),
+    [vibeEditEnabled, subagent, filePath]
   );
   const {
     toggleButton: detailToggle,

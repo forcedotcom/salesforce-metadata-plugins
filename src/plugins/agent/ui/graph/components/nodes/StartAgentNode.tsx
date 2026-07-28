@@ -8,13 +8,14 @@
 import React, { useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { StartAgentGraphNode } from '../../../../extract/ast-to-graph.js';
+import { startAgentTitleNodeId } from '../../../../agentSelectionGraph.js';
 
 /**
  * Start-agent overview node. The description popover is hover/focus-revealed
  * (CSS) plus Escape-dismissible to satisfy WCAG 1.4.13 Content on Hover or
  * Focus. See [SubagentNode.tsx](../SubagentNode.tsx) for the same pattern.
  */
-export const StartAgentNode = React.memo(function StartAgentNode({ data }: NodeProps<StartAgentGraphNode>) {
+export const StartAgentNode = React.memo(function StartAgentNode({ id, data }: NodeProps<StartAgentGraphNode>) {
   const [popoverHidden, setPopoverHidden] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const ariaLabel = data.description
@@ -40,6 +41,7 @@ export const StartAgentNode = React.memo(function StartAgentNode({ data }: NodeP
     <div
       ref={rootRef}
       className="agent-node-start"
+      data-mv-id={id}
       role="group"
       aria-label={ariaLabel}
       tabIndex={data.description ? 0 : undefined}
@@ -54,7 +56,9 @@ export const StartAgentNode = React.memo(function StartAgentNode({ data }: NodeP
         #
       </span>
       <div className="agent-node-start__heading">
-        <div className="agent-node-start__title">{data.label}</div>
+        <div className="agent-node-start__title" data-mv-id={startAgentTitleNodeId(id)}>
+          {data.label}
+        </div>
         <div className="agent-node-start__subtitle">Start Agent</div>
       </div>
 

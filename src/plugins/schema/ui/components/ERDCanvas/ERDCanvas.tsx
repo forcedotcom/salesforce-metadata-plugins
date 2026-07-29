@@ -18,7 +18,8 @@ import { RelationshipEdge } from '../RelationshipEdge/RelationshipEdge';
 import { FilterState, DEFAULT_FILTER_STATE } from '../FilterPanel/FilterPanel';
 import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
-import { useVibeEdit, type SelectableNode } from '@salesforce/metadata-core-sdk';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
+import { type SelectableNode } from '@salesforce/metadata-core-sdk';
 import {
   computeFingerprint,
   resolveInitialRestore,

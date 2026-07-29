@@ -6,7 +6,8 @@
  **/
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { useVibeEdit, type SelectableNode } from '@salesforce/metadata-core-sdk';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
+import { type SelectableNode } from '@salesforce/metadata-core-sdk';
 import { Graph } from '../graph/Graph';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import type { AgentScriptData } from '../../types/AgentScriptData';

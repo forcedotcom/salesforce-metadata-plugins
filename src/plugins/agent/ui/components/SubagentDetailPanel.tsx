@@ -18,7 +18,7 @@ import {
 // @ts-ignore — CSS side-effect import; no type declarations needed.
 import '@xyflow/react/dist/style.css';
 import { LegendPanel, ZoomBar, type LegendItem } from '@salesforce/metadata-core-sdk/components';
-import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 
 import type { ActionDetail, SubagentNodeData } from '../../extract/ast-to-graph.js';
 import {

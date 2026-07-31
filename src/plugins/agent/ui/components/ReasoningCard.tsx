@@ -50,7 +50,14 @@ export function ReasoningCard({
   return (
     <div
       className={`agent-detail-card agent-detail-card--reasoning${open ? ' agent-detail-card--open' : ''}`}
-      data-mv-id={reasoningNodeId('reasoning')}
+      // Only stamp the instructions-editing target when instructions actually
+      // exist. The graph emits reasoningNodeId('reasoning') / headingNodeId('reasoning')
+      // solely when `reasoning.instructions` is truthy (agentSelectionGraph.ts:247,282),
+      // but this card also renders for a reasoning block that has only actionRefs
+      // (readReasoning keeps such a block — ast-to-graph.ts:340). Without this guard
+      // an instructions-less block would stamp two data-mv-ids with no matching
+      // SelectableNode, so clicks/marquee on them fall through silently.
+      data-mv-id={reasoning.instructions ? reasoningNodeId('reasoning') : undefined}
     >
       <button
         type="button"
@@ -65,7 +72,9 @@ export function ReasoningCard({
           className="agent-detail-card__badge-text"
           role="heading"
           aria-level={2}
-          data-mv-id={headingNodeId('reasoning')}
+          // Same instructions-gate as the card's reasoningNodeId above: the graph
+          // only emits this heading node when reasoning.instructions is truthy.
+          data-mv-id={reasoning.instructions ? headingNodeId('reasoning') : undefined}
         >
           REASONING
         </span>

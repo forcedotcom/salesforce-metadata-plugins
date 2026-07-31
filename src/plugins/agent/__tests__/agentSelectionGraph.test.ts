@@ -14,6 +14,7 @@ import {
   subagentSystemNodeId,
   reasoningNodeId,
   headingNodeId,
+  reasoningActionNodeId,
   actionNodeId,
   actionTargetNodeId,
   actionParamNodeId,
@@ -253,5 +254,32 @@ describe('agentDetailSelectableNodes (L2 — everything editable is selectable)'
       subagentDetailNodeId('Bare'),
       headingNodeId('subagent-role'),
     ]);
+  });
+
+  it('for reasoning with actionRefs but no instructions, emits ONLY the reasoning-actions nodes (no instructions heading/slot)', () => {
+    // readReasoning (ast-to-graph.ts) keeps a reasoning block that has action
+    // refs even when instructions are empty, so this state is reachable. The
+    // graph must NOT emit the instructions-editing targets here — the REASONING
+    // heading node and reasoningNodeId('reasoning') are gated on
+    // `reasoning?.instructions`. The ReasoningCard DOM mirrors this gate
+    // (ReasoningCard.tsx), so an actionRefs-only card stamps no orphan
+    // data-mv-id for those two elements.
+    const nodesNoInstr = agentDetailSelectableNodes(
+      {
+        apiName: 'RefsOnly',
+        label: 'Refs Only',
+        sourceKeyword: 'subagent',
+        reasoning: { instructions: '', actionRefs: ['escalate'], actions: [] },
+      } as never,
+      FILE
+    );
+    const ids = nodesNoInstr.map((n) => n.id);
+    // The instructions-gated targets are absent...
+    expect(ids).not.toContain(headingNodeId('reasoning'));
+    expect(ids).not.toContain(reasoningNodeId('reasoning'));
+    // ...while the actionRefs-gated ones are present (both sides gate these on
+    // actionRefs.length, so they are NOT part of the mismatch).
+    expect(ids).toContain(headingNodeId('reasoning-actions'));
+    expect(ids).toContain(reasoningActionNodeId('escalate'));
   });
 });

@@ -18,6 +18,7 @@ import { FlowIcon } from '../FlowIcons';
 import { STAGE_HEADER_H, STAGE_STEPS_LABEL_H, STEP_ROW_H } from '../layout';
 import type { Placed } from '../layout';
 import type { FlowStageStep } from '../../../../types/FlowData';
+import { flowStepId } from '../../../../flowSelectionGraph';
 import { ConnDot } from './ConnDot';
 
 function stepIconKind(
@@ -60,6 +61,7 @@ export function StageCard({
   return (
     <div
       data-no-pan
+      data-mv-id={node.id}
       onClick={() => onSelect(node.id)}
       title={node.description ?? node.label}
       style={{
@@ -153,6 +155,7 @@ export function StageCard({
             <div
               key={step.name}
               data-no-pan
+              data-mv-id={flowStepId(node.id, step.name)}
               onClick={(e) => {
                 e.stopPropagation();
                 onStepSelect?.(node.id, step.name);

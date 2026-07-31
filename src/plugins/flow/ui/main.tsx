@@ -14,7 +14,12 @@ runPluginAppWhenReady<FlowModel>({
   pluginName: 'Flow',
   rootClass: 'flow-app',
   render: (data, context) => (
-    <FlowVisualization model={data} fileName={context.fileName} pluginName="Salesforce Flow" />
+    <FlowVisualization
+      model={data}
+      fileName={context.fileName}
+      pluginName="Salesforce Flow"
+      selectableNodes={context.selectableNodes}
+    />
   ),
   validateData: (data) => (data?.nodes?.length ? null : 'Flow has no elements'),
 });

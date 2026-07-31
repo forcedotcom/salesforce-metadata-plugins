@@ -252,6 +252,10 @@ export function NodeView({
   return (
     <div
       data-no-pan
+      // Vibe-edit hit-test id. The synthetic Start bookend (`kind: 'start'`) is
+      // graph scaffolding, not an editable element, so it is not projected into
+      // the SelectionGraph and correspondingly gets no `data-mv-id`.
+      data-mv-id={node.kind === 'start' ? undefined : node.id}
       onClick={() => onSelect(node.id)}
       style={{
         position: 'absolute',

@@ -265,7 +265,11 @@ export function NodeView({
         minHeight: placed.h,
         backgroundColor: T.bgElevated,
         border: `1px solid ${selected ? T.interactivePrimary : T.borderDefault}`,
-        outline: selected ? `1px solid ${T.interactivePrimary}` : 'none',
+        // When not click-selected, emit NO inline outline (undefined, not 'none'):
+        // an inline `outline: none` outranks the core-sdk `[data-mv-hover]` /
+        // `[data-mv-selected]` stylesheet rules, silently suppressing the vibe-edit
+        // hover/marquee highlight. Omitting the property lets those rules paint.
+        outline: selected ? `1px solid ${T.interactivePrimary}` : undefined,
         borderRadius: T.radiusMd,
         display: 'flex',
         alignItems: 'center',

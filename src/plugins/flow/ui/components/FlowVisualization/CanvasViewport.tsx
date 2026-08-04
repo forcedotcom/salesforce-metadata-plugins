@@ -345,7 +345,12 @@ export function CanvasViewport({
         {children({ zoom, pan })}
       </div>
       {overlayTopRight ? (
-        <div style={{ position: 'absolute', top: 12, right: 12 }}>{overlayTopRight}</div>
+        // zIndex 25 keeps this chrome (the vibe-edit Select/Selecting toggle)
+        // ABOVE the marquee overlay below (.mv-marquee-overlay is position:absolute
+        // inset:0 z-index:15 and covers the whole viewport). Without it the overlay's
+        // stacking context paints over this auto-z-index sibling regardless of DOM
+        // order, intercepting the toggle click so select-mode can't be turned off.
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>{overlayTopRight}</div>
       ) : null}
       {overlay}
       {legend && legendOpen ? legend : null}

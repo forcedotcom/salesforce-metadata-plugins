@@ -8,7 +8,7 @@
 import React, { useState, memo, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { UemMetadata, UEMFragment, TransformMetadata } from '../../../types/UemMetadata';
 import { PropertyRenderer } from '../PropertyRenderer/PropertyRenderer';
-import { useVibeEdit } from '@salesforce/metadata-core-sdk';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 import { convertToTreeNode, flattenToSelectableNodes, formatFieldLabel, formatFieldValue, findNodeById, type TreeNode } from '../../../../utils/uemTreeUtils';
 import { structuralId } from '@salesforce/metadata-core-sdk';
 import './UEMVisualization.css';

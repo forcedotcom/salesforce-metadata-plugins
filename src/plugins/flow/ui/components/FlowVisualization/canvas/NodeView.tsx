@@ -252,10 +252,13 @@ export function NodeView({
   return (
     <div
       data-no-pan
-      // Vibe-edit hit-test id. The synthetic Start bookend (`kind: 'start'`) is
-      // graph scaffolding, not an editable element, so it is not projected into
-      // the SelectionGraph and correspondingly gets no `data-mv-id`.
-      data-mv-id={node.kind === 'start' ? undefined : node.id}
+      // Vibe-edit hit-test id. Every element on this uniform-card path is a
+      // first-class selectable element — including the synthetic Start bookend
+      // (`kind: 'start'`), which carries real trigger/entry configuration and is
+      // projected into the SelectionGraph under its stable `FLOW_START` id. The
+      // terminal End bookend is the only non-selectable node here, and it takes
+      // its own circular-glyph branch above (never reaches this card).
+      data-mv-id={node.id}
       onClick={() => onSelect(node.id)}
       style={{
         position: 'absolute',

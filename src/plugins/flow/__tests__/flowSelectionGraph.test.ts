@@ -84,8 +84,16 @@ describe('flowSelectableNodes (SelectionGraph / vibe-edit)', () => {
   const nodes = flowSelectableNodes(model);
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
-  it('omits the synthetic Start/End bookends (graph scaffolding, not editable)', () => {
-    expect(byId.has('FLOW_START')).toBe(false);
+  it('emits the Start bookend (it carries editable trigger/entry config)', () => {
+    // The Start element is a first-class selectable element — Flow Builder treats
+    // it as clickable and it has real configuration (see startDetails), so it IS
+    // projected under its stable FLOW_START id and stamped in the DOM.
+    expect(byId.has('FLOW_START')).toBe(true);
+    expect(byId.get('FLOW_START')?.type).toBe('start');
+    expect(byId.get('FLOW_START')?.apiName).toBe('FLOW_START');
+  });
+
+  it('omits the synthetic End bookend (a bare glyph with no editable config)', () => {
     expect(byId.has('FLOW_END')).toBe(false);
   });
 

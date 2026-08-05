@@ -44,10 +44,16 @@ export function flowStepId(stageId: string, stepName: string): string {
 /**
  * Element kinds that are graph scaffolding rather than editable elements, so
  * they are excluded from the selection graph (and never stamped in the DOM):
- *  - `start` / `end` — synthetic bookends the parser injects.
+ *  - `end` — the synthetic terminal bookend the parser injects (a bare glyph
+ *    with no editable configuration).
  *  - `group` — a renderer-only collapsed-group summary node (view model only).
+ *
+ * NOTE: `start` is intentionally NOT here. The Start element carries real,
+ * editable configuration (trigger / entry criteria — see `startDetails`) and
+ * Flow Builder treats it as a first-class selectable element, so it IS
+ * projected into the graph and stamped in the DOM (its stable `FLOW_START` id).
  */
-const NON_SELECTABLE_KINDS: ReadonlySet<FlowNode['kind']> = new Set(['start', 'end', 'group']);
+const NON_SELECTABLE_KINDS: ReadonlySet<FlowNode['kind']> = new Set(['end', 'group']);
 
 /** Salient, JSON-safe attributes surfaced to the agent for one element. */
 function elementAttributes(node: FlowNode): Record<string, unknown> {

@@ -34,17 +34,22 @@ export function subagentApiName(nodeId: string): string {
 }
 
 // --- L1 (overview graph) meta-tile child selectable ids ---
-// The root agent (`meta`) tile is itself selectable, but its title label and
-// its System Instructions / Messages action rows are ALSO individually
-// selectable, so the user can vibe-edit just the agent's name, its system
-// instructions, or its messages without selecting the whole tile. Each id maps
-// 1:1 to a `data-mv-id` the MetaInfoNode renders; the click resolver picks the
-// innermost (smallest) match, so a click on a row targets the row, a click on
-// tile chrome targets the tile.
+// The root agent (`meta`) tile is itself selectable, but its title label, its
+// inline description paragraph, and its System Instructions / Messages action
+// rows are ALSO individually selectable, so the user can vibe-edit just the
+// agent's name, its description, its system instructions, or its messages
+// without selecting the whole tile. Each id maps 1:1 to a `data-mv-id` the
+// MetaInfoNode renders; the click resolver picks the innermost (smallest)
+// match, so a click on a row targets the row, a click on tile chrome targets
+// the tile.
 
 /** The agent title label inside the meta tile (a pure-label heading). */
 export function metaTitleNodeId(): string {
   return 'meta-title';
+}
+/** The agent's inline description paragraph inside the meta tile. */
+export function metaDescriptionNodeId(): string {
+  return 'meta-description';
 }
 /** The meta tile's System Instructions action row. */
 export function metaSystemInstructionsNodeId(): string {
@@ -56,18 +61,17 @@ export function metaMessagesNodeId(): string {
 }
 
 // --- L1 (overview graph) subagent/topic-tile child selectable ids ---
-// The subagent/topic tile is itself selectable, and its title label and its
-// "N Actions" chip are ALSO individually selectable. Scoped by the owning graph
-// node id (`subagent-<name>`) because the overview shows many subagent tiles at
-// once, so child ids must be unique per tile.
+// The subagent/topic tile is itself selectable, and its title label is ALSO
+// individually selectable. Scoped by the owning graph node id
+// (`subagent-<name>`) because the overview shows many subagent tiles at once,
+// so child ids must be unique per tile. NOTE: the "N Actions" chip is
+// deliberately NOT selectable on L1 — actions are editable only in the L2
+// detail overlay (see agentDetailSelectableNodes). The overview chip is a pure
+// count affordance; the user drills in to act on individual actions.
 
 /** The title label inside a subagent/topic tile. */
 export function subagentTitleNodeId(nodeId: string): string {
   return `${nodeId}-title`;
-}
-/** The "N Actions" chip inside a subagent/topic tile. */
-export function subagentActionsPillNodeId(nodeId: string): string {
-  return `${nodeId}-actions`;
 }
 
 // --- L1 (overview graph) start-agent-tile child selectable ids ---
@@ -406,6 +410,19 @@ export function agentSelectableNodes(data: AgentScriptData): SelectableNode[] {
         attributes: { role: 'title', agent: meta.data.label },
         filePath: data.filePath,
       });
+      // The agent's inline description paragraph — selectable on its own so the
+      // user can vibe-edit just the description. Only present when the tile
+      // renders it.
+      if (meta.data.description) {
+        nodes.push({
+          id: metaDescriptionNodeId(),
+          type: 'description',
+          apiName: `${meta.data.label}.description`,
+          parentId: n.id,
+          attributes: { agent: meta.data.label, description: meta.data.description },
+          filePath: data.filePath,
+        });
+      }
       // System Instructions row — only present when the tile renders it.
       if (hasSystemInstructions) {
         nodes.push({
@@ -476,17 +493,8 @@ export function agentSelectableNodes(data: AgentScriptData): SelectableNode[] {
         attributes: { role: 'title', subagent: sub.data.label },
         filePath: data.filePath,
       });
-      // The "N Actions" chip — selectable on its own (only when it renders).
-      if (actionsCount > 0) {
-        nodes.push({
-          id: subagentActionsPillNodeId(n.id),
-          type: 'actions-pill',
-          apiName: `${sub.data.label}.actions`,
-          parentId: n.id,
-          attributes: { subagent: sub.data.label, actionsCount },
-          filePath: data.filePath,
-        });
-      }
+      // NOTE: the "N Actions" chip is intentionally NOT emitted on L1 — actions
+      // are editable only in the L2 detail overlay (agentDetailSelectableNodes).
     }
     // junction nodes: pure layout, not selectable.
   }

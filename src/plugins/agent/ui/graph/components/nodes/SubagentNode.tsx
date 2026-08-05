@@ -9,10 +9,7 @@ import React, { useContext, useId, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { SubagentGraphNode } from '../../../../extract/ast-to-graph.js';
 import { SubagentActivationContext } from '../../subagentActivationContext';
-import {
-  subagentActionsPillNodeId,
-  subagentTitleNodeId,
-} from '../../../../agentSelectionGraph.js';
+import { subagentTitleNodeId } from '../../../../agentSelectionGraph.js';
 
 /**
  * Subagent overview node. Clicking it opens the detail overlay; for keyboard
@@ -97,10 +94,7 @@ export const SubagentNode = React.memo(function SubagentNode({ id, data, selecte
       </div>
 
       {actionsCount > 0 && (
-        <div
-          className="agent-node-subagent__action-pill"
-          data-mv-id={subagentActionsPillNodeId(id)}
-        >
+        <div className="agent-node-subagent__action-pill">
           {actionsCount} {actionsCount === 1 ? 'Action' : 'Actions'}
         </div>
       )}

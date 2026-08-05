@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { MetaGraphNode } from '../../../../extract/ast-to-graph.js';
 import {
+  metaDescriptionNodeId,
   metaMessagesNodeId,
   metaSystemInstructionsNodeId,
   metaTitleNodeId,
@@ -101,7 +102,9 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ id, data }: NodeP
       </div>
 
       {data.description && (
-        <div className="agent-node-meta__description">{data.description}</div>
+        <div className="agent-node-meta__description" data-mv-id={metaDescriptionNodeId()}>
+          {data.description}
+        </div>
       )}
 
       {hasActions && (

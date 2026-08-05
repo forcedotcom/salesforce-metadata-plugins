@@ -30,7 +30,11 @@ const DATA = {
         id: 'meta',
         type: 'meta',
         position: { x: 0, y: 0 },
-        data: { nodeType: 'meta', label: 'Service Agent' },
+        data: {
+          nodeType: 'meta',
+          label: 'Service Agent',
+          description: 'Delivers personalized customer interactions.',
+        },
       },
       {
         id: 'start-agent-Router',
@@ -117,21 +121,29 @@ describe('agentSelectableNodes (SelectionGraph / vibe-edit)', () => {
     });
   });
 
-  it('emits selectable children: the meta / start-agent / subagent titles and the actions chip', () => {
+  it('emits selectable children: the meta / start-agent / subagent titles and the meta description', () => {
     // Each tile's title label is independently selectable (a pure-label heading).
     expect(byId.get('meta-title')?.type).toBe('heading');
     expect(byId.get('start-agent-Router-title')?.type).toBe('heading');
     expect(byId.get('subagent-CaseManagement-title')?.type).toBe('heading');
-    // The "N Actions" chip is emitted only when the tile has actions.
-    expect(byId.get('subagent-CaseManagement-actions')?.type).toBe('actions-pill');
+    // The agent's inline description is independently selectable on L1.
+    expect(byId.get('meta-description')?.type).toBe('description');
+    expect(byId.get('meta-description')?.apiName).toBe('Service Agent.description');
+  });
+
+  it('does NOT emit the "N Actions" chip as selectable on L1 (actions are L2-only)', () => {
+    // The overview chip is a pure count affordance; actions become selectable
+    // only in the L2 detail overlay (agentDetailSelectableNodes).
+    expect(byId.has('subagent-CaseManagement-actions')).toBe(false);
     expect(byId.has('subagent-OffTopic-actions')).toBe(false);
+    expect(nodes.some((n) => n.type === 'actions-pill')).toBe(false);
   });
 
   it('parents every child node to its owning tile for spatial context', () => {
     expect(byId.get('meta-title')?.parentId).toBe('meta');
+    expect(byId.get('meta-description')?.parentId).toBe('meta');
     expect(byId.get('start-agent-Router-title')?.parentId).toBe('start-agent-Router');
     expect(byId.get('subagent-CaseManagement-title')?.parentId).toBe('subagent-CaseManagement');
-    expect(byId.get('subagent-CaseManagement-actions')?.parentId).toBe('subagent-CaseManagement');
   });
 
   it('subagentApiName strips the id prefix', () => {

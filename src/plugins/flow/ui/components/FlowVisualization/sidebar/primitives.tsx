@@ -127,7 +127,10 @@ export function rowSelectionProps(
     onMouseEnter: (e) => e.currentTarget.setAttribute('data-mv-hover', ''),
     onMouseLeave: (e) => e.currentTarget.removeAttribute('data-mv-hover'),
     // inline-block so the outline hugs the value text, not the full row width.
-    style: { cursor: 'pointer', display: 'inline-block' },
+    // crosshair (not pointer) to stay consistent with the canvas marquee's
+    // select-mode cursor (core-sdk MarqueeSelection.css) — the sidebar is part
+    // of the SAME selection gesture, so it must not feel like a plain link.
+    style: { cursor: 'crosshair', display: 'inline-block' },
   };
 }
 

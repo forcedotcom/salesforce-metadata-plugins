@@ -63,6 +63,7 @@ Detect the archetype — it changes where the mount goes:
 - **UEM-based plugin** (e.g. `flexipage`) — its `ui/main.tsx` delegates to the **shared** `UEMVisualization` component in `src/shared/uem/ui/`. See **Step 6 (UEM plugins)** — the mount and data-mv-id live in shared UEM components, and the projection walks the `UEMFragment` tree, not a bespoke shape. Confirm with the user before editing shared UEM code, since it affects every UEM plugin.
 
 Then **read the plugin's parsed-data type** (`src/plugins/<id>/types/*.ts`) and its **UI element-rendering components** in full. You cannot write a correct projection without knowing the real field names and the tree shape. Identify:
+
 - What are the user-meaningful, selectable elements? (objects, fields, regions, components, nodes, params…)
 - What is each element's stable, human identity (`apiName`)? Prefer an existing unique key; never a random or index-only id.
 - What is the parent/child containment? (drives `parentId`)
@@ -71,7 +72,7 @@ Then **read the plugin's parsed-data type** (`src/plugins/<id>/types/*.ts`) and 
 
 ### Step 2: Generate `src/plugins/<id>/<id>SelectionGraph.ts`
 
-This one module is the plugin's entire vibe-edit *logic* contribution: the id helpers + the projection. Both the parser and the UI import from here so ids agree by construction.
+This one module is the plugin's entire vibe-edit _logic_ contribution: the id helpers + the projection. Both the parser and the UI import from here so ids agree by construction.
 
 Model it on `schemaSelectionGraph.ts`. Rules:
 
@@ -83,31 +84,33 @@ Model it on `schemaSelectionGraph.ts`. Rules:
 - **One exported id helper per element type**, deterministic via `structuralId(parentId, type, apiName, index?)`:
   ```ts
   export function objectNodeId(apiName: string): string {
-    return structuralId('', 'object', apiName);        // root: parentId = ''
+    return structuralId('', 'object', apiName); // root: parentId = ''
   }
   export function fieldNodeId(objectApiName: string, fieldApiName: string): string {
-    return structuralId(objectNodeId(objectApiName), 'field', fieldApiName);  // child: parent id
+    return structuralId(objectNodeId(objectApiName), 'field', fieldApiName); // child: parent id
   }
   ```
+
   - If the plugin's host graph ALREADY assigns stable unique ids (like `agent`'s `subagent-<name>`), **reuse that id verbatim** as `SelectableNode.id` instead of calling `structuralId` — the determinism requirement is satisfied either way, and reuse is simpler. (See `agent/agentSelectionGraph.ts`.)
   - Use the `index` arg only to disambiguate genuine duplicate siblings sharing the same `(type, apiName)`.
   - The SAME name appearing in two different places needs two DISTINCT ids (see `agent`'s `actionNodeId` vs `reasoningActionNodeId`) — otherwise two DOM elements share a `data-mv-id` and selection is ambiguous.
 - **A projection function** `<id>SelectableNodes(data): SelectableNode[]` that walks the parsed data ONCE and returns a flat array. For each node set the fields per the contract:
 
-  | Field | Required | Source |
-  |---|---|---|
-  | `id` | ✅ | the id helper above (same fn the UI uses) |
-  | `type` | ✅ | plugin-defined kind string (`'object'`, `'field'`, `'region'`, `'heading'`, …); also becomes `SpatialContext.elementType` and `data-mv-type` |
-  | `apiName` | ✅ | the human name the agent sees (`SpatialContext.apiName`) |
-  | `parentId` | optional | the containing node's `id` (via the parent's id helper); resolved to the parent's `apiName` for the agent |
-  | `attributes` | optional | salient extras for the agent (`{ dataType, label, isRelationship, … }`); copied only when non-empty |
-  | `filePath` | optional | `sfdxPath({ type, apiName, parentApiName?, decomposed?, objectsRoot? })` for objects/fields; leave **unset** for regions/components/headings (`sfdxPath` returns `undefined` for non-object/field kinds) |
+  | Field        | Required | Source                                                                                                                                                                                                   |
+  | ------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `id`         | ✅       | the id helper above (same fn the UI uses)                                                                                                                                                                |
+  | `type`       | ✅       | plugin-defined kind string (`'object'`, `'field'`, `'region'`, `'heading'`, …); also becomes `SpatialContext.elementType` and `data-mv-type`                                                             |
+  | `apiName`    | ✅       | the human name the agent sees (`SpatialContext.apiName`)                                                                                                                                                 |
+  | `parentId`   | optional | the containing node's `id` (via the parent's id helper); resolved to the parent's `apiName` for the agent                                                                                                |
+  | `attributes` | optional | salient extras for the agent (`{ dataType, label, isRelationship, … }`); copied only when non-empty                                                                                                      |
+  | `filePath`   | optional | `sfdxPath({ type, apiName, parentApiName?, decomposed?, objectsRoot? })` for objects/fields; leave **unset** for regions/components/headings (`sfdxPath` returns `undefined` for non-object/field kinds) |
 
   Include any **synthetic** rows the UI renders that aren't in the raw data (e.g. schema's standard `Name` field) — the node set must match the DOM 1:1.
 
 ### Step 3: Wire the parser — `getSelectableNodes`
 
 In `src/plugins/<id>/<Id>Parser.ts`:
+
 - Add `type SelectableNode` to the existing `@salesforce/metadata-core-sdk` import.
 - Import the projection: `import { <id>SelectableNodes } from './<id>SelectionGraph.js';` (**`.js` extension** — this is a `.ts` file).
 - Add the hook (it's optional on the interface — declare it as a plain method):
@@ -121,27 +124,38 @@ In `src/plugins/<id>/<Id>Parser.ts`:
 ### Step 4: Stamp `data-mv-id` in the UI components
 
 For each selectable element's React component (`.tsx` — omit the `.js` extension on imports here; Vite resolves them):
+
 - Import the matching id helper: `import { fieldNodeId } from '../../../<id>SelectionGraph';`
 - Compute and render it on the element's **root** DOM node:
   ```tsx
   const mvId = fieldNodeId(objectApiName, field.apiName);
-  return <div className={rowClass} data-mv-id={mvId} /* …existing props… */>…</div>;
+  return (
+    <div className={rowClass} data-mv-id={mvId} /* …existing props… */>
+      …
+    </div>
+  );
   ```
 - Render **only** `data-mv-id`. Do NOT add `data-mv-selectable` / `data-mv-type` — core-sdk stamps those generically at select-mode time.
 - The component must have whatever inputs it needs to compute the id (e.g. `FieldRow` needed `objectApiName` promoted from optional to required). Thread those props if missing.
-- **CSS feedback (recommended):** add rules so selection is visible — the engine stamps `[data-mv-selected]` and `[data-mv-hover]` but supplies no visuals for the plugin's own elements:
-  ```css
-  .your-element[data-mv-hover] { outline: 1px dashed var(--mv-accent); }
-  .your-element[data-mv-selected] { outline: 2px solid var(--mv-accent); }
-  ```
+- **CSS feedback — do NOT add your own by default.** core-sdk's `useVibeEdit.css` (auto-bundled by the `/vibe-edit` import in Step 5) already ships **global** `[data-mv-hover]` (dashed outline + tint) and `[data-mv-selected]` (solid outline + fill) rules that apply to any element core-sdk stamps. So a correctly-wired plugin gets visible hover/selection **for free** — the onboarded `schema`/`agent` plugins add no per-element hover CSS. If hover looks invisible, the cause is almost always the wiring/empty-`selectableNodes` failure in Step 7's checklist, **not** missing CSS — chase that first.
+  - Only add plugin CSS to _override_ the default accent (e.g. a card whose own border already clashes). If you do, use the **real** design tokens, not the nonexistent `--mv-accent`:
+    ```css
+    /* accent tokens by domain: --mv-accent-logic (Flow/Apex), --mv-accent-data
+       (SObjects), --mv-accent-ui (Flexipage/LWC), --mv-accent-system;
+       selection outline: --mv-interactive-primary */
+    .your-element[data-mv-selected] {
+      outline: 2px solid var(--mv-interactive-primary);
+    }
+    ```
 
 ### Step 5: Mount `useVibeEdit` in the canvas
 
 In the plugin's canvas/root visualization component (`.tsx`):
+
 - Imports (note the **two different subpaths** — this split is load-bearing):
   ```tsx
-  import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';   // React UI — browser/bundler only
-  import { type SelectableNode } from '@salesforce/metadata-core-sdk';      // type — main barrel
+  import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit'; // React UI — browser/bundler only
+  import { type SelectableNode } from '@salesforce/metadata-core-sdk'; // type — main barrel
   ```
 - Accept `selectableNodes?: SelectableNode[]` as a prop and thread it down from `main.tsx` (see Step 5a). Do **not** recompute nodes client-side — pass the host-forwarded array straight through, so a host-side feature gate can actually close the toggle.
 - Mount the hook and place the three pieces:
@@ -178,6 +192,7 @@ grep -n "selectableNodes" src/shared/bootstrap/createPluginApp.tsx
 - **If absent:** add it to `PluginAppContext` and copy it in `handleData` (both initial and live-update paths — model the createPluginApp diff so a gate flip on a later push is honored). This is shared code; note in the PR that it benefits all plugins.
 
 Then in `ui/main.tsx`:
+
 ```tsx
 render: (data, context) => (
   <YourVisualization data={data} /* … */ selectableNodes={context.selectableNodes} />
@@ -198,6 +213,7 @@ UEM plugins don't have a bespoke data shape or their own element components — 
 ### Step 7: Test, build, verify
 
 Generate a unit test for the projection, modeled on `schemaSelectionGraph.test.ts`. Place it where the plugin keeps its tests — the schema reference lives at `src/plugins/schema/ui/__tests__/schemaSelectionGraph.test.ts` and imports the module at plugin root via `../../schemaSelectionGraph.js`; match the target plugin's existing `__tests__/` location and import depth. Cover:
+
 - The full node set for representative data (count, order, types) — objects/parents before children.
 - `filePath` attribution (SFDX path for objects/fields; unset for regions/components/headings).
 - `parentId` linkage (children point at the parent's id).
@@ -214,7 +230,17 @@ npm test -- $ARGUMENTS 2>/dev/null || npm test
 npm run build            # includes the Vite react-app build — catches the CSS/subpath landmine below
 ```
 
-**Manual sanity (optional but recommended):** build the plugin's UI and confirm in a browser that (a) the "Select to Edit" toggle appears, (b) marquee-dragging highlights elements, (c) selected elements produce chips with the right `apiName`, and (d) with `selectableNodes` withheld the diagram renders plain.
+**Manual acceptance (REQUIRED — the automated gates cannot prove hover works).** A plugin can lint/typecheck/test/build 100% green and still show **no hover in the browser**, because hover depends on data that only exists at runtime: the host must actually _forward_ a non-empty `selectableNodes`, and the framework version serving it must be new enough to call `getSelectableNodes()`. The unit test proves id-determinism; only a live check proves the end-to-end path. So before declaring the plugin onboarded, build its UI and confirm in a browser (or a live e2e stack — see the `vibe-edit-e2e-local` skill):
+
+1. **Toggle appears.** The "Select to Edit" toggle is rendered. If it's missing → `selectableNodes` arrived empty (see triage below).
+2. **Hover is VISIBLE.** In select-mode, moving the pointer over an element draws the dashed `[data-mv-hover]` outline (the core-sdk global CSS from Step 4). **This is the check that catches the whole class of "renders but no hover" bugs** — do not skip it or treat a rendered diagram as sufficient.
+3. **Marquee + click both select.** Drag → rubber-band marquee highlights covered elements; a sub-5px click point-selects one. Both are core-sdk behavior and should work with zero plugin code.
+4. **Chips carry the right `apiName`**, and with `selectableNodes` withheld the diagram degrades to plain (no toggle/overlay).
+
+**If the toggle/hover is missing, triage in this order (this is the failure that bit `flow`):**
+
+- **Empty `selectableNodes` at runtime.** In the browser console, inspect the data the host forwarded — an empty/`null` array means the hook self-gated to all-null UI. Root causes: (a) you're running the plugin on a **branch that lacks this adoption** (no `getSelectableNodes`/`useVibeEdit`); (b) a **stale framework** build that doesn't call `getSelectableNodes()` (forwards `selectableNodes: null` even though the parser implements it — rebuild framework, see `appstudio-hotswap-worktrees`); (c) the host **feature gate is closed** (`localStorage.setItem('codeystudio.gate.vibeEdit','open'); location.reload()`).
+- **Only after `selectableNodes` is confirmed non-empty** should you suspect the plugin's own wiring (missing `data-mv-id`, unpositioned overlay parent, id mismatch — but the acceptance test already guards the last one).
 
 ### Step 8: Summarize
 
@@ -235,4 +261,5 @@ Report: files created/modified, the node types emitted, how ids are derived, whe
 - **Hook order:** call `useVibeEdit` unconditionally at the top of the component; it self-gates internally. Don't `if (nodes.length) useVibeEdit(...)`.
 - **Scale:** there's no cap on the forwarded node array — every node rides every data push and gets DOM-tagged. For a plugin that can emit thousands of nodes (huge schema), note it in the PR; a future cap belongs in the framework, not the plugin.
 - **Multi-level plugins:** for nested selectables (agent), chain `parentId` up the levels, give same-named-different-place elements distinct ids, model pure-label headings as their own `type: 'heading'` nodes, and use `options.onActivate(nodeId)` for double-click drill-in that stays in select-mode.
+- **"Renders but no hover" is almost never a CSS bug.** core-sdk ships global `[data-mv-hover]`/`[data-mv-selected]` visuals (Step 4), so a wired plugin has hover for free. Invisible hover = the toggle never engaged = **empty `selectableNodes`** (wrong branch / stale framework / closed gate — Step 7 triage), or a missing `data-mv-id`. Chase the data path, not the stylesheet. (This is the exact gap that made `flow` look broken while `schema`/`agent`/`flexipage` worked.)
 - **Idempotency:** re-running on an already-onboarded plugin should verify/repair, not duplicate. Detect via the `grep` in Step 1.

@@ -13,7 +13,8 @@
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import type { FlowDetailGroupView, FlowNodeView } from '../../../../types/FlowData';
-import { PropRow } from './primitives';
+import { flowRowId, FLOW_PROPERTIES_GROUP_KEY } from '../../../../flowSelectionGraph';
+import { PropRow, rowSelectionProps, type RowSelection } from './primitives';
 
 /**
  * The leading "Properties" group every element shows — Label, API Name, and
@@ -21,7 +22,21 @@ import { PropRow } from './primitives';
  * panel. Label/API Name use the same two-column row as DetailGroup; the
  * description gets its own full-width block since it can run long.
  */
-export function PropertiesGroup({ node }: { node: FlowNodeView }) {
+export function PropertiesGroup({
+  node,
+  selection,
+}: {
+  node: FlowNodeView;
+  /** When set, each Properties row becomes an individually selectable vibe-edit target. */
+  selection?: RowSelection;
+}) {
+  // Row ids mirror the parser's projection (flowSelectionGraph.elementRowNodes):
+  // the fixed Properties group key, the row's label, and index 0 (labels are
+  // unique within Properties). Byte-identical to what the parser emitted, so the
+  // engine resolves a clicked row by pure id lookup.
+  const propRowId = (label: string) => flowRowId(node.id, FLOW_PROPERTIES_GROUP_KEY, label, 0);
+  const descId = propRowId('Description');
+  const descSel = rowSelectionProps(descId, selection);
   return (
     <div style={{ marginBottom: 12 }}>
       <div
@@ -36,22 +51,31 @@ export function PropertiesGroup({ node }: { node: FlowNodeView }) {
       >
         Properties
       </div>
-      <PropRow label="Label" value={node.label} />
+      <PropRow label="Label" value={node.label} rowId={propRowId('Label')} selection={selection} />
       {/* Synthetic nodes (group summaries, the Start bookend) carry a prefixed
           id that isn't a real API name, so only show API Name for genuine
           elements. */}
       {node.kind !== 'group' && node.kind !== 'start' ? (
-        <PropRow label="API Name" value={node.id} />
+        <PropRow
+          label="API Name"
+          value={node.id}
+          rowId={propRowId('API Name')}
+          selection={selection}
+        />
       ) : null}
       {node.description ? (
         <div style={{ marginTop: 6 }}>
+          {/* The "Description" tag is inert; only the description TEXT is
+              selectable, matching the value-only rule for the two-column rows. */}
           <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 2 }}>Description</div>
           <div
+            {...descSel}
             style={{
               fontSize: 12.5,
               color: T.textPrimary,
               lineHeight: 1.5,
               wordBreak: 'break-word',
+              ...descSel.style,
             }}
           >
             {node.description}
@@ -62,7 +86,26 @@ export function PropertiesGroup({ node }: { node: FlowNodeView }) {
   );
 }
 
-export function DetailGroup({ group }: { group: FlowDetailGroupView }) {
+export function DetailGroup({
+  group,
+  elementId,
+  groupIndex,
+  selection,
+}: {
+  group: FlowDetailGroupView;
+  /** Owning element's id — needed to derive per-row selection ids. */
+  elementId?: string;
+  /** This group's index within `node.details` — part of the row-id group key. */
+  groupIndex?: number;
+  /** When set (with elementId/groupIndex), each row is an individually selectable vibe-edit target. */
+  selection?: RowSelection;
+}) {
+  // Group key mirrors the parser (flowSelectionGraph.elementRowNodes):
+  // "<groupIndex>:<groupTitle>", so duplicate group titles can't collide.
+  const groupKey =
+    elementId !== undefined && groupIndex !== undefined
+      ? `${groupIndex}:${group.title}`
+      : undefined;
   return (
     <div style={{ marginBottom: 12 }}>
       <div
@@ -77,43 +120,52 @@ export function DetailGroup({ group }: { group: FlowDetailGroupView }) {
       >
         {group.title}
       </div>
-      {(group.rows ?? []).map((r, i) => (
-        <div
-          key={`${r.label}-${i}`}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            gap: 10,
-            fontSize: 12,
-            padding: '3px 0',
-            borderBottom: `1px solid ${T.separator}`,
-          }}
-        >
-          <span
+      {(group.rows ?? []).map((r, i) => {
+        // Selection is scoped to the VALUE only — the row's label/tag is inert.
+        const rowSel =
+          elementId !== undefined && groupKey !== undefined
+            ? rowSelectionProps(flowRowId(elementId, groupKey, r.label, i), selection)
+            : {};
+        return (
+          <div
+            key={`${r.label}-${i}`}
             style={{
-              color: T.textSecondary,
-              fontFamily: T.fontFamilyMono,
-              flexShrink: 0,
-              whiteSpace: 'nowrap',
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 10,
+              fontSize: 12,
+              padding: '3px 0',
+              borderBottom: `1px solid ${T.separator}`,
             }}
           >
-            {r.label}
-          </span>
-          {r.value ? (
             <span
               style={{
-                color: T.textPrimary,
+                color: T.textSecondary,
                 fontFamily: T.fontFamilyMono,
-                textAlign: 'right',
-                wordBreak: 'break-word',
-                minWidth: 0,
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
               }}
             >
-              {r.value}
+              {r.label}
             </span>
-          ) : null}
-        </div>
-      ))}
+            {r.value ? (
+              <span
+                {...rowSel}
+                style={{
+                  color: T.textPrimary,
+                  fontFamily: T.fontFamilyMono,
+                  textAlign: 'right',
+                  wordBreak: 'break-word',
+                  minWidth: 0,
+                  ...rowSel.style,
+                }}
+              >
+                {r.value}
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
       {group.note ? (
         <div style={{ fontSize: 11, color: T.textMuted, fontStyle: 'italic', marginTop: 4 }}>
           {group.note}

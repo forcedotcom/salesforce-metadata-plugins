@@ -5,7 +5,12 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { flowSelectableNodes, flowStepId } from '../flowSelectionGraph.js';
+import {
+  flowSelectableNodes,
+  flowStepId,
+  flowRowId,
+  FLOW_PROPERTIES_GROUP_KEY,
+} from '../flowSelectionGraph.js';
 import type { FlowModel, FlowNode } from '../types/FlowData.js';
 
 /** Minimal FlowNode factory — only the fields the projection reads. */
@@ -33,6 +38,19 @@ function buildModel(): FlowModel {
       detail: 'Account',
       description: 'Loads the account',
       groupId: 'grp1',
+      details: [
+        {
+          title: 'Get Records of This Object',
+          rows: [{ label: 'Object', value: 'Account' }],
+        },
+        {
+          title: 'Filter Account Records',
+          rows: [
+            { label: 'Condition Requirements', value: 'AND' },
+            { label: 'Condition 1', value: 'Name = Acme' },
+          ],
+        },
+      ],
     }),
     node({
       id: 'Decide',
@@ -158,6 +176,71 @@ describe('flowSelectableNodes (SelectionGraph / vibe-edit)', () => {
     // inversion succeeds.
     const rendered = flowStepId('Stage1', 'Step_A');
     expect(nodes.find((n) => n.id === rendered)?.apiName).toBe('Step_A');
+  });
+
+  it('emits a selectable per Properties row (Label / API Name / Description), parented to the element', () => {
+    // These ids MUST equal what PropertiesGroup renders as data-mv-id, so the
+    // sidebar's click resolves back to this projected node by pure Map.get.
+    const labelRow = byId.get(flowRowId('Get_Account', FLOW_PROPERTIES_GROUP_KEY, 'Label', 0));
+    const apiRow = byId.get(flowRowId('Get_Account', FLOW_PROPERTIES_GROUP_KEY, 'API Name', 0));
+    const descRow = byId.get(flowRowId('Get_Account', FLOW_PROPERTIES_GROUP_KEY, 'Description', 0));
+    expect(labelRow?.type).toBe('detail');
+    expect(labelRow?.parentId).toBe('Get_Account');
+    expect(labelRow?.attributes).toMatchObject({
+      group: 'Properties',
+      label: 'Label',
+      value: 'Get Account',
+    });
+    expect(apiRow?.attributes).toMatchObject({ label: 'API Name', value: 'Get_Account' });
+    expect(descRow?.attributes).toMatchObject({ label: 'Description', value: 'Loads the account' });
+  });
+
+  it('omits the API Name Properties row for the Start bookend (no real API name)', () => {
+    // PropertiesGroup renders no API Name row for kind 'start', so the parser
+    // must not project one either — otherwise a phantom node has no DOM twin.
+    expect(byId.has(flowRowId('FLOW_START', FLOW_PROPERTIES_GROUP_KEY, 'Label', 0))).toBe(true);
+    expect(byId.has(flowRowId('FLOW_START', FLOW_PROPERTIES_GROUP_KEY, 'API Name', 0))).toBe(false);
+  });
+
+  it('omits the Description Properties row when the element has no description', () => {
+    // Decide has no description → PropertiesGroup renders no Description block.
+    expect(byId.has(flowRowId('Decide', FLOW_PROPERTIES_GROUP_KEY, 'Description', 0))).toBe(false);
+  });
+
+  it('emits a selectable per detail-group row, keyed on group index + title so duplicate titles never collide', () => {
+    // Group 0 "Get Records of This Object" → one row; group 1 "Filter Account
+    // Records" → two rows. Row-id group key = "<index>:<title>".
+    const objectRow = byId.get(
+      flowRowId('Get_Account', '0:Get Records of This Object', 'Object', 0)
+    );
+    const condReq = byId.get(
+      flowRowId('Get_Account', '1:Filter Account Records', 'Condition Requirements', 0)
+    );
+    const cond1 = byId.get(flowRowId('Get_Account', '1:Filter Account Records', 'Condition 1', 1));
+    expect(objectRow?.type).toBe('detail');
+    expect(objectRow?.attributes).toMatchObject({
+      group: 'Get Records of This Object',
+      label: 'Object',
+      value: 'Account',
+    });
+    expect(condReq?.parentId).toBe('Get_Account');
+    expect(cond1?.attributes).toMatchObject({
+      group: 'Filter Account Records',
+      label: 'Condition 1',
+      value: 'Name = Acme',
+    });
+  });
+
+  it('does not project detail rows for excluded (End) bookends', () => {
+    // FLOW_END is filtered out entirely, so neither it nor any of its rows exist.
+    expect(nodes.some((n) => n.parentId === 'FLOW_END')).toBe(false);
+  });
+
+  it('flowRowId is deterministic and distinguishes group / label / index', () => {
+    expect(flowRowId('E', 'G', 'L', 0)).toBe(flowRowId('E', 'G', 'L', 0));
+    expect(flowRowId('E', 'G', 'L', 0)).not.toBe(flowRowId('E', 'G', 'L', 1));
+    expect(flowRowId('E', 'G', 'L', 0)).not.toBe(flowRowId('E', 'G2', 'L', 0));
+    expect(flowRowId('E', 'G', 'L', 0)).not.toBe(flowRowId('E2', 'G', 'L', 0));
   });
 
   it('produces no duplicate ids (first-wins indexing stays lossless)', () => {

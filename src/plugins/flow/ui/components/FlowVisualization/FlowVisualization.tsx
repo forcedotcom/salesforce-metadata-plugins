@@ -48,7 +48,12 @@ interface FlowVisualizationProps {
   selectableNodes?: SelectableNode[];
 }
 
-export function FlowVisualization({ model, error, fileName, selectableNodes }: FlowVisualizationProps) {
+export function FlowVisualization({
+  model,
+  error,
+  fileName,
+  selectableNodes,
+}: FlowVisualizationProps) {
   // Closed by default — the canvas is the focus on open; Flow Information is
   // revealed on demand (the "Flow Information" button, or by clicking an
   // element to inspect it).
@@ -167,6 +172,8 @@ export function FlowVisualization({ model, error, fileName, selectableNodes }: F
     toggleButton: vibeToggle,
     overlay: vibeOverlay,
     panel: vibePanel,
+    selectMode: vibeSelectMode,
+    toggle: vibeToggleNode,
   } = useVibeEdit({
     nodes: selectableNodes ?? [],
     fileName,
@@ -176,13 +183,27 @@ export function FlowVisualization({ model, error, fileName, selectableNodes }: F
     },
   });
 
-  const toggleInSet =
-    (setter: React.Dispatch<React.SetStateAction<Set<string>>>) => (id: string) =>
-      setter((prev) => {
-        const next = new Set(prev);
-        next.has(id) ? next.delete(id) : next.add(id);
-        return next;
-      });
+  // Vibe-edit row selection for the inspector sidebar. The sidebar renders
+  // OUTSIDE the marquee overlay (a sibling column), so its rows can't be
+  // marquee-hit-tested — they drive selection imperatively through the hook's
+  // `toggle`. Each row's `data-mv-id` (rendered via flowRowId, matching the
+  // parser's projection) is still picked up by the engine's document-wide
+  // tagger, so the committed-selection highlight is applied automatically.
+  // `type: 'detail'` matches the type the parser stamps on every row node.
+  const rowSelection = useMemo(
+    () => ({
+      selectMode: vibeSelectMode,
+      onToggle: (rowId: string) => vibeToggleNode('detail', rowId),
+    }),
+    [vibeSelectMode, vibeToggleNode]
+  );
+
+  const toggleInSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>) => (id: string) =>
+    setter((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
 
   const toggleCollapse = toggleInSet(setCollapsedBranches);
   const toggleFault = toggleInSet(setCollapsedFaults);
@@ -259,6 +280,7 @@ export function FlowVisualization({ model, error, fileName, selectableNodes }: F
                   setSelectedStep(null);
                 }}
                 onClose={() => setSidebarOpen(false)}
+                rowSelection={rowSelection}
               />
             </div>
           ) : null}

@@ -42,6 +42,40 @@ export function flowStepId(stageId: string, stepName: string): string {
 }
 
 /**
+ * The synthetic group key used for the leading "Properties" block (Label / API
+ * Name / Description) that every element inspector shows. It is NOT one of the
+ * parser's `details` groups — it's rendered directly by `PropertiesGroup` — so
+ * it gets a fixed key here that both the projection and the sidebar agree on.
+ */
+export const FLOW_PROPERTIES_GROUP_KEY = 'Properties';
+
+/**
+ * Deterministic id for one label/value ROW inside an element's inspector panel
+ * (a Properties row or a detail-group row). Sidebar rows have no standalone API
+ * name, so — exactly like a stage step — the id is derived from the owning
+ * element's id plus the row's coordinates within the panel:
+ *
+ *   - `groupKey`  identifies the containing block. For the leading Properties
+ *     block it is {@link FLOW_PROPERTIES_GROUP_KEY}; for a detail group it is
+ *     `"<groupIndex>:<groupTitle>"` so duplicate group titles can't collide.
+ *   - `rowLabel`  the row's left-column label ("Object", "API Name", …).
+ *   - `index`     the row's position within its group, disambiguating rows that
+ *     share a label.
+ *
+ * The sidebar renders each row with this exact id as `data-mv-id`, so the
+ * engine's `Map.get(id)` inversion resolves a clicked row to this projected
+ * node. Host (DOM-less) and render (iframe) compute byte-identical ids.
+ */
+export function flowRowId(
+  elementId: string,
+  groupKey: string,
+  rowLabel: string,
+  index: number
+): string {
+  return structuralId(elementId, 'detail', `${groupKey}::${rowLabel}`, index);
+}
+
+/**
  * Element kinds that are graph scaffolding rather than editable elements, so
  * they are excluded from the selection graph (and never stamped in the DOM):
  *  - `end` — the synthetic terminal bookend the parser injects (a bare glyph
@@ -76,7 +110,70 @@ function elementAttributes(node: FlowNode): Record<string, unknown> {
   return attributes;
 }
 
-/** Project one element (+ its stage steps, if any) into selectable nodes. */
+/**
+ * Project the element's inspector-panel ROWS into child selectable nodes — one
+ * per label/value row the sidebar's `SelectedElement` renders, so each row is
+ * individually selectable for vibe-edit (parented to the element).
+ *
+ * This MIRRORS the render side exactly (DetailGroup.tsx's `PropertiesGroup` +
+ * `DetailGroup`), because the sidebar stamps each row with `flowRowId(...)` as
+ * its `data-mv-id` and the engine resolves the click by a pure id lookup — the
+ * projected id and the rendered id MUST be byte-identical:
+ *
+ *   - the leading "Properties" block: Label (always), API Name (every kind
+ *     except the synthetic Start bookend, which has no real API name), and
+ *     Description (only when present); then
+ *   - every row of every element-specific detail group (`node.details`).
+ */
+function elementRowNodes(node: FlowNode, filePath: string | undefined): SelectableNode[] {
+  const rows: SelectableNode[] = [];
+  const rowNode = (
+    groupKey: string,
+    groupTitle: string,
+    rowLabel: string,
+    index: number,
+    value: string
+  ): SelectableNode => ({
+    id: flowRowId(node.id, groupKey, rowLabel, index),
+    type: 'detail',
+    apiName: rowLabel,
+    parentId: node.id,
+    attributes: {
+      group: groupTitle,
+      label: rowLabel,
+      ...(value ? { value } : {}),
+    },
+    ...(filePath ? { filePath } : {}),
+  });
+
+  // Properties block — the fixed leading group rendered by PropertiesGroup.
+  // Labels are distinct within it, so index 0 keeps every id unique.
+  rows.push(rowNode(FLOW_PROPERTIES_GROUP_KEY, 'Properties', 'Label', 0, node.label));
+  // API Name is shown for every genuine element; the synthetic Start bookend
+  // carries a prefixed id that isn't a real API name, so it's omitted there
+  // (PropertiesGroup skips it for kind 'group' / 'start'; 'group' never reaches
+  // this projection).
+  if (node.kind !== 'group' && node.kind !== 'start') {
+    rows.push(rowNode(FLOW_PROPERTIES_GROUP_KEY, 'Properties', 'API Name', 0, node.id));
+  }
+  if (node.description) {
+    rows.push(rowNode(FLOW_PROPERTIES_GROUP_KEY, 'Properties', 'Description', 0, node.description));
+  }
+
+  // Element-specific detail groups. The group key carries the group's INDEX so
+  // duplicate group titles (e.g. two "Outcome: …" decision groups) can't
+  // collide; the row index disambiguates rows sharing a label within a group.
+  (node.details ?? []).forEach((group, gi) => {
+    const groupKey = `${gi}:${group.title}`;
+    (group.rows ?? []).forEach((row, i) => {
+      rows.push(rowNode(groupKey, group.title, row.label, i, row.value));
+    });
+  });
+
+  return rows;
+}
+
+/** Project one element (+ its inspector rows and stage steps) into selectable nodes. */
 function elementToNodes(node: FlowNode, filePath: string | undefined): SelectableNode[] {
   const element: SelectableNode = {
     id: node.id,
@@ -86,9 +183,11 @@ function elementToNodes(node: FlowNode, filePath: string | undefined): Selectabl
     ...(filePath ? { filePath } : {}),
   };
 
+  const rowNodes = elementRowNodes(node, filePath);
+
   const steps = node.steps ?? [];
   if (steps.length === 0) {
-    return [element];
+    return [element, ...rowNodes];
   }
 
   // Flow Orchestrator stage: each `<stageSteps>` row is a child selectable
@@ -108,7 +207,7 @@ function elementToNodes(node: FlowNode, filePath: string | undefined): Selectabl
     ...(filePath ? { filePath } : {}),
   }));
 
-  return [element, ...stepNodes];
+  return [element, ...rowNodes, ...stepNodes];
 }
 
 /**

@@ -21,24 +21,28 @@ import { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js'
 import { SchemaVisualizer } from './plugins/schema/SchemaVisualizer.js';
 import { AgentVisualizer } from './plugins/agent/AgentVisualizer.js';
 import { FlowVisualizer } from './plugins/flow/FlowVisualizer.js';
+import { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVisualizer.js';
 
 // Export visualization plugins
 export { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';
 export { SchemaVisualizer } from './plugins/schema/SchemaVisualizer.js';
 export { AgentVisualizer } from './plugins/agent/AgentVisualizer.js';
 export { FlowVisualizer } from './plugins/flow/FlowVisualizer.js';
+export { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVisualizer.js';
 
 // Export parsers
 export { FlexipageParser } from './plugins/flexipage/FlexipageParser.js';
 export { SchemaParser } from './plugins/schema/SchemaParser.js';
 export { AgentParser } from './plugins/agent/AgentParser.js';
 export { FlowParser } from './plugins/flow/FlowParser.js';
+export { PermissionSetParser } from './plugins/permissionset/PermissionSetParser.js';
 
 // Export types
 export type { FlexipageMetadata } from './plugins/flexipage/types/FlexipageMetadata.js';
 export type { SchemaERDData } from './plugins/schema/types/SchemaERDData.js';
 export type { AgentScriptData } from './plugins/agent/types/AgentScriptData.js';
 export type { FlowModel } from './plugins/flow/types/FlowData.js';
+export type { PermissionSetData } from './plugins/permissionset/types/PermissionSetData.js';
 
 // Import types for function signature
 import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sdk';
@@ -59,6 +63,7 @@ export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[]
     new SchemaVisualizer(),
     new AgentVisualizer(),
     new FlowVisualizer(),
+    new PermissionSetVisualizer(),
   ];
 
   if (!config?.pluginSettings) {

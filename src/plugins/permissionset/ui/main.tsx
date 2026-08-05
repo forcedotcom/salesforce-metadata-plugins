@@ -1,0 +1,25 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
+import { PermissionSetPanel } from './components/PermissionSetPanel/PermissionSetPanel';
+import { toPermissionSetView } from './components/PermissionSetPanel/toPermissionSetView';
+import type { PermissionSetData } from '../types/PermissionSetData';
+
+runPluginAppWhenReady<PermissionSetData>({
+  pluginName: 'PermissionSet',
+  rootClass: 'permissionset-app',
+  render: (data, context) => (
+    <PermissionSetPanel
+      pluginName="PermissionSet"
+      fileName={context.fileName}
+      data={toPermissionSetView(data)}
+    />
+  ),
+  validateData: (data) =>
+    data?.apiName ? null : 'Permission set data is missing required "apiName"',
+});

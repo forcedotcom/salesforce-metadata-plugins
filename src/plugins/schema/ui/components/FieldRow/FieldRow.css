@@ -14,6 +14,13 @@
   cursor: help;
 }
 
+.field-row[data-mv-selected] {
+  outline: 2px solid var(--mv-interactive-primary, #0176d3);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--mv-interactive-primary, #0176d3) 8%, transparent);
+  border-radius: var(--mv-radius-sm);
+}
+
 .field-row--hovered {
   background: var(--mv-bg-surface-hover);
 }

@@ -29,6 +29,17 @@ type PluginDataResponseT = NonNullable<Awaited<ReturnType<typeof getPluginData>>
 export interface PluginAppContext {
   filePath: string;
   fileName: string;
+  /**
+   * SelectionGraph (vibe-edit): the host-forwarded selectable nodes for this
+   * file, taken verbatim from `PLUGIN_DATA_RESPONSE.selectableNodes`. Present
+   * only when the host produced them AND has vibe-edit enabled — a host that
+   * gates the feature off simply omits the field. The plugin passes these
+   * straight to `useVibeEdit`; their ABSENCE (undefined / empty) is the
+   * feature-off signal, so the hook renders no selection UI and the
+   * visualization degrades gracefully to a plain diagram. Undefined for plugins
+   * / hosts that don't participate in the SelectionGraph path.
+   */
+  selectableNodes?: PluginDataResponseT['selectableNodes'];
 }
 
 /**
@@ -264,6 +275,10 @@ export async function createPluginApp<T = unknown>(
     const ctx: PluginAppContext = {
       filePath: incomingContext.filePath,
       fileName: incomingContext.fileName,
+      // Forward the host's selectable nodes verbatim (undefined when the host
+      // gated vibe-edit off or produced none). Both the initial and live-update
+      // paths run through handleData, so a gate flip on a later push is honored.
+      selectableNodes: incoming.selectableNodes,
     };
 
     // If the underlying file changed (or no root yet), unmount and recreate so React

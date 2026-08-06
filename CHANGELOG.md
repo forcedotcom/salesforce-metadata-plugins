@@ -1,85 +1,50 @@
-# Changelog
+# [1.6.0](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/compare/v1.5.0...v1.6.0) (2026-08-06)
 
-All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
-# 1.5.0
+### Bug Fixes
 
-## Added
+* **agent:** gate reasoning-card data-mv-id stamps on instructions @W-23522082@ ([cfcdd31](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/cfcdd311af1679f71736b0d77a9ca76750ecd730)), closes [#95](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues/95)
+* **agent:** import useVibeEdit from core-sdk/vibe-edit subpath @W-23038638@ ([2f4000f](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/2f4000f2861ea0fb305127aaeaff186d9ce9fb28))
+* **flexipage:** consume host-forwarded selectableNodes instead of recomputing locally ([9cada3d](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/9cada3db9827cad06931d940ab1ebeb382ac89ab))
+* **flexipage:** restore vibe-edit toggle click + fix useVibeEdit subpath import @W-23038638@ ([fdc6f31](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/fdc6f310607a7e87fdeb5ef224ae0f4aa1be748a)), closes [#108](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues/108)
+* **flow:** keep vibe-edit toggle clickable above marquee overlay ([9f1c242](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/9f1c242c37a837766c34a682f44a26d5adb7af47))
+* **flow:** let vibe-edit hover highlight paint on flow nodes ([c66f966](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/c66f966a52cd4fe99c8d89aaed314039e6e31cbf))
+* **flow:** make the Start element selectable for vibe-edit ([9692365](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/96923659fa84ef5e18952c2652f0994a047cbf34))
+* **flow:** use crosshair cursor for selectable inspector rows to match canvas marquee @W-23420510@ ([e05a30d](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/e05a30d423636e62fc5a050600765e187918a160))
+* **schema:** address PR [#93](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues/93) review comments ([41448ab](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/41448ab5b23368ec23dc13d0eccc0ef404861724))
+* **schema:** import useVibeEdit from core-sdk/vibe-edit subpath @W-23038638@ ([a20945d](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/a20945d6417c4789a29cc74c585049e261392d62))
 
-- We added the **Flow Visualizer** plugin that parses `.flow-meta.xml` files and renders an interactive canvas of the flow, laid out with a Flow Builder-style vertical spine that handles decisions, loops, fault paths, and GoTo connectors.
-- We added a rich sidebar for Flow visualization that surfaces flow properties, resources (variables, constants, formulas, choices), and detailed views for selected steps, groups, and elements.
-- We added smart layout behavior for flows, including per-decision fault columns, shared terminal End convergence, fan-out sibling merging, and rounded loop-bracket corners, so complex flows stay readable without manual arrangement.
 
-# 1.4.0
+### Features
 
-## Added
+* **agent:** adopt SelectionGraph / vibe-edit — subagent nodes selectable @W-23038638@ ([36ad8d8](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/36ad8d8acda85c39af4d8d67fbe92c0673cf64f1))
+* **agent:** granular vibe-edit selection — subagent, reasoning, actions & fields @W-23038638@ ([ee28983](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/ee289838c997a08245aa2143c65fe93ab14a6502))
+* **agent:** host-provided SelectionGraph + granular selectable nodes for vibe-edit @W-23038638@ ([205981c](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/205981c1ee7ce1b25babd357c0a436a2202ecf78))
+* **agent:** make all vibe-edit detail-view elements selectable @W-23038638@ ([5b3ccfa](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/5b3ccfa6244000755de6fa2cfaeb6379591c81d9))
+* **agent:** make L1 description selectable, keep actions L2-only ([bf15ed1](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/bf15ed16d23eba27ccbb72c3f45ef67a38f7eced))
+* **flow:** make Element Details inspector rows individually selectable for vibe-edit ([2ca206a](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/2ca206a494145a014df6c0a4969253a1121ba2d4))
+* **flow:** onboard Flow plugin to vibe-edit selection @W-23420510@ ([680ab85](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/680ab853641b5c286050800f98ed2141491ecaf8))
+* **schema:** forward selectableNodes from host so vibe-edit degrades when gated off @W-23038638@ ([ebed9d4](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/ebed9d4c3aa36a0ead26b09d628df42883ba652f))
+* **schema:** select-to-edit pill placement + selected-row highlight @W-23038638@ ([8c167a0](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/8c167a060496e5dfed9c5a8e91d1ac7f9ff56425))
+* **vibe-edit:** flexiPage adopts selectionGraph with deterministic ids (W-23038638) ([f941249](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/f94124995ef9a29496c70c8b0ab9d94c085b21ae))
+* **vibe-edit:** schema adopts selectionGraph — parser emits nodes, deterministic ids (W-23038638) ([6e7d63d](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/6e7d63d885301205e1ed3e1199858098342c3268))
 
-- We added the **Agent Visualizer** plugin that parses AgentScript files and renders an interactive graph of the agent's meta info, start-agent, and subagents, with a detailed subagent overlay showing reasoning, actions, and structured instructions.
-- We added a rich reasoning parser that classifies `If`, `Run`, `Set`, and `Transition` blocks along with their run-clauses, and displays them as chip-based cards with resolved `@variables.*`, `@actions.*`, `@subagent.*`, `@connected_subagent.*`, `@topic.*`, and `@utils.*` references (including alias pass-throughs), each mapped to SLDS-family icons and human-readable labels.
-- We added a dotted canvas background and a stable side action panel to the subagent detail view so the layout stays consistent with the Schema ERD and at any viewport width.
 
-## Changed
 
-- We updated the Salesforce copyright year to 2026 across all source files.
+# [1.5.0](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/compare/v1.4.0...v1.5.0) (2026-07-22)
 
-# 1.3.0
 
-## Added
 
-- We added human-friendly **display names** for the plugins in the visualizer UI — the Schema plugin now appears as **"Data Model"** and the FlexiPage plugin as **"Flexipages (Beta)"**.
+# [1.4.0](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/compare/v1.3.0...v1.4.0) (2026-07-10)
 
-## Changed
 
-- We set the **FlexiPage Visualizer** to be disabled by default while it is in Beta, so it no longer loads unless explicitly enabled.
 
-# 1.2.0
+# [1.3.0](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/compare/v1.2.0...v1.3.0) (2026-07-06)
 
-## Added
 
-- We added automatic real-time data update subscription to the shared plugin bootstrap, so any plugin built with `runPluginAppWhenReady` now re-renders with fresh data whenever the host detects file changes — no per-plugin wiring required.
-- We added `extractMetadataInfo()` to the **FlexiPage** and **Schema** parsers, surfacing lightweight metadata about each file for the host to consume.
+### Bug Fixes
 
-# 1.1.0
+* **release:** bump npm-publish to Node 22 ([#84](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues/84)) ([d7d0435](https://github.com/forcedotcom/salesforce-metadata-visualizer-support/commit/d7d04353e6dc7ca2525fb3a6e36232dbc6531197))
 
-## Added
 
-- We expanded the **Schema Visualizer** with richer field rendering, including field attributes, identity and external ID icons, and formula fields now displayed as `Formula(<type>)`.
-- We added a max-height with internal scrolling to object cards in the **Schema Visualizer** so large objects no longer dominate the canvas.
 
-## Fixed
-
-- We fixed a bug in the **Schema Visualizer** where switching between data models or toggling themes could restore a stale viewport, causing a zoom flash or incorrect positioning.
-- We improved error handling in the **Schema Visualizer** so empty, invalid, or missing trigger object XML now surfaces a clear error to the framework instead of silently failing.
-- We fixed a rendering issue in the **Schema Visualizer** where module-state mutations occurred during render, which could lead to inconsistent UI updates.
-
-## Changed
-
-- We updated plugins to receive their data via `postMessage` from the host, aligning with the framework's message-passing contract.
-
-# 1.0.2
-
-## Added
-
-- We added **formula field detection** to the Schema ERD visualization — fields with formulas now display as `Formula(<type>)` (e.g., `Formula(Currency(16, 2))`, `Formula(Checkbox)`), making it easy to distinguish calculated fields from stored fields at a glance.
-
-# 1.0.1
-
-## Added
-
-- We added field-level attribute rendering (type, required, unique, etc.) to the Schema ERD visualization.
-
-## Fixed
-
-- We fixed the Schema plugin to show a clear error message when visualizing an empty or invalid object XML file, instead of displaying an empty canvas.
-- We fixed error propagation for the trigger object so the framework displays error details instead of silently failing.
-
-# 1.0.0
-
-## Added
-
-- We added the **FlexiPage Visualizer** plugin that parses `.flexipage-meta.xml` files and renders interactive Lightning Page layouts, showing regions, components, and responsive breakpoints using the UEM (Unified Experience Model) transformer.
-- We added the **Schema Visualizer** plugin that parses `.object-meta.xml` and `.field-meta.xml` files and renders interactive Entity-Relationship Diagrams (ERD) with auto-layout, color-coded object cards, and crow's foot notation for Lookup and Master-Detail relationships.
-- We added `getAllVisualizers(config?)` as the main entry point, returning all plugin instances with optional filtering via `PluginConfig.pluginSettings` to enable or disable individual plugins at runtime.
-- We added a shared UEM transformer infrastructure so that multiple metadata types can reuse the same tree-based visualization pipeline.
-- We added architecture tests that enforce platform-agnostic constraints — plugins cannot import `fs`, `path`, or `vscode` directly, keeping them portable across host environments.
-- We added comprehensive parser and visualizer test coverage for both plugins, including transformer and layout tests.

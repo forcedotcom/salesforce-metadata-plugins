@@ -22,6 +22,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { LegendPanel } from '@salesforce/metadata-core-sdk/components';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
+import { type SelectableNode } from '@salesforce/metadata-core-sdk';
 import { CanvasViewport } from './CanvasViewport';
 import { ChevronRight, Maximize2, Minimize2 } from './ChromeIcons';
 import { FlowInfoSidebar } from './sidebar';
@@ -37,9 +39,21 @@ interface FlowVisualizationProps {
   pluginName?: string;
   model?: FlowModelView;
   error?: string;
+  /**
+   * Normalized vibe-edit selection graph for this flow, taken verbatim from
+   * `PLUGIN_DATA_RESPONSE.selectableNodes` (host-produced from the parser's
+   * `getSelectableNodes()`). Undefined/empty when vibe-edit is gated off — the
+   * hook then renders no selection UI (graceful degradation to a plain diagram).
+   */
+  selectableNodes?: SelectableNode[];
 }
 
-export function FlowVisualization({ model, error }: FlowVisualizationProps) {
+export function FlowVisualization({
+  model,
+  error,
+  fileName,
+  selectableNodes,
+}: FlowVisualizationProps) {
   // Closed by default — the canvas is the focus on open; Flow Information is
   // revealed on demand (the "Flow Information" button, or by clicking an
   // element to inspect it).
@@ -145,13 +159,51 @@ export function FlowVisualization({ model, error }: FlowVisualizationProps) {
   // Legend reflects only the elements present in this flow.
   const legendItems = useMemo(() => (model ? buildLegend(model) : []), [model]);
 
-  const toggleInSet =
-    (setter: React.Dispatch<React.SetStateAction<Set<string>>>) => (id: string) =>
-      setter((prev) => {
-        const next = new Set(prev);
-        next.has(id) ? next.delete(id) : next.add(id);
-        return next;
-      });
+  // Vibe-edit selection: feed the marquee overlay + prompt panel the normalized
+  // nodes the host forwarded (parser `getSelectableNodes()` is the single source
+  // of truth). When the host withholds them (feature gated off), `selectableNodes`
+  // is undefined → we pass `[]` and `useVibeEdit` renders NO toggle/overlay/panel
+  // (graceful degradation to a plain, non-selectable diagram). Called
+  // unconditionally so hook order stays stable; it self-gates internally. The
+  // hook stamps the hit-test contract onto our `data-mv-id` cards, owns the
+  // marquee state machine + chip generation, and performs the SUBMIT_EDIT
+  // handoff to the host.
+  const {
+    toggleButton: vibeToggle,
+    overlay: vibeOverlay,
+    panel: vibePanel,
+    selectMode: vibeSelectMode,
+    toggle: vibeToggleNode,
+  } = useVibeEdit({
+    nodes: selectableNodes ?? [],
+    fileName,
+    options: {
+      selectLabel: 'Select elements',
+      selectingLabel: 'Selecting',
+    },
+  });
+
+  // Vibe-edit row selection for the inspector sidebar. The sidebar renders
+  // OUTSIDE the marquee overlay (a sibling column), so its rows can't be
+  // marquee-hit-tested — they drive selection imperatively through the hook's
+  // `toggle`. Each row's `data-mv-id` (rendered via flowRowId, matching the
+  // parser's projection) is still picked up by the engine's document-wide
+  // tagger, so the committed-selection highlight is applied automatically.
+  // `type: 'detail'` matches the type the parser stamps on every row node.
+  const rowSelection = useMemo(
+    () => ({
+      selectMode: vibeSelectMode,
+      onToggle: (rowId: string) => vibeToggleNode('detail', rowId),
+    }),
+    [vibeSelectMode, vibeToggleNode]
+  );
+
+  const toggleInSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>) => (id: string) =>
+    setter((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
 
   const toggleCollapse = toggleInSet(setCollapsedBranches);
   const toggleFault = toggleInSet(setCollapsedFaults);
@@ -168,15 +220,21 @@ export function FlowVisualization({ model, error }: FlowVisualizationProps) {
     setCollapsedFaults(allCollapsed ? new Set() : new Set(faultSources));
   };
 
+  // Top-right toolbar: the vibe-edit select toggle (only rendered by the hook
+  // when the feature is enabled) alongside the collapse-all control. Either can
+  // be absent, so the toolbar is shown whenever at least one is present.
   const toolbar =
-    model && collapsibleTotal > 0 ? (
+    model && (collapsibleTotal > 0 || vibeToggle) ? (
       <div style={{ display: 'flex', gap: 8 }}>
-        <ToolbarButton
-          icon={allCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
-          label={allCollapsed ? 'Expand All' : 'Collapse All'}
-          onClick={toggleAll}
-          title="Expand or collapse all branches and fault paths"
-        />
+        {collapsibleTotal > 0 ? (
+          <ToolbarButton
+            icon={allCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+            label={allCollapsed ? 'Expand All' : 'Collapse All'}
+            onClick={toggleAll}
+            title="Expand or collapse all branches and fault paths"
+          />
+        ) : null}
+        {vibeToggle}
       </div>
     ) : undefined;
 
@@ -222,6 +280,7 @@ export function FlowVisualization({ model, error }: FlowVisualizationProps) {
                   setSelectedStep(null);
                 }}
                 onClose={() => setSidebarOpen(false)}
+                rowSelection={rowSelection}
               />
             </div>
           ) : null}
@@ -242,6 +301,7 @@ export function FlowVisualization({ model, error }: FlowVisualizationProps) {
             contentCenterX={layout?.spineCenterX}
             resetKey={model?.sourcePath ?? ''}
             overlayTopRight={toolbar}
+            overlay={vibeOverlay}
             zoomControlsVariant="pill"
             legend={
               model && legendItems.length ? (
@@ -314,6 +374,9 @@ export function FlowVisualization({ model, error }: FlowVisualizationProps) {
               )
             }
           </CanvasViewport>
+          {/* Vibe-edit prompt / chip / submit panel — bottom-docked over the
+              canvas when a selection exists (null when the feature is off). */}
+          {vibePanel}
           {!sidebarOpen ? (
             <button
               type="button"

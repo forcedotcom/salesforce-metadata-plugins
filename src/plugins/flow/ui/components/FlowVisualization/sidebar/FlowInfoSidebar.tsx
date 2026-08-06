@@ -31,6 +31,7 @@ import { ResourcesSection } from './Resources';
 import { SelectedElement } from './SelectedElement';
 import { SelectedGroup } from './SelectedGroup';
 import { SelectedStep } from './SelectedStep';
+import type { RowSelection } from './primitives';
 
 export function FlowInfoSidebar({
   model,
@@ -40,6 +41,7 @@ export function FlowInfoSidebar({
   selectedStep,
   onClearSelection,
   onClose,
+  rowSelection,
 }: {
   model: FlowModelView;
   selectedNode: FlowNodeView | null;
@@ -50,6 +52,12 @@ export function FlowInfoSidebar({
   selectedStep: FlowStageStep | null;
   onClearSelection: () => void;
   onClose: () => void;
+  /**
+   * Vibe-edit row selection, from `useVibeEdit`. When set, the element
+   * inspector's rows become individually selectable (data-mv-id + click-toggle),
+   * joining the same selection set as the canvas cards.
+   */
+  rowSelection?: RowSelection;
 }) {
   return (
     <div
@@ -111,13 +119,9 @@ export function FlowInfoSidebar({
       </div>
 
       {selectedStep && selectedStepStage ? (
-        <SelectedStep
-          stage={selectedStepStage}
-          step={selectedStep}
-          onBack={onClearSelection}
-        />
+        <SelectedStep stage={selectedStepStage} step={selectedStep} onBack={onClearSelection} />
       ) : selectedNode ? (
-        <SelectedElement node={selectedNode} onBack={onClearSelection} />
+        <SelectedElement node={selectedNode} onBack={onClearSelection} selection={rowSelection} />
       ) : selectedGroup ? (
         <SelectedGroup group={selectedGroup} model={model} onBack={onClearSelection} />
       ) : (

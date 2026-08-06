@@ -25,7 +25,9 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
+  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
+import { flowSelectableNodes } from './flowSelectionGraph.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
 import {
   FlowChoice,
@@ -170,6 +172,16 @@ export class FlowParser implements IMetadataParser<FlowModel> {
   extractMetadataInfo(data: FlowModel): MetadataFileInfo | null {
     const label = typeof data.label === 'string' ? data.label.trim() : '';
     return label ? { label } : null;
+  }
+
+  /**
+   * Vibe-edit contribution: project the parsed flow into normalized selectable
+   * nodes (elements + Orchestrator stage steps). Delegates entirely to the pure
+   * `flowSelectionGraph` module so the ids emitted here stay byte-identical to
+   * the `data-mv-id`s the canvas cards render.
+   */
+  getSelectableNodes(data: FlowModel): SelectableNode[] {
+    return flowSelectableNodes(data);
   }
 }
 

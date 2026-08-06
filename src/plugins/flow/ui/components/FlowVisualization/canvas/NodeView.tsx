@@ -252,6 +252,13 @@ export function NodeView({
   return (
     <div
       data-no-pan
+      // Vibe-edit hit-test id. Every element on this uniform-card path is a
+      // first-class selectable element — including the synthetic Start bookend
+      // (`kind: 'start'`), which carries real trigger/entry configuration and is
+      // projected into the SelectionGraph under its stable `FLOW_START` id. The
+      // terminal End bookend is the only non-selectable node here, and it takes
+      // its own circular-glyph branch above (never reaches this card).
+      data-mv-id={node.id}
       onClick={() => onSelect(node.id)}
       style={{
         position: 'absolute',
@@ -261,7 +268,11 @@ export function NodeView({
         minHeight: placed.h,
         backgroundColor: T.bgElevated,
         border: `1px solid ${selected ? T.interactivePrimary : T.borderDefault}`,
-        outline: selected ? `1px solid ${T.interactivePrimary}` : 'none',
+        // When not click-selected, emit NO inline outline (undefined, not 'none'):
+        // an inline `outline: none` outranks the core-sdk `[data-mv-hover]` /
+        // `[data-mv-selected]` stylesheet rules, silently suppressing the vibe-edit
+        // hover/marquee highlight. Omitting the property lets those rules paint.
+        outline: selected ? `1px solid ${T.interactivePrimary}` : undefined,
         borderRadius: T.radiusMd,
         display: 'flex',
         alignItems: 'center',

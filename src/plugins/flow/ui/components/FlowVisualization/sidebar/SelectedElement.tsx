@@ -16,10 +16,19 @@ import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import { ShapedTile } from '../ShapedTile';
 import type { FlowNodeView } from '../../../../types/FlowData';
-import { BackToFlowButton } from './primitives';
+import { BackToFlowButton, type RowSelection } from './primitives';
 import { DetailGroup, PropertiesGroup } from './DetailGroup';
 
-export function SelectedElement({ node, onBack }: { node: FlowNodeView; onBack: () => void }) {
+export function SelectedElement({
+  node,
+  onBack,
+  selection,
+}: {
+  node: FlowNodeView;
+  onBack: () => void;
+  /** When set, every inspector row (Properties + detail groups) is individually selectable for vibe-edit. */
+  selection?: RowSelection;
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <BackToFlowButton onBack={onBack} />
@@ -46,9 +55,15 @@ export function SelectedElement({ node, onBack }: { node: FlowNodeView; onBack: 
       <div style={{ padding: '14px 16px' }}>
         {/* Core properties first, mirroring Flow Builder's element panel:
             Label, API Name, Description. The API name is the element's `id`. */}
-        <PropertiesGroup node={node} />
+        <PropertiesGroup node={node} selection={selection} />
         {(node.details ?? []).map((g, i) => (
-          <DetailGroup key={`${g.title}-${i}`} group={g} />
+          <DetailGroup
+            key={`${g.title}-${i}`}
+            group={g}
+            elementId={node.id}
+            groupIndex={i}
+            selection={selection}
+          />
         ))}
       </div>
     </div>

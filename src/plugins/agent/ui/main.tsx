@@ -13,7 +13,9 @@ import './styles.css';
 runPluginAppWhenReady<AgentScriptData>({
   pluginName: 'Agent',
   rootClass: 'agent-app',
-  render: (data) => <AgentApp data={data} />,
+  render: (data, context) => (
+    <AgentApp data={data} selectableNodes={context.selectableNodes} />
+  ),
   validateData: (data) => {
     if (!data?.graph || !Array.isArray(data.graph.nodes)) {
       return 'Agent script data is missing pre-built graph';

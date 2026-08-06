@@ -15,6 +15,7 @@ import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
+import { reasoningNodeId, headingNodeId, reasoningActionNodeId } from '../../agentSelectionGraph.js';
 
 // `reasoning.actions:` aliases like `myAlias: @actions.foo` resolve through
 // this pattern — capture group is the dotted path after the namespace.
@@ -47,7 +48,17 @@ export function ReasoningCard({
   );
 
   return (
-    <div className={`agent-detail-card agent-detail-card--reasoning${open ? ' agent-detail-card--open' : ''}`}>
+    <div
+      className={`agent-detail-card agent-detail-card--reasoning${open ? ' agent-detail-card--open' : ''}`}
+      // Only stamp the instructions-editing target when instructions actually
+      // exist. The graph emits reasoningNodeId('reasoning') / headingNodeId('reasoning')
+      // solely when `reasoning.instructions` is truthy (agentSelectionGraph.ts:247,282),
+      // but this card also renders for a reasoning block that has only actionRefs
+      // (readReasoning keeps such a block — ast-to-graph.ts:340). Without this guard
+      // an instructions-less block would stamp two data-mv-ids with no matching
+      // SelectableNode, so clicks/marquee on them fall through silently.
+      data-mv-id={reasoning.instructions ? reasoningNodeId('reasoning') : undefined}
+    >
       <button
         type="button"
         className="agent-detail-card__collapsible-header"
@@ -57,7 +68,14 @@ export function ReasoningCard({
         <span className="agent-detail-card__chevron" aria-hidden>
           <ChevronIcon />
         </span>
-        <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
+        <span
+          className="agent-detail-card__badge-text"
+          role="heading"
+          aria-level={2}
+          // Same instructions-gate as the card's reasoningNodeId above: the graph
+          // only emits this heading node when reasoning.instructions is truthy.
+          data-mv-id={reasoning.instructions ? headingNodeId('reasoning') : undefined}
+        >
           REASONING
         </span>
         <InfoBadge tooltip={CARD_TOOLTIPS.REASONING} />
@@ -136,7 +154,12 @@ export function ReasoningActionsSection({
   return (
     <div className="agent-detail-reasoning-actions">
       <div className="agent-detail-reasoning-actions__header">
-        <span className="agent-detail-reasoning-actions__label">ACTIONS AVAILABLE FOR REASONING</span>
+        <span
+          className="agent-detail-reasoning-actions__label"
+          data-mv-id={headingNodeId('reasoning-actions')}
+        >
+          ACTIONS AVAILABLE FOR REASONING
+        </span>
       </div>
       <div className="agent-detail-actions-pills">
         {actionRefs.map((rawName) => {
@@ -166,6 +189,7 @@ export function ReasoningActionsSection({
               pillClass={pillClass}
               isSelected={isSelected}
               actionName={resolvedRoot}
+              mvId={reasoningActionNodeId(rawName)}
               onSelect={onSelect}
               onClear={onClear}
             >
@@ -188,6 +212,7 @@ function PillWrapper({
   pillClass,
   isSelected,
   actionName,
+  mvId,
   onSelect,
   onClear,
   children,
@@ -196,17 +221,23 @@ function PillWrapper({
   pillClass: string;
   isSelected: boolean;
   actionName?: string;
+  mvId: string;
   onSelect: (name: string) => void;
   onClear: () => void;
   children: React.ReactNode;
 }) {
   if (!isClickable) {
-    return <span className={pillClass}>{children}</span>;
+    return (
+      <span className={pillClass} data-mv-id={mvId}>
+        {children}
+      </span>
+    );
   }
   return (
     <button
       type="button"
       className={pillClass}
+      data-mv-id={mvId}
       onClick={actionName ? () => onSelect(actionName) : undefined}
       aria-pressed={isSelected}
     >

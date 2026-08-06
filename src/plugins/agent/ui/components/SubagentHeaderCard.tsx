@@ -9,6 +9,12 @@ import React from 'react';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import { humanize } from './chips/RefChip';
 import { useSubagentActions } from './subagentActionsContext';
+import {
+  subagentDetailNodeId,
+  subagentDescriptionNodeId,
+  subagentSystemNodeId,
+  headingNodeId,
+} from '../../agentSelectionGraph.js';
 
 export function SubagentHeaderCard({
   data,
@@ -24,21 +30,30 @@ export function SubagentHeaderCard({
   const { labelByName } = useSubagentActions();
 
   return (
-    <div className="agent-detail-card agent-detail-card--subagent">
+    <div
+      className="agent-detail-card agent-detail-card--subagent"
+      data-mv-id={subagentDetailNodeId(data.apiName)}
+    >
       <div className="agent-detail-card__row">
         <span className="agent-detail-card__icon agent-detail-card__icon--subagent" aria-hidden>
           #
         </span>
         <div className="agent-detail-card__heading-group">
-          <h1 className="agent-detail-card__heading">{data.label}</h1>
+          <h1 className="agent-detail-card__heading" data-mv-id={headingNodeId('subagent-role')}>
+            {data.label}
+          </h1>
           <div className="agent-detail-card__subheading">
             {data.sourceKeyword === 'topic' ? 'Topic' : 'Subagent'}
           </div>
         </div>
       </div>
-      {data.description && <div className="agent-detail-card__description">{data.description}</div>}
+      {data.description && (
+        <div className="agent-detail-card__description" data-mv-id={subagentDescriptionNodeId()}>
+          {data.description}
+        </div>
+      )}
       {data.systemInstructions && (
-        <div className="agent-detail-card__system">
+        <div className="agent-detail-card__system" data-mv-id={subagentSystemNodeId()}>
           <span className="agent-detail-card__system-link">System Instructions</span>
           <div className="agent-detail-card__system-popover nowheel" role="tooltip">
             <div className="agent-detail-card__system-popover-title">System Instructions</div>

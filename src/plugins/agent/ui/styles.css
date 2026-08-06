@@ -66,6 +66,27 @@ body,
   width: 100%;
 }
 
+/* Vibe-edit select-mode toggle — floats over the canvas, top-right. MUST sit
+   ABOVE the marquee overlay (z-index 15), otherwise the overlay covers the
+   toggle in select-mode and the user can't click it to turn selecting OFF. */
+.agent-app__vibe-toggle {
+  position: absolute;
+  top: var(--mv-spacing-md, 12px);
+  right: var(--mv-spacing-md, 12px);
+  z-index: 25;
+}
+
+/* L2 (detail overlay) select-actions toggle — lives inline in the header,
+   pushed to the right of the title. */
+.agent-detail-overlay__vibe-toggle {
+  margin-left: auto;
+}
+
+/* Visible hover + selected state for vibe-edit is shipped generically by
+   core-sdk (a bare `[data-mv-hover], [data-mv-selected]` outline in
+   useVibeEdit.css). Like the schema and flexipage plugins, this plugin renders
+   no per-element selection CSS of its own — it only stamps `data-mv-id`. */
+
 .agent-empty {
   height: 100%;
   display: flex;

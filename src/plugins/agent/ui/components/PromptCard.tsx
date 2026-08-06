@@ -13,6 +13,7 @@ import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
 import { ChevronIcon } from './icons';
+import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
 
 /**
  * Collapsible card rendering a `|`-block template (`before_reasoning` /
@@ -25,12 +26,14 @@ import { ChevronIcon } from './icons';
  */
 export function PromptCard({
   label,
+  slot,
   text,
   actions,
   onSelectAction,
   variableTypes,
 }: {
   label: string;
+  slot: 'before' | 'after';
   text: string;
   actions: ActionDetail[];
   onSelectAction: (name: string) => void;
@@ -41,8 +44,14 @@ export function PromptCard({
   const { actionNames, labelByName, actionTargets } = useSubagentActions();
   const structured = hasStructure(blocks);
   const inlineTokens = useMemo(() => (open ? parseInline(text) : []), [open, text]);
+  const mvId = reasoningNodeId(slot);
+  // The heading text itself is separately selectable from the card body.
+  const headingId = headingNodeId(slot === 'before' ? 'before-reasoning' : 'after-reasoning');
   return (
-    <div className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}>
+    <div
+      className={`agent-detail-card agent-detail-card--prompt${open ? ' agent-detail-card--open' : ''}`}
+      data-mv-id={mvId}
+    >
       <button
         type="button"
         className="agent-detail-card__collapsible-header"
@@ -55,7 +64,12 @@ export function PromptCard({
         {/* role+aria-level instead of <h3>: nesting block headings inside
             a <button> is invalid HTML. ARIA roles give SR heading-jump (H)
             something to land on for each card section. */}
-        <span className="agent-detail-card__badge-text" role="heading" aria-level={2}>
+        <span
+          className="agent-detail-card__badge-text"
+          role="heading"
+          aria-level={2}
+          data-mv-id={headingId}
+        >
           {label}
         </span>
         {CARD_TOOLTIPS[label] && <InfoBadge tooltip={CARD_TOOLTIPS[label]} />}

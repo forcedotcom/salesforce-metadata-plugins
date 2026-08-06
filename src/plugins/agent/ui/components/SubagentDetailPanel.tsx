@@ -18,8 +18,14 @@ import {
 // @ts-ignore — CSS side-effect import; no type declarations needed.
 import '@xyflow/react/dist/style.css';
 import { LegendPanel, ZoomBar, type LegendItem } from '@salesforce/metadata-core-sdk/components';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 
 import type { ActionDetail, SubagentNodeData } from '../../extract/ast-to-graph.js';
+import {
+  agentDetailSelectableNodes,
+  subagentDetailNodeId,
+  reasoningNodeId,
+} from '../../agentSelectionGraph.js';
 import { collectActionRefs, parseReasoning } from '../../extract/reasoningParser.js';
 import { ActionsCard, ActionDetailCard } from './actions/ActionsCard';
 import { PromptCard } from './PromptCard';
@@ -29,11 +35,22 @@ import { buildLabelMap, buildActionTargets, nullProtoRecord } from './labelMaps'
 import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActionsContext';
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
+import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
   subagent: SubagentNodeData | null;
   onBack: () => void;
+  /** The `.agent` file path — surfaced to the agent as edit context for L2 selections. */
+  filePath?: string;
+  /**
+   * Whether vibe-edit is enabled for this file — mirrors the host gate that L1
+   * reads from `PLUGIN_DATA_RESPONSE.selectableNodes`. L2's selectable nodes are
+   * view-dependent (computed per open subagent) so they can't be forwarded by
+   * the host the way L1's are; instead we follow the SAME gate signal here. When
+   * off, we feed `useVibeEdit` an empty list so it renders no Select-to-Edit UI.
+   */
+  vibeEditEnabled?: boolean;
 }
 
 // Human-readable labels for the action-target and variable-type kinds that
@@ -237,6 +254,7 @@ function DetailCardsNode({ data }: { data: DetailCardsData }) {
         {subagent.beforeReasoning && (
           <PromptCard
             label="BEFORE REASONING"
+            slot="before"
             text={subagent.beforeReasoning}
             actions={actions}
             onSelectAction={selectAction}
@@ -257,6 +275,7 @@ function DetailCardsNode({ data }: { data: DetailCardsData }) {
         {subagent.afterReasoning && (
           <PromptCard
             label="AFTER REASONING"
+            slot="after"
             text={subagent.afterReasoning}
             actions={actions}
             onSelectAction={selectAction}
@@ -324,8 +343,47 @@ function FitOnChange({
  * Both the L2 card column and the L3 action detail card live inside a
  * single React Flow custom node so pan/zoom applies to them together.
  */
-export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelProps) {
+export function SubagentDetailPanel({
+  subagent,
+  onBack,
+  filePath,
+  vibeEditEnabled = false,
+}: SubagentDetailPanelProps) {
   const actions = subagent?.actions ?? [];
+  // Which action's L3 detail is open (also opened via double-click in select-mode).
+  const [selectedAction, setSelectedAction] = useState<string | null>(null);
+
+  // L2 vibe-edit: make EVERYTHING editable in this subagent's detail selectable
+  // — the subagent (its description/instructions), its reasoning blocks, its
+  // actions, and (once an action is opened) each action's TARGET and individual
+  // INPUT / OUTPUT params. Scoped to the open subagent, so the node list changes
+  // as the L3 detail opens/closes. Each card/pill carries the matching
+  // data-mv-id; the marquee overlay + prompt panel are mounted over the canvas.
+  // Only project L2 selectables when the host gate is open (vibeEditEnabled).
+  // Gated off → empty list → useVibeEdit renders no toggle/overlay/panel, so L2
+  // degrades to a plain detail view exactly like L1.
+  const detailNodes = useMemo(
+    () => (vibeEditEnabled && subagent ? agentDetailSelectableNodes(subagent, filePath) : []),
+    [vibeEditEnabled, subagent, filePath]
+  );
+  const {
+    toggleButton: detailToggle,
+    overlay: detailOverlay,
+    panel: detailPanel,
+  } = useVibeEdit({
+    nodes: detailNodes,
+    options: {
+      ...SHARED_VIBE_EDIT_OPTIONS,
+      // Double-click an action pill in select-mode → open its L3 detail (so its
+      // TARGET / INPUTS / OUTPUTS become selectable) WITHOUT leaving select-mode.
+      // Only the base `action` node opens a detail; its target/param children
+      // are leaf selectables, not openable.
+      onActivate: (nodeId) => {
+        const node = detailNodes.find((n) => n.id === nodeId);
+        if (node?.type === 'action') setSelectedAction(node.apiName);
+      },
+    },
+  });
   // Rehydrate variableTypes from JSON-deserialized payload to null-prototype
   // record. The parser creates `Object.create(null)`, but after JSON
   // round-trip across the message bus the object has a normal prototype, so
@@ -335,7 +393,6 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
     () => nullProtoRecord(subagent?.variableTypes),
     [subagent?.variableTypes]
   );
-  const [selectedAction, setSelectedAction] = useState<string | null>(null);
   const backButtonRef = React.useRef<HTMLButtonElement>(null);
   const overlayRef = React.useRef<HTMLDivElement>(null);
   const firstSentinelRef = React.useRef<HTMLSpanElement>(null);
@@ -562,8 +619,10 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
         </button>
         <span className="agent-detail-overlay__breadcrumb" aria-hidden>›</span>
         <h1 className="agent-detail-overlay__title">{subagent.label}</h1>
+        <div className="agent-detail-overlay__vibe-toggle">{detailToggle}</div>
       </header>
       <div className="agent-detail-overlay__canvas">
+        {detailOverlay}
         <ReactFlowProvider>
           <ReactFlow
             nodes={cardNodes}
@@ -612,6 +671,7 @@ export function SubagentDetailPanel({ subagent, onBack }: SubagentDetailPanelPro
         }}
         aria-hidden="true"
       />
+      {detailPanel}
     </div>
     </SubagentActionsContext.Provider>
   );

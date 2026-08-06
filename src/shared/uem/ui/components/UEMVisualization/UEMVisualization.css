@@ -31,6 +31,16 @@
   row-gap: var(--mv-spacing-sm);
   column-gap: 12px;
   flex-shrink: 0;
+  /* Stacking context above the vibe-edit marquee overlay (.mv-marquee-overlay,
+     position:absolute; inset:0; z-index:15). The overlay covers the whole
+     .uem-visualizer — including this header — so without lifting the header it
+     intercepts clicks on the "Select/Selecting" toggle while select-mode is on,
+     making the toggle impossible to turn off. The header is never a marquee
+     target, so raising it above the overlay is safe and keeps its controls
+     clickable. (The agent surface floats its toggle at z-index:25 for the same
+     reason.) */
+  position: relative;
+  z-index: 20;
 }
 
 .overview-header-left {

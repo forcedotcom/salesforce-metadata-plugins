@@ -12,6 +12,6 @@ runPluginAppWhenReady({
   pluginName: 'FlexiPage',
   rootClass: 'flexipage-app',
   render: (data, context) => (
-    <UEMVisualization data={data} context={context} />
+    <UEMVisualization data={data} context={context} selectableNodes={context.selectableNodes} />
   ),
 });

@@ -21,10 +21,12 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
+  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
 import { UemMetadata } from '../../shared/uem/types/UemMetadata.js';
 import { transformerRegistry } from '../../shared/uem/transformer/TransformerRegistry.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
+import { flattenToSelectableNodes } from '../../shared/utils/uemTreeUtils.js';
 
 /**
  * FlexiPage Parser
@@ -72,6 +74,20 @@ export class FlexipageParser implements IMetadataParser<UemMetadata> {
       errors: [],
       warnings: (data.metadata.warnings || []).map((w) => w.message),
     };
+  }
+
+  /**
+   * SelectionGraph (C1): emit the flat, normalized selectable nodes for vibe-edit.
+   *
+   * This is FlexiPage's ENTIRE per-plugin vibe-edit contribution — a one-time,
+   * feature-agnostic projection over the UEM tree the plugin already builds. No
+   * per-element `buildContext`, no descriptor, no `data-*-id` mapper: the shared
+   * `flattenToSelectableNodes` walks the fragment with the SAME deterministic ids
+   * the UI renders (so DOM id === graph id), and the generic core-sdk engine does
+   * the tagging + context-building. Every node is attributed to this flexipage file.
+   */
+  getSelectableNodes(data: UemMetadata): SelectableNode[] {
+    return flattenToSelectableNodes(data.fragment, data.filePath);
   }
 
   /** Parse a Salesforce FlexiPage XML file and transform to UEM format */

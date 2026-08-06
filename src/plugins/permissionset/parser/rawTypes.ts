@@ -92,6 +92,9 @@ export interface RawExternalCredentialPrincipalAccess {
 }
 
 export interface RawAgentAccess {
+  // Metadata source uses `<agent>` (the Agent Bot API name); older sources may
+  // still use `<agentName>` — accept either, parser prefers `agent`.
+  agent?: unknown;
   agentName?: unknown;
   enabled?: unknown;
 }
@@ -102,11 +105,17 @@ export interface RawServicePresenceStatusAccess {
 }
 
 export interface RawGenComputingSummaryDefAccess {
+  // Metadata uses `<name>`; older sources may use `<configName>` — accept
+  // either, parser prefers `name`.
+  name?: unknown;
   configName?: unknown;
   enabled?: unknown;
 }
 
 export interface RawEmailRoutingAddressAccess {
+  // Metadata uses `<emailRoutingAddressName>`; older sources may use `<name>`
+  // — accept either, parser prefers `emailRoutingAddressName`.
+  emailRoutingAddressName?: unknown;
   name?: unknown;
   enabled?: unknown;
 }

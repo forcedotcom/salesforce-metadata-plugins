@@ -214,7 +214,15 @@ export function ObjectSettingsSection({
         }}
       >
         <colgroup>
-          <col style={{ minWidth: OBJECT_COL_MIN }} />
+          {/* No width on the Object col: with `table-layout: fixed` + `width:
+              100%`, extra container space gets distributed across ALL columns
+              proportionally, which drifted the tick columns wider than their
+              declared `TICK_COL_WIDTHS` and misaligned the nested flex rows'
+              ticks under later headers. Leaving Object as `auto` makes it
+              absorb all leftover space, pinning every tick column at its
+              exact declared width. `<table minWidth={OBJECT_TABLE_MIN_WIDTH}>`
+              still enforces the horizontal-scroll floor on narrow panels. */}
+          <col />
           {OBJ_COLS.map((c) => (
             <col key={c.col} style={{ width: OBJ_COL_WIDTHS[c.col] }} />
           ))}
@@ -283,7 +291,12 @@ export function ObjectSettingsSection({
                     />
                   )}
                 </span>
-                <span style={{ color: p.synthetic ? V.textSecondary : V.textPrimary }}>
+                <span
+                  style={{
+                    color: p.synthetic ? V.textSecondary : V.textPrimary,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   <Highlight text={p.object} term={g} />
                 </span>
                 {!expanded && scopedSummary(p) && (
@@ -367,8 +380,9 @@ export function ObjectSettingsSection({
                     <Bool value={p.viewAllFields} />
                   </td>
                 </tr>
-                {hasNested && expanded && (
+                {hasNested && (
                   <ObjectNestedRow
+                    open={expanded}
                     p={p}
                     isLast={isLast}
                     nestedBodyId={nestedBodyId}
@@ -390,13 +404,14 @@ export function ObjectSettingsSection({
 }
 
 /**
- * Nested-content row for a single expanded object. Mounted only while its
- * object is expanded — collapse unmounts it entirely, so a permission set with
- * 500 objects never carries 500 hidden nested trees. When mounted, filters its
- * fields / RTs / tab once against the current search and renders the three
- * subgroups.
+ * Nested-content row for a single expanded object. Lazily mounted on first
+ * expand — a permission set with 500 collapsed objects never carries 500 hidden
+ * nested trees. Once mounted, stays in the tree so the CSS-grid collapse tween
+ * eases BOTH open and close (unmounting on collapse would make closing snap
+ * instantly, breaking symmetry with the section-level accordion above).
  */
 function ObjectNestedRow({
+  open,
   p,
   isLast,
   nestedBodyId,
@@ -407,6 +422,7 @@ function ObjectNestedRow({
   collapsedSubgroups,
   toggleSubgroup,
 }: {
+  open: boolean;
   p: ObjectRow;
   isLast: boolean;
   nestedBodyId: string;
@@ -417,6 +433,14 @@ function ObjectNestedRow({
   collapsedSubgroups: Record<string, boolean>;
   toggleSubgroup: (objectKey: string, group: string) => void;
 }) {
+  // Lazy-mount: don't render nested content until the object opens once.
+  // After that, keep mounted so the close-direction tween plays out. Rendering
+  // an empty row while never-opened preserves the perf story for large PSs.
+  const [everOpen, setEverOpen] = useState(open);
+  useEffect(() => {
+    if (open && !everOpen) setEverOpen(true);
+  }, [open, everOpen]);
+  if (!everOpen) return null;
   // Empty-string term short-circuits per-row filtering — reuse the source
   // arrays directly to skip an allocation per object.
   const shownFields = term ? p.fields.filter((fd) => keepField(p, fd)) : p.fields;
@@ -438,7 +462,7 @@ function ObjectNestedRow({
   return (
     <tr>
       <td colSpan={8} style={{ padding: 0, backgroundColor: V.bgElevated }}>
-        <Collapse open id={nestedBodyId}>
+        <Collapse open={open} id={nestedBodyId}>
           <div style={{ borderBottom: isLast ? 'none' : `1px solid ${V.separator}` }}>
             {shownFields.length > 0 && (
               <>

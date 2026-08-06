@@ -9,6 +9,10 @@ import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { PermissionSetPanel } from './components/PermissionSetPanel/PermissionSetPanel';
 import { toPermissionSetView } from './components/PermissionSetPanel/toPermissionSetView';
 import type { PermissionSetData } from '../types/PermissionSetData';
+// Global stylesheet: gives html/body/#root/.permissionset-app `height: 100%` so
+// the panel's flex column can distribute space to the scrollable list. Without
+// this the sticky toolbar crowds the list.
+import './styles.css';
 
 runPluginAppWhenReady<PermissionSetData>({
   pluginName: 'PermissionSet',

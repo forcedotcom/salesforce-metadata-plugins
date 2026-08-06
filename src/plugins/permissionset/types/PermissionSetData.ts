@@ -113,13 +113,13 @@ export interface PermissionSetData {
   externalDataSourceAccesses: NamedAccess[];
   /** External Credential principal access (Named Credentials v2). */
   externalCredentialPrincipalAccesses: NamedAccess[];
-  /** Agent access (Agentforce). API v63+ — element `<agentAccesses>` with child `<agentName>`. */
+  /** Agent access (Agentforce). API v63+ — element `<agentAccesses>` with child `<agent>` (older sources may use `<agentName>`). */
   agentAccesses: NamedAccess[];
   /** Service presence status access (Omni-Channel). Element `<servicePresenceStatusAccesses>` with child `<servicePresenceStatus>`. */
   servicePresenceStatusAccesses: NamedAccess[];
-  /** Generative computing summary definition access. Element `<genComputingSummaryDefAccess>` with child `<configName>`. */
+  /** Generative computing summary definition access. Element `<genComputingSummaryDefAccess>` with child `<name>` (older sources may use `<configName>`). */
   genComputingSummaryDefAccesses: NamedAccess[];
-  /** Email routing address access. Element `<emailRoutingAddressAccesses>` with child `<name>`. */
+  /** Email routing address access. Element `<emailRoutingAddressAccesses>` with child `<emailRoutingAddressName>` (older sources may use `<name>`). */
   emailRoutingAddressAccesses: NamedAccess[];
 
   /** Metadata about the parse and headline counts for the overview panel. */

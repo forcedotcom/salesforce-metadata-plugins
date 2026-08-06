@@ -228,7 +228,9 @@ export function parseExternalCredentialPrincipalAccesses(root: RawPermissionSet)
 export function parseAgentAccesses(root: RawPermissionSet): NamedAccess[] {
   const out: NamedAccess[] = [];
   for (const a of arr(root.agentAccesses)) {
-    const name = str(a.agentName);
+    // Metadata uses `<agent>` (matches the Agent Bot API name); older sources
+    // occasionally use `<agentName>` — accept either so both shapes parse.
+    const name = str(a.agent) || str(a.agentName);
     if (name) {
       out.push({ name, enabled: bool(a.enabled) });
     }
@@ -250,7 +252,9 @@ export function parseServicePresenceStatusAccesses(root: RawPermissionSet): Name
 export function parseGenComputingSummaryDefAccesses(root: RawPermissionSet): NamedAccess[] {
   const out: NamedAccess[] = [];
   for (const g of arr(root.genComputingSummaryDefAccess)) {
-    const name = str(g.configName);
+    // Metadata uses `<name>`; older sources may use `<configName>` — accept
+    // either so both shapes parse.
+    const name = str(g.name) || str(g.configName);
     if (name) {
       out.push({ name, enabled: bool(g.enabled) });
     }
@@ -261,7 +265,9 @@ export function parseGenComputingSummaryDefAccesses(root: RawPermissionSet): Nam
 export function parseEmailRoutingAddressAccesses(root: RawPermissionSet): NamedAccess[] {
   const out: NamedAccess[] = [];
   for (const e of arr(root.emailRoutingAddressAccesses)) {
-    const name = str(e.name);
+    // Metadata uses `<emailRoutingAddressName>`; older sources may use `<name>`
+    // — accept either so both shapes parse.
+    const name = str(e.emailRoutingAddressName) || str(e.name);
     if (name) {
       out.push({ name, enabled: bool(e.enabled) });
     }

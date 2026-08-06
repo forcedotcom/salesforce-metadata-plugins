@@ -64,7 +64,10 @@ function NestedFieldRowImpl({
           minWidth: 0,
           padding: '7px 16px 7px 0',
           paddingLeft: NESTED_ROW_PAD,
-          fontSize: V.fontSizeSm,
+          // L2 sits one step down in the type scale from L1 (fontSizeSm) so the
+          // visual hierarchy reads at a glance — the L2 rows are subordinate
+          // detail under an expanded L1 object row.
+          fontSize: V.fontSizeXs,
           color: V.textSecondary,
           fontFamily: mono ? V.fontFamilyMono : FONT,
           overflow: 'hidden',

@@ -75,8 +75,6 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
     }
 
     this.logger = this.platformContext.logger.createChild('PermissionSetParser');
-    this.logger.info(`Parsing permission set file: ${filePath}`);
-
     try {
       const readResult = await this.platformContext.fileSystem.readFile(filePath);
       if (!readResult.success || !readResult.data) {

@@ -65,9 +65,9 @@ export const SECTION_TITLES: Record<PermissionSetSectionKey, string> = {
   // applicationVisibilities/<visible>) — not "App Permissions", which is a
   // different Setup section entirely.
   applicationVisibilities: 'Assigned Apps',
-  customMetadataTypeAccesses: 'Custom Metadata Type Access',
-  customSettingAccesses: 'Custom Setting Access',
-  externalDataSourceAccesses: 'External Data Source Access',
+  customMetadataTypeAccesses: 'Custom Metadata Types',
+  customSettingAccesses: 'Custom Setting Definitions',
+  externalDataSourceAccesses: 'External Data Sources',
   externalCredentialPrincipalAccesses: 'External Credential Principal Access',
   flowAccesses: 'Flow Access',
   agentAccesses: 'Agent Access',
@@ -115,10 +115,12 @@ export const SECTION_DISPLAY_ORDER: PermissionSetSectionKey[] = [
 // same column geometry and keep every tick aligned under its heading. Each tick
 // column is sized to its header text (tight around short labels like Read/Edit,
 // a little wider for "View All Fields") so the checks sit close to their heading
-// and the Object column keeps as much room as possible for long field names.
-//   Object col: flexible, but never below OBJECT_COL_MIN
+// and the Object column keeps a generous fixed width for long API names.
+//   Object col: fixed at OBJECT_COL_MIN — long names never wrap into the next
+//   column; if the panel is narrower than the full table, the section body
+//   scrolls horizontally (see OBJECT_TABLE_MIN_WIDTH below).
 //   tick cols: per-column widths (see OBJ_COL_WIDTHS)
-export const OBJECT_COL_MIN = 200;
+export const OBJECT_COL_MIN = 320;
 // Per-column tick widths, keyed by the OBJ_COLS `col` id — just wide enough for
 // each header on one line plus a little breathing room around the tick.
 export const OBJ_COL_WIDTHS: Record<string, number> = {

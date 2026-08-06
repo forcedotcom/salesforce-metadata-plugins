@@ -85,7 +85,7 @@ export const VSCODE_TOKENS = {
   flowOrchestration: 'var(--mv-flow-orchestration, #9050e9)', // Subflow
 
   // ─── Status ──────────────────────────────────────────────────────────
-  statusPositive: 'var(--mv-status-positive, #23d18b)',
+  statusPositive: 'var(--mv-status-positive, var(--vscode-charts-green, #34d399))',
   statusNegative: 'var(--mv-status-negative, #f14c4c)',
   statusWarning: 'var(--mv-status-warning, #d18616)',
   statusInfo: 'var(--mv-status-info, #3794ff)',

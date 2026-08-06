@@ -1,0 +1,517 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight } from './icons';
+import { VSCODE_TOKENS as V } from '../vscode-tokens';
+import {
+  FONT,
+  OBJ_COL_WIDTHS,
+  OBJECT_COL_MIN,
+  OBJECT_TABLE_MIN_WIDTH,
+} from '../constants';
+import { flsTicks } from '../helpers';
+import { thStyle, thCenter, tdName, tdCenter } from '../styles';
+import type { ObjectRow } from '../permissionset-types';
+import { Section } from './Section';
+import { SortableTh } from './SortableTh';
+import { EmptyRow } from './EmptyRow';
+import { Bool } from './Bool';
+import { Highlight } from './Highlight';
+import { Collapse } from './Collapse';
+import { SubgroupHeader } from './SubgroupHeader';
+import { NestedFieldRow } from './NestedFieldRow';
+import { NestedVisibilityRow } from './NestedVisibilityRow';
+import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+
+interface ObjectSettingsSectionProps {
+  sectionKey: string;
+  /** Already filtered by the parent using the shared `objectRowMatchesLower`. */
+  objectRows: ObjectRow[];
+  globalQuery: string;
+  /** Lowercased trimmed query — precomputed by parent so we don't re-lowercase per row. */
+  globalQueryLower: string;
+  sort: { col: string; dir: 'asc' | 'desc' } | null;
+  toggleSort: (col: string) => void;
+  expandedObjects: Record<string, boolean>;
+  toggleObject: (object: string, current: boolean) => void;
+  collapsedSubgroups: Record<string, boolean>;
+  toggleSubgroup: (objectKey: string, group: string) => void;
+  open: boolean;
+  onToggle: () => void;
+  highlighted: boolean;
+  sectionRef: (el: HTMLDivElement | null) => void;
+  title: string;
+  count: number;
+  maxBodyHeight: number;
+}
+
+const OBJ_COLS: { col: string; label: string; title: string }[] = [
+  { col: 'create', label: 'Create', title: 'Create' },
+  { col: 'read', label: 'Read', title: 'Read' },
+  { col: 'edit', label: 'Edit', title: 'Edit' },
+  { col: 'del', label: 'Delete', title: 'Delete' },
+  { col: 'viewAll', label: 'View All', title: 'View All Records' },
+  { col: 'modifyAll', label: 'Modify All', title: 'Modify All Records' },
+  { col: 'viewAllFields', label: 'View All Fields', title: 'View All Fields' },
+];
+
+const BOOL_COLS: Record<string, (p: ObjectRow) => boolean> = {
+  create: (p) => p.create,
+  read: (p) => p.read,
+  edit: (p) => p.edit,
+  del: (p) => p.del,
+  viewAll: (p) => p.viewAll,
+  viewAllFields: (p) => p.viewAllFields,
+  modifyAll: (p) => p.modifyAll,
+};
+
+/**
+ * "Object Settings" — each object bundles its object permissions with the
+ * field-level security, record types, and tab visibility scoped to it. A row
+ * matches if the object name OR any of its nested content matches, so a search
+ * for a field / record type surfaces the object it lives in.
+ */
+export function ObjectSettingsSection({
+  sectionKey,
+  objectRows,
+  globalQuery: g,
+  globalQueryLower: t,
+  sort,
+  toggleSort,
+  expandedObjects,
+  toggleObject,
+  collapsedSubgroups,
+  toggleSubgroup,
+  open,
+  onToggle,
+  highlighted,
+  sectionRef,
+  title,
+  count,
+  maxBodyHeight,
+}: ObjectSettingsSectionProps) {
+  const reducedMotion = usePrefersReducedMotion();
+  // The Object Settings header row is sticky at top:0; the object rows stick just
+  // below it. That second offset must equal the header's ACTUAL rendered height —
+  // a hardcoded estimate leaves a sliver of the scrolling row peeking through the
+  // gap (or overlaps the header) whenever font metrics/zoom differ. So we measure
+  // the live header row and feed its height back as the object-row offset.
+  const [objHeaderH, setObjHeaderH] = useState(36);
+  const objHeadRef = useRef<HTMLTableRowElement | null>(null);
+  const measureObjHeader = () => {
+    const h = objHeadRef.current?.getBoundingClientRect().height;
+    if (h && Math.abs(h - objHeaderH) > 0.5) setObjHeaderH(h);
+  };
+  const objHeadRefCb = (el: HTMLTableRowElement | null) => {
+    objHeadRef.current = el;
+    if (el) measureObjHeader();
+  };
+  useEffect(() => {
+    const el = objHeadRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measureObjHeader);
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [objHeaderH]);
+
+  // Sort after filtering (rows arrive already filtered by the parent). Object =
+  // alpha; boolean columns = granted-first (desc) so the rows that matter for an
+  // audit float to the top. Memoized so unrelated re-renders (scroll, expand
+  // toggles) don't recopy + resort the array.
+  const rows = useMemo(() => {
+    if (!sort) return objectRows;
+    const next = objectRows.slice();
+    const factor = sort.dir === 'asc' ? 1 : -1;
+    if (sort.col === 'object') {
+      // localeCompare replaced with a plain `<` comparator — object API names
+      // are ASCII and don't need locale-aware collation (localeCompare is ~5×
+      // slower on 5k rows).
+      next.sort((a, b) => {
+        if (a.object === b.object) return 0;
+        return factor * (a.object < b.object ? -1 : 1);
+      });
+    } else {
+      const get = BOOL_COLS[sort.col];
+      if (get) next.sort((a, b) => factor * (Number(get(a)) - Number(get(b))));
+    }
+    return next;
+  }, [objectRows, sort]);
+
+  // Prune + highlight: while searching, an object whose OWN NAME matches is
+  // itself the result, so show all its nested content; otherwise the object
+  // only surfaced because a nested field/record-type/tab matched, so show
+  // just the matching nested rows. Mirrors find-in-tree: a matching ancestor
+  // reveals all descendants, else only matching descendants show.
+  //
+  // All fields use precomputed lowercased strings so a keystroke does one
+  // `indexOf` per nested row instead of a fresh `toLowerCase` allocation.
+  const objSelfMatched = (p: ObjectRow): boolean =>
+    !t || p.objectLower.includes(t) || p.grantWordsLower.includes(t);
+  const keepField = (p: ObjectRow, fd: ObjectRow['fields'][number]): boolean =>
+    !t ||
+    objSelfMatched(p) ||
+    fd.fieldLower.includes(t) ||
+    fd.qualifiedLower.includes(t) ||
+    fd.grantWordsLower.includes(t);
+  const keepRt = (p: ObjectRow, rt: ObjectRow['recordTypes'][number]): boolean =>
+    !t || objSelfMatched(p) || rt.nameLower.includes(t) || rt.visibilityLower.includes(t);
+  const keepTab = (p: ObjectRow): boolean =>
+    !t ||
+    objSelfMatched(p) ||
+    'tab'.includes(t) ||
+    (p.tabVisibility ?? '').toLowerCase().includes(t);
+
+  // A muted tally of what's bundled under the object (fields / tab / record
+  // types), shown inline beside the object name so the collapsed row
+  // advertises its nested content at a glance.
+  const scopedSummary = (p: ObjectRow): string => {
+    const parts: string[] = [];
+    if (p.fields.length)
+      parts.push(`${p.fields.length} ${p.fields.length === 1 ? 'field' : 'fields'}`);
+    if (p.tabVisibility) parts.push('1 tab');
+    if (p.recordTypes.length)
+      parts.push(
+        `${p.recordTypes.length} ${p.recordTypes.length === 1 ? 'record type' : 'record types'}`
+      );
+    return parts.join(' · ');
+  };
+  // Sticky object-row positioning: the object row pins just below the sticky
+  // header while its nested field/RT/tab rows scroll. The offset must equal the
+  // header's height. Math.floor keeps it whole AND ≤ the true header height, so
+  // the object row tucks just under the header rather than leaving a gap.
+  const objTdSticky: React.CSSProperties = {
+    position: 'sticky',
+    top: Math.floor(objHeaderH),
+    backgroundColor: V.bgSurface,
+    zIndex: 1,
+  };
+
+  return (
+    <Section
+      key={sectionKey}
+      title={title}
+      count={count}
+      open={open}
+      onToggle={onToggle}
+      sectionRef={sectionRef}
+      highlighted={highlighted}
+      maxBodyHeight={maxBodyHeight}
+    >
+      {/* Horizontal-scroll fallback: below OBJECT_TABLE_MIN_WIDTH the section
+          body (ScrollBody) scrolls sideways instead of wrapping headers. */}
+      <table
+        style={{
+          width: '100%',
+          minWidth: OBJECT_TABLE_MIN_WIDTH,
+          borderCollapse: 'collapse',
+          tableLayout: 'fixed',
+        }}
+      >
+        <colgroup>
+          <col style={{ minWidth: OBJECT_COL_MIN }} />
+          {OBJ_COLS.map((c) => (
+            <col key={c.col} style={{ width: OBJ_COL_WIDTHS[c.col] }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr ref={objHeadRefCb}>
+            <SortableTh
+              label="Object"
+              active={sort?.col === 'object'}
+              dir={sort?.dir}
+              onClick={() => toggleSort('object')}
+              style={{ ...thStyle, zIndex: 2 }}
+            />
+            {OBJ_COLS.map((c) => (
+              <SortableTh
+                key={c.col}
+                label={c.label}
+                title={c.title}
+                active={sort?.col === c.col}
+                dir={sort?.dir}
+                onClick={() => toggleSort(c.col)}
+                style={{ ...thCenter, zIndex: 2 }}
+                center
+              />
+            ))}
+          </tr>
+        </thead>
+        {rows.length === 0 ? (
+          <tbody>
+            <EmptyRow colSpan={8} text={g ? 'No matches' : 'None granted'} />
+          </tbody>
+        ) : (
+          rows.map((p, rowIdx) => {
+            const hasNested =
+              p.fields.length > 0 || p.recordTypes.length > 0 || !!p.tabVisibility;
+            // While searching, matching objects DEFAULT to open so their
+            // nested content is visible — but an explicit per-object toggle
+            // still wins, so a matched row can be collapsed.
+            const searching = !!g;
+            const stored = expandedObjects[p.object];
+            const expanded = hasNested && (stored ?? searching);
+            const isLast = rowIdx === rows.length - 1;
+            // Only an EXPANDED object needs to pin — a collapsed row has
+            // nothing scrolling past, so sticky is pure cost.
+            const objCellSticky = expanded ? objTdSticky : undefined;
+            // Keyed by object API name (always ASCII identifier chars) rather
+            // than row index — sorting reorders rows without invalidating the
+            // aria-controls target, and the id stays a stable per-object handle.
+            const nestedBodyId = `object-nested-${sectionKey}-${p.object}`;
+            const toggleThisObject = () => toggleObject(p.object, expanded);
+            const nameContent = (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span
+                  aria-hidden="true"
+                  style={{ display: 'inline-flex', width: 14, color: V.textSecondary }}
+                >
+                  {hasNested && (
+                    <ChevronRight
+                      size={14}
+                      style={{
+                        transition: reducedMotion
+                          ? 'none'
+                          : 'transform 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+                        transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                      }}
+                    />
+                  )}
+                </span>
+                <span style={{ color: p.synthetic ? V.textSecondary : V.textPrimary }}>
+                  <Highlight text={p.object} term={g} />
+                </span>
+                {!expanded && scopedSummary(p) && (
+                  <span
+                    style={{
+                      fontFamily: FONT,
+                      fontSize: V.fontSizeXs,
+                      color: V.textMuted,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {scopedSummary(p)}
+                  </span>
+                )}
+              </span>
+            );
+            return (
+              <tbody key={p.object}>
+                <tr
+                  style={{
+                    borderBottom: expanded || isLast ? 'none' : `1px solid ${V.separator}`,
+                  }}
+                >
+                  <td style={{ ...tdName, ...objCellSticky }}>
+                    {hasNested ? (
+                      // A native `<button>` in the name cell gives us the
+                      // disclosure semantics AT users need (aria-expanded /
+                      // aria-controls announced reliably; default focus ring
+                      // from the platform) while the surrounding `<tr>` keeps
+                      // its `row` semantics — so JAWS/NVDA still announce
+                      // column headers ("Read", "Edit", …) when navigating
+                      // the CRUD cells with table shortcuts.
+                      <button
+                        type="button"
+                        onClick={toggleThisObject}
+                        aria-expanded={expanded}
+                        aria-controls={nestedBodyId}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: 0,
+                          margin: 0,
+                          background: 'none',
+                          border: 'none',
+                          font: 'inherit',
+                          color: 'inherit',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {nameContent}
+                      </button>
+                    ) : (
+                      nameContent
+                    )}
+                  </td>
+                  {/* No columnLabel: the `<tr>` is a normal table row and each
+                      `<th scope="col">` already provides the column context AT
+                      users need. The Bool announces just "Granted" / "Not
+                      granted" — Salesforce Setup convention. */}
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.create} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.read} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.edit} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.del} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.viewAll} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.modifyAll} />
+                  </td>
+                  <td style={{ ...tdCenter, ...objCellSticky }}>
+                    <Bool value={p.viewAllFields} />
+                  </td>
+                </tr>
+                {hasNested && expanded && (
+                  <ObjectNestedRow
+                    p={p}
+                    isLast={isLast}
+                    nestedBodyId={nestedBodyId}
+                    term={g}
+                    keepField={keepField}
+                    keepRt={keepRt}
+                    keepTab={keepTab}
+                    collapsedSubgroups={collapsedSubgroups}
+                    toggleSubgroup={toggleSubgroup}
+                  />
+                )}
+              </tbody>
+            );
+          })
+        )}
+      </table>
+    </Section>
+  );
+}
+
+/**
+ * Nested-content row for a single expanded object. Mounted only while its
+ * object is expanded — collapse unmounts it entirely, so a permission set with
+ * 500 objects never carries 500 hidden nested trees. When mounted, filters its
+ * fields / RTs / tab once against the current search and renders the three
+ * subgroups.
+ */
+function ObjectNestedRow({
+  p,
+  isLast,
+  nestedBodyId,
+  term,
+  keepField,
+  keepRt,
+  keepTab,
+  collapsedSubgroups,
+  toggleSubgroup,
+}: {
+  p: ObjectRow;
+  isLast: boolean;
+  nestedBodyId: string;
+  term: string;
+  keepField: (p: ObjectRow, fd: ObjectRow['fields'][number]) => boolean;
+  keepRt: (p: ObjectRow, rt: ObjectRow['recordTypes'][number]) => boolean;
+  keepTab: (p: ObjectRow) => boolean;
+  collapsedSubgroups: Record<string, boolean>;
+  toggleSubgroup: (objectKey: string, group: string) => void;
+}) {
+  // Empty-string term short-circuits per-row filtering — reuse the source
+  // arrays directly to skip an allocation per object.
+  const shownFields = term ? p.fields.filter((fd) => keepField(p, fd)) : p.fields;
+  const shownRts = term ? p.recordTypes.filter((rt) => keepRt(p, rt)) : p.recordTypes;
+  const shownTab = p.tabVisibility && (term ? keepTab(p) : true) ? p.tabVisibility : undefined;
+
+  const flsBodyId = `${nestedBodyId}-fls`;
+  const flsHeaderId = `${flsBodyId}-header`;
+  const flsOpen = !collapsedSubgroups[`${p.object}:fls`];
+
+  const tabBodyId = `${nestedBodyId}-tab`;
+  const tabHeaderId = `${tabBodyId}-header`;
+  const tabOpen = !collapsedSubgroups[`${p.object}:tab`];
+
+  const rtBodyId = `${nestedBodyId}-recordTypes`;
+  const rtHeaderId = `${rtBodyId}-header`;
+  const rtOpen = !collapsedSubgroups[`${p.object}:recordTypes`];
+
+  return (
+    <tr>
+      <td colSpan={8} style={{ padding: 0, backgroundColor: V.bgElevated }}>
+        <Collapse open id={nestedBodyId}>
+          <div style={{ borderBottom: isLast ? 'none' : `1px solid ${V.separator}` }}>
+            {shownFields.length > 0 && (
+              <>
+                <SubgroupHeader
+                  id={flsHeaderId}
+                  label="Field Permissions"
+                  count={shownFields.length}
+                  open={flsOpen}
+                  onToggle={() => toggleSubgroup(p.object, 'fls')}
+                  controlsId={flsBodyId}
+                />
+                <Collapse open={flsOpen} id={flsBodyId} labelledBy={flsHeaderId}>
+                  {shownFields.map(({ field, perm }, i) => (
+                    <NestedFieldRow
+                      key={field}
+                      name={field}
+                      mono
+                      ticks={flsTicks(perm.readable, perm.editable)}
+                      divider={i > 0}
+                      term={term}
+                    />
+                  ))}
+                </Collapse>
+              </>
+            )}
+            {shownTab && (
+              <>
+                <SubgroupHeader
+                  id={tabHeaderId}
+                  label="Tab Settings"
+                  count={1}
+                  open={tabOpen}
+                  onToggle={() => toggleSubgroup(p.object, 'tab')}
+                  controlsId={tabBodyId}
+                />
+                <Collapse open={tabOpen} id={tabBodyId} labelledBy={tabHeaderId}>
+                  <NestedVisibilityRow
+                    name={p.object}
+                    mono
+                    label={shownTab}
+                    divider={false}
+                    term={term}
+                  />
+                </Collapse>
+              </>
+            )}
+            {shownRts.length > 0 && (
+              <>
+                <SubgroupHeader
+                  id={rtHeaderId}
+                  label="Record Types"
+                  count={shownRts.length}
+                  open={rtOpen}
+                  onToggle={() => toggleSubgroup(p.object, 'recordTypes')}
+                  controlsId={rtBodyId}
+                />
+                <Collapse open={rtOpen} id={rtBodyId} labelledBy={rtHeaderId}>
+                  {shownRts.map((rt, i) => (
+                    <NestedVisibilityRow
+                      key={rt.name}
+                      name={rt.name}
+                      mono
+                      label={rt.visible ? 'Visible' : 'Hidden'}
+                      divider={i > 0}
+                      term={term}
+                    />
+                  ))}
+                </Collapse>
+              </>
+            )}
+          </div>
+        </Collapse>
+      </td>
+    </tr>
+  );
+}

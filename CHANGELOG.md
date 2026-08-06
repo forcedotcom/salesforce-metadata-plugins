@@ -2,6 +2,19 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.6.0
+
+## Added
+
+- We added **Select to Edit (vibe-edit)** support across all four visualizers — **Schema**, **FlexiPage**, **Agent**, and **Flow** — so you can select elements directly in the diagram and describe the changes you want to make.
+- We made elements **granularly selectable** in each visualizer: agent subagents, reasoning blocks, and actions (down to individual action targets and input/output params); flow elements including the Start element and individual Element Details inspector rows; schema objects and fields; and flexipage regions and components.
+- We onboarded the **Flow Visualizer** to selection, adding the marquee overlay, prompt panel, and selectable canvas/inspector affordances it previously lacked.
+
+## Changed
+
+- We made the **host the single source of truth for selectable elements** — the visualizer now consumes the selectable elements the host provides rather than recomputing them, and cleanly hides all selection UI when vibe-edit is turned off, degrading gracefully to a plain diagram.
+- We updated the required **@salesforce/metadata-core-sdk** to `^1.6.0`, which provides the SelectionGraph / vibe-edit engine the plugins now build on.
+
 # 1.5.0
 
 ## Added

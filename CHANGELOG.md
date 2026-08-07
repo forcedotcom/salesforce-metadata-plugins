@@ -6,10 +6,8 @@ All notable changes to `@salesforce/metadata-plugins` will be documented in this
 
 ## Added
 
-- We added the **Permission Set Visualizer** plugin that parses `.permissionset-meta.xml` and MDAPI `.permissionset` files and renders a searchable panel of object, field, user, apex, tab, app, and record type grants.
+- We added the **Permission Set Visualizer** plugin that parses `.permissionset-meta.xml` file and renders a searchable panel of object, field, user, apex, tab, app, and record type grants.
 - We fold field-level security, tab visibility, and record types onto their owning object row — including synthetic rows for objects that only appear via nested grants — so related permissions surface together instead of scattered across sections.
-- We fold **VF-page / web tabs** into Object Settings as synthetic rows (with dashed CRUD/View All and their visibility inside the row's Tab Settings subgroup) rather than a separate section, keeping the layout consistent.
-- We added telemetry to the parser (a `permissionset.parse` span with shape-only counts and `parse_complete` / `parse_incomplete` / `parse_error` events) and switched log/error context to file basenames so developer home paths no longer appear in host-side error chrome.
 
 # 1.6.0
 

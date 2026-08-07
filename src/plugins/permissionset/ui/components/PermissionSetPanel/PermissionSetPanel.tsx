@@ -466,11 +466,20 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
 
   // "Collapse all / Expand all" over the visible sections. All-collapsed when
   // every visible section is explicitly collapsed; the button then expands all.
-  const allCollapsed = orderedSections.length > 0 && orderedSections.every((s) => collapsed[s.key]);
+  // "Other Tabs" renders outside `orderedSections` (only when no global search
+  // is active and there are orphan tabs), so include its `__orphanTabs` key
+  // whenever it's visible — otherwise Collapse all would leave it open.
+  const orphanTabsVisible = !g && orphanTabs.length > 0;
+  const toggleableKeys = useMemo(() => {
+    const keys = orderedSections.map((s) => s.key as string);
+    if (orphanTabsVisible) keys.push('__orphanTabs');
+    return keys;
+  }, [orderedSections, orphanTabsVisible]);
+  const allCollapsed = toggleableKeys.length > 0 && toggleableKeys.every((k) => collapsed[k]);
   const toggleAllSections = () =>
     setCollapsed((c) => {
       const next = { ...c };
-      for (const s of orderedSections) next[s.key] = !allCollapsed;
+      for (const k of toggleableKeys) next[k] = !allCollapsed;
       return next;
     });
 

@@ -437,10 +437,23 @@ function ObjectNestedRow({
   // After that, keep mounted so the close-direction tween plays out. Rendering
   // an empty row while never-opened preserves the perf story for large PSs.
   const [everOpen, setEverOpen] = useState(open);
+  // On the FIRST mount after opening, render `<Collapse open={false}>` for one
+  // frame so the CSS grid starts at `0fr`, then flip to the prop's `open` so
+  // it tweens to `1fr`. Without this, the first-ever expand snaps open — the
+  // Collapse would mount directly at `1fr` with no prior state to animate from.
+  // Subsequent open/close cycles stay smooth because the Collapse persists.
+  const [firstFrame, setFirstFrame] = useState(true);
   useEffect(() => {
     if (open && !everOpen) setEverOpen(true);
   }, [open, everOpen]);
+  useEffect(() => {
+    if (!everOpen || !firstFrame) return;
+    // rAF ensures the initial `0fr` render commits before we flip to `open`.
+    const raf = requestAnimationFrame(() => setFirstFrame(false));
+    return () => cancelAnimationFrame(raf);
+  }, [everOpen, firstFrame]);
   if (!everOpen) return null;
+  const collapseOpen = firstFrame ? false : open;
   // Empty-string term short-circuits per-row filtering — reuse the source
   // arrays directly to skip an allocation per object.
   const shownFields = term ? p.fields.filter((fd) => keepField(p, fd)) : p.fields;
@@ -472,7 +485,7 @@ function ObjectNestedRow({
           boxShadow: `inset 0 1px 0 rgba(128, 128, 128, 0.35), inset 0 -1px 0 rgba(128, 128, 128, 0.35)`,
         }}
       >
-        <Collapse open={open} id={nestedBodyId}>
+        <Collapse open={collapseOpen} id={nestedBodyId}>
           <div style={{ borderBottom: isLast ? 'none' : `1px solid rgba(128, 128, 128, 0.35)` }}>
             {shownFields.length > 0 && (
               <>

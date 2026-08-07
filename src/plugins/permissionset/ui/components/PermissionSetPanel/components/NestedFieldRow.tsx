@@ -68,7 +68,7 @@ function NestedFieldRowImpl({
           // visual hierarchy reads at a glance — the L2 rows are subordinate
           // detail under an expanded L1 object row.
           fontSize: V.fontSizeXs,
-          color: V.textSecondary,
+          color: V.textPrimary,
           fontFamily: mono ? V.fontFamilyMono : FONT,
           overflow: 'hidden',
           textOverflow: 'ellipsis',

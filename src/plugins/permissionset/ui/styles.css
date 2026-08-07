@@ -1,0 +1,24 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/*
+ * The PermissionSetPanel is a flex column that expects `height: 100%` — its
+ * sticky toolbar and the scrollable list panel share the viewport via
+ * `flex: 1 1 0`. Without a real height on #root / .permissionset-app the whole
+ * chain collapses to content height, which makes the sticky search/toolbar
+ * crowd the list. Mirror the pattern the agent plugin uses so every ancestor
+ * (html / body / #root / the root class) has a real height for `flex: 1` to
+ * distribute.
+ */
+html,
+body,
+#root,
+.permissionset-app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}

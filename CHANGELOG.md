@@ -2,6 +2,13 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.7.0
+
+## Added
+
+- We added the **Permission Set Visualizer** plugin that parses `.permissionset-meta.xml` file and renders a searchable panel of object, field, user, apex, tab, app, and record type grants.
+- We fold field-level security, tab visibility, and record types onto their owning object row — including synthetic rows for objects that only appear via nested grants — so related permissions surface together instead of scattered across sections.
+
 # 1.6.0
 
 ## Added

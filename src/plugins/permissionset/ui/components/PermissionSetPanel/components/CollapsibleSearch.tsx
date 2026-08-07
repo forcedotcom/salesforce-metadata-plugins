@@ -22,7 +22,7 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 export function CollapsibleSearch({
   value,
   onChange,
-  placeholder = 'Search all permissions…',
+  placeholder = 'Search by keyword or permission…',
   expandedWidth = 420,
 }: {
   value: string;

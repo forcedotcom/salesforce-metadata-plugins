@@ -631,11 +631,11 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Session activation required
+                  Session activated
                   <InfoPopover
                     openOnHover
                     label="More about session activation"
-                    text="Grants are dormant until activated. This is a session-based permission set: its permissions require an active session and don't take effect on assignment alone. A session must activate the set (programmatically via Apex or Flow), and access ends when the session ends."
+                    text="Session-based permission set. Dormant until a session activates it (via Apex or Flow). Assignment alone doesn't grant access; permissions apply only while that session is active, and end when it does."
                   />
                 </span>
               )}

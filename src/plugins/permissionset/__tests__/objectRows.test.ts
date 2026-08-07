@@ -63,7 +63,6 @@ describe('useObjectRows', () => {
     // as empty sections rather than crashing when destructuring.
     const result = useObjectRows(undefined);
     expect(result.objectRows).toEqual([]);
-    expect(result.orphanTabs).toEqual([]);
   });
 
   it('folds fields, record types, and the object tab onto their object row', () => {
@@ -79,7 +78,7 @@ describe('useObjectRows', () => {
       ],
       tabSettings: [{ tab: 'standard-Account', visibility: 'DefaultOn' }],
     });
-    const { objectRows, orphanTabs } = useObjectRows(view);
+    const { objectRows } = useObjectRows(view);
     expect(objectRows).toHaveLength(1);
     const [row] = objectRows;
     expect(row.object).toBe('Account');
@@ -89,7 +88,6 @@ describe('useObjectRows', () => {
     expect(row.recordTypes[0].visibilityLower).toBe('visible');
     expect(row.recordTypes[1].visibilityLower).toBe('hidden');
     expect(row.tabVisibility).toBe('DefaultOn');
-    expect(orphanTabs).toEqual([]);
   });
 
   it('strips the "standard-" prefix so a standard-tab matches its object', () => {
@@ -97,9 +95,8 @@ describe('useObjectRows', () => {
       objectPermissions: [{ ...OBJECT, object: 'Opportunity' }],
       tabSettings: [{ tab: 'standard-Opportunity', visibility: 'DefaultOn' }],
     });
-    const { objectRows, orphanTabs } = useObjectRows(view);
+    const { objectRows } = useObjectRows(view);
     expect(objectRows[0].tabVisibility).toBe('DefaultOn');
-    expect(orphanTabs).toEqual([]);
   });
 
   it('leaves custom-object tabs as-is (no "standard-" prefix to strip)', () => {
@@ -107,9 +104,8 @@ describe('useObjectRows', () => {
       objectPermissions: [{ ...OBJECT, object: 'Space_Station__c' }],
       tabSettings: [{ tab: 'Space_Station__c', visibility: 'DefaultOn' }],
     });
-    const { objectRows, orphanTabs } = useObjectRows(view);
+    const { objectRows } = useObjectRows(view);
     expect(objectRows[0].tabVisibility).toBe('DefaultOn');
-    expect(orphanTabs).toEqual([]);
   });
 
   it('mints a synthetic row for objects that only appear via fields or record types', () => {
@@ -137,19 +133,31 @@ describe('useObjectRows', () => {
     expect(row.recordTypes.map((r) => r.name)).toEqual(['Consumer']);
   });
 
-  it('surfaces a tab with no matching object as an orphan (never a synthetic row)', () => {
+  it('mints a synthetic row for a tab with no matching object (VF-page / web tab)', () => {
     // Tab settings can point at VF pages / web tabs that have no backing
-    // SObject; those must not create a fake object row. They land in
-    // orphanTabs so the panel can render them under a separate section.
+    // SObject. Rather than a parallel "Other Tabs" bucket, these mint a
+    // synthetic Object Settings row so the tab still sits under a single
+    // "Object" column with dashed CRUD/View All and its visibility folded
+    // into the row's Tab Settings subgroup.
     const view = makeView({
       objectPermissions: [{ ...OBJECT }],
       tabSettings: [{ tab: 'MyVFPageTab', visibility: 'DefaultOn' }],
     });
-    const { objectRows, orphanTabs } = useObjectRows(view);
-    expect(objectRows).toHaveLength(1);
+    const { objectRows } = useObjectRows(view);
+    expect(objectRows).toHaveLength(2);
     expect(objectRows[0].object).toBe('Account');
     expect(objectRows[0].tabVisibility).toBeUndefined();
-    expect(orphanTabs).toEqual([{ tab: 'MyVFPageTab', visibility: 'DefaultOn' }]);
+    const synthetic = objectRows[1];
+    expect(synthetic.object).toBe('MyVFPageTab');
+    expect(synthetic.synthetic).toBe(true);
+    expect(synthetic.tabVisibility).toBe('DefaultOn');
+    expect(synthetic.create).toBe(false);
+    expect(synthetic.read).toBe(false);
+    expect(synthetic.edit).toBe(false);
+    expect(synthetic.del).toBe(false);
+    expect(synthetic.viewAll).toBe(false);
+    expect(synthetic.modifyAll).toBe(false);
+    expect(synthetic.viewAllFields).toBe(false);
   });
 
   it('precomputes lowercased helpers and a single searchHaystack per row', () => {

@@ -23,7 +23,6 @@ import { Highlight } from './components/Highlight';
 import { InfoPopover } from './components/InfoPopover';
 import { CollapsibleSearch } from './components/CollapsibleSearch';
 import { ContainsChip } from './components/ContainsChip';
-import { InlineVisibilityRow } from './components/InlineVisibilityRow';
 import { ObjectSettingsSection } from './components/ObjectSettingsSection';
 import { usePrefersReducedMotion } from './components/usePrefersReducedMotion';
 
@@ -164,7 +163,7 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
   }, []);
   const scrollToTop = () => scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
 
-  const { objectRows, orphanTabs } = useObjectRows(data);
+  const { objectRows } = useObjectRows(data);
 
   // Only the sections rendered from SECTION_DISPLAY_ORDER need an "enabled-only"
   // slice. Record types and tab settings are consumed elsewhere (folded into
@@ -466,15 +465,10 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
 
   // "Collapse all / Expand all" over the visible sections. All-collapsed when
   // every visible section is explicitly collapsed; the button then expands all.
-  // "Other Tabs" renders outside `orderedSections` (only when no global search
-  // is active and there are orphan tabs), so include its `__orphanTabs` key
-  // whenever it's visible — otherwise Collapse all would leave it open.
-  const orphanTabsVisible = !g && orphanTabs.length > 0;
-  const toggleableKeys = useMemo(() => {
-    const keys = orderedSections.map((s) => s.key as string);
-    if (orphanTabsVisible) keys.push('__orphanTabs');
-    return keys;
-  }, [orderedSections, orphanTabsVisible]);
+  const toggleableKeys = useMemo(
+    () => orderedSections.map((s) => s.key as string),
+    [orderedSections]
+  );
   const allCollapsed = toggleableKeys.length > 0 && toggleableKeys.every((k) => collapsed[k]);
   const toggleAllSections = () =>
     setCollapsed((c) => {
@@ -775,33 +769,6 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
             orderedSections.map(({ key }) => renderSection(key))
           )}
 
-          {/* Tabs / record types that didn't key to any object (e.g. VF-page or
-              web tabs, or record types whose object has no other grants). Kept
-              visible in their own section rather than silently dropped so the
-              view stays an honest, complete picture of the file. Hidden while a
-              global search is active so results stay focused. */}
-          {!g && orphanTabs.length > 0 && (
-            <Section
-              title="Other Tabs"
-              count={orphanTabs.length}
-              open={!collapsed['__orphanTabs']}
-              onToggle={() => toggleCollapsed('__orphanTabs')}
-              maxBodyHeight={320}
-            >
-              {/* No header: like the nested tabs/record types under an object,
-                  each row carries its visibility as an inline chip next to the
-                  name (see InlineVisibilityRow), so a "Tab | Visibility" header
-                  would only restate the section title. */}
-              {orphanTabs.map((t, i) => (
-                <InlineVisibilityRow
-                  key={t.tab}
-                  name={t.tab}
-                  value={t.visibility}
-                  divider={i > 0}
-                />
-              ))}
-            </Section>
-          )}
         </div>
       </div>
     </main>

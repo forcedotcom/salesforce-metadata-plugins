@@ -17,14 +17,12 @@ import type {
   PermissionSetView,
   PermissionSetObjectPerm,
   PermissionSetFieldPerm,
-  PermissionSetTabSetting,
   ObjectRow,
 } from './permissionset-types';
 import { splitFieldName } from './helpers';
 
 export interface DerivedObjectData {
   objectRows: ObjectRow[];
-  orphanTabs: PermissionSetTabSetting[];
 }
 
 const objectGrantWordsRaw = (p: PermissionSetObjectPerm): string => {
@@ -70,7 +68,6 @@ export function useObjectRows(data: PermissionSetView | undefined): DerivedObjec
     if (!data) {
       return {
         objectRows: [] as ObjectRow[],
-        orphanTabs: [] as PermissionSetTabSetting[],
       };
     }
 
@@ -150,15 +147,18 @@ export function useObjectRows(data: PermissionSetView | undefined): DerivedObjec
     const rows: ObjectRow[] = data.objectPermissions.map((p) => buildRow(p));
     const covered = new Set(data.objectPermissions.map((p) => p.object));
 
-    // Any object that only appears via fields or record types (both inherently
-    // object-scoped) still deserves a row so its nested grants show. Tabs do
-    // NOT mint synthetic objects — a tab can be a VF-page / web tab with no
-    // backing object, so an unmatched tab stays an orphan (surfaced below)
-    // rather than inventing a fake object for it.
+    // Any object that only appears via fields, record types, or tabs still
+    // deserves a row so its nested grants show. Tabs that don't map to a real
+    // SObject (VF-page / web tabs like "MyVFPageTab") mint a synthetic row too
+    // — the object column shows the tab name, CRUD/View All render dashed, and
+    // the tab folds into the row's Tab Settings subgroup like any other tab.
+    // This keeps every tab under Object Settings rather than a parallel
+    // "Other Tabs" bucket that split the mental model.
     const extra = new Set<string>();
     for (const object of fieldsByObject.keys())
       if (object !== '—' && !covered.has(object)) extra.add(object);
     for (const object of rtsByObject.keys()) if (!covered.has(object)) extra.add(object);
+    for (const object of tabByObject.keys()) if (!covered.has(object)) extra.add(object);
     for (const object of extra) {
       rows.push(
         buildRow(
@@ -177,14 +177,7 @@ export function useObjectRows(data: PermissionSetView | undefined): DerivedObjec
       );
     }
 
-    // Tabs that never matched an object — surfaced separately. Record types
-    // don't have their own orphan list: any object referenced only via a record
-    // type gets a synthetic row above (see `extra`), so `rtsByObject` is
-    // always fully covered by the time we get here.
-    const objectNames = new Set(rows.map((r) => r.object));
-    const orphanTabs = data.tabSettings.filter((t) => !objectNames.has(tabToObject(t.tab)));
-
-    return { objectRows: rows, orphanTabs };
+    return { objectRows: rows };
   }, [data]);
 }
 

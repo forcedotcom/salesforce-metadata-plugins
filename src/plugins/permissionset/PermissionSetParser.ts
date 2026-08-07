@@ -26,6 +26,7 @@ import {
   ValidationResult,
   IPlatformContext,
   ILogger,
+  ITelemetry,
   SalesforceXMLParser,
   VersionInfo,
   ErrorBuilder,
@@ -56,46 +57,137 @@ import {
   parseEmailRoutingAddressAccesses,
 } from './parser/parseGrants.js';
 
+/**
+ * Extract basename from a file path without importing Node's `path` module.
+ * The basename is retained for local error `context` (host-side error chrome
+ * shows it to the user) but is intentionally NEVER shipped in a telemetry
+ * event — `.permissionset-meta.xml` filenames are customer-authored and can
+ * reveal role / feature names.
+ */
+function basename(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath;
+}
+
 export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
   private platformContext?: IPlatformContext;
   private logger?: ILogger;
+  private telemetry?: ITelemetry;
 
   readonly xmlParser = new SalesforceXMLParser();
 
   setPlatformContext(context: IPlatformContext): void {
     this.platformContext = context;
+    this.logger = context.logger.createChild('PermissionSetParser');
+    this.telemetry = context.telemetry.createChild({ component: 'PermissionSetParser' });
   }
 
   async parse(filePath: string, _versionInfo: VersionInfo): Promise<PermissionSetData> {
+    const fileName = basename(filePath);
     if (!this.platformContext) {
       throw ErrorBuilder.create()
         .category(ErrorCategory.Configuration)
         .message('PermissionSetParser not initialized with platform context')
+        .context({ fileName })
         .build();
     }
 
-    this.logger = this.platformContext.logger.createChild('PermissionSetParser');
-    try {
-      const readResult = await this.platformContext.fileSystem.readFile(filePath);
-      if (!readResult.success || !readResult.data) {
-        throw ErrorBuilder.create()
-          .category(ErrorCategory.Dependency)
-          .message(
-            `Failed to read file: ${readResult.error?.message ?? 'file is empty or unreadable'}`
-          )
-          .context({ filePath })
-          .build();
-      }
+    const ctx = this.platformContext;
+    const log = this.logger ?? ctx.logger.createChild('PermissionSetParser');
+    const telemetry =
+      this.telemetry ?? ctx.telemetry.createChild({ component: 'PermissionSetParser' });
 
-      return this.transform(readResult.data, filePath);
-    } catch (error) {
-      this.logger.error(`Error parsing ${filePath}:`, error);
-      const message = error instanceof Error ? error.message : String(error);
-      const category = isPluginError(error)
-        ? (error as { category: ErrorCategory }).category
-        : ErrorCategory.Parsing;
-      throw ErrorBuilder.create().category(category).message(message).context({ filePath }).build();
-    }
+    return telemetry.withSpan(
+      'permissionset.parse',
+      async (span) => {
+        try {
+          const readResult = await ctx.fileSystem.readFile(filePath);
+          if (!readResult.success || !readResult.data) {
+            throw ErrorBuilder.create()
+              .category(ErrorCategory.Dependency)
+              .message(
+                `Failed to read file: ${readResult.error?.message ?? 'file is empty or unreadable'}`
+              )
+              .context({ fileName })
+              .build();
+          }
+          span.setAttribute('sourceLength', String(readResult.data.length));
+
+          const data = this.transform(readResult.data, filePath);
+
+          const m = data.metadata;
+          const totalGrants =
+            m.objectCount +
+            m.fieldCount +
+            m.userPermissionCount +
+            m.apexClassCount +
+            m.apexPageCount +
+            m.customPermissionCount +
+            m.flowCount +
+            m.tabCount +
+            m.appCount +
+            m.recordTypeCount +
+            m.customMetadataTypeCount +
+            m.customSettingCount +
+            m.externalDataSourceCount +
+            m.externalCredentialPrincipalCount +
+            m.agentCount +
+            m.servicePresenceStatusCount +
+            m.genComputingSummaryDefCount +
+            m.emailRoutingAddressCount;
+
+          // Shape metrics for the completed parse. Counts only — no
+          // customer-authored labels or api names ever land in telemetry.
+          span.setAttribute('objectCount', String(m.objectCount));
+          span.setAttribute('fieldCount', String(m.fieldCount));
+          span.setAttribute('userPermissionCount', String(m.userPermissionCount));
+          span.setAttribute('totalGrants', String(totalGrants));
+
+          // Parse reliability: a permission set with zero grants is legitimate
+          // (a placeholder shell) but worth tracking so a regression in a
+          // grant-type extractor doesn't silently hide behind that exception.
+          if (totalGrants === 0) {
+            telemetry.sendEvent(
+              'permissionset.parse_incomplete',
+              { pluginId: 'permissionset', reason: 'no_grants' },
+              { objectCount: m.objectCount, fieldCount: m.fieldCount }
+            );
+            log.warn(
+              `Permission set parse produced no grants (objects=${m.objectCount}, fields=${m.fieldCount})`
+            );
+          }
+
+          telemetry.sendEvent(
+            'permissionset.parse_complete',
+            { pluginId: 'permissionset' },
+            {
+              objectCount: m.objectCount,
+              fieldCount: m.fieldCount,
+              userPermissionCount: m.userPermissionCount,
+              totalGrants,
+            }
+          );
+
+          log.info(
+            `Parsed permission set (objects=${m.objectCount}, fields=${m.fieldCount}, grants=${totalGrants})`
+          );
+
+          return data;
+        } catch (error) {
+          if (isPluginError(error)) {
+            telemetry.sendEvent('permissionset.parse_error', { pluginId: 'permissionset' }, {});
+            throw error;
+          }
+          telemetry.sendEvent('permissionset.parse_error', { pluginId: 'permissionset' }, {});
+          const message = error instanceof Error ? error.message : String(error);
+          throw ErrorBuilder.create()
+            .category(ErrorCategory.Parsing)
+            .message(message)
+            .context({ fileName })
+            .build();
+        }
+      },
+      { pluginId: 'permissionset' }
+    );
   }
 
   /** Reuse the parser output so the framework skips its generic label extraction. */
@@ -143,7 +235,7 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
       throw ErrorBuilder.create()
         .category(ErrorCategory.Parsing)
         .message('Invalid XML in permission set file')
-        .context({ filePath })
+        .context({ fileName: basename(filePath) })
         .build();
     }
 
@@ -152,7 +244,7 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
       throw ErrorBuilder.create()
         .category(ErrorCategory.Parsing)
         .message('Invalid permission set metadata: missing PermissionSet root element')
-        .context({ filePath })
+        .context({ fileName: basename(filePath) })
         .build();
     }
 

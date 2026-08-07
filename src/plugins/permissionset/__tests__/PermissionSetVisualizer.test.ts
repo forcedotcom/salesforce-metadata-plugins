@@ -5,7 +5,12 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
+import {
+  IPlatformContext,
+  ILogger,
+  ITelemetry,
+  ITelemetrySpan,
+} from '@salesforce/metadata-core-sdk';
 
 import { PermissionSetVisualizer } from '../PermissionSetVisualizer';
 import { PermissionSetParser } from '../PermissionSetParser';
@@ -29,9 +34,31 @@ function createMockLogger(): jest.Mocked<ILogger> {
   } as unknown as jest.Mocked<ILogger>;
 }
 
+function createMockTelemetry(): jest.Mocked<ITelemetry> {
+  const span = {
+    setAttribute: jest.fn(),
+    setStatus: jest.fn(),
+    recordException: jest.fn(),
+    end: jest.fn(),
+  } as unknown as ITelemetrySpan;
+  const child: jest.Mocked<ITelemetry> = {
+    sendEvent: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(span),
+    createChild: jest.fn(),
+    withSpan: jest.fn(async (_name: string, fn: (s: ITelemetrySpan) => unknown) => await fn(span)),
+  } as unknown as jest.Mocked<ITelemetry>;
+  return {
+    sendEvent: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(span),
+    createChild: jest.fn().mockReturnValue(child),
+    withSpan: jest.fn(async (_name: string, fn: (s: ITelemetrySpan) => unknown) => await fn(span)),
+  } as unknown as jest.Mocked<ITelemetry>;
+}
+
 function createMockContext(): IPlatformContext {
   return {
     logger: createMockLogger(),
+    telemetry: createMockTelemetry(),
     fileSystem: {
       readFile: jest.fn(),
       basename: (p: string) => p.split('/').pop() ?? p,

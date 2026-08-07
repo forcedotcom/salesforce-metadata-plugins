@@ -8,6 +8,8 @@
 import {
   IPlatformContext,
   ILogger,
+  ITelemetry,
+  ITelemetrySpan,
   VersionInfo,
   ErrorCategory,
 } from '@salesforce/metadata-core-sdk';
@@ -33,6 +35,33 @@ function createMockLogger(): jest.Mocked<ILogger> {
   } as unknown as jest.Mocked<ILogger>;
 }
 
+function createMockTelemetry(): jest.Mocked<ITelemetry> {
+  const span: jest.Mocked<ITelemetrySpan> = {
+    setAttribute: jest.fn(),
+    setStatus: jest.fn(),
+    recordException: jest.fn(),
+    end: jest.fn(),
+  } as unknown as jest.Mocked<ITelemetrySpan>;
+
+  const child: jest.Mocked<ITelemetry> = {
+    sendEvent: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(span),
+    createChild: jest.fn(),
+    withSpan: jest.fn(
+      async (_name: string, fn: (span: ITelemetrySpan) => unknown) => await fn(span)
+    ),
+  } as unknown as jest.Mocked<ITelemetry>;
+
+  return {
+    sendEvent: jest.fn(),
+    startSpan: jest.fn().mockReturnValue(span),
+    createChild: jest.fn().mockReturnValue(child),
+    withSpan: jest.fn(
+      async (_name: string, fn: (span: ITelemetrySpan) => unknown) => await fn(span)
+    ),
+  } as unknown as jest.Mocked<ITelemetry>;
+}
+
 function createMockContext(readResult: {
   success: boolean;
   data?: string;
@@ -40,6 +69,7 @@ function createMockContext(readResult: {
 }): IPlatformContext {
   return {
     logger: createMockLogger(),
+    telemetry: createMockTelemetry(),
     fileSystem: {
       readFile: jest.fn().mockResolvedValue(readResult),
       basename: (p: string) => p.split('/').pop() ?? p,

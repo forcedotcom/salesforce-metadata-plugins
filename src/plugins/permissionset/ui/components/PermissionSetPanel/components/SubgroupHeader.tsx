@@ -50,7 +50,7 @@ export function SubgroupHeader({
         gap: 6,
         cursor: 'pointer',
         padding: `7px 16px 7px ${NESTED_HEADER_PAD}px`,
-        borderTop: `1px solid ${V.separator}`,
+        borderTop: `1px solid rgba(128, 128, 128, 0.35)`,
         borderLeft: 'none',
         borderRight: 'none',
         borderBottom: 'none',
@@ -60,7 +60,7 @@ export function SubgroupHeader({
         fontWeight: 700,
         textTransform: 'uppercase',
         letterSpacing: 0.6,
-        color: V.textMuted,
+        color: V.textSecondary,
         font: 'inherit',
       }}
     >
@@ -73,7 +73,7 @@ export function SubgroupHeader({
         }}
       />
       {label}
-      <span style={{ fontWeight: 600, letterSpacing: 0, color: V.textMuted, opacity: 0.75 }}>
+      <span style={{ fontWeight: 600, letterSpacing: 0, color: V.textSecondary, opacity: 0.85 }}>
         {count}
       </span>
     </button>

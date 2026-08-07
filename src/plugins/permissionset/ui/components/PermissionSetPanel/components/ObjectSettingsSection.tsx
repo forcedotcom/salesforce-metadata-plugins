@@ -461,9 +461,19 @@ function ObjectNestedRow({
 
   return (
     <tr>
-      <td colSpan={8} style={{ padding: 0, backgroundColor: V.bgElevated }}>
+      <td
+        colSpan={8}
+        style={{
+          padding: 0,
+          // Mid-tone grey overlay reads as a grey wash on BOTH dark and light
+          // themes — a white alpha would vanish on light, a black alpha would
+          // vanish on dark. 128/0.12 is subtle but visible either way.
+          backgroundColor: 'rgba(128, 128, 128, 0.12)',
+          boxShadow: `inset 0 1px 0 rgba(128, 128, 128, 0.35), inset 0 -1px 0 rgba(128, 128, 128, 0.35)`,
+        }}
+      >
         <Collapse open={open} id={nestedBodyId}>
-          <div style={{ borderBottom: isLast ? 'none' : `1px solid ${V.separator}` }}>
+          <div style={{ borderBottom: isLast ? 'none' : `1px solid rgba(128, 128, 128, 0.35)` }}>
             {shownFields.length > 0 && (
               <>
                 <SubgroupHeader

@@ -414,11 +414,11 @@ export function PermissionSetPanel({
     const isUserPerms = key === 'userPermissions';
     const items = isUserPerms
       ? userPermFriendly
-          .filter(
-            (i) => !gLower || i.labelLower.includes(gLower) || i.nameLower.includes(gLower)
-          )
+          .filter((i) => !gLower || i.labelLower.includes(gLower) || i.nameLower.includes(gLower))
           .map((i) => ({ name: i.name, enabled: true, label: i.label }))
-      : (enabledToggles[key] ?? []).filter((i) => match(i.name)).map((i) => ({ ...i, label: i.name }));
+      : (enabledToggles[key] ?? [])
+          .filter((i) => match(i.name))
+          .map((i) => ({ ...i, label: i.name }));
     return (
       <Section
         key={key}
@@ -502,10 +502,7 @@ export function PermissionSetPanel({
   );
   // Keys currently rendered, so a "Contains" chip for a section hidden by the
   // active search clears the query first (below) instead of a dead scroll.
-  const renderedKeys = useMemo(
-    () => new Set(orderedSections.map((s) => s.key)),
-    [orderedSections]
-  );
+  const renderedKeys = useMemo(() => new Set(orderedSections.map((s) => s.key)), [orderedSections]);
 
   // "Collapse all / Expand all" over the visible sections. All-collapsed when
   // every visible section is explicitly collapsed; the button then expands all.
@@ -797,8 +794,16 @@ export function PermissionSetPanel({
               {allCollapsed ? 'Expand all' : 'Collapse all'}
             </button>
             {/* vibe-edit "Select to Edit" toggle — sits at the far right of the
-                toolbar. Null when the host forwarded no selectable nodes. */}
-            {toggleButton}
+                toolbar. Null when the host forwarded no selectable nodes.
+                Wrapped in a positioned, elevated container (z-index above the
+                marquee overlay's 15) so the toggle stays clickable while
+                select-mode is ON: the overlay is `position:absolute; inset:0;
+                z-index:15` over this whole `<main>`, so without lifting the
+                toggle above it the second click would land on the overlay (which
+                swallows it as a drag gesture) instead of the button — leaving
+                select-mode stuck on. Matches how agent (`z-index:25`) and flow
+                (`zIndex:25`) keep their toggles above the overlay. */}
+            <div style={{ position: 'relative', zIndex: 25 }}>{toggleButton}</div>
           </div>
 
           {/* Sections in a fixed, security-weighted order (SECTION_DISPLAY_ORDER)
@@ -827,7 +832,6 @@ export function PermissionSetPanel({
           ) : (
             orderedSections.map(({ key }) => renderSection(key))
           )}
-
         </div>
       </div>
       {/* vibe-edit prompt / chip / submit panel — mounted once as a sibling of

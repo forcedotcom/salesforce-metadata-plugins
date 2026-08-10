@@ -12,13 +12,9 @@
 
 import { USER_PERMISSION_LABELS } from './constants';
 
-/** Field names arrive qualified as "Object.Field"; split into the two parts. */
-export function splitFieldName(qualified: string): { object: string; field: string } {
-  const dot = qualified.indexOf('.');
-  return dot < 0
-    ? { object: '—', field: qualified }
-    : { object: qualified.slice(0, dot), field: qualified.slice(dot + 1) };
-}
+// `splitFieldName` is pure and shared with the SelectionGraph projection, so it
+// lives outside the Vite-wiped `ui/` tree; re-export it here for UI callers.
+export { splitFieldName } from '../../../selection/helpers';
 
 /**
  * Human-readable label for a user-permission API name. Prefers the curated

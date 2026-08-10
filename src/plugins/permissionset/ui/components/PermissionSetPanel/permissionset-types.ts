@@ -15,6 +15,8 @@
  * must never diverge between designs.
  */
 
+import type { SelectableNode } from '@salesforce/metadata-core-sdk';
+
 export interface PermissionSetObjectPerm {
   object: string;
   create: boolean;
@@ -93,6 +95,13 @@ export interface PermissionSetPanelProps {
   fileName?: string;
   data?: PermissionSetView;
   error?: string;
+  /**
+   * Host-forwarded SelectionGraph nodes (vibe-edit). Passed straight through to
+   * `useVibeEdit`; undefined/empty means the host gated the feature off (or
+   * emits none), so the panel renders without selection UI. Not recomputed
+   * client-side — their absence is the feature-off signal.
+   */
+  selectableNodes?: SelectableNode[];
 }
 
 /**
@@ -112,6 +121,13 @@ export type ObjectRow = PermissionSetObjectPerm & {
   }[];
   /** Tab visibility for this object's tab, if the set grants one. */
   tabVisibility?: string;
+  /**
+   * The RAW `<tab>` name the visibility came from (e.g. "standard-Account" or
+   * "Space_Station__c"), retained alongside the stripped object key so the
+   * SelectionGraph can key its tabSetting node on the source value. Present iff
+   * `tabVisibility` is.
+   */
+  tabName?: string;
   /** Record types scoped to this object (name = the part after "Object."). */
   recordTypes: { name: string; visible: boolean; nameLower: string; visibilityLower: string }[];
   synthetic?: boolean;

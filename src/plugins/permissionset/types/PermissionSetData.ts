@@ -86,6 +86,15 @@ export interface RecordTypeVisibility {
 export interface PermissionSetData {
   /** API name derived from the file name (e.g. "Sales_Manager") */
   apiName: string;
+  /**
+   * Absolute source path of the `.permissionset-meta.xml` this data was parsed
+   * from. Threaded from the parser (mirrors `AgentScriptData.filePath`) and
+   * stamped onto every emitted SelectionGraph node's `filePath` — editing any
+   * grant (object/field/tab/record-type/named-access) edits THIS file, not the
+   * referenced object/field's own metadata file, so `sfdxPath()` is deliberately
+   * NOT used for permission-set nodes.
+   */
+  filePath: string;
   /** `<label>` from the XML, falling back to the API name */
   label: string;
   /** `<description>` when present */

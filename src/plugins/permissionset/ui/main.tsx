@@ -18,7 +18,11 @@ runPluginAppWhenReady<PermissionSetData>({
   pluginName: 'PermissionSet',
   rootClass: 'permissionset-app',
   render: (data, context) => (
-    <PermissionSetPanel fileName={context.fileName} data={toPermissionSetView(data)} />
+    <PermissionSetPanel
+      fileName={context.fileName}
+      data={toPermissionSetView(data)}
+      selectableNodes={context.selectableNodes}
+    />
   ),
   validateData: (data) =>
     data?.apiName ? null : 'Permission set data is missing required "apiName"',

@@ -6,11 +6,68 @@
  **/
 
 /**
- * Host→panel adapter (`PermissionSetData` → `PermissionSetView`). The
- * implementation lives in `../../../selection/toPermissionSetView` (outside the
- * Vite-wiped `ui/` tree) because the SelectionGraph projection — imported by
- * the host-side parser — calls it as a VALUE. Re-exported here so UI callers
- * keep their existing import path and there is ONE source of truth.
+ * Adapt the plugin's parsed `PermissionSetData` (produced by `PermissionSetParser`
+ * via the platform `SalesforceXMLParser`) into the `PermissionSetView` contract the
+ * canonical `PermissionSetPanel` renders.
+ *
+ * This is the host→panel seam. The panel ships with its own `parsePermissionSetXML`
+ * that uses the browser `DOMParser`, but this repo parses host-side through
+ * `IPlatformContext.fileSystem` + `SalesforceXMLParser` (no Node `fs`, no DOMParser)
+ * to satisfy the architecture contract. The skill explicitly supports this path:
+ * "parse host-side and pass the `PermissionSetView` as JSON — the contract is plain
+ * serializable data." This function is that mapping and nothing more; it adds no
+ * fields the panel doesn't already derive.
  */
 
-export { toPermissionSetView } from '../../../selection/toPermissionSetView';
+import type { PermissionSetData } from '../../../types/PermissionSetData.js';
+import type { PermissionSetNamedToggle, PermissionSetView } from './permissionset-types.js';
+
+export function toPermissionSetView(data: PermissionSetData): PermissionSetView {
+  const named = (items: { name: string; enabled: boolean }[]): PermissionSetNamedToggle[] =>
+    items.map((i) => ({ name: i.name, enabled: i.enabled }));
+
+  return {
+    label: data.label,
+    apiName: data.apiName,
+    description: data.description,
+    license: data.license,
+    hasActivationRequired: data.hasActivationRequired,
+    objectPermissions: data.objectPermissions.map((op) => ({
+      object: op.object,
+      create: op.allowCreate,
+      read: op.allowRead,
+      edit: op.allowEdit,
+      del: op.allowDelete,
+      viewAll: op.viewAllRecords,
+      viewAllFields: op.viewAllFields,
+      modifyAll: op.modifyAllRecords,
+    })),
+    fieldPermissions: data.fieldPermissions.map((fp) => ({
+      field: fp.field,
+      readable: fp.readable,
+      editable: fp.editable,
+    })),
+    apexClassAccesses: named(data.apexClassAccesses),
+    pageAccesses: named(data.apexPageAccesses),
+    tabSettings: data.tabSettings.map((t) => ({ tab: t.tab, visibility: t.visibility })),
+    recordTypeVisibilities: data.recordTypeVisibilities.map((rt) => ({
+      name: rt.recordType,
+      enabled: rt.visible,
+    })),
+    userPermissions: named(data.userPermissions),
+    customPermissions: named(data.customPermissions),
+    applicationVisibilities: data.applicationVisibilities.map((av) => ({
+      name: av.application,
+      enabled: av.visible,
+    })),
+    customMetadataTypeAccesses: named(data.customMetadataTypeAccesses),
+    customSettingAccesses: named(data.customSettingAccesses),
+    externalDataSourceAccesses: named(data.externalDataSourceAccesses),
+    externalCredentialPrincipalAccesses: named(data.externalCredentialPrincipalAccesses),
+    flowAccesses: named(data.flowAccesses),
+    agentAccesses: named(data.agentAccesses),
+    servicePresenceStatusAccesses: named(data.servicePresenceStatusAccesses),
+    genComputingSummaryDefAccesses: named(data.genComputingSummaryDefAccesses),
+    emailRoutingAddressAccesses: named(data.emailRoutingAddressAccesses),
+  };
+}

@@ -77,13 +77,38 @@ export const SECTION_TITLES: Record<PermissionSetSectionKey, string> = {
 };
 
 /**
- * Canonical presentation order for the sections. The array itself lives in
- * `../../../selection/sections` (outside the Vite-wiped `ui/` tree) because the
- * SelectionGraph projection — imported by the host-side parser — iterates it as
- * a VALUE. Re-exported here so UI callers keep their existing import path and
- * there is ONE source of truth.
+ * Canonical presentation order for the sections, by security/access weight —
+ * what a reader auditing a permission set cares about, most-impactful first.
+ * "Object Settings" leads: it bundles object perms, field-level security, tab
+ * visibility, and record types per object (so `tabSettings` and
+ * `recordTypeVisibilities` no longer appear as their own top-level sections —
+ * they render nested inside each object). Then the UI/executable surface
+ * (apex → VF), feature gates (custom perms), powerful org-wide flags (system
+ * perms), and finally app permissions.
+ *
+ * We deliberately do NOT follow the source XML's element order: element order
+ * carries no meaning in a permission set (the Metadata API emits blocks
+ * alphabetically; hand-authored files are arbitrary), so honoring it would make
+ * the same logical permission set look different depending on which tool wrote
+ * the file. A fixed order keeps every file predictable and comparable.
  */
-export { SECTION_DISPLAY_ORDER } from '../../../selection/sections';
+export const SECTION_DISPLAY_ORDER: PermissionSetSectionKey[] = [
+  'objectPermissions',
+  'apexClassAccesses',
+  'pageAccesses',
+  'flowAccesses',
+  'agentAccesses',
+  'customPermissions',
+  'customMetadataTypeAccesses',
+  'customSettingAccesses',
+  'externalDataSourceAccesses',
+  'externalCredentialPrincipalAccesses',
+  'servicePresenceStatusAccesses',
+  'emailRoutingAddressAccesses',
+  'genComputingSummaryDefAccesses',
+  'userPermissions',
+  'applicationVisibilities',
+];
 
 // The object table uses a fixed layout so the nested detail — which is NOT a
 // table (it's flex rows so it can be height-animated) — can mirror the exact

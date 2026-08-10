@@ -38,14 +38,7 @@ const PLUGIN_ROOT = resolve(__dirname, '..');
  * projection grows a new value dependency, add it here (only pure, non-`ui/`,
  * non-`react` modules are allowed to enter this list).
  */
-const PROJECTION_GRAPH = [
-  'permissionsetSelectionGraph.ts',
-  'PermissionSetParser.ts',
-  'selection/objectRows.ts',
-  'selection/toPermissionSetView.ts',
-  'selection/sections.ts',
-  'selection/helpers.ts',
-];
+const PROJECTION_GRAPH = ['permissionsetSelectionGraph.ts', 'PermissionSetParser.ts'];
 
 /** Match `import … from '<spec>'` and `export … from '<spec>'` that are NOT type-only. */
 function valueImportSpecifiers(source: string): string[] {

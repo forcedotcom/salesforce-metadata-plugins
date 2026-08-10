@@ -14,6 +14,23 @@
  * are identical BY CONSTRUCTION — the generic core-sdk engine then resolves a
  * selected element to its node by pure `Map.get(id)`.
  *
+ * SELF-CONTAINED, like `schema`/`agent`: this module projects DIRECTLY off the
+ * raw `PermissionSetData` and imports only `./types/` + core-sdk. It reuses
+ * NOTHING from `ui/`, so the panel's own render code (`objectRows.ts`,
+ * `toPermissionSetView.ts`, `constants.ts`, `helpers.ts`) stays exactly as it
+ * was — vibe-edit is added purely on top. This is also what keeps the parser's
+ * static import graph free of the `ui/` tree (which Vite wipes from `dist` via
+ * `emptyOutDir`) and of `react` (a devDependency), so `getAllVisualizers()`
+ * loads cleanly in a pure-Node host.
+ *
+ * The projection reproduces the panel's own "Object Settings" grouping so the
+ * emitted nodes match the DOM 1:1: each object row (real OR synthetic) parents
+ * its field / tab / record-type children, and the 14 flat named-access
+ * sections hang off the root. The grouping rules below (unqualified field /
+ * record-type names, raw `<tab>` value, `standard-` stripping, synthetic rows
+ * for objects referenced only by a field/tab/record-type) mirror the panel's
+ * `deriveObjectRows` precisely — the same logical inputs yield the same set.
+ *
  * Hierarchy (parentId chains):
  *
  *   permissionset (root)
@@ -23,32 +40,17 @@
  *   │  └─ recordTypeVisibility       (unqualified record-type name)
  *   └─ <14 namedAccess-family sections> (flat children of root; type === section key)
  *
- * SYNTHETIC objects matter: an object referenced only by a field / tab /
- * record-type (no explicit ObjectPermission) still gets a synthetic
- * objectPermission row in the UI, so its nested children must parent onto that
- * synthetic row or their parentIds dangle. We reuse the panel's own
- * `deriveObjectRows` (the exact real+synthetic derivation the DOM renders) so
- * the node set matches the DOM 1:1 with no separate re-derivation to drift.
- *
  * filePath: EVERY node carries `data.filePath` (the `.permissionset-meta.xml`).
  * We deliberately do NOT use `sfdxPath()` — editing any grant edits the
  * permission-set file, not the referenced object/field's own metadata file.
  */
 
 import { structuralId, type SelectableNode } from '@salesforce/metadata-core-sdk';
-import type { PermissionSetData } from './types/PermissionSetData.js';
-// Projection value-closure lives under ./selection/ (NOT ./ui/): Vite wipes
-// dist/plugins/permissionset/ui/ at build, and the parser statically imports
-// this module, so these VALUE imports must resolve from a surviving location.
-// The ui/ panel re-exports these same functions so there is one source of truth.
-import { toPermissionSetView } from './selection/toPermissionSetView.js';
-import { deriveObjectRows } from './selection/objectRows.js';
-import { SECTION_DISPLAY_ORDER } from './selection/sections.js';
-// Types only (erased at compile — no runtime dependency on ui/).
 import type {
-  PermissionSetSectionKey,
-  PermissionSetView,
-} from './ui/components/PermissionSetPanel/permissionset-types.js';
+  PermissionSetData,
+  ObjectPermission,
+  NamedAccess,
+} from './types/PermissionSetData.js';
 
 // ─── id helpers (shared by the parser projection AND the UI stamps) ──────────
 // Each node kind gets ONE helper so a component computes the same id the
@@ -97,16 +99,27 @@ export function tabSettingNodeId(psApiName: string, objectApiName: string, tab: 
 }
 
 /**
- * The named-access-family section keys — every renderable section EXCEPT the
- * folded object section and the two that aren't `PermissionSetNamedToggle[]` on
- * the view (`fieldPermissions`, `tabSettings`, which the panel never renders as
- * their own flat `<li>` lists — they fold into Object Settings). Indexing the
- * view by one of these always yields a `PermissionSetNamedToggle[]`.
+ * The named-access-family section keys — every flat `<li>` section the panel
+ * renders (everything EXCEPT the folded Object Settings section and the
+ * field/tab sections that fold into it). Enumerated locally (not derived from
+ * the UI's `PermissionSetSectionKey`) so this module stays self-contained; the
+ * panel casts its own section key to this type when stamping.
  */
-export type NamedAccessSectionKey = Exclude<
-  PermissionSetSectionKey,
-  'objectPermissions' | 'fieldPermissions' | 'tabSettings'
->;
+export type NamedAccessSectionKey =
+  | 'apexClassAccesses'
+  | 'pageAccesses'
+  | 'flowAccesses'
+  | 'agentAccesses'
+  | 'customPermissions'
+  | 'customMetadataTypeAccesses'
+  | 'customSettingAccesses'
+  | 'externalDataSourceAccesses'
+  | 'externalCredentialPrincipalAccesses'
+  | 'servicePresenceStatusAccesses'
+  | 'emailRoutingAddressAccesses'
+  | 'genComputingSummaryDefAccesses'
+  | 'userPermissions'
+  | 'applicationVisibilities';
 
 /**
  * A flat named-access grant (apexClassAccesses, userPermissions, …). Scoped by
@@ -122,14 +135,168 @@ export function namedAccessNodeId(
   return structuralId(permissionSetNodeId(psApiName), sectionKey, name);
 }
 
+// ─── projection helpers (pure, raw-data only — no ui/, no react) ─────────────
+
+/** Field names arrive qualified as "Object.Field"; split into the two parts. */
+function splitQualified(qualified: string): { object: string; field: string } {
+  const dot = qualified.indexOf('.');
+  return dot < 0
+    ? { object: '—', field: qualified }
+    : { object: qualified.slice(0, dot), field: qualified.slice(dot + 1) };
+}
+
 /**
- * The 14 flat named-access-family sections the panel renders as `<li>` lists,
- * in the panel's canonical display order (SECTION_DISPLAY_ORDER minus the
- * folded object section). Each is a `PermissionSetNamedToggle[]` on the view.
+ * The 14 flat named-access sections in the panel's canonical display order
+ * (SECTION_DISPLAY_ORDER minus the folded object section). Each entry maps the
+ * VIEW section key the UI stamps to the raw grant array it comes from — so
+ * `pageAccesses` reads `apexPageAccesses`, `applicationVisibilities` maps its
+ * `application`/`visible` to `name`/`enabled`, etc. Enabled-only, matching the
+ * panel (it renders enabled toggles only, so the DOM stamps only those).
  */
-const NAMED_ACCESS_SECTION_KEYS = SECTION_DISPLAY_ORDER.filter(
-  (k): k is NamedAccessSectionKey => k !== 'objectPermissions'
-);
+const NAMED_ACCESS_SECTIONS: Array<{
+  key: NamedAccessSectionKey;
+  get: (d: PermissionSetData) => NamedAccess[];
+}> = [
+  { key: 'apexClassAccesses', get: (d) => d.apexClassAccesses },
+  { key: 'pageAccesses', get: (d) => d.apexPageAccesses },
+  { key: 'flowAccesses', get: (d) => d.flowAccesses },
+  { key: 'agentAccesses', get: (d) => d.agentAccesses },
+  { key: 'customPermissions', get: (d) => d.customPermissions },
+  { key: 'customMetadataTypeAccesses', get: (d) => d.customMetadataTypeAccesses },
+  { key: 'customSettingAccesses', get: (d) => d.customSettingAccesses },
+  { key: 'externalDataSourceAccesses', get: (d) => d.externalDataSourceAccesses },
+  { key: 'externalCredentialPrincipalAccesses', get: (d) => d.externalCredentialPrincipalAccesses },
+  { key: 'servicePresenceStatusAccesses', get: (d) => d.servicePresenceStatusAccesses },
+  { key: 'emailRoutingAddressAccesses', get: (d) => d.emailRoutingAddressAccesses },
+  { key: 'genComputingSummaryDefAccesses', get: (d) => d.genComputingSummaryDefAccesses },
+  { key: 'userPermissions', get: (d) => d.userPermissions },
+  {
+    key: 'applicationVisibilities',
+    get: (d) =>
+      d.applicationVisibilities.map((av) => ({ name: av.application, enabled: av.visible })),
+  },
+];
+
+/** The six CRUD + "view/modify all" flags, normalized to the emit attribute names. */
+function objectAttributes(op: ObjectPermission) {
+  return {
+    create: op.allowCreate,
+    read: op.allowRead,
+    edit: op.allowEdit,
+    del: op.allowDelete,
+    viewAll: op.viewAllRecords,
+    viewAllFields: op.viewAllFields,
+    modifyAll: op.modifyAllRecords,
+  };
+}
+
+/** An all-false object grant for a synthetic row (object referenced only by a child). */
+const EMPTY_OBJECT_GRANT = {
+  create: false,
+  read: false,
+  edit: false,
+  del: false,
+  viewAll: false,
+  viewAllFields: false,
+  modifyAll: false,
+};
+
+interface ObjectRow {
+  object: string;
+  grant: ReturnType<typeof objectAttributes>;
+  synthetic: boolean;
+  fields: { field: string; readable: boolean; editable: boolean }[];
+  tab?: { name: string; visibility: string };
+  recordTypes: { name: string; visible: boolean }[];
+}
+
+/**
+ * Group the raw grants into "Object Settings" rows exactly as the panel's
+ * `deriveObjectRows` does — real objectPermission rows in source order, then
+ * synthetic rows (first-seen order across fields → record types → tabs) for
+ * objects referenced only by a field / record type / tab.
+ */
+function deriveObjectRows(data: PermissionSetData): ObjectRow[] {
+  // Fields grouped by their (unqualified-owning) object, in source order.
+  const fieldsByObject = new Map<
+    string,
+    { field: string; readable: boolean; editable: boolean }[]
+  >();
+  for (const fp of data.fieldPermissions) {
+    const { object, field } = splitQualified(fp.field);
+    const entry = { field, readable: fp.readable, editable: fp.editable };
+    const list = fieldsByObject.get(object);
+    if (list) {
+      list.push(entry);
+    } else {
+      fieldsByObject.set(object, [entry]);
+    }
+  }
+
+  // Tabs keyed by object name. A custom-object tab's name IS the object api
+  // name; a standard-object tab is prefixed "standard-", so strip that to
+  // match. VF-page / web tabs won't match any object and fall through to a
+  // synthetic row. We retain the RAW `<tab>` value for the node's apiName.
+  const tabByObject = new Map<string, { name: string; visibility: string }>();
+  for (const t of data.tabSettings) {
+    const object = t.tab.startsWith('standard-') ? t.tab.slice('standard-'.length) : t.tab;
+    tabByObject.set(object, { name: t.tab, visibility: t.visibility });
+  }
+
+  // Record types keyed by their object prefix ("Object.RecordType").
+  const rtsByObject = new Map<string, { name: string; visible: boolean }[]>();
+  for (const rt of data.recordTypeVisibilities) {
+    const dot = rt.recordType.indexOf('.');
+    const object = dot < 0 ? rt.recordType : rt.recordType.slice(0, dot);
+    const name = dot < 0 ? rt.recordType : rt.recordType.slice(dot + 1);
+    const entry = { name, visible: rt.visible };
+    const list = rtsByObject.get(object);
+    if (list) {
+      list.push(entry);
+    } else {
+      rtsByObject.set(object, [entry]);
+    }
+  }
+
+  const buildRow = (object: string, grant: ObjectRow['grant'], synthetic: boolean): ObjectRow => ({
+    object,
+    grant,
+    synthetic,
+    fields: fieldsByObject.get(object) ?? [],
+    tab: tabByObject.get(object),
+    recordTypes: rtsByObject.get(object) ?? [],
+  });
+
+  const rows: ObjectRow[] = data.objectPermissions.map((op) =>
+    buildRow(op.object, objectAttributes(op), false)
+  );
+  const covered = new Set(data.objectPermissions.map((op) => op.object));
+
+  // Objects referenced only via fields / record types / tabs still get a
+  // (synthetic) row so their nested grants surface. First-seen order across the
+  // three sources, matching the panel.
+  const extra = new Set<string>();
+  for (const object of fieldsByObject.keys()) {
+    if (object !== '—' && !covered.has(object)) {
+      extra.add(object);
+    }
+  }
+  for (const object of rtsByObject.keys()) {
+    if (!covered.has(object)) {
+      extra.add(object);
+    }
+  }
+  for (const object of tabByObject.keys()) {
+    if (!covered.has(object)) {
+      extra.add(object);
+    }
+  }
+  for (const object of extra) {
+    rows.push(buildRow(object, { ...EMPTY_OBJECT_GRANT }, true));
+  }
+
+  return rows;
+}
 
 /**
  * Emit the full Permission Set SelectionGraph. Used by
@@ -139,13 +306,13 @@ const NAMED_ACCESS_SECTION_KEYS = SECTION_DISPLAY_ORDER.filter(
 export function permissionsetSelectableNodes(data: PermissionSetData): SelectableNode[] {
   const psApiName = data.apiName;
   const filePath = data.filePath;
-  const view: PermissionSetView = toPermissionSetView(data);
+  const rootId = permissionSetNodeId(psApiName);
   const nodes: SelectableNode[] = [];
 
   // Root — always present (a PS always has an api name). This is the only node
   // for an otherwise-empty permission set.
   nodes.push({
-    id: permissionSetNodeId(psApiName),
+    id: rootId,
     type: 'permissionset',
     apiName: psApiName,
     attributes: {
@@ -158,26 +325,16 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
   });
 
   // Object Settings — one node per row (real OR synthetic), then its nested
-  // field / tab / record-type children. Reuses the panel's exact derivation so
-  // parentIds never dangle. Child order mirrors the DOM (fields → tab → RTs).
-  const { objectRows } = deriveObjectRows(view);
-  for (const row of objectRows) {
+  // field / tab / record-type children. Child order mirrors the DOM
+  // (fields → tab → record types).
+  for (const row of deriveObjectRows(data)) {
     const objId = objectPermissionNodeId(psApiName, row.object);
     nodes.push({
       id: objId,
       type: 'objectPermission',
       apiName: row.object,
-      parentId: permissionSetNodeId(psApiName),
-      attributes: {
-        create: row.create,
-        read: row.read,
-        edit: row.edit,
-        del: row.del,
-        viewAll: row.viewAll,
-        viewAllFields: row.viewAllFields,
-        modifyAll: row.modifyAll,
-        synthetic: !!row.synthetic,
-      },
+      parentId: rootId,
+      attributes: { ...row.grant, synthetic: row.synthetic },
       filePath,
     });
 
@@ -187,18 +344,18 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
         type: 'fieldPermission',
         apiName: f.field,
         parentId: objId,
-        attributes: { readable: f.perm.readable, editable: f.perm.editable },
+        attributes: { readable: f.readable, editable: f.editable },
         filePath,
       });
     }
 
-    if (row.tabVisibility && row.tabName) {
+    if (row.tab) {
       nodes.push({
-        id: tabSettingNodeId(psApiName, row.object, row.tabName),
+        id: tabSettingNodeId(psApiName, row.object, row.tab.name),
         type: 'tabSetting',
-        apiName: row.tabName,
+        apiName: row.tab.name,
         parentId: objId,
-        attributes: { visibility: row.tabVisibility },
+        attributes: { visibility: row.tab.visibility },
         filePath,
       });
     }
@@ -218,17 +375,17 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
   // The 14 flat named-access sections — enabled grants only (the panel renders
   // enabled toggles only, so the DOM only stamps those). `type` === section key
   // keeps same-named grants across sections distinct.
-  for (const key of NAMED_ACCESS_SECTION_KEYS) {
-    for (const item of view[key]) {
+  for (const section of NAMED_ACCESS_SECTIONS) {
+    for (const item of section.get(data)) {
       if (!item.enabled) {
         continue;
       }
       nodes.push({
-        id: namedAccessNodeId(psApiName, key, item.name),
-        type: key,
+        id: namedAccessNodeId(psApiName, section.key, item.name),
+        type: section.key,
         apiName: item.name,
-        parentId: permissionSetNodeId(psApiName),
-        attributes: { section: key, enabled: true },
+        parentId: rootId,
+        attributes: { section: section.key, enabled: true },
         filePath,
       });
     }

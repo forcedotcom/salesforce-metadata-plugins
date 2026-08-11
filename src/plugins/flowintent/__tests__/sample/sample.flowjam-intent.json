@@ -1,0 +1,62 @@
+{
+  "flowLabel": "Opportunity Closed Won Follow-Up",
+  "flowDescription": "When an Opportunity is won, create a follow-up task for the account owner and notify them.",
+  "flowType": "RecordTriggered",
+  "intentSummary": [
+    "Trigger when an Opportunity moves to Closed Won.",
+    "Skip Opportunities whose Account has no active owner.",
+    "Create a follow-up Task assigned to the account owner.",
+    "Notify the account owner that the follow-up task exists."
+  ],
+  "nodes": [
+    {
+      "id": "start_won",
+      "label": "Opportunity becomes Closed Won",
+      "type": "start",
+      "intent": "Trigger the flow when an Opportunity's stage changes to Closed Won."
+    },
+    {
+      "id": "check_owner",
+      "label": "Account has an active owner?",
+      "type": "decision",
+      "intent": "Only follow up when the related Account has an active owner to assign work to."
+    },
+    {
+      "id": "create_task",
+      "label": "Create follow-up task for account owner",
+      "type": "process",
+      "intent": "Create a Task assigned to the account owner to follow up on the won deal."
+    },
+    {
+      "id": "notify_owner",
+      "label": "Notify account owner",
+      "type": "process",
+      "intent": "Send the account owner a notification that a follow-up task was created."
+    },
+    {
+      "id": "done",
+      "label": "Done",
+      "type": "end",
+      "intent": "Flow complete."
+    }
+  ],
+  "edges": [
+    { "from": "start_won", "to": "check_owner", "kind": "sequence" },
+    {
+      "from": "check_owner",
+      "to": "create_task",
+      "label": "Yes",
+      "kind": "branch"
+    },
+    { "from": "check_owner", "to": "done", "label": "No", "kind": "branch" },
+    { "from": "create_task", "to": "notify_owner", "kind": "sequence" },
+    { "from": "notify_owner", "to": "done", "kind": "sequence" }
+  ],
+  "groups": [
+    {
+      "id": "followup_actions",
+      "description": "Follow-up actions taken when the account has an active owner",
+      "memberNodeIds": ["create_task", "notify_owner"]
+    }
+  ]
+}

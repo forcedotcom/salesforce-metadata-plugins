@@ -1,0 +1,81 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * Parser for Flow Jam intent payloads.
+ *
+ * The FlowIntent plugin is payload-only: it is selected by `pluginId` through
+ * the framework's `getVisualizerPluginById` and rendered via `visualizeData`,
+ * which routes the typed payload to `parseContent`. The payload is validated
+ * with `assertIntentFlow` from `./types` (the single source of truth for the
+ * IntentFlow contract). Callers that reach this parser through a file-path
+ * entry point hit the throwing `parse` stub — the plugin does not participate
+ * in filename-based selection.
+ */
+
+import {
+  IMetadataParser,
+  IPlatformContext,
+  ILogger,
+  ValidationResult,
+} from '@salesforce/metadata-core-sdk';
+import { assertIntentFlow, validateIntentFlow, type IntentFlow } from './types/index.js';
+
+export class FlowIntentParser implements IMetadataParser<IntentFlow> {
+  private logger?: ILogger;
+
+  /**
+   * Store platform services for later use. Called by the visualizer during
+   * `initialize()`. The FlowIntent parse path is pure (payload in, typed data
+   * out) so the context is only used for logging, mirroring `FlowParser`.
+   */
+  setPlatformContext(context: IPlatformContext): void {
+    this.logger = context.logger.createChild('FlowIntentParser');
+  }
+
+  /**
+   * Assert a raw payload against the IntentFlow contract and return the typed
+   * value. Sole parse entry point for the plugin — the framework's
+   * `visualizeData(raw, 'flowintent')` hands the typed payload here. The
+   * contract validator (`assertIntentFlow`) enforces structural shape,
+   * referential integrity of edge/group refs, and id uniqueness, throwing with
+   * every problem enumerated.
+   */
+  parseContent(raw: unknown): IntentFlow {
+    const flow = assertIntentFlow(raw);
+    this.logger?.info(`Parsed intent payload "${flow.flowLabel}"`);
+    return flow;
+  }
+
+  /**
+   * File-path entry point required by {@link IMetadataParser}. The FlowIntent
+   * plugin is payload-only and never participates in filename-based selection,
+   * so this always throws — call `visualizeData` with the typed payload
+   * instead. Kept so the class satisfies the framework's registration
+   * signature; a clear error beats a silent misroute if some future caller
+   * hits `visualize()` on this plugin.
+   */
+  async parse(_filePath: string): Promise<IntentFlow> {
+    throw new Error('FlowIntent is payload-only; invoke via the by-id in-memory path');
+  }
+
+  /**
+   * Optional framework validation hook. The engine calls this after parsing
+   * and throws if `valid` is false. `parseContent` already asserts, so by the
+   * time the engine has a value this passes; it is here to map the vendored
+   * validator's rich error objects onto the framework's `string[]`
+   * {@link ValidationResult} shape.
+   */
+  validate(data: IntentFlow): ValidationResult {
+    const result = validateIntentFlow(data);
+    return {
+      valid: result.valid,
+      errors: result.errors.map((e) => `${e.path || '(root)'}: ${e.message}`),
+      warnings: [],
+    };
+  }
+}

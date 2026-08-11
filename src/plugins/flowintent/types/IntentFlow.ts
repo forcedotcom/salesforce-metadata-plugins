@@ -1,0 +1,146 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * IntentFlow — the typed contract for FlowJam intent charts.
+ *
+ * Authoritative structured data emitted at the source (the agent's
+ * `sfdc_flow__preview_intent` tool call) and **never** parsed back out of
+ * Mermaid.
+ *
+ * Every downstream surface keys off this one contract:
+ *   - the Flow Jam host (`salesforcedx-vscode-flow-jam`) receives it as
+ *     `PreviewIntentArgs` from the tool call and hands it to the visualizer
+ *     in-memory via `sf.metadata.viz.showVisualizerData`;
+ *   - the "Flow Intent" visualizer plugin (this package) validates that typed
+ *     payload and renders a read-only diagram.
+ *
+ * Both surfaces share this shape, so it is defined exactly once. Vendored here
+ * (rather than imported from `@salesforce/flowjam-intent-card-plugin`) so this
+ * package publishes without an unresolvable sibling-path dependency; the
+ * `./index` barrel is the single flip point for a future re-publish.
+ *
+ * Tracking: @W-23729683@
+ */
+
+/**
+ * Plugin id for the `salesforce-metadata-plugins` FlowIntent visualizer plugin.
+ * Consumed by `FlowIntentVisualizer`'s metadata `id` and by the flow-jam host
+ * when invoking `sf.metadata.viz.showVisualizerData` — one source of truth, so
+ * the two surfaces can't drift. The host keeps its own inline copy and asserts
+ * by test that both stay in sync (see `intentFlowContract.test.ts`).
+ */
+export const FLOW_INTENT_PLUGIN_ID = 'flowintent';
+
+/** Salesforce Flow type — categorises how a Flow is triggered / executed. */
+export type FlowType = 'Screen' | 'AutoLaunched' | 'RecordTriggered' | 'Scheduled';
+
+/** Runtime list of valid {@link FlowType} values (single source of truth for the validator + schema). */
+export const FLOW_TYPES = [
+  'Screen',
+  'AutoLaunched',
+  'RecordTriggered',
+  'Scheduled',
+] as const satisfies readonly FlowType[];
+
+/** Visual node type — drives the diagram shape (stadium, rectangle, diamond, hexagon). */
+export type IntentNodeType = 'start' | 'process' | 'decision' | 'loop' | 'end';
+
+/**
+ * Runtime list of valid `IntentNodeType` values. Shares one source of truth
+ * with the type union above.
+ */
+export const INTENT_NODE_TYPES = [
+  'start',
+  'process',
+  'decision',
+  'loop',
+  'end',
+] as const satisfies readonly IntentNodeType[];
+
+/**
+ * How one node connects to the next. Absent `kind` is treated as `"sequence"`.
+ * - `sequence`  — plain next-step flow.
+ * - `branch`    — a decision outcome; usually carries a `label` (e.g. "Yes"/"No").
+ * - `loop-back` — an edge that returns to an earlier node (a loop).
+ * - `fault`     — an error/fault path.
+ */
+export type EdgeKind = 'sequence' | 'branch' | 'loop-back' | 'fault';
+
+/** Runtime list of valid {@link EdgeKind} values (single source of truth for the validator + schema). */
+export const EDGE_KINDS = [
+  'sequence',
+  'branch',
+  'loop-back',
+  'fault',
+] as const satisfies readonly EdgeKind[];
+
+/** A single node in the flow. */
+export interface IntentFlowNode {
+  /** Stable identifier, unique within the flow. Referenced by edges and groups. */
+  id: string;
+  /** Human-readable node label. */
+  label: string;
+  /** Visual node type — drives the diagram shape. */
+  type: IntentNodeType;
+  /** Optional natural-language description of what this node intends to accomplish. */
+  intent?: string;
+}
+
+/** A directed connection between two nodes. */
+export interface IntentFlowEdge {
+  /** Source node `id`. Must reference an existing node. */
+  from: string;
+  /** Target node `id`. Must reference an existing node. */
+  to: string;
+  /** Optional edge label (e.g. a branch condition like "Yes"/"No"). */
+  label?: string;
+  /** Optional edge classification; defaults to `"sequence"` when omitted. */
+  kind?: EdgeKind;
+}
+
+/**
+ * An explicit grouping of nodes. Makes the grouping rule machine-enforceable
+ * instead of implied by layout.
+ */
+export interface IntentFlowGroup {
+  /** Stable identifier, unique within the flow. */
+  id: string;
+  /** Human-readable description of what the group represents. */
+  description: string;
+  /** `id`s of member nodes. Each must reference an existing node. */
+  memberNodeIds: string[];
+}
+
+/**
+ * The FlowJam intent chart contract.
+ *
+ * Nodes **and** edges are typed data. The shape matches what the flow-jam host
+ * emits as `PreviewIntentArgs` from the `sfdc_flow__preview_intent` tool call,
+ * so the in-memory payload handed to the visualizer is a direct serialization
+ * of that tool call.
+ */
+export interface IntentFlow {
+  /** Human-readable diagram title (the Flow's label). */
+  flowLabel: string;
+  /** Brief description of the entire flow, suitable as alt text. */
+  flowDescription?: string;
+  /** Which kind of Salesforce Flow this represents. */
+  flowType?: FlowType;
+  /**
+   * Bulleted, plain-English summary of the flow's overall intent (2–6 short
+   * bullets). Independent of any per-node metadata; the visualizer can render
+   * this alongside the diagram for users who prefer text over the graph.
+   */
+  intentSummary?: string[];
+  /** Flow nodes, in flow order. */
+  nodes: IntentFlowNode[];
+  /** Directed connections between nodes. */
+  edges: IntentFlowEdge[];
+  /** Optional node groupings. */
+  groups?: IntentFlowGroup[];
+}

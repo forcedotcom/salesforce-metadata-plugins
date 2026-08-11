@@ -1,0 +1,223 @@
+/*
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+}
+/*
+ * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
+ * diagram adopts the active editor theme (Dark+, Light+, high-contrast).
+ * Fallback values retain the original dark palette so tests / non-VS-Code
+ * hosts still render coherently. Semantic node-type accents (start green,
+ * end red, decision amber, process cyan, loop violet) are intentionally NOT
+ * tokenized — they carry meaning independent of the theme. Edges are drawn in
+ * a single grey; fault / loop-back edges are distinguished by dash pattern.
+ */
+body {
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  background: var(--vscode-editor-background, #0f172a);
+  background-attachment: fixed;
+  color: var(--vscode-editor-foreground, #e0e0e0);
+  overflow: auto;
+}
+#intent-header {
+  padding: 16px 24px;
+  background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
+  border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
+}
+#intent-header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--vscode-editor-foreground, #f1f5f9);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.intent-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
+  box-shadow: 0 2px 8px rgba(34, 211, 238, 0.4);
+}
+.intent-icon svg {
+  width: 60%;
+  height: 60%;
+  display: block;
+}
+.flow-type-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: rgba(34, 211, 238, 0.18);
+  color: #67e8f9;
+  border: 1px solid rgba(34, 211, 238, 0.5);
+}
+.intent-alt {
+  margin-top: 8px;
+  color: var(--vscode-descriptionForeground, #94a3b8);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.intent-summary {
+  margin: 10px 0 0 20px;
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.intent-summary li {
+  margin: 2px 0;
+}
+#intent-root {
+  padding: 32px 24px;
+  overflow: auto;
+}
+.intent-canvas {
+  position: relative;
+  margin: 0 auto;
+}
+.node-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editorWidget-background, rgba(30, 41, 59, 0.6));
+  border: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.2));
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.node-card__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.node-card__icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.node-card__icon svg {
+  width: 60%;
+  height: 60%;
+  display: block;
+}
+.node-card__icon--start {
+  background: #10b981;
+}
+.node-card__icon--end {
+  background: #ef4444;
+}
+.node-card__icon--decision {
+  background: #f59e0b;
+}
+.node-card__icon--process {
+  background: #06b6d4;
+}
+.node-card__icon--loop {
+  background: #8b5cf6;
+}
+.node-card__label {
+  font-weight: 700;
+  color: var(--vscode-editor-foreground, #f1f5f9);
+  font-size: 14px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+.node-card__body {
+  padding: 10px 12px;
+  background: var(--vscode-editorHoverWidget-background, rgba(255, 255, 255, 0.04));
+  border-top: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.12));
+  border-radius: 0 0 8px 8px;
+  /*
+   * The card's height is pinned (in NodeCard) to the layout's conservative
+   * height estimate so endpoint dots land on the true border. Let the body
+   * grow to fill any slack between that estimate and the actual content, so
+   * its rounded bottom stays flush with the card — never shrink below content.
+   */
+  flex: 1 0 auto;
+}
+.node-card__intent {
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.edge-path {
+  stroke: #94a3b8;
+  stroke-width: 2;
+  fill: none;
+}
+/*
+ * Edge kinds are distinguished by line STYLE, not color: all edges share the
+ * same grey stroke, and fault / loop-back edges add a dash pattern.
+ */
+.edge-path--loop-back {
+  stroke-dasharray: 5 5;
+}
+.edge-path--fault {
+  stroke-dasharray: 5 5;
+}
+/*
+ * Small grey dot at each edge's exit and entry point (replaces arrowheads).
+ * Rendered in a layer above the node cards, with a background-colored ring so
+ * the dot reads cleanly on top of both the connector line and the card border
+ * instead of being clipped where it sits on a card edge.
+ */
+.edge-endpoint {
+  fill: #94a3b8;
+  stroke: var(--vscode-editor-background, #0f172a);
+  stroke-width: 2;
+}
+/*
+ * Opaque background behind each edge label so the connector line is hidden
+ * behind the text (rather than showing through the gaps between glyphs).
+ */
+.edge-label__bg {
+  fill: var(--vscode-editor-background, #0f172a);
+}
+.edge-label {
+  fill: var(--vscode-descriptionForeground, #cbd5e1);
+  font: 500 11px 'Segoe UI', sans-serif;
+}
+.group-outline {
+  border: 1px dashed var(--vscode-widget-border, rgba(148, 163, 184, 0.4));
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.05);
+  pointer-events: none;
+  position: absolute;
+}
+.group-outline__label {
+  position: absolute;
+  top: -10px;
+  left: 12px;
+  background: var(--vscode-editor-background, #1e293b);
+  color: var(--vscode-descriptionForeground, #94a3b8);
+  padding: 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}

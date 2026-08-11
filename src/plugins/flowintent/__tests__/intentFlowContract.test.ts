@@ -1,0 +1,196 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  FLOW_INTENT_PLUGIN_ID,
+  FLOW_TYPES,
+  INTENT_NODE_TYPES,
+  EDGE_KINDS,
+  validateIntentFlow,
+  isIntentFlow,
+  assertIntentFlow,
+} from '../types';
+import { makeIntentFlow } from './testUtils';
+
+const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
+
+describe('FLOW_INTENT_PLUGIN_ID drift protection', () => {
+  it('is the literal "flowintent" (must match the host\'s inline copy + the card copy)', () => {
+    // If this test fails, the Flow Jam host (salesforcedx-vscode-flow-jam,
+    // `FLOW_INTENT_PLUGIN_ID` in visualizerConstants.ts) and the card plugin
+    // (@salesforce/flowjam-intent-card-plugin, src/intentFlow.ts) each keep an
+    // independent copy of this constant that MUST be updated in lockstep.
+    // See src/plugins/flowintent/types/IntentFlow.ts for the plugin-side copy.
+    expect(FLOW_INTENT_PLUGIN_ID).toBe('flowintent');
+  });
+});
+
+describe('IntentFlow contract enums', () => {
+  it('exposes the canonical flow types', () => {
+    expect(FLOW_TYPES).toEqual(['Screen', 'AutoLaunched', 'RecordTriggered', 'Scheduled']);
+  });
+
+  it('exposes the canonical node types', () => {
+    expect(INTENT_NODE_TYPES).toEqual(['start', 'process', 'decision', 'loop', 'end']);
+  });
+
+  it('exposes the canonical edge kinds', () => {
+    expect(EDGE_KINDS).toEqual(['sequence', 'branch', 'loop-back', 'fault']);
+  });
+});
+
+describe('validateIntentFlow', () => {
+  it('accepts a well-formed flow', () => {
+    const result = validateIntentFlow(makeIntentFlow());
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('accepts the frozen sample payload', () => {
+    const sample = JSON.parse(fs.readFileSync(SAMPLE_PATH, 'utf-8'));
+    const result = validateIntentFlow(sample);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('rejects a non-object root', () => {
+    for (const bad of [null, undefined, 42, 'nope', [makeIntentFlow()]]) {
+      const result = validateIntentFlow(bad);
+      expect(result.valid).toBe(false);
+      expect(result.errors.some((e) => e.path === '' && /JSON object/.test(e.message))).toBe(true);
+    }
+  });
+
+  it('requires a non-empty flowLabel', () => {
+    expect(validateIntentFlow(makeIntentFlow({ flowLabel: '' })).valid).toBe(false);
+    const missing = makeIntentFlow();
+    delete (missing as { flowLabel?: string }).flowLabel;
+    const result = validateIntentFlow(missing);
+    expect(result.errors.some((e) => e.path === 'flowLabel')).toBe(true);
+  });
+
+  it('rejects an out-of-enum flowType', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({ flowType: 'Nope' as unknown as (typeof FLOW_TYPES)[number] })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.path === 'flowType')).toBe(true);
+  });
+
+  it('rejects a non-string intentSummary entry', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({ intentSummary: ['ok', 3 as unknown as string] })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.path === 'intentSummary[1]')).toBe(true);
+  });
+
+  it('requires at least one node', () => {
+    const result = validateIntentFlow(makeIntentFlow({ nodes: [], edges: [], groups: [] }));
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.path === 'nodes' && /at least one/.test(e.message))).toBe(
+      true
+    );
+  });
+
+  it('rejects an out-of-enum node type', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [{ id: 'a', label: 'A', type: 'banana' as unknown as 'start' }],
+        edges: [],
+        groups: [],
+      })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.path === 'nodes[0].type')).toBe(true);
+  });
+
+  it('enforces node id uniqueness', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'dup', label: 'One', type: 'start' },
+          { id: 'dup', label: 'Two', type: 'end' },
+        ],
+        edges: [],
+        groups: [],
+      })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => /duplicate node id "dup"/.test(e.message))).toBe(true);
+  });
+
+  it('enforces edge referential integrity (unknown endpoint)', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({ edges: [{ from: 'start', to: 'ghost' }], groups: [] })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => /unknown node id "ghost"/.test(e.message))).toBe(true);
+  });
+
+  it('rejects an out-of-enum edge kind', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        edges: [{ from: 'start', to: 'decide', kind: 'zigzag' as unknown as 'sequence' }],
+      })
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.path === 'edges[0].kind')).toBe(true);
+  });
+
+  it('enforces group member referential integrity + id uniqueness', () => {
+    const badRef = validateIntentFlow(
+      makeIntentFlow({
+        groups: [{ id: 'g', description: 'G', memberNodeIds: ['nope'] }],
+      })
+    );
+    expect(badRef.valid).toBe(false);
+    expect(badRef.errors.some((e) => /memberNodeIds\[0\]/.test(e.path))).toBe(true);
+
+    const dupGroup = validateIntentFlow(
+      makeIntentFlow({
+        groups: [
+          { id: 'g', description: 'One', memberNodeIds: ['act'] },
+          { id: 'g', description: 'Two', memberNodeIds: ['act'] },
+        ],
+      })
+    );
+    expect(dupGroup.valid).toBe(false);
+    expect(dupGroup.errors.some((e) => /duplicate group id "g"/.test(e.message))).toBe(true);
+  });
+
+  it('collects every problem rather than stopping at the first', () => {
+    const result = validateIntentFlow({
+      flowLabel: '',
+      nodes: [],
+      edges: [{ from: '', to: '' }],
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(1);
+  });
+});
+
+describe('isIntentFlow / assertIntentFlow', () => {
+  it('isIntentFlow narrows a valid value and rejects an invalid one', () => {
+    expect(isIntentFlow(makeIntentFlow())).toBe(true);
+    expect(isIntentFlow({ flowLabel: 'x' })).toBe(false);
+  });
+
+  it('assertIntentFlow returns the typed value on success', () => {
+    const flow = makeIntentFlow();
+    expect(assertIntentFlow(flow)).toBe(flow);
+  });
+
+  it('assertIntentFlow throws with every problem enumerated on failure', () => {
+    expect(() => assertIntentFlow({ nodes: [] })).toThrow(/Invalid IntentFlow/);
+    expect(() => assertIntentFlow(makeIntentFlow({ edges: [{ from: 'start', to: 'x' }] }))).toThrow(
+      /unknown node id "x"/
+    );
+  });
+});

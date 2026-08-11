@@ -1,0 +1,504 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * Pure TypeScript layout for the FlowIntent diagram.
+ *
+ * Consumes the frozen IntentFlow contract and produces coordinates + SVG path
+ * strings for a top-down card layout. The React UI consumes the result
+ * directly (client-side), so the webview mounts without any layout code of its
+ * own. Deterministic: no `Date`/`Math.random`, so identical input yields a
+ * byte-identical result.
+ */
+
+import {
+  type IntentFlow,
+  type IntentFlowNode,
+  type IntentFlowGroup,
+  type EdgeKind,
+  type IntentNodeType,
+} from '../../types/index.js';
+
+export const CARD_WIDTH = 260;
+export const CARD_HORIZONTAL_PADDING = 12;
+export const CARD_TITLE_LINE_HEIGHT = 18;
+export const CARD_BODY_LINE_HEIGHT = 16;
+export const CARD_TITLE_PADDING_Y = 10;
+export const CARD_BODY_PADDING_Y = 10;
+/** Fallback floor if a node somehow measures to less than this. */
+export const CARD_MIN_HEIGHT = 48;
+/**
+ * Minimum row-to-row step. Preserves today's spacing when cards fit within the
+ * old fixed 48/80 heights (48 + ROW_GAP = 108 or 80 + ROW_GAP = 140, both
+ * bounded below by ROW_HEIGHT).
+ */
+export const ROW_HEIGHT = 140;
+/** Vertical gap added after each row's tallest card. */
+export const ROW_GAP = 60;
+/**
+ * Distance above a destination card's top where inbound downward edges place
+ * their horizontal "merge bus". Anchoring to the destination (not each edge's
+ * own midpoint) makes every arm entering a node share one horizontal line, so
+ * branches merge symmetrically regardless of their source cards' heights/rows.
+ * Kept below ROW_GAP so the bus always sits within the inter-row gap and an arm
+ * never has to route upward to reach it.
+ */
+export const MERGE_BUS_GAP = 30;
+export const COL_WIDTH = 300;
+export const CANVAS_PADDING = 60;
+export const GROUP_PADDING = 16;
+
+/**
+ * Icon container height in the title band. The title band grows to fit its
+ * label text OR the icon, whichever is taller.
+ */
+const CARD_ICON_HEIGHT = 28;
+/**
+ * Average character-width heuristics for text wrapping. Deliberately
+ * conservative so the estimator over-shoots line count rather than under —
+ * clipping is worse than a little extra whitespace.
+ */
+const CARD_TITLE_AVG_CHAR_WIDTH = 7.5;
+const CARD_BODY_AVG_CHAR_WIDTH = 6;
+/** Width of the outer `.node-card` border, applied on top and bottom. */
+const CARD_OUTER_BORDER = 2;
+/** `border-top` between title and body bands. */
+const CARD_BODY_TOP_BORDER = 1;
+/** Icon container width (must match the CSS `.node-card__icon` width). */
+const CARD_ICON_WIDTH = 28;
+/** Gap between icon and label inside the title band (matches `.node-card__title gap`). */
+const CARD_TITLE_ICON_GAP = 10;
+
+export interface LayoutedNode {
+  id: string;
+  label: string;
+  intent?: string;
+  type: IntentNodeType;
+  /** Top-center x anchor of the card. */
+  x: number;
+  /** Top y of the card. */
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface LayoutedEdge {
+  from: string;
+  to: string;
+  kind: EdgeKind;
+  label?: string;
+  /** SVG path `d` attribute for the edge. */
+  d: string;
+  /** Exit point on the source card (where the endpoint circle is drawn). */
+  startX: number;
+  startY: number;
+  /** Entry point on the destination card (where the endpoint circle is drawn). */
+  endX: number;
+  endY: number;
+  labelX: number;
+  labelY: number;
+}
+
+export interface LayoutedGroup {
+  id: string;
+  description: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface LayoutedFlow {
+  nodes: LayoutedNode[];
+  edges: LayoutedEdge[];
+  groups: LayoutedGroup[];
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+/**
+ * Estimate how many lines a string will wrap into when rendered at the given
+ * character-per-line budget. Words are kept whole when they fit; a word longer
+ * than the line spills to additional lines (matching `word-break: break-word`).
+ */
+function estimateWrappedLines(text: string, charsPerLine: number): number {
+  if (!text || charsPerLine <= 0) {
+    return 0;
+  }
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return 0;
+  }
+  let lines = 1;
+  let col = 0;
+  for (const word of words) {
+    const withSpace = col === 0 ? word.length : col + 1 + word.length;
+    if (col === 0) {
+      col = word.length;
+    } else if (withSpace <= charsPerLine) {
+      col = withSpace;
+    } else {
+      lines += 1;
+      col = word.length;
+    }
+    if (col > charsPerLine) {
+      const overflow = col - charsPerLine;
+      const extraLines = Math.ceil(overflow / charsPerLine);
+      lines += extraLines;
+      col = ((col - 1) % charsPerLine) + 1;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Compute a card's total height from its content — title band (icon + wrapped
+ * label) plus optional body band (wrapped intent). Character-count heuristic;
+ * conservative so long text never clips.
+ */
+export function measureCardHeight(node: IntentFlowNode): number {
+  const titleTextBudget =
+    CARD_WIDTH - CARD_HORIZONTAL_PADDING * 2 - CARD_ICON_WIDTH - CARD_TITLE_ICON_GAP;
+  const bodyTextBudget = CARD_WIDTH - CARD_HORIZONTAL_PADDING * 2;
+  const titleCharsPerLine = Math.max(1, Math.floor(titleTextBudget / CARD_TITLE_AVG_CHAR_WIDTH));
+  const bodyCharsPerLine = Math.max(1, Math.floor(bodyTextBudget / CARD_BODY_AVG_CHAR_WIDTH));
+
+  const titleLines = Math.max(1, estimateWrappedLines(node.label, titleCharsPerLine));
+  const titleTextHeight = titleLines * CARD_TITLE_LINE_HEIGHT;
+  const titleBand = Math.max(titleTextHeight, CARD_ICON_HEIGHT) + CARD_TITLE_PADDING_Y * 2;
+
+  let bodyBand = 0;
+  if (node.intent) {
+    const bodyLines = estimateWrappedLines(node.intent, bodyCharsPerLine);
+    bodyBand = bodyLines * CARD_BODY_LINE_HEIGHT + CARD_BODY_PADDING_Y * 2 + CARD_BODY_TOP_BORDER;
+  }
+
+  return Math.max(CARD_MIN_HEIGHT, titleBand + bodyBand + CARD_OUTER_BORDER);
+}
+
+export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
+  const nodesById = new Map<string, IntentFlowNode>();
+  for (const node of flow.nodes) {
+    nodesById.set(node.id, node);
+  }
+
+  const { columnsAtDepth } = assignDepths(flow);
+
+  const maxColsAtAnyDepth = columnsAtDepth.reduce((max, col) => Math.max(max, col.length), 1);
+  const centerX = CANVAS_PADDING + ((maxColsAtAnyDepth - 1) * COL_WIDTH) / 2 + CARD_WIDTH / 2;
+
+  const layoutedNodes: LayoutedNode[] = [];
+  const layoutedById = new Map<string, LayoutedNode>();
+
+  let rowTopY = CANVAS_PADDING;
+  for (let d = 0; d < columnsAtDepth.length; d++) {
+    const row = columnsAtDepth[d];
+    let rowMaxHeight = 0;
+    const measuredThisRow: Array<{ node: IntentFlowNode; height: number; c: number }> = [];
+    for (let c = 0; c < row.length; c++) {
+      const nodeId = row[c];
+      const node = nodesById.get(nodeId);
+      if (!node) {
+        continue;
+      }
+      const height = measureCardHeight(node);
+      rowMaxHeight = Math.max(rowMaxHeight, height);
+      measuredThisRow.push({ node, height, c });
+    }
+    for (const { node, height, c } of measuredThisRow) {
+      const x = centerX + (c - (row.length - 1) / 2) * COL_WIDTH;
+      const layouted: LayoutedNode = {
+        id: node.id,
+        label: node.label,
+        type: node.type,
+        x,
+        y: rowTopY,
+        width: CARD_WIDTH,
+        height,
+      };
+      if (node.intent !== undefined) {
+        layouted.intent = node.intent;
+      }
+      layoutedNodes.push(layouted);
+      layoutedById.set(node.id, layouted);
+    }
+    // Row step: at least the tallest card + ROW_GAP; ROW_HEIGHT is a floor so
+    // short rows preserve the historical spacing.
+    const rowStep = Math.max(rowMaxHeight + ROW_GAP, ROW_HEIGHT);
+    rowTopY += rowStep;
+  }
+
+  const layoutedEdges: LayoutedEdge[] = [];
+  for (const edge of flow.edges) {
+    const src = layoutedById.get(edge.from);
+    const dst = layoutedById.get(edge.to);
+    if (!src || !dst) {
+      continue;
+    }
+    const kind: EdgeKind = edge.kind ?? 'sequence';
+    const layoutedEdge = routeEdge(edge.from, edge.to, kind, src, dst);
+    if (edge.label !== undefined) {
+      layoutedEdge.label = edge.label;
+    }
+    layoutedEdges.push(layoutedEdge);
+  }
+
+  const layoutedGroups: LayoutedGroup[] = [];
+  for (const group of flow.groups ?? []) {
+    layoutOneGroup(group, layoutedById, layoutedGroups);
+  }
+
+  const canvasWidth = computeCanvasWidth(layoutedNodes);
+  const canvasHeight = computeCanvasHeight(layoutedNodes);
+
+  return {
+    nodes: layoutedNodes,
+    edges: layoutedEdges,
+    groups: layoutedGroups,
+    canvasWidth,
+    canvasHeight,
+  };
+}
+
+interface DepthAssignment {
+  columnsAtDepth: string[][];
+}
+
+function assignDepths(flow: IntentFlow): DepthAssignment {
+  const indegree = new Map<string, number>();
+  for (const node of flow.nodes) {
+    indegree.set(node.id, 0);
+  }
+  for (const edge of flow.edges) {
+    if (edge.kind === 'loop-back') {
+      continue;
+    }
+    if (!indegree.has(edge.to)) {
+      continue;
+    }
+    indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
+  }
+
+  let roots = flow.nodes.filter((n) => (indegree.get(n.id) ?? 0) === 0);
+  if (roots.length === 0 && flow.nodes.length > 0) {
+    roots = [flow.nodes[0]];
+  }
+
+  const depth = new Map<string, number>();
+  const columnsAtDepth: string[][] = [];
+  const enqueued = new Set<string>();
+  const queue: Array<[IntentFlowNode, number]> = [];
+
+  for (const root of roots) {
+    queue.push([root, 0]);
+    enqueued.add(root.id);
+  }
+
+  const nodesById = new Map<string, IntentFlowNode>();
+  for (const node of flow.nodes) {
+    nodesById.set(node.id, node);
+  }
+
+  while (queue.length > 0) {
+    const [n, d] = queue.shift() as [IntentFlowNode, number];
+    if (depth.has(n.id)) {
+      continue;
+    }
+    depth.set(n.id, d);
+    if (!columnsAtDepth[d]) {
+      columnsAtDepth[d] = [];
+    }
+    columnsAtDepth[d].push(n.id);
+    for (const edge of flow.edges) {
+      if (edge.from !== n.id) {
+        continue;
+      }
+      if (edge.kind === 'loop-back') {
+        continue;
+      }
+      const target = nodesById.get(edge.to);
+      if (target && !enqueued.has(target.id)) {
+        enqueued.add(target.id);
+        queue.push([target, d + 1]);
+      }
+    }
+  }
+
+  const maxDepth = columnsAtDepth.length;
+  for (const node of flow.nodes) {
+    if (!depth.has(node.id)) {
+      depth.set(node.id, maxDepth);
+      if (!columnsAtDepth[maxDepth]) {
+        columnsAtDepth[maxDepth] = [];
+      }
+      columnsAtDepth[maxDepth].push(node.id);
+    }
+  }
+
+  return { columnsAtDepth };
+}
+
+/**
+ * Route an edge between two laid-out cards. The exit and entry sides are chosen
+ * from the cards' relative position so lines never cross through card bodies:
+ *
+ * - Downward (`dst` is fully below `src`): exit src bottom-center, enter dst
+ *   top-center, L-shape via the midpoint of the vertical gap.
+ * - Horizontal-ish (bounding boxes overlap in y — e.g., siblings at the same
+ *   depth): exit the src side facing the dst at side-center, enter the dst's
+ *   opposite side at side-center. Straight line if y matches; otherwise a
+ *   shallow L in the horizontal gap.
+ * - Upward or explicit loop-back: bezier detour off to the side, same shape as
+ *   today's loop-back edges (which now covers upward sequence edges too).
+ */
+function routeEdge(
+  fromId: string,
+  toId: string,
+  kind: EdgeKind,
+  src: LayoutedNode,
+  dst: LayoutedNode
+): LayoutedEdge {
+  const srcTop = src.y;
+  const srcBottom = src.y + src.height;
+  const dstTop = dst.y;
+  const dstBottom = dst.y + dst.height;
+  const srcCenterX = src.x;
+  const srcLeftX = src.x - src.width / 2;
+  const srcRightX = src.x + src.width / 2;
+  const dstCenterX = dst.x;
+  const dstLeftX = dst.x - dst.width / 2;
+  const dstRightX = dst.x + dst.width / 2;
+
+  let sx: number;
+  let sy: number;
+  let ex: number;
+  let ey: number;
+  let d: string;
+  // Set only for the downward merge-bus route; when present the label rides the
+  // horizontal bus (the visible segment) instead of the old edge midpoint,
+  // which after the bus change would float the label above the line.
+  let busY: number | undefined;
+
+  const overlapsInY = dstTop <= srcBottom && dstBottom >= srcTop;
+  const isDownward = dstTop > srcBottom;
+
+  if (kind === 'loop-back' || (!isDownward && !overlapsInY)) {
+    // Loop-back OR an upward sequence: bezier detour to the side.
+    sx = srcCenterX;
+    sy = srcBottom;
+    ex = dstCenterX;
+    ey = dstTop;
+    const detourX = Math.max(srcRightX, dstRightX) + 60;
+    d = `M${sx},${sy} C${detourX},${sy} ${detourX},${ey} ${ex},${ey}`;
+  } else if (isDownward) {
+    // Downward: exit bottom-center, enter top-center.
+    sx = srcCenterX;
+    sy = srcBottom;
+    ex = dstCenterX;
+    ey = dstTop;
+    if (sx === ex) {
+      d = `M${sx},${sy} L${ex},${ey}`;
+    } else {
+      // Route the horizontal segment along a "merge bus" anchored just above
+      // the destination — a fixed offset from dstTop rather than this edge's
+      // own midpoint. Every edge entering the same node therefore turns at the
+      // same y, so sibling branches merge onto one aligned line. Clamp so the
+      // bus never rises above the source exit (short/adjacent rows).
+      busY = Math.max(sy, ey - MERGE_BUS_GAP);
+      d = `M${sx},${sy} L${sx},${busY} L${ex},${busY} L${ex},${ey}`;
+    }
+  } else {
+    // Overlapping in y (e.g., same-depth siblings): exit side-center, enter the
+    // opposite side-center.
+    const goRight = dstCenterX > srcCenterX;
+    sx = goRight ? srcRightX : srcLeftX;
+    ex = goRight ? dstLeftX : dstRightX;
+    sy = srcTop + src.height / 2;
+    ey = dstTop + dst.height / 2;
+    if (sy === ey) {
+      d = `M${sx},${sy} L${ex},${ey}`;
+    } else {
+      const midX = (sx + ex) / 2;
+      d = `M${sx},${sy} L${midX},${sy} L${midX},${ey} L${ex},${ey}`;
+    }
+  }
+
+  const labelX = (sx + ex) / 2;
+  // On the merge-bus route the visible horizontal segment sits at busY, not the
+  // edge's vertical midpoint, so anchor the label there (labelX is already the
+  // midpoint of that horizontal run). Other routes keep the segment midpoint.
+  const labelY = busY !== undefined ? busY : (sy + ey) / 2;
+  return {
+    from: fromId,
+    to: toId,
+    kind,
+    d,
+    startX: sx,
+    startY: sy,
+    endX: ex,
+    endY: ey,
+    labelX,
+    labelY,
+  };
+}
+
+function layoutOneGroup(
+  group: IntentFlowGroup,
+  layoutedById: Map<string, LayoutedNode>,
+  out: LayoutedGroup[]
+): void {
+  const members: LayoutedNode[] = [];
+  for (const memberId of group.memberNodeIds) {
+    const m = layoutedById.get(memberId);
+    if (m) {
+      members.push(m);
+    }
+  }
+  if (members.length === 0) {
+    return;
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const m of members) {
+    minX = Math.min(minX, m.x - m.width / 2);
+    minY = Math.min(minY, m.y);
+    maxX = Math.max(maxX, m.x + m.width / 2);
+    maxY = Math.max(maxY, m.y + m.height);
+  }
+  out.push({
+    id: group.id,
+    description: group.description,
+    x: minX - GROUP_PADDING,
+    y: minY - GROUP_PADDING,
+    width: maxX - minX + GROUP_PADDING * 2,
+    height: maxY - minY + GROUP_PADDING * 2,
+  });
+}
+
+function computeCanvasWidth(nodes: LayoutedNode[]): number {
+  if (nodes.length === 0) {
+    return CANVAS_PADDING * 2;
+  }
+  let max = 0;
+  for (const n of nodes) {
+    max = Math.max(max, n.x + n.width / 2);
+  }
+  return max + CANVAS_PADDING;
+}
+
+function computeCanvasHeight(nodes: LayoutedNode[]): number {
+  if (nodes.length === 0) {
+    return CANVAS_PADDING * 2;
+  }
+  let max = 0;
+  for (const n of nodes) {
+    max = Math.max(max, n.y + n.height);
+  }
+  return max + CANVAS_PADDING;
+}

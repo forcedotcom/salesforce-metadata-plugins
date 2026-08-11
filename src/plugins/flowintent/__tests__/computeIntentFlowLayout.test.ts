@@ -1,0 +1,397 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  computeIntentFlowLayout,
+  measureCardHeight,
+  CARD_WIDTH,
+  CARD_MIN_HEIGHT,
+  ROW_HEIGHT,
+  ROW_GAP,
+  COL_WIDTH,
+  CANVAS_PADDING,
+  GROUP_PADDING,
+} from '../ui/layout/computeIntentFlowLayout';
+import { makeIntentFlow } from './testUtils';
+import type { IntentFlow, IntentFlowNode } from '../types';
+
+const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
+
+describe('computeIntentFlowLayout', () => {
+  describe('exports positive layout constants', () => {
+    it.each([
+      ['CARD_WIDTH', CARD_WIDTH],
+      ['CARD_MIN_HEIGHT', CARD_MIN_HEIGHT],
+      ['ROW_HEIGHT', ROW_HEIGHT],
+      ['ROW_GAP', ROW_GAP],
+      ['COL_WIDTH', COL_WIDTH],
+      ['CANVAS_PADDING', CANVAS_PADDING],
+      ['GROUP_PADDING', GROUP_PADDING],
+    ])('%s > 0', (_name, value) => {
+      expect(value).toBeGreaterThan(0);
+    });
+  });
+
+  it('places a linear chain of short-label nodes at ROW_HEIGHT steps (floor kicks in)', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'linear',
+      nodes: [
+        { id: 'a', label: 'A', type: 'start' },
+        { id: 'b', label: 'B', type: 'process' },
+        { id: 'c', label: 'C', type: 'end' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'b', to: 'c', kind: 'sequence' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const [na, nb, nc] = layout.nodes;
+    expect(na.id).toBe('a');
+    expect(nb.id).toBe('b');
+    expect(nc.id).toBe('c');
+    // Each short-label card measures at or below CARD_MIN_HEIGHT + ROW_GAP <
+    // ROW_HEIGHT, so the floor takes over — spacing matches the pre-auto-height
+    // behavior for the common case.
+    expect(na.y).toBe(CANVAS_PADDING);
+    expect(nb.y).toBe(CANVAS_PADDING + ROW_HEIGHT);
+    expect(nc.y).toBe(CANVAS_PADDING + 2 * ROW_HEIGHT);
+  });
+
+  it('ignores loop-back edges for depth (no infinite loop, y unaffected)', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'loopy',
+      nodes: [
+        { id: 'a', label: 'A', type: 'start' },
+        { id: 'b', label: 'B', type: 'process' },
+        { id: 'c', label: 'C', type: 'end' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'b', to: 'c', kind: 'sequence' },
+        { from: 'c', to: 'a', kind: 'loop-back' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const yById = Object.fromEntries(layout.nodes.map((n) => [n.id, n.y]));
+    expect(yById.a).toBe(CANVAS_PADDING);
+    expect(yById.b).toBe(CANVAS_PADDING + ROW_HEIGHT);
+    expect(yById.c).toBe(CANVAS_PADDING + 2 * ROW_HEIGHT);
+  });
+
+  it('lays out two branch children of a decision on distinct, equidistant x values', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'branchy',
+      nodes: [
+        { id: 'd', label: 'D', type: 'decision' },
+        { id: 'y', label: 'Y', type: 'process' },
+        { id: 'n', label: 'N', type: 'end' },
+      ],
+      edges: [
+        { from: 'd', to: 'y', kind: 'branch', label: 'Yes' },
+        { from: 'd', to: 'n', kind: 'branch', label: 'No' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const ny = layout.nodes.find((n) => n.id === 'y');
+    const nn = layout.nodes.find((n) => n.id === 'n');
+    const nd = layout.nodes.find((n) => n.id === 'd');
+    expect(ny && nn && nd).toBeTruthy();
+    expect(ny!.x).not.toBe(nn!.x);
+    // Equidistant from parent decision x.
+    expect(Math.abs(ny!.x - nd!.x)).toBe(Math.abs(nn!.x - nd!.x));
+  });
+
+  it('produces a group bbox that contains its member card plus GROUP_PADDING', () => {
+    const flow = makeIntentFlow();
+    const layout = computeIntentFlowLayout(flow);
+    const group = layout.groups.find((g) => g.id === 'work_group');
+    const act = layout.nodes.find((n) => n.id === 'act');
+    expect(group).toBeDefined();
+    expect(act).toBeDefined();
+    const g = group!;
+    const a = act!;
+    // Group left/top match member left/top with padding on top.
+    expect(g.x).toBeCloseTo(a.x - a.width / 2 - GROUP_PADDING);
+    expect(g.y).toBeCloseTo(a.y - GROUP_PADDING);
+    expect(g.x + g.width).toBeCloseTo(a.x + a.width / 2 + GROUP_PADDING);
+    expect(g.y + g.height).toBeCloseTo(a.y + a.height + GROUP_PADDING);
+  });
+
+  it('every edge d starts with "M" and label coords lie within canvas', () => {
+    const flow = makeIntentFlow();
+    const layout = computeIntentFlowLayout(flow);
+    expect(layout.edges.length).toBeGreaterThan(0);
+    for (const edge of layout.edges) {
+      expect(edge.d.startsWith('M')).toBe(true);
+      expect(edge.labelX).toBeGreaterThan(0);
+      expect(edge.labelX).toBeLessThan(layout.canvasWidth);
+      expect(edge.labelY).toBeGreaterThan(0);
+      expect(edge.labelY).toBeLessThan(layout.canvasHeight);
+      // Endpoint circles are drawn at these coords; they must sit on-canvas.
+      for (const coord of [edge.startX, edge.endX]) {
+        expect(coord).toBeGreaterThan(0);
+        expect(coord).toBeLessThan(layout.canvasWidth);
+      }
+      for (const coord of [edge.startY, edge.endY]) {
+        expect(coord).toBeGreaterThan(0);
+        expect(coord).toBeLessThan(layout.canvasHeight);
+      }
+    }
+  });
+
+  it('routes same-depth (sibling) edges without crossing the source or destination card', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'sibling-jump',
+      nodes: [
+        { id: 'd', label: 'D', type: 'decision' },
+        { id: 'y', label: 'Y', type: 'process' },
+        { id: 'n', label: 'N', type: 'end' },
+      ],
+      edges: [
+        { from: 'd', to: 'y', kind: 'branch', label: 'Yes' },
+        { from: 'd', to: 'n', kind: 'branch', label: 'No' },
+        { from: 'y', to: 'n', kind: 'sequence' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const nodeById = Object.fromEntries(layout.nodes.map((n) => [n.id, n]));
+    const yNode = nodeById.y;
+    const nNode = nodeById.n;
+    const sibling = layout.edges.find((e) => e.from === 'y' && e.to === 'n');
+    expect(sibling).toBeDefined();
+
+    const coords = Array.from(sibling!.d.matchAll(/[-\d.]+,[-\d.]+/g)).map((m) => {
+      const [x, y] = m[0].split(',').map(Number);
+      return { x, y };
+    });
+    const yLeft = yNode.x - yNode.width / 2;
+    const yRight = yNode.x + yNode.width / 2;
+    const nLeft = nNode.x - nNode.width / 2;
+    const nRight = nNode.x + nNode.width / 2;
+    const yTop = yNode.y;
+    const yBottom = yNode.y + yNode.height;
+    const nTop = nNode.y;
+    const nBottom = nNode.y + nNode.height;
+
+    expect(coords[0].x).toBeCloseTo(yRight);
+    expect(coords[coords.length - 1].x).toBeCloseTo(nLeft);
+    for (const p of coords) {
+      const insideY = p.x > yLeft && p.x < yRight && p.y > yTop && p.y < yBottom;
+      const insideN = p.x > nLeft && p.x < nRight && p.y > nTop && p.y < nBottom;
+      expect(insideY).toBe(false);
+      expect(insideN).toBe(false);
+    }
+  });
+
+  it('aligns the horizontal arms of two branches merging into one node (shared bus)', () => {
+    // Two source nodes at the same depth, differing heights, both flowing down
+    // into a shared destination — the merge shape from the reported bug.
+    const flow: IntentFlow = {
+      flowLabel: 'merge',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'decision' },
+        { id: 'left', label: 'Left', type: 'process', intent: 'short' },
+        {
+          id: 'right',
+          label: 'Right',
+          type: 'process',
+          intent: 'a much longer intent that wraps across several lines to force a taller card',
+        },
+        { id: 'merge', label: 'Merge', type: 'end' },
+      ],
+      edges: [
+        { from: 'root', to: 'left', kind: 'branch', label: 'L' },
+        { from: 'root', to: 'right', kind: 'branch', label: 'R' },
+        { from: 'left', to: 'merge', kind: 'sequence' },
+        { from: 'right', to: 'merge', kind: 'sequence' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const leftToMerge = layout.edges.find((e) => e.from === 'left' && e.to === 'merge');
+    const rightToMerge = layout.edges.find((e) => e.from === 'right' && e.to === 'merge');
+    expect(leftToMerge).toBeDefined();
+    expect(rightToMerge).toBeDefined();
+
+    // Pull the horizontal-segment y from each path (the middle two vertices of
+    // the L-route share the bus y). Both inbound edges must turn at the same y.
+    const busY = (dAttr: string): number => {
+      const pts = Array.from(dAttr.matchAll(/[-\d.]+,([-\d.]+)/g)).map((m) => Number(m[1]));
+      return pts[1]; // first elbow
+    };
+    expect(busY(leftToMerge!.d)).toBeCloseTo(busY(rightToMerge!.d));
+    // And that shared bus sits just above the destination card's top.
+    const mergeNode = layout.nodes.find((n) => n.id === 'merge')!;
+    expect(busY(leftToMerge!.d)).toBeLessThan(mergeNode.y);
+  });
+
+  it('places a downward branch label on its horizontal bus segment (not floating above)', () => {
+    // A decision fanning into two children on the next row: each branch is a
+    // downward merge-bus route, and the label must sit on the visible
+    // horizontal segment (y === busY), not the old edge midpoint.
+    const flow: IntentFlow = {
+      flowLabel: 'branch-labels',
+      nodes: [
+        { id: 'd', label: 'Decide', type: 'decision' },
+        { id: 'a', label: 'A', type: 'process' },
+        { id: 'b', label: 'B', type: 'process' },
+      ],
+      edges: [
+        { from: 'd', to: 'a', kind: 'branch', label: 'Yes' },
+        { from: 'd', to: 'b', kind: 'branch', label: 'No' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    for (const e of layout.edges) {
+      // Vertices of the L-route; the label y must equal the horizontal run's y.
+      const ys = Array.from(e.d.matchAll(/[-\d.]+,([-\d.]+)/g)).map((m) => Number(m[1]));
+      const horizontalY = ys[1]; // the elbow / bus y
+      expect(e.labelY).toBeCloseTo(horizontalY);
+    }
+  });
+
+  it('loop-back edge uses a cubic bezier ("C"); plain sequence does not', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'shapes',
+      nodes: [
+        { id: 'a', label: 'A', type: 'start' },
+        { id: 'b', label: 'B', type: 'end' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'b', to: 'a', kind: 'loop-back' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const seq = layout.edges.find((e) => e.kind === 'sequence');
+    const loop = layout.edges.find((e) => e.kind === 'loop-back');
+    expect(seq!.d).not.toContain('C');
+    expect(loop!.d).toContain('C');
+  });
+
+  it('places unreachable nodes without crashing', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'islands',
+      nodes: [
+        { id: 'a', label: 'A', type: 'start' },
+        { id: 'b', label: 'B', type: 'end' },
+        { id: 'x', label: 'X', type: 'process' },
+        { id: 'y', label: 'Y', type: 'end' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'x', to: 'y', kind: 'sequence' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const ids = new Set(layout.nodes.map((n) => n.id));
+    expect(ids.has('x')).toBe(true);
+    expect(ids.has('y')).toBe(true);
+    expect(layout.nodes.length).toBe(4);
+  });
+
+  it('is deterministic — same input yields byte-identical serialization', () => {
+    const flow = JSON.parse(fs.readFileSync(SAMPLE_PATH, 'utf-8')) as IntentFlow;
+    const a = JSON.stringify(computeIntentFlowLayout(flow));
+    const b = JSON.stringify(computeIntentFlowLayout(flow));
+    expect(a).toBe(b);
+  });
+
+  describe('auto-height', () => {
+    const shortNode: IntentFlowNode = { id: 's', label: 'Short', type: 'process' };
+    const longIntent = 'x '.repeat(150).trim(); // ~300 chars, forces many body lines
+    const longIntentNode: IntentFlowNode = {
+      id: 'l',
+      label: 'Also short',
+      type: 'process',
+      intent: longIntent,
+    };
+
+    it('measureCardHeight grows with intent length', () => {
+      const shortH = measureCardHeight(shortNode);
+      const longH = measureCardHeight(longIntentNode);
+      expect(longH).toBeGreaterThan(shortH);
+    });
+
+    it('measureCardHeight is at least CARD_MIN_HEIGHT even for minimal input', () => {
+      expect(measureCardHeight({ id: 'x', label: '.', type: 'process' })).toBeGreaterThanOrEqual(
+        CARD_MIN_HEIGHT
+      );
+    });
+
+    it('long intent produces a card taller than the minimum', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'auto',
+        nodes: [shortNode, longIntentNode],
+        edges: [{ from: 's', to: 'l', kind: 'sequence' }],
+      };
+      const layout = computeIntentFlowLayout(flow);
+      const l = layout.nodes.find((n) => n.id === 'l')!;
+      const s = layout.nodes.find((n) => n.id === 's')!;
+      expect(l.height).toBeGreaterThan(s.height);
+      expect(l.height).toBeGreaterThan(CARD_MIN_HEIGHT);
+    });
+
+    it('same-depth siblings share the same y (row anchored at top)', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'row',
+        nodes: [
+          { id: 'root', label: 'R', type: 'decision' },
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'process', intent: longIntent },
+          { id: 'c', label: 'C', type: 'process' },
+        ],
+        edges: [
+          { from: 'root', to: 'a', kind: 'branch', label: '1' },
+          { from: 'root', to: 'b', kind: 'branch', label: '2' },
+          { from: 'root', to: 'c', kind: 'branch', label: '3' },
+        ],
+      };
+      const layout = computeIntentFlowLayout(flow);
+      const [na, nb, nc] = ['a', 'b', 'c'].map((id) => layout.nodes.find((n) => n.id === id)!);
+      expect(na.y).toBe(nb.y);
+      expect(nb.y).toBe(nc.y);
+    });
+
+    it('a tall card at depth d pushes the next depth down by at least card.height + ROW_GAP', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'stacked',
+        nodes: [
+          { id: 'top', label: 'Top', type: 'process', intent: longIntent },
+          { id: 'bottom', label: 'Bottom', type: 'end' },
+        ],
+        edges: [{ from: 'top', to: 'bottom', kind: 'sequence' }],
+      };
+      const layout = computeIntentFlowLayout(flow);
+      const top = layout.nodes.find((n) => n.id === 'top')!;
+      const bottom = layout.nodes.find((n) => n.id === 'bottom')!;
+      const rowStep = bottom.y - top.y;
+      expect(rowStep).toBeGreaterThanOrEqual(top.height + ROW_GAP);
+      // Also: the tall top card must have grown beyond CARD_MIN_HEIGHT, so
+      // rowStep > ROW_HEIGHT (the floor) — proving the row step is not clipped.
+      expect(top.height).toBeGreaterThan(CARD_MIN_HEIGHT);
+      expect(rowStep).toBeGreaterThan(ROW_HEIGHT);
+    });
+
+    it('ROW_HEIGHT is a floor, not a ceiling — a tall row still exceeds it', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'floor-not-ceiling',
+        nodes: [
+          { id: 'top', label: 'Top', type: 'process', intent: longIntent },
+          { id: 'bottom', label: 'Bottom', type: 'end' },
+        ],
+        edges: [{ from: 'top', to: 'bottom', kind: 'sequence' }],
+      };
+      const layout = computeIntentFlowLayout(flow);
+      const top = layout.nodes.find((n) => n.id === 'top')!;
+      const bottom = layout.nodes.find((n) => n.id === 'bottom')!;
+      expect(bottom.y - top.y).toBeGreaterThan(ROW_HEIGHT);
+    });
+  });
+});

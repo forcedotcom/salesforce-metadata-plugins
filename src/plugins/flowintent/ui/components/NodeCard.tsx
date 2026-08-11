@@ -1,0 +1,64 @@
+import React from 'react';
+import type { IntentNodeType } from '../../types/index.js';
+import type { LayoutedNode } from '../layout/computeIntentFlowLayout.js';
+import { IconGlyph } from './icons.js';
+
+/**
+ * Human-readable label for each node type, used as the accessible name of the
+ * icon container. Node type is otherwise conveyed ONLY by the glyph shape +
+ * accent color, which assistive tech cannot perceive — this text is the fix
+ * for the PR#45 a11y BLOCKER.
+ */
+const TYPE_LABEL: Record<IntentNodeType, string> = {
+  start: 'Start',
+  process: 'Process',
+  decision: 'Decision',
+  loop: 'Loop',
+  end: 'End',
+};
+
+type NodeCardProps = { node: LayoutedNode };
+
+/**
+ * A single flow node, absolutely positioned by the layout. Two bands: a title
+ * band (type icon + label) and an optional body band (the node's intent).
+ *
+ * All user-supplied strings (`label`, `intent`) render as React children, so
+ * they are auto-escaped; no raw-HTML injection API is used, and the glyph is
+ * built from first-party geometry (see IconGlyph), so no untrusted markup is
+ * ever injected into the DOM.
+ */
+export function NodeCard({ node }: NodeCardProps): React.ReactElement {
+  const left = node.x - node.width / 2;
+  return (
+    <div
+      className={`node-card node-card--${node.type}`}
+      style={{
+        left: `${left}px`,
+        top: `${node.y}px`,
+        width: `${node.width}px`,
+        // Pin the rendered height to the value the layout used to place the
+        // endpoint circles. With `box-sizing: border-box`, the card's outer
+        // border edge lands exactly at node.y (top) and node.y+height (bottom),
+        // so entry/exit dots — drawn at those y's — sit exactly on the border.
+        height: `${node.height}px`,
+      }}
+    >
+      <div className="node-card__title">
+        <span
+          className={`node-card__icon node-card__icon--${node.type}`}
+          role="img"
+          aria-label={`${TYPE_LABEL[node.type]} step`}
+        >
+          <IconGlyph type={node.type} />
+        </span>
+        <span className="node-card__label">{node.label}</span>
+      </div>
+      {node.intent ? (
+        <div className="node-card__body">
+          <div className="node-card__intent">{node.intent}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

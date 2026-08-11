@@ -8,9 +8,13 @@ import { GroupBox } from './GroupBox.js';
 type IntentFlowCanvasProps = { data: IntentFlow };
 
 /**
- * Header block: title, an optional flow-type badge, the optional description,
- * and the optional bulleted intent summary. All user text renders as React
- * children (auto-escaped).
+ * Header block: title icon, title, and an optional flow-type badge.
+ *
+ * The flow-level description (`flowDescription`) and the bulleted intent summary
+ * (`intentSummary`) are intentionally NOT rendered here. They remain part of the
+ * data contract — the parser, validator, and host tool schema still carry them —
+ * but are omitted from this view by product decision, leaving just the title
+ * row. All user text renders as React children (auto-escaped).
  */
 function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
   return (
@@ -26,14 +30,6 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
         <span className="intent-title">{data.flowLabel}</span>
         {data.flowType ? <span className="flow-type-badge">{data.flowType}</span> : null}
       </h1>
-      {data.flowDescription ? <p className="intent-alt">{data.flowDescription}</p> : null}
-      {data.intentSummary && data.intentSummary.length > 0 ? (
-        <ul className="intent-summary">
-          {data.intentSummary.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
     </header>
   );
 }

@@ -51,6 +51,19 @@ export const MERGE_BUS_GAP = 30;
 export const COL_WIDTH = 300;
 export const CANVAS_PADDING = 60;
 export const GROUP_PADDING = 16;
+/**
+ * Horizontal gap from the rightmost of an upward edge's two cards to its
+ * vertical "side channel". Upward edges (e.g. a fault connector pointing back
+ * up to a shared handler) route out to this channel with square elbows instead
+ * of a curve.
+ */
+export const EDGE_SIDE_CHANNEL_GAP = 40;
+/**
+ * Per-edge lane offset for the side channel. Successive upward edges each step
+ * their channel this much further right so several fault connectors into one
+ * handler get their own lane instead of drawing on top of each other.
+ */
+export const EDGE_SIDE_CHANNEL_LANE = 24;
 
 /**
  * Icon container height in the title band. The title band grows to fit its
@@ -233,6 +246,11 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
   }
 
   const layoutedEdges: LayoutedEdge[] = [];
+  // Lane counter per destination for upward (side-channel) edges, so several
+  // fault connectors into the same handler each get their own vertical lane
+  // instead of stacking on one line. Keyed by destination id; deterministic
+  // because flow.edges is iterated in its fixed input order.
+  const upwardLaneByDst = new Map<string, number>();
   for (const edge of flow.edges) {
     const src = layoutedById.get(edge.from);
     const dst = layoutedById.get(edge.to);
@@ -240,7 +258,16 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
       continue;
     }
     const kind: EdgeKind = edge.kind ?? 'sequence';
-    const layoutedEdge = routeEdge(edge.from, edge.to, kind, src, dst);
+    // An upward edge (destination fully above the source, no y-overlap) that is
+    // not a loop-back routes through the side channel and claims the next lane
+    // for its destination. All other edges ignore the lane.
+    const isUpwardSideChannel = kind !== 'loop-back' && dst.y + dst.height < src.y;
+    let lane = 0;
+    if (isUpwardSideChannel) {
+      lane = upwardLaneByDst.get(edge.to) ?? 0;
+      upwardLaneByDst.set(edge.to, lane + 1);
+    }
+    const layoutedEdge = routeEdge(edge.from, edge.to, kind, src, dst, lane);
     if (edge.label !== undefined) {
       layoutedEdge.label = edge.label;
     }
@@ -252,7 +279,7 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
     layoutOneGroup(group, layoutedById, layoutedGroups);
   }
 
-  const canvasWidth = computeCanvasWidth(layoutedNodes);
+  const canvasWidth = computeCanvasWidth(layoutedNodes, layoutedEdges);
   const canvasHeight = computeCanvasHeight(layoutedNodes);
 
   return {
@@ -360,7 +387,8 @@ function routeEdge(
   toId: string,
   kind: EdgeKind,
   src: LayoutedNode,
-  dst: LayoutedNode
+  dst: LayoutedNode,
+  lane: number
 ): LayoutedEdge {
   const srcTop = src.y;
   const srcBottom = src.y + src.height;
@@ -386,14 +414,34 @@ function routeEdge(
   const overlapsInY = dstTop <= srcBottom && dstBottom >= srcTop;
   const isDownward = dstTop > srcBottom;
 
-  if (kind === 'loop-back' || (!isDownward && !overlapsInY)) {
-    // Loop-back OR an upward sequence: bezier detour to the side.
+  if (kind === 'loop-back') {
+    // Loop-back: a curved bezier detour to the side, kept curved ON PURPOSE so a
+    // loop reads as visually distinct from a fault/upward connector (which are
+    // square, below). Exit bottom-center, bow out past the cards, re-enter top.
     sx = srcCenterX;
     sy = srcBottom;
     ex = dstCenterX;
     ey = dstTop;
     const detourX = Math.max(srcRightX, dstRightX) + 60;
     d = `M${sx},${sy} C${detourX},${sy} ${detourX},${ey} ${ex},${ey}`;
+  } else if (!isDownward && !overlapsInY) {
+    // Upward edge (e.g. a FAULT connector pointing back up to a shared handler):
+    // route with square 90° elbows via a vertical side channel to the right of
+    // both cards, matching the straight-line style of every other non-loop edge
+    // (previously these took a bezier, the sole curved outlier). Exit the
+    // source's right side, run out to the channel, travel vertically to the
+    // destination's mid-height, then in to the destination's right side. The
+    // per-edge `lane` steps the channel further right so multiple upward edges
+    // into one node get their own lane instead of overlapping. Card avoidance
+    // matches the old curve (channel sits right of both cards); it does not
+    // dodge cards that happen to lie between the two rows.
+    const channelX =
+      Math.max(srcRightX, dstRightX) + EDGE_SIDE_CHANNEL_GAP + lane * EDGE_SIDE_CHANNEL_LANE;
+    sx = srcRightX;
+    sy = srcTop + src.height / 2;
+    ex = dstRightX;
+    ey = dstTop + dst.height / 2;
+    d = `M${sx},${sy} L${channelX},${sy} L${channelX},${ey} L${ex},${ey}`;
   } else if (isDownward) {
     // Downward: exit bottom-center, enter top-center.
     sx = srcCenterX;
@@ -481,13 +529,23 @@ function layoutOneGroup(
   });
 }
 
-function computeCanvasWidth(nodes: LayoutedNode[]): number {
+function computeCanvasWidth(nodes: LayoutedNode[], edges: LayoutedEdge[]): number {
   if (nodes.length === 0) {
     return CANVAS_PADDING * 2;
   }
   let max = 0;
   for (const n of nodes) {
     max = Math.max(max, n.x + n.width / 2);
+  }
+  // Fold in edge geometry: a side-channel (upward/fault) edge can run right of
+  // the rightmost card, further for each additional lane, and a loop-back curve
+  // bows out past it too. In every path `d` the x of each `x,y` vertex/control
+  // point sits immediately before a comma, so match those command-agnostically
+  // — the channel (and the loop-back bow) is never clipped by the SVG's edge.
+  for (const e of edges) {
+    for (const m of e.d.matchAll(/(-?[\d.]+),/g)) {
+      max = Math.max(max, Number(m[1]));
+    }
   }
   return max + CANVAS_PADDING;
 }

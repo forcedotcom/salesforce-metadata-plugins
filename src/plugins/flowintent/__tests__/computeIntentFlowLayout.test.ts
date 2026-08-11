@@ -275,6 +275,58 @@ describe('computeIntentFlowLayout', () => {
     expect(loop!.d).toContain('C');
   });
 
+  it('routes upward fault edges with square 90° elbows (no curve), unlike loop-back', () => {
+    // A shared fault handler ABOVE two deeper steps: each fault edge points back
+    // up to it. These upward edges must use straight/right-angle segments (the
+    // reported bug: some faults curved), reserving the bezier for loop-back.
+    const flow: IntentFlow = {
+      flowLabel: 'fault-shape',
+      nodes: [
+        { id: 'handler', label: 'Fault Handler', type: 'process' },
+        { id: 'step1', label: 'Step 1', type: 'process' },
+        { id: 'step2', label: 'Step 2', type: 'process' },
+      ],
+      edges: [
+        { from: 'handler', to: 'step1', kind: 'sequence' },
+        { from: 'step1', to: 'step2', kind: 'sequence' },
+        { from: 'step1', to: 'handler', kind: 'fault' },
+        { from: 'step2', to: 'handler', kind: 'fault' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const faults = layout.edges.filter((e) => e.kind === 'fault');
+    expect(faults).toHaveLength(2);
+
+    for (const f of faults) {
+      // Straight/orthogonal only: no cubic-bezier command anywhere in the path.
+      expect(f.d).not.toContain('C');
+      // Every segment is axis-aligned — consecutive vertices share x or y.
+      const pts = Array.from(f.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)).map((m) => ({
+        x: Number(m[1]),
+        y: Number(m[2]),
+      }));
+      expect(pts.length).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < pts.length; i++) {
+        const sameX = Math.abs(pts[i].x - pts[i - 1].x) < 1e-6;
+        const sameY = Math.abs(pts[i].y - pts[i - 1].y) < 1e-6;
+        expect(sameX || sameY).toBe(true);
+      }
+    }
+
+    // The two faults into the same handler ride different vertical lanes, so the
+    // channel x of one differs from the other (they don't draw on top).
+    const channelX = (dAttr: string): number => {
+      const xs = Array.from(dAttr.matchAll(/(-?[\d.]+),/g)).map((m) => Number(m[1]));
+      return Math.max(...xs); // the side channel is the rightmost x in the route
+    };
+    expect(channelX(faults[0].d)).not.toBeCloseTo(channelX(faults[1].d));
+
+    // The wider channel still lies within the canvas (width folds in edge x's).
+    for (const f of faults) {
+      expect(channelX(f.d)).toBeLessThan(layout.canvasWidth);
+    }
+  });
+
   it('places unreachable nodes without crashing', () => {
     const flow: IntentFlow = {
       flowLabel: 'islands',

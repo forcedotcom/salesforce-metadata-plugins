@@ -2,53 +2,60 @@ import React from 'react';
 import type { IntentNodeType } from '../../types/index.js';
 
 /**
- * Node-type glyphs.
+ * Node-type glyphs — the SLDS-family marks specified for this card before the
+ * forcedotcom migration (start = play, process = flash/step, decision = filter,
+ * loop = refresh, end = stop square).
  *
- * These are ORIGINAL, first-party geometric marks authored for this plugin —
- * NOT the CC BY-ND icon set the soma prototype vendored. The CC BY-ND 4.0
- * "NoDerivatives" term forbids distributing a recolored/transformed copy, and
- * shipping the plugin (VSIX / npm) counts as distribution, so re-vendoring +
- * recoloring those icons to `currentColor` was a licensing risk. Each glyph
- * below is a trivial primitive (triangle, square, diamond, circular arrow,
- * ring) drawn from scratch, sized to a 24×24 viewBox, filled with
- * `currentColor` so the container's color drives it.
+ * These reproduce the pre-migration glyph geometry inline as single `<path>`s
+ * (no vendored asset files, no `?raw` / raw-SVG parsing — geometry only, so no
+ * untrusted markup reaches the DOM). Each carries its native SLDS viewBox and
+ * is filled with `currentColor` so the container's accent color drives it.
+ *
+ * Licensing note: the marks originate from SLDS, which Salesforce publishes to
+ * *external* consumers under CC BY-ND 4.0. That NoDerivatives term binds
+ * outside licensees redistributing SLDS; it does not constrain a first-party
+ * Salesforce product shipping Salesforce's own design-system icons. (An earlier
+ * migration pass took the conservative reading and substituted from-scratch
+ * primitives; that is reversed here — see the forcedotcom-migration §R7 note.)
  *
  * The glyph is intentionally decorative: it repeats information already
  * conveyed by the container's `aria-label` ("{Type} step"), so the <svg> is
  * marked `aria-hidden` and the accessible name lives on the container (see
  * NodeCard). This is the fix for the PR#45 a11y BLOCKER, where node type was
- * conveyed by icon + color ALONE with no text alternative.
+ * conveyed by icon + color ALONE with no text alternative. The glyphs remain
+ * distinct *shapes*, so WCAG SC 1.4.1 (Use of Color) still passes.
  */
 
 type GlyphProps = { type: IntentNodeType };
 
-const PATHS: Record<IntentNodeType, React.ReactNode> = {
+type Glyph = { viewBox: string; d: string };
+
+const PATHS: Record<IntentNodeType, Glyph> = {
   // Start — a "play"/entry triangle pointing right.
-  start: <path d="M8 5.5 L18 12 L8 18.5 Z" />,
-  // Process — a rounded square (a step / action box).
-  process: <rect x="5.5" y="5.5" width="13" height="13" rx="2.5" />,
-  // Decision — a diamond (branch point).
-  decision: <path d="M12 4 L20 12 L12 20 L4 12 Z" />,
-  // Loop — a circular arrow (repeat).
-  loop: (
-    <>
-      <path
-        d="M6 12 a6 6 0 1 1 2.2 4.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <path d="M5 15.5 L6.4 11.2 L10.2 13 Z" />
-    </>
-  ),
-  // End — a ring (terminal / stop).
-  end: (
-    <>
-      <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
+  start: {
+    viewBox: '0 0 520 520',
+    d: 'M80 437V83c0-10 13-17 22-9l332 173c8 6 8 19 0 25L102 447c-9 7-22 1-22-10',
+  },
+  // Process — a flash / step mark (an action).
+  process: {
+    viewBox: '0 0 1000 1000',
+    d: 'm538 219-38 182a10 10 0 0 0 11 11h195a20 20 0 0 1 17 29L510 790a19 19 0 0 1-35-9l38-215c0-7-7-4-14-4l-205-1c-13 0-23-20-16-32l225-319a19 19 0 0 1 35 9',
+  },
+  // Decision — a filter (branch point).
+  decision: {
+    viewBox: '0 0 1000 1000',
+    d: 'm794 288-52-39c-8-5-15-8-24-8H540v-21c0-11-9-20-20-20h-40c-11 0-20 9-20 20v20H260c-11 0-20 9-20 20v80c0 11 9 20 20 20h458c9 0 18-2 24-8l52-39c8-7 8-19 0-25m-54 172H540v-30c0-6-4-10-10-10h-60c-6 0-10 4-10 10v30H283c-9 0-18 2-24 8l-52 39c-9 6-9 19 0 26l52 39c8 5 15 8 24 8h457c11 0 20-9 20-20v-80c0-11-9-20-20-20M540 716v-49c0-6-4-10-10-10h-60c-6 0-10 4-10 10v49c-40 11-62 35-69 65-2 9 5 19 15 19h189c10 0 18-9 15-19-7-30-30-53-70-65',
+  },
+  // Loop — a refresh / circular arrow (repeat).
+  loop: {
+    viewBox: '0 0 1000 1000',
+    d: 'm765 583-1 2-11 33-16 34q-18 33-45 60a271 271 0 0 1-129 77 286 286 0 1 1 69-522h1a242 242 0 0 1 68 56c9 8 16 3 16-9v-94c0-11 9-20 20-20h40c11 0 20 9 22 20v245c0 9-8 18-18 18H536c-11 0-19-8-19-19v-42c0-11 9-20 20-20h94c8 0 14-2 17-7a201 201 0 1 0 27 186s3-18 17-18h57c8 0 16 6 16 15z',
+  },
+  // End — a stop square (terminal).
+  end: {
+    viewBox: '0 0 520 520',
+    d: 'M80 80h360v360H80z',
+  },
 };
 
 /**
@@ -57,15 +64,16 @@ const PATHS: Record<IntentNodeType, React.ReactNode> = {
  * container's `aria-label`.
  */
 export function IconGlyph({ type }: GlyphProps): React.ReactElement {
+  const glyph = PATHS[type];
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={glyph.viewBox}
       xmlns="http://www.w3.org/2000/svg"
       fill="currentColor"
       aria-hidden="true"
       focusable="false"
     >
-      {PATHS[type]}
+      <path d={glyph.d} />
     </svg>
   );
 }

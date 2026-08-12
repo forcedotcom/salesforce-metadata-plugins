@@ -44,7 +44,14 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
   // Collapse state, keyed by section key. Absent key = expanded, so the default
   // view is identical to the first render.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const toggleCollapsed = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }));
+  const toggleCollapsed = (key: string) => {
+    setCollapsed((c) => ({ ...c, [key]: !c[key] }));
+    // Collapsing Object Settings must also fold up any nested object rows
+    // (FLS / record types / tab visibility) — otherwise their expanded
+    // state survives in `expandedObjects` and re-appears when the section
+    // is expanded again. Mirrors the reset in `toggleAllSections`.
+    if (key === 'objectPermissions' && !collapsed[key]) setExpandedObjects({});
+  };
 
   // When a search BEGINS (query goes from empty to non-empty), expand every
   // section once so matches aren't hidden behind a collapsed header. We only

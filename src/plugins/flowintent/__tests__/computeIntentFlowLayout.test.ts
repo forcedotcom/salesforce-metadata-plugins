@@ -348,6 +348,43 @@ describe('computeIntentFlowLayout', () => {
     expect(layout.nodes.length).toBe(4);
   });
 
+  it('chunks many un-depthed nodes across multiple rows with bounded width ([6546444])', () => {
+    // A disconnected CYCLE of 20 nodes: every member has in-degree 1, so none is
+    // a root and none is reached by BFS from the main component's root — they all
+    // fall into `assignDepths`'s un-depthed tail. (Truly isolated nodes have
+    // in-degree 0 → they become roots at depth 0, so a cycle is what exercises
+    // the tail.) Before the fix the tail dumped all 20 into a single row, making
+    // the canvas ~20×COL_WIDTH wide; the fix wraps them across bounded rows.
+    const ISLAND = 20;
+    const islandNodes: IntentFlowNode[] = Array.from({ length: ISLAND }, (_, i) => ({
+      id: `i${i}`,
+      label: `Island ${i}`,
+      type: 'process',
+    }));
+    const islandEdges = islandNodes.map((n, i) => ({
+      from: n.id,
+      to: islandNodes[(i + 1) % ISLAND].id,
+      kind: 'sequence' as const,
+    }));
+    const flow: IntentFlow = {
+      flowLabel: 'big-island',
+      nodes: [{ id: 'root', label: 'Root', type: 'start' }, ...islandNodes],
+      edges: [...islandEdges],
+    };
+    const layout = computeIntentFlowLayout(flow);
+
+    // No node dropped.
+    expect(layout.nodes.length).toBe(ISLAND + 1);
+
+    // The island spans more than one row (distinct y values), not one giant row.
+    const islandYs = new Set(layout.nodes.filter((n) => n.id.startsWith('i')).map((n) => n.y));
+    expect(islandYs.size).toBeGreaterThan(1);
+
+    // Canvas width stays bounded — nowhere near the ~20×COL_WIDTH a single row of
+    // 20 cards would demand.
+    expect(layout.canvasWidth).toBeLessThan(ISLAND * COL_WIDTH);
+  });
+
   it('is deterministic — same input yields byte-identical serialization', () => {
     const flow = JSON.parse(fs.readFileSync(SAMPLE_PATH, 'utf-8')) as IntentFlow;
     const a = JSON.stringify(computeIntentFlowLayout(flow));

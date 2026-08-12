@@ -22,7 +22,8 @@ body {
  * hosts still render coherently. Semantic node-type accents (start green,
  * end red, decision amber, process cyan, loop violet) are intentionally NOT
  * tokenized — they carry meaning independent of the theme. Edges are drawn in
- * a single grey; fault / loop-back edges are distinguished by dash pattern.
+ * a single grey; the fault edge is the only dashed kind, and loop-back edges
+ * are distinguished by their curved routing (sequence & loop-back stay solid).
  */
 body {
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
@@ -52,9 +53,14 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
-  box-shadow: 0 2px 8px rgba(34, 211, 238, 0.4);
+  /*
+   * Theme off the button tokens: button-fg on button-bg is a pairing VS Code
+   * guarantees legible in every theme. Fallbacks keep the original cyan badge +
+   * white glyph for tests / non-VS-Code hosts.
+   */
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0891b2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 .intent-icon svg {
   width: 60%;
@@ -68,9 +74,25 @@ body {
   letter-spacing: 0.6px;
   padding: 3px 10px;
   border-radius: 10px;
-  background: rgba(34, 211, 238, 0.18);
-  color: #67e8f9;
-  border: 1px solid rgba(34, 211, 238, 0.5);
+  /*
+   * Theme off the badge tokens (badge-fg on badge-bg); fallbacks keep the
+   * original cyan pill for tests / non-VS-Code hosts.
+   */
+  background: var(--vscode-badge-background, rgba(34, 211, 238, 0.18));
+  color: var(--vscode-badge-foreground, #67e8f9);
+  border: 1px solid var(--vscode-contrastBorder, rgba(34, 211, 238, 0.5));
+}
+/*
+ * Flow-level narrative prose (restored for a11y — the text alternative to the
+ * diagram). Themed off `--vscode-*` tokens with dark fallbacks like the rest of
+ * the chrome.
+ */
+.intent-description {
+  margin-top: 8px;
+  max-width: 70ch;
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 13px;
+  line-height: 1.5;
 }
 #intent-root {
   padding: 32px 24px;
@@ -80,10 +102,21 @@ body {
   position: relative;
   margin: 0 auto;
 }
+/*
+ * The node-card list is a semantic wrapper only (role="list" for screen
+ * readers). `display: contents` removes its own box from the layout so its
+ * `<li>` cards position absolutely against `.intent-canvas` exactly as before.
+ */
+.node-card-list {
+  display: contents;
+  list-style: none;
+}
 .node-card {
   position: absolute;
   display: flex;
   flex-direction: column;
+  /* `<li>`: drop the list marker; positioning/paint are unchanged. */
+  list-style: none;
   background: var(--vscode-editorWidget-background, rgba(30, 41, 59, 0.6));
   border: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.2));
   border-radius: 8px;
@@ -152,17 +185,21 @@ body {
   word-break: break-word;
 }
 .edge-path {
-  stroke: #94a3b8;
+  /*
+   * Muted grey connector, themed off a neutral foreground token so it stays
+   * legible on any editor background. The endpoint dots below use the SAME token
+   * for their fill so the dots always track the line color.
+   */
+  stroke: var(--vscode-editorLineNumber-foreground, #94a3b8);
   stroke-width: 2;
   fill: none;
 }
 /*
  * Edge kinds are distinguished by line STYLE, not color: all edges share the
- * same grey stroke, and fault / loop-back edges add a dash pattern.
+ * same grey stroke. The fault edge is the only dashed kind; loop-back stays
+ * solid and is told apart by its curved bezier routing (see Edge.tsx), and a
+ * plain sequence edge is a solid straight/elbow line.
  */
-.edge-path--loop-back {
-  stroke-dasharray: 5 5;
-}
 .edge-path--fault {
   stroke-dasharray: 5 5;
 }
@@ -173,7 +210,8 @@ body {
  * instead of being clipped where it sits on a card edge.
  */
 .edge-endpoint {
-  fill: #94a3b8;
+  /* Same token as `.edge-path` stroke so dots track the connector color. */
+  fill: var(--vscode-editorLineNumber-foreground, #94a3b8);
   stroke: var(--vscode-editor-background, #0f172a);
   stroke-width: 2;
 }

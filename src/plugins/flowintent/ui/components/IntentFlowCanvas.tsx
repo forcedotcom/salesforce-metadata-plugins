@@ -8,15 +8,35 @@ import { GroupBox } from './GroupBox.js';
 type IntentFlowCanvasProps = { data: IntentFlow };
 
 /**
- * Header block: title icon, title, and an optional flow-type badge.
+ * Flow-level text alternative to the diagram. Screen-reader users get only a
+ * flat sequence of per-node card texts from the graph itself, with no holistic
+ * narrative — this prose supplies that narrative (PR#45 [6546411]).
  *
- * The flow-level description (`flowDescription`) and the bulleted intent summary
- * (`intentSummary`) are intentionally NOT rendered here. They remain part of the
- * data contract — the parser, validator, and host tool schema still carry them —
- * but are omitted from this view by product decision, leaving just the title
- * row. All user text renders as React children (auto-escaped).
+ * The visible, prose `flowDescription` is restored here. The `intentSummary`
+ * BULLETS stay omitted (product trim, Session 11); when `flowDescription` is
+ * absent we fall back to rendering `intentSummary`'s content as PROSE (joined),
+ * NOT a re-added `<ul>`, so a text alternative still exists. Returns null when
+ * neither field is present (graceful degradation to per-node card text). All
+ * user text renders as React children (auto-escaped).
+ */
+function flowNarrative(data: IntentFlow): string | undefined {
+  if (data.flowDescription && data.flowDescription.trim().length > 0) {
+    return data.flowDescription;
+  }
+  if (data.intentSummary && data.intentSummary.length > 0) {
+    // Join the bullets into a single prose paragraph — the content survives as
+    // the text alternative without reintroducing the trimmed list markup.
+    return data.intentSummary.join(' ');
+  }
+  return undefined;
+}
+
+/**
+ * Header block: title icon, title, an optional flow-type badge, and — restored
+ * for a11y — the flow-level narrative prose (see {@link flowNarrative}).
  */
 function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
+  const narrative = flowNarrative(data);
   return (
     <header id="intent-header">
       <h1>
@@ -30,6 +50,7 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
         <span className="intent-title">{data.flowLabel}</span>
         {data.flowType ? <span className="flow-type-badge">{data.flowType}</span> : null}
       </h1>
+      {narrative ? <p className="intent-description">{narrative}</p> : null}
     </header>
   );
 }
@@ -45,7 +66,16 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
   return (
     <div className="flow-intent-app">
       <Header data={data} />
-      <div id="intent-root">
+      {/*
+       * `<main>` names the diagram as the primary content region (SC 1.3.1) with
+       * an accessible name derived from the flow label. The node cards are a
+       * LIST: the cards are non-interactive (no handlers), so nothing needs to be
+       * focusable (SC 2.1.1 is about interactive functionality); list semantics
+       * make the node sequence perceivable and navigable to screen readers. Edge
+       * / endpoint SVGs stay `aria-hidden` — the visual routing carries no info
+       * the node list and narrative prose don't already convey.
+       */}
+      <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
         <div
           className="intent-canvas"
           style={{ width: `${layout.canvasWidth}px`, height: `${layout.canvasHeight}px` }}
@@ -54,16 +84,18 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
             <GroupBox key={g.id} group={g} />
           ))}
           <EdgeLayer edges={layout.edges} width={layout.canvasWidth} height={layout.canvasHeight} />
-          {layout.nodes.map((n) => (
-            <NodeCard key={n.id} node={n} />
-          ))}
+          <ul className="node-card-list" role="list">
+            {layout.nodes.map((n) => (
+              <NodeCard key={n.id} node={n} />
+            ))}
+          </ul>
           <EndpointLayer
             edges={layout.edges}
             width={layout.canvasWidth}
             height={layout.canvasHeight}
           />
         </div>
-      </div>
+      </main>
     </div>
   );
 }

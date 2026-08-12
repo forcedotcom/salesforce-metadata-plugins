@@ -1,0 +1,107 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { IntentFlowCanvas } from '../ui/components/IntentFlowCanvas';
+import { makeIntentFlow } from './testUtils';
+import type { IntentFlow } from '../types';
+
+/**
+ * Accessibility structure of the FlowIntent diagram (PR#45 [6546411] + [6546415]).
+ * Rendered to static markup — the plugin runs in a webview, but the a11y-relevant
+ * output is server-renderable and jest runs in a `node` env (no jsdom), matching
+ * the existing `renderToString` test idiom in this package.
+ *
+ * Design (resolved with the a11y_expert skill + user, Session 14):
+ *   - diagram wrapped in a `<main>` landmark with an accessible name;
+ *   - node cards exposed as a LIST (role=list / <li>), NOT focusable divs — the
+ *     cards are non-interactive, so SC 2.1.1 (Keyboard) does not require focus;
+ *     list semantics satisfy SC 1.3.1 by making the node sequence perceivable;
+ *   - the flow-level `flowDescription` prose is restored in the header as the
+ *     text alternative; the `intentSummary` <ul> stays omitted (product trim),
+ *     falling back to intentSummary-as-PROSE only when flowDescription is absent.
+ */
+function render(data: IntentFlow): string {
+  return renderToStaticMarkup(React.createElement(IntentFlowCanvas, { data }));
+}
+
+describe('IntentFlowCanvas accessibility', () => {
+  describe('[6546415] diagram landmark + list semantics', () => {
+    it('wraps the diagram in a <main> landmark with an accessible name', () => {
+      const html = render(makeIntentFlow({ flowLabel: 'My Payroll Flow' }));
+      expect(html).toContain('<main');
+      // Accessible name references the flow label so the region is identifiable.
+      expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
+    });
+
+    it('exposes node cards as a list, not focusable divs', () => {
+      const html = render(makeIntentFlow());
+      // A list wrapper with list items — SR announces "list, N items".
+      expect(html).toMatch(/role="list"|<ul/);
+      const listItems = html.match(/<li[ >]/g) ?? [];
+      expect(listItems.length).toBe(makeIntentFlow().nodes.length);
+      // Non-interactive content must NOT be made focusable.
+      expect(html).not.toContain('tabindex');
+    });
+
+    it('keeps decorative edge SVGs hidden from assistive tech', () => {
+      const html = render(makeIntentFlow());
+      expect(html).toContain('aria-hidden="true"');
+    });
+  });
+
+  describe('[6546411] flow-level text alternative', () => {
+    it('renders flowDescription prose in the header', () => {
+      const html = render(
+        makeIntentFlow({
+          flowDescription: 'Creates a follow-up task when a deal is won.',
+          intentSummary: ['bullet one', 'bullet two'],
+        })
+      );
+      expect(html).toContain('intent-description');
+      expect(html).toContain('Creates a follow-up task when a deal is won.');
+    });
+
+    it('does NOT render the intentSummary as a list of bullets', () => {
+      const flow = makeIntentFlow({
+        flowDescription: 'Prose is present.',
+        intentSummary: ['bullet one', 'bullet two'],
+      });
+      const html = render(flow);
+      // The product trim: intentSummary is not surfaced at all when a prose
+      // flowDescription exists, and it is never rendered as list bullets.
+      expect(html).not.toContain('bullet one');
+      // The only <li> elements are the node cards (the approved list-semantics
+      // structure) — never extra list items for summary bullets.
+      const listItems = html.match(/<li[ >]/g) ?? [];
+      expect(listItems.length).toBe(flow.nodes.length);
+    });
+
+    it('falls back to intentSummary rendered as PROSE when flowDescription is absent', () => {
+      const flow = makeIntentFlow({
+        flowDescription: undefined,
+        intentSummary: ['Trigger on won.', 'Notify the owner.'],
+      });
+      const html = render(flow);
+      // Prose element present, carrying the joined summary — never as bullets.
+      expect(html).toContain('intent-description');
+      expect(html).toContain('Trigger on won.');
+      expect(html).toContain('Notify the owner.');
+      // No extra <li> beyond the node cards → the summary is prose, not a list.
+      const listItems = html.match(/<li[ >]/g) ?? [];
+      expect(listItems.length).toBe(flow.nodes.length);
+    });
+
+    it('renders no description element when both flowDescription and intentSummary are absent', () => {
+      const html = render(makeIntentFlow({ flowDescription: undefined, intentSummary: undefined }));
+      expect(html).not.toContain('intent-description');
+      // The diagram still renders (title + list) — graceful degradation.
+      expect(html).toContain('<main');
+    });
+  });
+});

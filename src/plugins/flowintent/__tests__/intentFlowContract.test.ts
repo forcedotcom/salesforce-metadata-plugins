@@ -174,6 +174,34 @@ describe('validateIntentFlow', () => {
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(1);
   });
+
+  describe('[6546320] prototype-pollution key guard', () => {
+    // A valid flow serialized, then a dangerous member spliced into the top-level
+    // JSON object so it lands as an OWN key (an object literal `{ __proto__: … }`
+    // would set the prototype, not an own key — payloads arrive via JSON.parse,
+    // where `__proto__` IS an own data property).
+    const pollute = (key: string): unknown => {
+      const body = JSON.stringify(makeIntentFlow());
+      return JSON.parse(`{${JSON.stringify(key)}:{"x":true},${body.slice(1)}`);
+    };
+
+    it.each(['__proto__', 'constructor', 'prototype'])(
+      'rejects a payload carrying an own "%s" key',
+      (key) => {
+        const result = validateIntentFlow(pollute(key));
+        expect(result.valid).toBe(false);
+        expect(result.errors.some((e) => e.path === key)).toBe(true);
+      }
+    );
+
+    it('still accepts a clean payload (no forbidden keys)', () => {
+      expect(validateIntentFlow(makeIntentFlow()).valid).toBe(true);
+    });
+
+    it('assertIntentFlow throws on a forbidden key', () => {
+      expect(() => assertIntentFlow(pollute('__proto__'))).toThrow(/Invalid IntentFlow/);
+    });
+  });
 });
 
 describe('isIntentFlow / assertIntentFlow', () => {

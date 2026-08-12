@@ -31,7 +31,12 @@ type NodeCardProps = { node: LayoutedNode };
 export function NodeCard({ node }: NodeCardProps): React.ReactElement {
   const left = node.x - node.width / 2;
   return (
-    <div
+    // A list item within the diagram's node list (see IntentFlowCanvas). Kept
+    // non-interactive (no tabIndex / handlers): the card conveys information, it
+    // is not a control, so list semantics — not focusability — are the correct
+    // a11y affordance. Absolute positioning is unchanged; `list-style: none` in
+    // CSS drops the marker.
+    <li
       className={`node-card node-card--${node.type}`}
       style={{
         left: `${left}px`,
@@ -59,6 +64,6 @@ export function NodeCard({ node }: NodeCardProps): React.ReactElement {
           <div className="node-card__intent">{node.intent}</div>
         </div>
       ) : null}
-    </div>
+    </li>
   );
 }

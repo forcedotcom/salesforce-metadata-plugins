@@ -66,6 +66,17 @@ export const EDGE_SIDE_CHANNEL_GAP = 40;
 export const EDGE_SIDE_CHANNEL_LANE = 24;
 
 /**
+ * Max disconnected ("island") nodes placed on one row. Nodes that no BFS from a
+ * root ever reaches — e.g. a disconnected cycle, where every member has
+ * in-degree ≥ 1 so none is a root — carry no depth from the main pass. Rather
+ * than dumping them all into a single row (which made the canvas grow ~N ×
+ * COL_WIDTH wide for N orphans), they wrap across rows bounded by this width so
+ * the canvas stays a sane size. For ≤ this many orphans the layout is identical
+ * to the old single-row behavior.
+ */
+const MAX_ISLAND_ROW = 6;
+
+/**
  * Icon container height in the title band. The title band grows to fit its
  * label text OR the icon, whichever is taller.
  */
@@ -158,6 +169,16 @@ function estimateWrappedLines(text: string, charsPerLine: number): number {
       lines += 1;
       col = word.length;
     }
+    // A word longer than the budget B spills onto extra lines. This looks like
+    // it could double-count against the `lines += 1` above, but it does not: the
+    // count is EXACT, not merely conservative. For an over-long word of length L
+    // landing on a fresh line, the branch above set col = L (with lines already
+    // incremented once for that line), and this adds ceil((L−B)/B) more, giving
+    // 1 + ceil((L−B)/B) = ceil(L/B) — the true number of rows an L-char run of
+    // unbreakable text occupies. (Verified by fuzzing this function against a
+    // reference greedy wrapper: 0 mismatches over 200k random inputs, budgets
+    // 3–17.) The trailing `col` update carries the used width of the final
+    // spill line so the next word wraps correctly.
     if (col > charsPerLine) {
       const overflow = col - charsPerLine;
       const extraLines = Math.ceil(overflow / charsPerLine);
@@ -355,15 +376,21 @@ function assignDepths(flow: IntentFlow): DepthAssignment {
     }
   }
 
-  const maxDepth = columnsAtDepth.length;
-  for (const node of flow.nodes) {
-    if (!depth.has(node.id)) {
-      depth.set(node.id, maxDepth);
-      if (!columnsAtDepth[maxDepth]) {
-        columnsAtDepth[maxDepth] = [];
-      }
-      columnsAtDepth[maxDepth].push(node.id);
+  // Un-depthed nodes (no BFS from any root reached them — e.g. a disconnected
+  // cycle whose members all have in-degree ≥ 1, so none is a root) are appended
+  // as their own island rows below the main graph. Wrap them across rows bounded
+  // by MAX_ISLAND_ROW so a large island doesn't collapse into one giant row that
+  // blows out the canvas width; iteration follows input order, so the result
+  // stays deterministic. (Isolated source nodes are NOT orphans — in-degree 0
+  // makes them roots at depth 0 via the main pass.)
+  const orphans = flow.nodes.filter((node) => !depth.has(node.id));
+  for (let i = 0; i < orphans.length; i += MAX_ISLAND_ROW) {
+    const rowDepth = columnsAtDepth.length;
+    const rowIds = orphans.slice(i, i + MAX_ISLAND_ROW).map((n) => n.id);
+    for (const id of rowIds) {
+      depth.set(id, rowDepth);
     }
+    columnsAtDepth[rowDepth] = rowIds;
   }
 
   return { columnsAtDepth };

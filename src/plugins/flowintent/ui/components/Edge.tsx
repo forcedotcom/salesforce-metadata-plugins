@@ -11,9 +11,11 @@ type EdgeLayerProps = {
  * Connector lines + labels, painted BELOW the node cards.
  *
  * Edge kind is distinguished by line STYLE, not color: every stroke is the same
- * grey (`.edge-path`), and `loop-back` / `fault` edges add a dash pattern via
- * their `--kind` modifier class. Each label sits on an opaque background rect so
- * the connector behind the words is fully hidden.
+ * grey (`.edge-path`). Only `fault` edges are dashed (via the `--fault` modifier
+ * class); `loop-back` stays solid and reads as distinct through its curved
+ * bezier routing, and a plain `sequence` edge is a solid straight/elbow line.
+ * Each label sits on an opaque background rect so the connector behind the words
+ * is fully hidden.
  */
 export function EdgeLayer({ edges, width, height }: EdgeLayerProps): React.ReactElement {
   return (

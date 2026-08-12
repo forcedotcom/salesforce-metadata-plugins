@@ -41,6 +41,15 @@ const NODE_TYPES = new Set<string>(INTENT_NODE_TYPES);
 const EDGE_KIND_SET = new Set<string>(EDGE_KINDS);
 const FLOW_TYPE_SET = new Set<string>(FLOW_TYPES);
 
+/**
+ * Own keys that must never appear on an untrusted payload. `JSON.parse` turns a
+ * literal `"__proto__"` into an OWN data property (not a prototype mutation), but
+ * carrying `__proto__` / `constructor` / `prototype` as own keys is a
+ * prototype-pollution smell and never appears on a legitimate IntentFlow — so we
+ * reject fail-loud rather than pass the object through untouched.
+ */
+const FORBIDDEN_OWN_KEYS = ['__proto__', 'constructor', 'prototype'] as const;
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -63,6 +72,17 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
 
   if (!isObject(value)) {
     return { valid: false, errors: [{ path: '', message: 'IntentFlow must be a JSON object.' }] };
+  }
+
+  // --- prototype-pollution guard ---
+  // Reject dangerous OWN keys up front (see FORBIDDEN_OWN_KEYS). Use
+  // getOwnPropertyNames so a JSON.parse'd own `__proto__` is seen regardless of
+  // enumerability.
+  const ownKeys = Object.getOwnPropertyNames(value);
+  for (const key of FORBIDDEN_OWN_KEYS) {
+    if (ownKeys.includes(key)) {
+      err(key, `forbidden key: "${key}" must not appear as an own property.`);
+    }
   }
 
   // --- flowLabel ---

@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from './icons';
 import { VSCODE_TOKENS as V } from '../vscode-tokens';
 import { srOnly } from '../styles';
@@ -26,6 +26,21 @@ import { srOnly } from '../styles';
  * `aria-describedby` can be a static reference — screen readers announce the
  * description as soon as focus reaches the trigger, regardless of `open`.
  */
+// Walk up the DOM tree looking for the nearest ancestor that actually clips
+// horizontally (overflow-x: auto/scroll/hidden). That element — not the
+// viewport — is the real boundary the popover must stay inside; the viewport
+// only becomes the boundary when nothing above clips.
+function findClippingAncestor(el: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = el.parentElement;
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node);
+    const ox = style.overflowX;
+    if (ox === 'auto' || ox === 'scroll' || ox === 'hidden') return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export function InfoPopover({
   text,
   label,
@@ -36,8 +51,47 @@ export function InfoPopover({
   openOnHover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Anchor the surface to the trigger's right edge when there isn't enough
+  // room to open it leftward without spilling past the viewport. The 320px
+  // surface used to force horizontal page overflow whenever the trigger sat
+  // near the right side of a narrow panel.
+  const [anchorRight, setAnchorRight] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
+
+  // Decide flip synchronously before paint so the surface never briefly renders
+  // past the viewport edge (which would force horizontal page scroll). Measure
+  // against the nearest scrolling/clipping ancestor rather than the viewport:
+  // when the popover lives inside a horizontally-scrolling container (e.g. the
+  // Object Settings table on a narrow panel) the viewport-width test overstates
+  // the visible area and lets the popover overflow the clipped edge. Re-run on
+  // container/window resize so a panel drag while the popover is still open
+  // flips the anchor rather than leaving it stuck at its initial side.
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const el = ref.current;
+    const clipper = findClippingAncestor(el);
+
+    const recompute = () => {
+      const rect = el.getBoundingClientRect();
+      const clipRect = clipper ? clipper.getBoundingClientRect() : null;
+      const rightEdge = clipRect ? clipRect.right : window.innerWidth;
+      const leftEdge = clipRect ? clipRect.left : 0;
+      const available = rightEdge - leftEdge;
+      const surfaceWidth = Math.min(320, available * 0.8);
+      setAnchorRight(rect.left + surfaceWidth > rightEdge - 8);
+    };
+    recompute();
+
+    const ro = new ResizeObserver(recompute);
+    ro.observe(document.documentElement);
+    if (clipper) ro.observe(clipper);
+    window.addEventListener('resize', recompute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', recompute);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +165,7 @@ export function InfoPopover({
             ? {
                 position: 'absolute',
                 top: 'calc(100% + 6px)',
-                left: 0,
+                ...(anchorRight ? { right: 0 } : { left: 0 }),
                 zIndex: 10,
                 width: 320,
                 maxWidth: '80vw',

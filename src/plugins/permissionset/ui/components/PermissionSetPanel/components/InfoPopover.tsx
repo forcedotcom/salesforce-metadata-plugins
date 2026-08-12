@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from './icons';
 import { VSCODE_TOKENS as V } from '../vscode-tokens';
 import { srOnly } from '../styles';
@@ -36,8 +36,22 @@ export function InfoPopover({
   openOnHover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Anchor the surface to the trigger's right edge when there isn't enough
+  // room to open it leftward without spilling past the viewport. The 320px
+  // surface used to force horizontal page overflow whenever the trigger sat
+  // near the right side of a narrow panel.
+  const [anchorRight, setAnchorRight] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
+
+  // Decide flip synchronously before paint so the surface never briefly renders
+  // past the viewport edge (which would force horizontal page scroll).
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const surfaceWidth = Math.min(320, window.innerWidth * 0.8);
+    setAnchorRight(rect.left + surfaceWidth > window.innerWidth - 8);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +125,7 @@ export function InfoPopover({
             ? {
                 position: 'absolute',
                 top: 'calc(100% + 6px)',
-                left: 0,
+                ...(anchorRight ? { right: 0 } : { left: 0 }),
                 zIndex: 10,
                 width: 320,
                 maxWidth: '80vw',

@@ -470,12 +470,18 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
     [orderedSections]
   );
   const allCollapsed = toggleableKeys.length > 0 && toggleableKeys.every((k) => collapsed[k]);
-  const toggleAllSections = () =>
+  const toggleAllSections = () => {
     setCollapsed((c) => {
       const next = { ...c };
       for (const k of toggleableKeys) next[k] = !allCollapsed;
       return next;
     });
+    // Collapsing at the section level also needs to fold up any nested
+    // Object Settings rows expanded to reveal FLS / record types / tab
+    // visibility — otherwise those rows stay open in state and pop right
+    // back into view the moment the user re-expands the section.
+    if (!allCollapsed) setExpandedObjects({});
+  };
 
   return (
     <main

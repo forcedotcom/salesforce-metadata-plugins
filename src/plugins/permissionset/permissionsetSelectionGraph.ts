@@ -15,21 +15,24 @@
  * selected element to its node by pure `Map.get(id)`.
  *
  * SELF-CONTAINED, like `schema`/`agent`: this module projects DIRECTLY off the
- * raw `PermissionSetData` and imports only `./types/` + core-sdk. It reuses
- * NOTHING from `ui/`, so the panel's own render code (`objectRows.ts`,
- * `toPermissionSetView.ts`, `constants.ts`, `helpers.ts`) stays exactly as it
- * was — vibe-edit is added purely on top. This is also what keeps the parser's
- * static import graph free of the `ui/` tree (which Vite wipes from `dist` via
- * `emptyOutDir`) and of `react` (a devDependency), so `getAllVisualizers()`
- * loads cleanly in a pure-Node host.
+ * raw `PermissionSetData` and imports only `./types/`, `./objectGrouping.js`,
+ * and core-sdk. It reuses NOTHING from `ui/`, so the panel's own render code
+ * (`objectRows.ts`, `toPermissionSetView.ts`, `constants.ts`, `helpers.ts`)
+ * stays as it was — vibe-edit is added purely on top. This is also what keeps
+ * the parser's static import graph free of the `ui/` tree (which Vite wipes
+ * from `dist` via `emptyOutDir`) and of `react` (a devDependency), so
+ * `getAllVisualizers()` loads cleanly in a pure-Node host.
  *
- * The projection reproduces the panel's own "Object Settings" grouping so the
+ * The projection reproduces the panel's "Object Settings" grouping so the
  * emitted nodes match the DOM 1:1: each object row (real OR synthetic) parents
  * its field / tab / record-type children, and the 14 flat named-access
- * sections hang off the root. The grouping rules below (unqualified field /
- * record-type names, raw `<tab>` value, `standard-` stripping, synthetic rows
- * for objects referenced only by a field/tab/record-type) mirror the panel's
- * `deriveObjectRows` precisely — the same logical inputs yield the same set.
+ * sections hang off the root. The grouping itself — which object rows exist, in
+ * what order, and which field/tab/record-type grants fold under each — is NOT
+ * re-implemented here: it comes from the SHARED `groupObjectSettings`
+ * (`./objectGrouping.js`) that the panel's `useObjectRows` also consumes, so the
+ * ids emitted here and the `data-mv-id`s the panel stamps cannot drift apart.
+ * This projection only reads the grant PAYLOADS (CRUD flags, readable/editable,
+ * visibility) off each grouped row's passed-through `.source`.
  *
  * Hierarchy (parentId chains):
  *
@@ -51,6 +54,7 @@ import type {
   ObjectPermission,
   NamedAccess,
 } from './types/PermissionSetData.js';
+import { groupObjectSettings } from './objectGrouping.js';
 
 // ─── id helpers (shared by the parser projection AND the UI stamps) ──────────
 // Each node kind gets ONE helper so a component computes the same id the
@@ -137,14 +141,6 @@ export function namedAccessNodeId(
 
 // ─── projection helpers (pure, raw-data only — no ui/, no react) ─────────────
 
-/** Field names arrive qualified as "Object.Field"; split into the two parts. */
-function splitQualified(qualified: string): { object: string; field: string } {
-  const dot = qualified.indexOf('.');
-  return dot < 0
-    ? { object: '—', field: qualified }
-    : { object: qualified.slice(0, dot), field: qualified.slice(dot + 1) };
-}
-
 /**
  * The 14 flat named-access sections in the panel's canonical display order
  * (SECTION_DISPLAY_ORDER minus the folded object section). Each entry maps the
@@ -201,103 +197,6 @@ const EMPTY_OBJECT_GRANT = {
   modifyAll: false,
 };
 
-interface ObjectRow {
-  object: string;
-  grant: ReturnType<typeof objectAttributes>;
-  synthetic: boolean;
-  fields: { field: string; readable: boolean; editable: boolean }[];
-  tab?: { name: string; visibility: string };
-  recordTypes: { name: string; visible: boolean }[];
-}
-
-/**
- * Group the raw grants into "Object Settings" rows exactly as the panel's
- * `deriveObjectRows` does — real objectPermission rows in source order, then
- * synthetic rows (first-seen order across fields → record types → tabs) for
- * objects referenced only by a field / record type / tab.
- */
-function deriveObjectRows(data: PermissionSetData): ObjectRow[] {
-  // Fields grouped by their (unqualified-owning) object, in source order.
-  const fieldsByObject = new Map<
-    string,
-    { field: string; readable: boolean; editable: boolean }[]
-  >();
-  for (const fp of data.fieldPermissions) {
-    const { object, field } = splitQualified(fp.field);
-    const entry = { field, readable: fp.readable, editable: fp.editable };
-    const list = fieldsByObject.get(object);
-    if (list) {
-      list.push(entry);
-    } else {
-      fieldsByObject.set(object, [entry]);
-    }
-  }
-
-  // Tabs keyed by object name. A custom-object tab's name IS the object api
-  // name; a standard-object tab is prefixed "standard-", so strip that to
-  // match. VF-page / web tabs won't match any object and fall through to a
-  // synthetic row. We retain the RAW `<tab>` value for the node's apiName.
-  const tabByObject = new Map<string, { name: string; visibility: string }>();
-  for (const t of data.tabSettings) {
-    const object = t.tab.startsWith('standard-') ? t.tab.slice('standard-'.length) : t.tab;
-    tabByObject.set(object, { name: t.tab, visibility: t.visibility });
-  }
-
-  // Record types keyed by their object prefix ("Object.RecordType").
-  const rtsByObject = new Map<string, { name: string; visible: boolean }[]>();
-  for (const rt of data.recordTypeVisibilities) {
-    const dot = rt.recordType.indexOf('.');
-    const object = dot < 0 ? rt.recordType : rt.recordType.slice(0, dot);
-    const name = dot < 0 ? rt.recordType : rt.recordType.slice(dot + 1);
-    const entry = { name, visible: rt.visible };
-    const list = rtsByObject.get(object);
-    if (list) {
-      list.push(entry);
-    } else {
-      rtsByObject.set(object, [entry]);
-    }
-  }
-
-  const buildRow = (object: string, grant: ObjectRow['grant'], synthetic: boolean): ObjectRow => ({
-    object,
-    grant,
-    synthetic,
-    fields: fieldsByObject.get(object) ?? [],
-    tab: tabByObject.get(object),
-    recordTypes: rtsByObject.get(object) ?? [],
-  });
-
-  const rows: ObjectRow[] = data.objectPermissions.map((op) =>
-    buildRow(op.object, objectAttributes(op), false)
-  );
-  const covered = new Set(data.objectPermissions.map((op) => op.object));
-
-  // Objects referenced only via fields / record types / tabs still get a
-  // (synthetic) row so their nested grants surface. First-seen order across the
-  // three sources, matching the panel.
-  const extra = new Set<string>();
-  for (const object of fieldsByObject.keys()) {
-    if (object !== '—' && !covered.has(object)) {
-      extra.add(object);
-    }
-  }
-  for (const object of rtsByObject.keys()) {
-    if (!covered.has(object)) {
-      extra.add(object);
-    }
-  }
-  for (const object of tabByObject.keys()) {
-    if (!covered.has(object)) {
-      extra.add(object);
-    }
-  }
-  for (const object of extra) {
-    rows.push(buildRow(object, { ...EMPTY_OBJECT_GRANT }, true));
-  }
-
-  return rows;
-}
-
 /**
  * Emit the full Permission Set SelectionGraph. Used by
  * `PermissionSetParser.getSelectableNodes()` (host) and matched exactly by the
@@ -326,15 +225,29 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
 
   // Object Settings — one node per row (real OR synthetic), then its nested
   // field / tab / record-type children. Child order mirrors the DOM
-  // (fields → tab → record types).
-  for (const row of deriveObjectRows(data)) {
+  // (fields → tab → record types). The grouping (which rows exist, in what
+  // order, and what folds under each) comes from the SHARED `groupObjectSettings`
+  // that the panel also consumes, so these ids match the stamped `data-mv-id`
+  // by construction; here we only read the grant payloads off each `.source`.
+  const objectRows = groupObjectSettings({
+    objectPermissions: data.objectPermissions,
+    objectKey: (op) => op.object,
+    fieldPermissions: data.fieldPermissions,
+    fieldName: (fp) => fp.field,
+    tabSettings: data.tabSettings,
+    tabValue: (t) => t.tab,
+    recordTypeVisibilities: data.recordTypeVisibilities,
+    recordTypeName: (rt) => rt.recordType,
+  });
+  for (const row of objectRows) {
     const objId = objectPermissionNodeId(psApiName, row.object);
+    const grant = row.objectSource ? objectAttributes(row.objectSource) : EMPTY_OBJECT_GRANT;
     nodes.push({
       id: objId,
       type: 'objectPermission',
       apiName: row.object,
       parentId: rootId,
-      attributes: { ...row.grant, synthetic: row.synthetic },
+      attributes: { ...grant, synthetic: row.synthetic },
       filePath,
     });
 
@@ -344,18 +257,18 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
         type: 'fieldPermission',
         apiName: f.field,
         parentId: objId,
-        attributes: { readable: f.readable, editable: f.editable },
+        attributes: { readable: f.source.readable, editable: f.source.editable },
         filePath,
       });
     }
 
     if (row.tab) {
       nodes.push({
-        id: tabSettingNodeId(psApiName, row.object, row.tab.name),
+        id: tabSettingNodeId(psApiName, row.object, row.tab.rawTab),
         type: 'tabSetting',
-        apiName: row.tab.name,
+        apiName: row.tab.rawTab,
         parentId: objId,
-        attributes: { visibility: row.tab.visibility },
+        attributes: { visibility: row.tab.source.visibility },
         filePath,
       });
     }
@@ -366,7 +279,7 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
         type: 'recordTypeVisibility',
         apiName: rt.name,
         parentId: objId,
-        attributes: { visible: rt.visible },
+        attributes: { visible: rt.source.visible },
         filePath,
       });
     }

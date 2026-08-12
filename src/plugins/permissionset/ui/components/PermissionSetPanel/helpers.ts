@@ -12,13 +12,10 @@
 
 import { USER_PERMISSION_LABELS } from './constants';
 
-/** Field names arrive qualified as "Object.Field"; split into the two parts. */
-export function splitFieldName(qualified: string): { object: string; field: string } {
-  const dot = qualified.indexOf('.');
-  return dot < 0
-    ? { object: '—', field: qualified }
-    : { object: qualified.slice(0, dot), field: qualified.slice(dot + 1) };
-}
+// Field-name splitting is owned by the shared grouping module (the single
+// source of truth the SelectionGraph projection and the panel both use).
+// Re-exported here so existing panel/test call sites keep their import path.
+export { splitFieldName } from '../../../objectGrouping';
 
 /**
  * Human-readable label for a user-permission API name. Prefers the curated

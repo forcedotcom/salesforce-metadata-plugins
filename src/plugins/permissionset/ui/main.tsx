@@ -21,6 +21,7 @@ runPluginAppWhenReady<PermissionSetData>({
     <PermissionSetPanel
       fileName={context.fileName}
       data={toPermissionSetView(data)}
+      // undefined when the host feature-gates vibe-edit off — panel skips selection UI.
       selectableNodes={context.selectableNodes}
     />
   ),

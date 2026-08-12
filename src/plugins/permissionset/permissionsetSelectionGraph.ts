@@ -55,6 +55,7 @@ import type {
   NamedAccess,
 } from './types/PermissionSetData.js';
 import { groupObjectSettings } from './objectGrouping.js';
+import type { NamedAccessSectionKey } from './sectionKeys.js';
 
 // ─── id helpers (shared by the parser projection AND the UI stamps) ──────────
 // Each node kind gets ONE helper so a component computes the same id the
@@ -102,28 +103,12 @@ export function tabSettingNodeId(psApiName: string, objectApiName: string, tab: 
   return structuralId(objectPermissionNodeId(psApiName, objectApiName), 'tabSetting', tab);
 }
 
-/**
- * The named-access-family section keys — every flat `<li>` section the panel
- * renders (everything EXCEPT the folded Object Settings section and the
- * field/tab sections that fold into it). Enumerated locally (not derived from
- * the UI's `PermissionSetSectionKey`) so this module stays self-contained; the
- * panel casts its own section key to this type when stamping.
- */
-export type NamedAccessSectionKey =
-  | 'apexClassAccesses'
-  | 'pageAccesses'
-  | 'flowAccesses'
-  | 'agentAccesses'
-  | 'customPermissions'
-  | 'customMetadataTypeAccesses'
-  | 'customSettingAccesses'
-  | 'externalDataSourceAccesses'
-  | 'externalCredentialPrincipalAccesses'
-  | 'servicePresenceStatusAccesses'
-  | 'emailRoutingAddressAccesses'
-  | 'genComputingSummaryDefAccesses'
-  | 'userPermissions'
-  | 'applicationVisibilities';
+// `NamedAccessSectionKey` — the flat `<li>` section keys — is derived from the
+// canonical `NAMED_ACCESS_SECTION_KEYS` tuple in `./sectionKeys.js`, the SINGLE
+// source of truth the panel's `PermissionSetSectionKey` also derives from, so
+// the two sides can no longer drift. It is re-exported here (imported above for
+// local use) for the panel, which casts its own section key to it when stamping.
+export type { NamedAccessSectionKey };
 
 /**
  * A flat named-access grant (apexClassAccesses, userPermissions, …). Scoped by
@@ -172,6 +157,19 @@ const NAMED_ACCESS_SECTIONS: Array<{
       d.applicationVisibilities.map((av) => ({ name: av.application, enabled: av.visible })),
   },
 ];
+
+// Compile-time exhaustiveness: the `key`s in NAMED_ACCESS_SECTIONS above must be
+// EXACTLY the canonical `NamedAccessSectionKey` set (from `./sectionKeys.js`) —
+// no missing key (a section that emits no nodes → the panel's stamped
+// `data-mv-id` resolves to nothing) and no stray key. Adding a key to the tuple
+// therefore forces adding its raw-array mapping here, or this line fails `tsc`.
+type _MappedSectionKey = (typeof NAMED_ACCESS_SECTIONS)[number]['key'];
+const _assertSectionsCoverAllKeys: [_MappedSectionKey] extends [NamedAccessSectionKey]
+  ? [NamedAccessSectionKey] extends [_MappedSectionKey]
+    ? true
+    : ['missing section mapping for a NamedAccessSectionKey']
+  : ['NAMED_ACCESS_SECTIONS has a key not in NamedAccessSectionKey'] = true;
+void _assertSectionsCoverAllKeys;
 
 /** The six CRUD + "view/modify all" flags, normalized to the emit attribute names. */
 function objectAttributes(op: ObjectPermission) {

@@ -44,26 +44,14 @@ export interface PermissionSetTabSetting {
   visibility: string;
 }
 
-/** Stable identifiers for each renderable section. */
-export type PermissionSetSectionKey =
-  | 'objectPermissions'
-  | 'fieldPermissions'
-  | 'apexClassAccesses'
-  | 'pageAccesses'
-  | 'tabSettings'
-  | 'recordTypeVisibilities'
-  | 'userPermissions'
-  | 'customPermissions'
-  | 'applicationVisibilities'
-  | 'customMetadataTypeAccesses'
-  | 'customSettingAccesses'
-  | 'externalDataSourceAccesses'
-  | 'externalCredentialPrincipalAccesses'
-  | 'flowAccesses'
-  | 'agentAccesses'
-  | 'servicePresenceStatusAccesses'
-  | 'genComputingSummaryDefAccesses'
-  | 'emailRoutingAddressAccesses';
+/**
+ * Stable identifiers for each renderable section. Re-exported from the shared
+ * `sectionKeys` module — the SINGLE source of truth that the host-side
+ * SelectionGraph's `NamedAccessSectionKey` also derives from, so the panel's
+ * stamped `data-mv-id` section keys and the parser's emitted node types cannot
+ * drift. Add a new section in `src/plugins/permissionset/sectionKeys.ts`.
+ */
+export type { PermissionSetSectionKey } from '../../../sectionKeys';
 
 export interface PermissionSetView {
   label?: string;

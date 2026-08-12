@@ -26,6 +26,21 @@ import { srOnly } from '../styles';
  * `aria-describedby` can be a static reference — screen readers announce the
  * description as soon as focus reaches the trigger, regardless of `open`.
  */
+// Walk up the DOM tree looking for the nearest ancestor that actually clips
+// horizontally (overflow-x: auto/scroll/hidden). That element — not the
+// viewport — is the real boundary the popover must stay inside; the viewport
+// only becomes the boundary when nothing above clips.
+function findClippingAncestor(el: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = el.parentElement;
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node);
+    const ox = style.overflowX;
+    if (ox === 'auto' || ox === 'scroll' || ox === 'hidden') return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export function InfoPopover({
   text,
   label,
@@ -45,12 +60,37 @@ export function InfoPopover({
   const tooltipId = useId();
 
   // Decide flip synchronously before paint so the surface never briefly renders
-  // past the viewport edge (which would force horizontal page scroll).
+  // past the viewport edge (which would force horizontal page scroll). Measure
+  // against the nearest scrolling/clipping ancestor rather than the viewport:
+  // when the popover lives inside a horizontally-scrolling container (e.g. the
+  // Object Settings table on a narrow panel) the viewport-width test overstates
+  // the visible area and lets the popover overflow the clipped edge. Re-run on
+  // container/window resize so a panel drag while the popover is still open
+  // flips the anchor rather than leaving it stuck at its initial side.
   useLayoutEffect(() => {
     if (!open || !ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    const surfaceWidth = Math.min(320, window.innerWidth * 0.8);
-    setAnchorRight(rect.left + surfaceWidth > window.innerWidth - 8);
+    const el = ref.current;
+    const clipper = findClippingAncestor(el);
+
+    const recompute = () => {
+      const rect = el.getBoundingClientRect();
+      const clipRect = clipper ? clipper.getBoundingClientRect() : null;
+      const rightEdge = clipRect ? clipRect.right : window.innerWidth;
+      const leftEdge = clipRect ? clipRect.left : 0;
+      const available = rightEdge - leftEdge;
+      const surfaceWidth = Math.min(320, available * 0.8);
+      setAnchorRight(rect.left + surfaceWidth > rightEdge - 8);
+    };
+    recompute();
+
+    const ro = new ResizeObserver(recompute);
+    ro.observe(document.documentElement);
+    if (clipper) ro.observe(clipper);
+    window.addEventListener('resize', recompute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', recompute);
+    };
   }, [open]);
 
   useEffect(() => {

@@ -182,14 +182,16 @@ export function ObjectSettingsSection({
     return parts.join(' · ');
   };
   // Sticky object-row positioning: the object row pins just below the sticky
-  // header while its nested field/RT/tab rows scroll. Force a 1px overlap onto
-  // the header — a plain `Math.floor(objHeaderH)` can leave a subpixel seam
-  // when the header's real height is fractional (e.g. 36.5px on scaled
-  // displays), and a scrolling nested row's translucent grey overlay bleeds
-  // through that seam.
+  // header while its nested field/RT/tab rows scroll. When the header's real
+  // height is fractional (e.g. 36.5px on scaled displays), `Math.floor` leaves
+  // a subpixel seam through which a scrolling nested row's translucent grey
+  // overlay bleeds; force a 1px overlap in that case only. On integer heights
+  // we align flush so we don't shift the row up by a pixel on every render.
+  const flooredHeaderH = Math.floor(objHeaderH);
+  const hasFractionalHeader = objHeaderH - flooredHeaderH > 0;
   const objTdSticky: React.CSSProperties = {
     position: 'sticky',
-    top: Math.max(0, Math.floor(objHeaderH) - 1),
+    top: Math.max(0, hasFractionalHeader ? flooredHeaderH - 1 : flooredHeaderH),
     backgroundColor: V.bgSurface,
     zIndex: 1,
   };

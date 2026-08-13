@@ -21,12 +21,14 @@ import {
   IMetadataParser,
   IPlatformContext,
   ILogger,
+  ITelemetry,
   ValidationResult,
 } from '@salesforce/metadata-core-sdk';
 import { assertIntentFlow, validateIntentFlow, type IntentFlow } from './types/index.js';
 
 export class FlowIntentParser implements IMetadataParser<IntentFlow> {
   private logger?: ILogger;
+  private telemetry?: ITelemetry;
 
   /**
    * Store platform services for later use. Called by the visualizer during
@@ -35,6 +37,7 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    */
   setPlatformContext(context: IPlatformContext): void {
     this.logger = context.logger.createChild('FlowIntentParser');
+    this.telemetry = context.telemetry?.createChild({ component: 'FlowIntentParser' });
   }
 
   /**
@@ -46,9 +49,29 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    * every problem enumerated.
    */
   parseContent(raw: unknown): IntentFlow {
-    const flow = assertIntentFlow(raw);
-    this.logger?.info(`Parsed intent payload "${flow.flowLabel}"`);
-    return flow;
+    const span = this.telemetry?.startSpan('flowintent.parse');
+    try {
+      const flow = assertIntentFlow(raw);
+      span?.setAttribute('statusCode', 'complete');
+      span?.setAttribute('nodeCount', flow.nodes.length);
+      span?.setAttribute('edgeCount', flow.edges.length);
+      this.telemetry?.sendEvent(
+        'flowintent.parse.complete',
+        {},
+        { nodeCount: flow.nodes.length, edgeCount: flow.edges.length }
+      );
+      this.logger?.info(
+        `Parsed intent payload (${flow.nodes.length} nodes, ${flow.edges.length} edges).`
+      );
+      return flow;
+    } catch {
+      span?.setAttribute('statusCode', 'invalid_payload');
+      span?.recordError(new Error('INVALID_PAYLOAD'));
+      this.telemetry?.sendEvent('flowintent.parse.error', { code: 'INVALID_PAYLOAD' });
+      throw new Error('Invalid IntentFlow payload.');
+    } finally {
+      span?.end();
+    }
   }
 
   /**
@@ -75,7 +98,7 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
     return {
       valid: result.valid,
       errors: result.errors.map((e) => `${e.path || '(root)'}: ${e.message}`),
-      warnings: [],
+      warnings: result.warnings.map((warning) => `${warning.path}: ${warning.message}`),
     };
   }
 }

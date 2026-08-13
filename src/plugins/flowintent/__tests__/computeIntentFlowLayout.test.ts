@@ -17,6 +17,7 @@ import {
   COL_WIDTH,
   CANVAS_PADDING,
   GROUP_PADDING,
+  MAX_ISLAND_ROW,
 } from '../ui/layout/computeIntentFlowLayout';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow, IntentFlowNode } from '../types';
@@ -378,7 +379,11 @@ describe('computeIntentFlowLayout', () => {
 
     // The island spans more than one row (distinct y values), not one giant row.
     const islandYs = new Set(layout.nodes.filter((n) => n.id.startsWith('i')).map((n) => n.y));
-    expect(islandYs.size).toBeGreaterThan(1);
+    expect(islandYs.size).toBe(Math.ceil(ISLAND / MAX_ISLAND_ROW));
+    const nodesPerIslandRow = [...islandYs].map(
+      (y) => layout.nodes.filter((n) => n.id.startsWith('i') && n.y === y).length
+    );
+    expect(nodesPerIslandRow).toEqual([6, 6, 6, 2]);
 
     // Canvas width stays bounded — nowhere near the ~20×COL_WIDTH a single row of
     // 20 cards would demand.

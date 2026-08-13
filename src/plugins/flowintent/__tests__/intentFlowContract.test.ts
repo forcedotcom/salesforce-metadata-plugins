@@ -123,7 +123,8 @@ describe('validateIntentFlow', () => {
       })
     );
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /duplicate node id "dup"/.test(e.message))).toBe(true);
+    expect(result.errors.some((e) => e.code === 'DUPLICATE_NODE_ID')).toBe(true);
+    expect(JSON.stringify(result.errors)).not.toContain('"dup"');
   });
 
   it('enforces edge referential integrity (unknown endpoint)', () => {
@@ -131,7 +132,62 @@ describe('validateIntentFlow', () => {
       makeIntentFlow({ edges: [{ from: 'start', to: 'ghost' }], groups: [] })
     );
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /unknown node id "ghost"/.test(e.message))).toBe(true);
+    expect(result.errors.some((e) => e.code === 'UNKNOWN_EDGE_ENDPOINT')).toBe(true);
+    expect(JSON.stringify(result.errors)).not.toContain('ghost');
+  });
+
+  it('rejects duplicate ordered edges without echoing endpoints', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        edges: [
+          { from: 'start', to: 'decide', label: 'first' },
+          { from: 'start', to: 'decide', label: 'second' },
+        ],
+      })
+    );
+    expect(result.errors.some((e) => e.code === 'DUPLICATE_EDGE')).toBe(true);
+    expect(JSON.stringify(result.errors)).not.toContain('start');
+    expect(JSON.stringify(result.errors)).not.toContain('decide');
+  });
+
+  it('requires every node to be reachable when there is one start node', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'reachable', label: 'Reachable', type: 'process' },
+          { id: 'island', label: 'Island', type: 'end' },
+        ],
+        edges: [{ from: 'start', to: 'reachable' }],
+        groups: [],
+      })
+    );
+    expect(result.errors.some((e) => e.code === 'UNREACHABLE_NODE')).toBe(true);
+    expect(JSON.stringify(result.errors)).not.toContain('island');
+  });
+
+  it('rejects multiple start nodes and warns when there is no start', () => {
+    const multiple = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'A', type: 'start' },
+          { id: 'b', label: 'B', type: 'start' },
+        ],
+        edges: [],
+        groups: [],
+      })
+    );
+    expect(multiple.errors.some((e) => e.code === 'MULTIPLE_START_NODES')).toBe(true);
+
+    const none = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [{ id: 'a', label: 'A', type: 'process' }],
+        edges: [],
+        groups: [],
+      })
+    );
+    expect(none.valid).toBe(true);
+    expect(none.warnings.some((e) => e.code === 'NO_START_NODE')).toBe(true);
   });
 
   it('rejects an out-of-enum edge kind', () => {
@@ -162,7 +218,26 @@ describe('validateIntentFlow', () => {
       })
     );
     expect(dupGroup.valid).toBe(false);
-    expect(dupGroup.errors.some((e) => /duplicate group id "g"/.test(e.message))).toBe(true);
+    expect(dupGroup.errors.some((e) => e.code === 'DUPLICATE_GROUP_ID')).toBe(true);
+  });
+
+  it('rejects empty and disconnected groups while accepting a one-node group', () => {
+    const empty = validateIntentFlow(
+      makeIntentFlow({ groups: [{ id: 'g', description: 'G', memberNodeIds: [] }] })
+    );
+    expect(empty.errors.some((e) => e.code === 'EMPTY_GROUP')).toBe(true);
+
+    const disconnected = validateIntentFlow(
+      makeIntentFlow({
+        groups: [{ id: 'g', description: 'G', memberNodeIds: ['start', 'act'] }],
+      })
+    );
+    expect(disconnected.errors.some((e) => e.code === 'DISCONNECTED_GROUP')).toBe(true);
+
+    const single = validateIntentFlow(
+      makeIntentFlow({ groups: [{ id: 'g', description: 'G', memberNodeIds: ['act'] }] })
+    );
+    expect(single.errors.some((e) => e.code === 'DISCONNECTED_GROUP')).toBe(false);
   });
 
   it('collects every problem rather than stopping at the first', () => {
@@ -201,6 +276,31 @@ describe('validateIntentFlow', () => {
     it('assertIntentFlow throws on a forbidden key', () => {
       expect(() => assertIntentFlow(pollute('__proto__'))).toThrow(/Invalid IntentFlow/);
     });
+
+    it('rejects nested forbidden keys, accessors, unusual prototypes, and cycles', () => {
+      const nested = makeIntentFlow() as unknown as Record<string, unknown>;
+      nested.extra = JSON.parse('{"safe":{"constructor":true}}');
+      expect(validateIntentFlow(nested).errors.some((e) => e.code === 'FORBIDDEN_KEY')).toBe(true);
+
+      const accessor = makeIntentFlow() as unknown as Record<string, unknown>;
+      const getter = jest.fn(() => 'secret');
+      Object.defineProperty(accessor, 'extra', { enumerable: true, get: getter });
+      expect(validateIntentFlow(accessor).errors.some((e) => e.code === 'ACCESSOR_PROPERTY')).toBe(
+        true
+      );
+      expect(getter).not.toHaveBeenCalled();
+
+      const unusual = Object.assign(Object.create({ inherited: true }), makeIntentFlow());
+      expect(
+        validateIntentFlow(unusual).errors.some((e) => e.code === 'UNEXPECTED_PROTOTYPE')
+      ).toBe(true);
+
+      const cyclic = makeIntentFlow() as unknown as Record<string, unknown>;
+      cyclic.extra = cyclic;
+      expect(validateIntentFlow(cyclic).errors.some((e) => e.code === 'REPEATED_REFERENCE')).toBe(
+        true
+      );
+    });
   });
 });
 
@@ -218,7 +318,7 @@ describe('isIntentFlow / assertIntentFlow', () => {
   it('assertIntentFlow throws with every problem enumerated on failure', () => {
     expect(() => assertIntentFlow({ nodes: [] })).toThrow(/Invalid IntentFlow/);
     expect(() => assertIntentFlow(makeIntentFlow({ edges: [{ from: 'start', to: 'x' }] }))).toThrow(
-      /unknown node id "x"/
+      /UNKNOWN_EDGE_ENDPOINT/
     );
   });
 });

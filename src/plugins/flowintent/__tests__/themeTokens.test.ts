@@ -17,6 +17,17 @@ import * as path from 'path';
  * independent of the theme). Reads the shipped `styles.css` with `fs`.
  */
 const STYLES_PATH = path.join(__dirname, '..', 'ui', 'styles.css');
+const NODE_CARD_PATH = path.join(__dirname, '..', 'ui', 'components', 'NodeCard.tsx');
+const FLOW_ICONS_PATH = path.join(
+  __dirname,
+  '..',
+  '..',
+  'flow',
+  'ui',
+  'components',
+  'FlowVisualization',
+  'FlowIcons.tsx'
+);
 
 function ruleBody(css: string, selector: string): string | null {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -56,14 +67,20 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     expect(fillToken).toBe(strokeToken);
   });
 
-  it.each(['.node-card__icon--start', '.node-card__icon--end', '.node-card__icon--decision'])(
-    'semantic node accent %s stays hardcoded (carries meaning, not themed)',
-    (selector) => {
-      const body = ruleBody(css, selector) as string;
-      expect(body).not.toBeNull();
-      expect(body).not.toMatch(/var\(--vscode-/);
-      // Still a concrete color.
-      expect(body).toMatch(/#[0-9a-f]{3,6}/i);
-    }
-  );
+  it('reuses the approved Flow full-tile icons without duplicate type backgrounds', () => {
+    const nodeCard = fs.readFileSync(NODE_CARD_PATH, 'utf8');
+    expect(nodeCard).toContain('FlowIcon');
+    expect(css).not.toContain('.node-card__icon--');
+  });
+
+  it('uses the Flow decision tile color with at least 3:1 white-glyph contrast', () => {
+    const icons = fs.readFileSync(FLOW_ICONS_PATH, 'utf8');
+    expect(icons).toContain("logic: '#DD7A01'");
+    const channel = (hex: number) => {
+      const value = hex / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = 0.2126 * channel(0xdd) + 0.7152 * channel(0x7a) + 0.0722 * channel(0x01);
+    expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(3);
+  });
 });

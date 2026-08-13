@@ -1,3 +1,10 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 import React from 'react';
 import type { IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout } from '../layout/computeIntentFlowLayout.js';
@@ -62,7 +69,7 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
  * lines, node cards, then endpoint dots (front) so dots are never clipped.
  */
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
-  const layout = computeIntentFlowLayout(data);
+  const layout = React.useMemo(() => computeIntentFlowLayout(data), [data]);
   return (
     <div className="flow-intent-app">
       <Header data={data} />

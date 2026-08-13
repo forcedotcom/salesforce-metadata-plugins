@@ -74,7 +74,30 @@ export const EDGE_SIDE_CHANNEL_LANE = 24;
  * the canvas stays a sane size. For ≤ this many orphans the layout is identical
  * to the old single-row behavior.
  */
-const MAX_ISLAND_ROW = 6;
+export const MAX_ISLAND_ROW = 6;
+
+interface GraphIndex {
+  nodesById: Map<string, IntentFlowNode>;
+  outgoing: Map<string, Array<{ to: string; kind?: EdgeKind }>>;
+  indegree: Map<string, number>;
+}
+
+function buildGraphIndex(flow: IntentFlow): GraphIndex {
+  const nodesById = new Map<string, IntentFlowNode>();
+  const outgoing = new Map<string, Array<{ to: string; kind?: EdgeKind }>>();
+  const indegree = new Map<string, number>();
+  for (const node of flow.nodes) {
+    nodesById.set(node.id, node);
+    outgoing.set(node.id, []);
+    indegree.set(node.id, 0);
+  }
+  for (const edge of flow.edges) {
+    if (!nodesById.has(edge.from) || !nodesById.has(edge.to)) continue;
+    outgoing.get(edge.from)!.push({ to: edge.to, kind: edge.kind });
+    if (edge.kind !== 'loop-back') indegree.set(edge.to, indegree.get(edge.to)! + 1);
+  }
+  return { nodesById, outgoing, indegree };
+}
 
 /**
  * Icon container height in the title band. The title band grows to fit its
@@ -215,12 +238,8 @@ export function measureCardHeight(node: IntentFlowNode): number {
 }
 
 export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
-  const nodesById = new Map<string, IntentFlowNode>();
-  for (const node of flow.nodes) {
-    nodesById.set(node.id, node);
-  }
-
-  const { columnsAtDepth } = assignDepths(flow);
+  const graph = buildGraphIndex(flow);
+  const { columnsAtDepth } = assignDepths(flow, graph);
 
   const maxColsAtAnyDepth = columnsAtDepth.reduce((max, col) => Math.max(max, col.length), 1);
   const centerX = CANVAS_PADDING + ((maxColsAtAnyDepth - 1) * COL_WIDTH) / 2 + CARD_WIDTH / 2;
@@ -235,7 +254,7 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
     const measuredThisRow: Array<{ node: IntentFlowNode; height: number; c: number }> = [];
     for (let c = 0; c < row.length; c++) {
       const nodeId = row[c];
-      const node = nodesById.get(nodeId);
+      const node = graph.nodesById.get(nodeId);
       if (!node) {
         continue;
       }
@@ -282,7 +301,7 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
     // An upward edge (destination fully above the source, no y-overlap) that is
     // not a loop-back routes through the side channel and claims the next lane
     // for its destination. All other edges ignore the lane.
-    const isUpwardSideChannel = kind !== 'loop-back' && dst.y + dst.height < src.y;
+    const isUpwardSideChannel = kind !== 'loop-back' && dst.y + dst.height <= src.y;
     let lane = 0;
     if (isUpwardSideChannel) {
       lane = upwardLaneByDst.get(edge.to) ?? 0;
@@ -316,22 +335,8 @@ interface DepthAssignment {
   columnsAtDepth: string[][];
 }
 
-function assignDepths(flow: IntentFlow): DepthAssignment {
-  const indegree = new Map<string, number>();
-  for (const node of flow.nodes) {
-    indegree.set(node.id, 0);
-  }
-  for (const edge of flow.edges) {
-    if (edge.kind === 'loop-back') {
-      continue;
-    }
-    if (!indegree.has(edge.to)) {
-      continue;
-    }
-    indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
-  }
-
-  let roots = flow.nodes.filter((n) => (indegree.get(n.id) ?? 0) === 0);
+function assignDepths(flow: IntentFlow, graph: GraphIndex): DepthAssignment {
+  let roots = flow.nodes.filter((n) => (graph.indegree.get(n.id) ?? 0) === 0);
   if (roots.length === 0 && flow.nodes.length > 0) {
     roots = [flow.nodes[0]];
   }
@@ -346,13 +351,8 @@ function assignDepths(flow: IntentFlow): DepthAssignment {
     enqueued.add(root.id);
   }
 
-  const nodesById = new Map<string, IntentFlowNode>();
-  for (const node of flow.nodes) {
-    nodesById.set(node.id, node);
-  }
-
-  while (queue.length > 0) {
-    const [n, d] = queue.shift() as [IntentFlowNode, number];
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const [n, d] = queue[cursor];
     if (depth.has(n.id)) {
       continue;
     }
@@ -361,14 +361,11 @@ function assignDepths(flow: IntentFlow): DepthAssignment {
       columnsAtDepth[d] = [];
     }
     columnsAtDepth[d].push(n.id);
-    for (const edge of flow.edges) {
-      if (edge.from !== n.id) {
-        continue;
-      }
+    for (const edge of graph.outgoing.get(n.id) ?? []) {
       if (edge.kind === 'loop-back') {
         continue;
       }
-      const target = nodesById.get(edge.to);
+      const target = graph.nodesById.get(edge.to);
       if (target && !enqueued.has(target.id)) {
         enqueued.add(target.id);
         queue.push([target, d + 1]);
@@ -438,8 +435,8 @@ function routeEdge(
   // which after the bus change would float the label above the line.
   let busY: number | undefined;
 
-  const overlapsInY = dstTop <= srcBottom && dstBottom >= srcTop;
-  const isDownward = dstTop > srcBottom;
+  const isUpward = dstBottom <= srcTop;
+  const isDownward = dstTop >= srcBottom;
 
   if (kind === 'loop-back') {
     // Loop-back: a curved bezier detour to the side, kept curved ON PURPOSE so a
@@ -451,7 +448,7 @@ function routeEdge(
     ey = dstTop;
     const detourX = Math.max(srcRightX, dstRightX) + 60;
     d = `M${sx},${sy} C${detourX},${sy} ${detourX},${ey} ${ex},${ey}`;
-  } else if (!isDownward && !overlapsInY) {
+  } else if (isUpward) {
     // Upward edge (e.g. a FAULT connector pointing back up to a shared handler):
     // route with square 90° elbows via a vertical side channel to the right of
     // both cards, matching the straight-line style of every other non-loop edge

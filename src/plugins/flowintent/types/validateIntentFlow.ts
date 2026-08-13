@@ -5,50 +5,25 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-/**
- * Zero-dependency runtime validator for the {@link IntentFlow} contract.
- *
- * A JSON Schema covers structural shape, but a few invariants are not
- * expressible in Draft-07 alone:
- *   - **referential integrity** — every edge endpoint and group member must name
- *     an existing node `id`;
- *   - **id uniqueness** — node `id`s (and group `id`s) must be unique.
- *
- * This validator enforces both the structural shape AND those cross-references,
- * with no runtime deps, so the Flow Jam host and the visualizer plugin can guard
- * a payload before use without bundling ajv.
- *
- * Tracking: @W-23729683@
- */
-
 import { FLOW_TYPES, INTENT_NODE_TYPES, EDGE_KINDS, type IntentFlow } from './IntentFlow.js';
 
-/** A single validation problem, with a JSON-path-ish pointer to the offending location. */
 export interface IntentFlowValidationError {
-  /** Location of the problem, e.g. `"edges[2].to"` or `"nodes[0].id"`. */
   path: string;
-  /** Human-readable description of what is wrong. */
+  code: string;
+  /** Content-free description suitable for logs and cross-extension failures. */
   message: string;
 }
 
-/** Result of {@link validateIntentFlow}. */
 export interface IntentFlowValidationResult {
   valid: boolean;
   errors: IntentFlowValidationError[];
+  warnings: IntentFlowValidationError[];
 }
 
 const NODE_TYPES = new Set<string>(INTENT_NODE_TYPES);
 const EDGE_KIND_SET = new Set<string>(EDGE_KINDS);
 const FLOW_TYPE_SET = new Set<string>(FLOW_TYPES);
-
-/**
- * Own keys that must never appear on an untrusted payload. `JSON.parse` turns a
- * literal `"__proto__"` into an OWN data property (not a prototype mutation), but
- * carrying `__proto__` / `constructor` / `prototype` as own keys is a
- * prototype-pollution smell and never appears on a legitimate IntentFlow — so we
- * reject fail-loud rather than pass the object through untouched.
- */
-const FORBIDDEN_OWN_KEYS = ['__proto__', 'constructor', 'prototype'] as const;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -58,190 +33,311 @@ function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0;
 }
 
-/**
- * Validate an unknown value against the {@link IntentFlow} contract.
- *
- * Collects ALL problems rather than throwing on the first — callers get a
- * complete picture. Returns `{ valid: true, errors: [] }` on success.
- *
- * @param value - the parsed JSON (or any value) to validate.
- */
-export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
+/** Reject hostile object graphs without evaluating accessors. */
+function inspectObjectGraph(root: unknown): IntentFlowValidationError[] {
   const errors: IntentFlowValidationError[] = [];
-  const err = (path: string, message: string) => errors.push({ path, message });
+  const seen = new WeakSet<object>();
+  const stack: Array<{ value: unknown; path: string }> = [{ value: root, path: '' }];
 
+  while (stack.length > 0) {
+    const entry = stack.pop();
+    if (!entry) {
+      break;
+    }
+    const { value, path } = entry;
+    if (typeof value !== 'object' || value === null) {
+      continue;
+    }
+    if (seen.has(value)) {
+      errors.push({
+        path,
+        code: 'REPEATED_REFERENCE',
+        message: 'repeated object references are not allowed.',
+      });
+      continue;
+    }
+    seen.add(value);
+    const isArray = Array.isArray(value);
+    const prototype = Reflect.getPrototypeOf(value);
+    if (
+      (!isArray && prototype !== Object.prototype && prototype !== null) ||
+      (isArray && prototype !== Array.prototype)
+    ) {
+      errors.push({ path, code: 'UNEXPECTED_PROTOTYPE', message: 'unexpected object prototype.' });
+      continue;
+    }
+
+    for (const key of Reflect.ownKeys(value)) {
+      if (isArray && key === 'length') {
+        continue;
+      }
+      const childPath = isArray && typeof key === 'string' ? `${path}[${key}]` : '<property>';
+      if (typeof key !== 'string') {
+        errors.push({ path, code: 'SYMBOL_KEY', message: 'symbol keys are not allowed.' });
+        continue;
+      }
+      if (FORBIDDEN_KEYS.has(key)) {
+        errors.push({ path: key, code: 'FORBIDDEN_KEY', message: 'forbidden own key.' });
+        continue;
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !('value' in descriptor) || descriptor.get || descriptor.set) {
+        errors.push({
+          path: childPath,
+          code: 'ACCESSOR_PROPERTY',
+          message: 'accessor properties are not allowed.',
+        });
+        continue;
+      }
+      stack.push({ value: descriptor.value, path: childPath });
+    }
+  }
+  return errors;
+}
+
+export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
+  const errors = inspectObjectGraph(value);
+  const warnings: IntentFlowValidationError[] = [];
+  const err = (path: string, code: string, message: string) => errors.push({ path, code, message });
+  const warn = (path: string, code: string, message: string) =>
+    warnings.push({ path, code, message });
+
+  if (errors.length > 0) {
+    return { valid: false, errors, warnings };
+  }
   if (!isObject(value)) {
-    return { valid: false, errors: [{ path: '', message: 'IntentFlow must be a JSON object.' }] };
+    return {
+      valid: false,
+      errors: [{ path: '', code: 'ROOT_TYPE', message: 'IntentFlow must be a JSON object.' }],
+      warnings,
+    };
   }
 
-  // --- prototype-pollution guard ---
-  // Reject dangerous OWN keys up front (see FORBIDDEN_OWN_KEYS). Use
-  // getOwnPropertyNames so a JSON.parse'd own `__proto__` is seen regardless of
-  // enumerability.
-  const ownKeys = Object.getOwnPropertyNames(value);
-  for (const key of FORBIDDEN_OWN_KEYS) {
-    if (ownKeys.includes(key)) {
-      err(key, `forbidden key: "${key}" must not appear as an own property.`);
-    }
-  }
-
-  // --- flowLabel ---
   if (!isNonEmptyString(value.flowLabel)) {
-    err('flowLabel', 'must be a non-empty string.');
+    err('flowLabel', 'FLOW_LABEL', 'must be a non-empty string.');
   }
-
-  // --- flowDescription (optional) ---
   if (value.flowDescription !== undefined && typeof value.flowDescription !== 'string') {
-    err('flowDescription', 'must be a string when present.');
+    err('flowDescription', 'FLOW_DESCRIPTION', 'must be a string when present.');
   }
-
-  // --- flowType (optional) ---
-  if (value.flowType !== undefined) {
-    if (typeof value.flowType !== 'string' || !FLOW_TYPE_SET.has(value.flowType)) {
-      err(
-        'flowType',
-        `must be one of ${FLOW_TYPES.map((t) => `"${t}"`).join(' | ')} when present.`
-      );
-    }
+  if (
+    value.flowType !== undefined &&
+    (typeof value.flowType !== 'string' || !FLOW_TYPE_SET.has(value.flowType))
+  ) {
+    err('flowType', 'FLOW_TYPE', 'must be a supported flow type when present.');
   }
-
-  // --- intentSummary (optional) ---
   if (value.intentSummary !== undefined) {
     if (!Array.isArray(value.intentSummary)) {
-      err('intentSummary', 'must be an array of strings when present.');
+      err('intentSummary', 'INTENT_SUMMARY_TYPE', 'must be an array of strings when present.');
     } else {
       value.intentSummary.forEach((entry, i) => {
         if (typeof entry !== 'string') {
-          err(`intentSummary[${i}]`, 'must be a string.');
+          err(`intentSummary[${i}]`, 'INTENT_SUMMARY_ENTRY', 'must be a string.');
         }
       });
     }
   }
 
-  // --- nodes ---
   const nodeIds = new Set<string>();
+  const nodeTypes = new Map<string, string>();
   if (!Array.isArray(value.nodes)) {
-    err('nodes', 'must be an array.');
+    err('nodes', 'NODES_TYPE', 'must be an array.');
   } else {
     if (value.nodes.length === 0) {
-      err('nodes', 'must contain at least one node.');
+      err('nodes', 'NODES_EMPTY', 'must contain at least one node.');
     }
     value.nodes.forEach((node, i) => {
       const p = `nodes[${i}]`;
       if (!isObject(node)) {
-        err(p, 'must be an object.');
-        return;
+        return err(p, 'NODE_TYPE', 'must be an object.');
       }
       if (!isNonEmptyString(node.id)) {
-        err(`${p}.id`, 'must be a non-empty string.');
+        err(`${p}.id`, 'NODE_ID', 'must be a non-empty string.');
       } else if (nodeIds.has(node.id)) {
-        err(`${p}.id`, `duplicate node id "${node.id}".`);
+        err(`${p}.id`, 'DUPLICATE_NODE_ID', 'duplicate node id.');
       } else {
         nodeIds.add(node.id);
+        if (typeof node.type === 'string') {
+          nodeTypes.set(node.id, node.type);
+        }
       }
       if (!isNonEmptyString(node.label)) {
-        err(`${p}.label`, 'must be a non-empty string.');
+        err(`${p}.label`, 'NODE_LABEL', 'must be a non-empty string.');
       }
       if (!isNonEmptyString(node.type) || !NODE_TYPES.has(node.type)) {
-        err(`${p}.type`, `must be one of ${INTENT_NODE_TYPES.map((t) => `"${t}"`).join(' | ')}.`);
+        err(`${p}.type`, 'NODE_KIND', 'must be a supported node type.');
       }
       if (node.intent !== undefined && typeof node.intent !== 'string') {
-        err(`${p}.intent`, 'must be a string when present.');
+        err(`${p}.intent`, 'NODE_INTENT', 'must be a string when present.');
       }
     });
   }
 
-  // --- edges (structure + referential integrity) ---
+  const adjacency = new Map<string, Set<string>>();
+  const weakAdjacency = new Map<string, Set<string>>();
+  const indegreeWithoutLoopBack = new Map<string, number>();
+  for (const id of nodeIds) {
+    adjacency.set(id, new Set());
+    weakAdjacency.set(id, new Set());
+    indegreeWithoutLoopBack.set(id, 0);
+  }
+  const orderedPairs = new Map<string, Set<string>>();
   if (!Array.isArray(value.edges)) {
-    err('edges', 'must be an array.');
+    err('edges', 'EDGES_TYPE', 'must be an array.');
   } else {
     value.edges.forEach((edge, i) => {
       const p = `edges[${i}]`;
       if (!isObject(edge)) {
-        err(p, 'must be an object.');
-        return;
+        return err(p, 'EDGE_TYPE', 'must be an object.');
       }
-      for (const endpoint of ['from', 'to'] as const) {
-        const ref = edge[endpoint];
-        if (!isNonEmptyString(ref)) {
-          err(`${p}.${endpoint}`, 'must be a non-empty string.');
-        } else if (nodeIds.size > 0 && !nodeIds.has(ref)) {
-          err(`${p}.${endpoint}`, `references unknown node id "${ref}".`);
-        }
+      const fromValid = isNonEmptyString(edge.from);
+      const toValid = isNonEmptyString(edge.to);
+      if (!fromValid) {
+        err(`${p}.from`, 'EDGE_FROM', 'must be a non-empty string.');
+      } else if (nodeIds.size > 0 && !nodeIds.has(edge.from as string)) {
+        err(`${p}.from`, 'UNKNOWN_EDGE_ENDPOINT', 'references an unknown node id.');
+      }
+      if (!toValid) {
+        err(`${p}.to`, 'EDGE_TO', 'must be a non-empty string.');
+      } else if (nodeIds.size > 0 && !nodeIds.has(edge.to as string)) {
+        err(`${p}.to`, 'UNKNOWN_EDGE_ENDPOINT', 'references an unknown node id.');
       }
       if (edge.label !== undefined && typeof edge.label !== 'string') {
-        err(`${p}.label`, 'must be a string when present.');
+        err(`${p}.label`, 'EDGE_LABEL', 'must be a string when present.');
       }
       if (
         edge.kind !== undefined &&
         (typeof edge.kind !== 'string' || !EDGE_KIND_SET.has(edge.kind))
       ) {
-        err(
-          `${p}.kind`,
-          `must be one of ${EDGE_KINDS.map((k) => `"${k}"`).join(' | ')} when present.`
-        );
+        err(`${p}.kind`, 'EDGE_KIND', 'must be a supported edge kind when present.');
+      }
+
+      if (
+        fromValid &&
+        toValid &&
+        nodeIds.has(edge.from as string) &&
+        nodeIds.has(edge.to as string)
+      ) {
+        const from = edge.from as string;
+        const to = edge.to as string;
+        let targets = orderedPairs.get(from);
+        if (!targets) {
+          orderedPairs.set(from, (targets = new Set()));
+        }
+        if (targets.has(to)) {
+          err(p, 'DUPLICATE_EDGE', 'duplicate ordered edge endpoints.');
+        } else {
+          targets.add(to);
+        }
+        adjacency.get(from)!.add(to);
+        weakAdjacency.get(from)!.add(to);
+        weakAdjacency.get(to)!.add(from);
+        if (edge.kind !== 'loop-back') {
+          indegreeWithoutLoopBack.set(to, indegreeWithoutLoopBack.get(to)! + 1);
+        }
       }
     });
   }
 
-  // --- groups (optional; structure + referential integrity) ---
   if (value.groups !== undefined) {
     if (!Array.isArray(value.groups)) {
-      err('groups', 'must be an array when present.');
+      err('groups', 'GROUPS_TYPE', 'must be an array when present.');
     } else {
       const groupIds = new Set<string>();
       value.groups.forEach((group, i) => {
         const p = `groups[${i}]`;
         if (!isObject(group)) {
-          err(p, 'must be an object.');
-          return;
+          return err(p, 'GROUP_TYPE', 'must be an object.');
         }
         if (!isNonEmptyString(group.id)) {
-          err(`${p}.id`, 'must be a non-empty string.');
+          err(`${p}.id`, 'GROUP_ID', 'must be a non-empty string.');
         } else if (groupIds.has(group.id)) {
-          err(`${p}.id`, `duplicate group id "${group.id}".`);
+          err(`${p}.id`, 'DUPLICATE_GROUP_ID', 'duplicate group id.');
         } else {
           groupIds.add(group.id);
         }
         if (!isNonEmptyString(group.description)) {
-          err(`${p}.description`, 'must be a non-empty string.');
+          err(`${p}.description`, 'GROUP_DESCRIPTION', 'must be a non-empty string.');
         }
         if (!Array.isArray(group.memberNodeIds)) {
-          err(`${p}.memberNodeIds`, 'must be an array.');
-        } else {
-          group.memberNodeIds.forEach((ref, j) => {
-            if (!isNonEmptyString(ref)) {
-              err(`${p}.memberNodeIds[${j}]`, 'must be a non-empty string.');
-            } else if (nodeIds.size > 0 && !nodeIds.has(ref)) {
-              err(`${p}.memberNodeIds[${j}]`, `references unknown node id "${ref}".`);
+          err(`${p}.memberNodeIds`, 'GROUP_MEMBERS_TYPE', 'must be an array.');
+          return;
+        }
+        const members = new Set<string>();
+        group.memberNodeIds.forEach((ref, j) => {
+          if (!isNonEmptyString(ref)) {
+            err(`${p}.memberNodeIds[${j}]`, 'GROUP_MEMBER', 'must be a non-empty string.');
+          } else if (!nodeIds.has(ref)) {
+            err(
+              `${p}.memberNodeIds[${j}]`,
+              'UNKNOWN_GROUP_MEMBER',
+              'references an unknown node id.'
+            );
+          } else {
+            members.add(ref);
+          }
+        });
+        if (members.size === 0) {
+          err(`${p}.memberNodeIds`, 'EMPTY_GROUP', 'must contain at least one node.');
+        } else if (members.size > 1) {
+          const first = members.values().next().value as string;
+          const reached = new Set([first]);
+          const queue = [first];
+          for (let cursor = 0; cursor < queue.length; cursor += 1) {
+            for (const next of weakAdjacency.get(queue[cursor]) ?? []) {
+              if (members.has(next) && !reached.has(next)) {
+                reached.add(next);
+                queue.push(next);
+              }
             }
-          });
+          }
+          if (reached.size !== members.size) {
+            err(
+              `${p}.memberNodeIds`,
+              'DISCONNECTED_GROUP',
+              'members must form a connected induced subgraph.'
+            );
+          }
         }
       });
     }
   }
 
-  return { valid: errors.length === 0, errors };
+  const starts = [...nodeTypes].filter(([, type]) => type === 'start').map(([id]) => id);
+  if (starts.length === 0) {
+    warn('nodes', 'NO_START_NODE', 'no start node; deterministic fallback layout will be used.');
+  } else if (starts.length > 1) {
+    err('nodes', 'MULTIPLE_START_NODES', 'must contain at most one start node.');
+  }
+  if (starts.length === 1 && errors.length === 0) {
+    const reached = new Set([starts[0]]);
+    const queue = [starts[0]];
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      for (const next of adjacency.get(queue[cursor]) ?? []) {
+        if (!reached.has(next)) {
+          reached.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    if (reached.size !== nodeIds.size) {
+      err('nodes', 'UNREACHABLE_NODE', 'all nodes must be reachable from the start node.');
+    }
+  }
+  if (nodeIds.size > 0 && ![...indegreeWithoutLoopBack.values()].some((degree) => degree === 0)) {
+    warn('edges', 'NO_LAYOUT_ROOT', 'no layout root; deterministic fallback layout will be used.');
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
 }
 
-/**
- * Narrowing wrapper around {@link validateIntentFlow}: returns a type predicate
- * so callers can use it as a guard.
- */
 export function isIntentFlow(value: unknown): value is IntentFlow {
   return validateIntentFlow(value).valid;
 }
 
-/**
- * Validate and return the value typed as {@link IntentFlow}, or throw an `Error`
- * whose message enumerates every problem. Convenient for the host's write path
- * and the plugin's parse path, where an invalid payload should fail loudly.
- */
 export function assertIntentFlow(value: unknown): IntentFlow {
   const { valid, errors } = validateIntentFlow(value);
   if (!valid) {
-    const detail = errors.map((e) => `  - ${e.path || '(root)'}: ${e.message}`).join('\n');
-    throw new Error(`Invalid IntentFlow:\n${detail}`);
+    throw new Error(`Invalid IntentFlow (${errors.map((error) => error.code).join(', ')}).`);
   }
   return value as IntentFlow;
 }

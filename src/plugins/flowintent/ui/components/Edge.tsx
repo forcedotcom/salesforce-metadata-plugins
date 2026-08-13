@@ -1,5 +1,21 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 import React from 'react';
 import type { LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
+
+export const MAX_EDGE_LABEL_CODE_POINTS = 40;
+
+export function truncateEdgeLabel(label: string): string {
+  const codePoints = Array.from(label);
+  return codePoints.length <= MAX_EDGE_LABEL_CODE_POINTS
+    ? label
+    : `${codePoints.slice(0, MAX_EDGE_LABEL_CODE_POINTS - 1).join('')}…`;
+}
 
 type EdgeLayerProps = {
   edges: LayoutedEdge[];
@@ -31,8 +47,8 @@ export function EdgeLayer({ edges, width, height }: EdgeLayerProps): React.React
       {edges
         .filter((e) => e.label)
         .map((e, i) => {
-          const label = e.label as string;
-          const boxWidth = label.length * 6.5 + 10;
+          const label = truncateEdgeLabel(e.label as string);
+          const boxWidth = Array.from(label).length * 6.5 + 10;
           const boxHeight = 16;
           return (
             <g key={`l${i}`}>

@@ -96,6 +96,6 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
       nodes: [{ id: 'a', label: 'A', type: 'start' }],
       edges: [{ from: 'a', to: 'ghost' }],
     };
-    expect(() => parser.parseContent!(bad)).toThrow(/unknown node id "ghost"/);
+    expect(() => parser.parseContent!(bad)).toThrow('Invalid IntentFlow payload.');
   });
 });

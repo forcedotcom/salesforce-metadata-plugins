@@ -31,7 +31,7 @@ describe('FlowIntentParser', () => {
       edges: [{ from: 'start', to: 'nope' }],
       groups: [],
     });
-    expect(() => parser.parseContent(bad)).toThrow(/unknown node id "nope"/);
+    expect(() => parser.parseContent(bad)).toThrow('Invalid IntentFlow payload.');
   });
 
   it('parseContent throws when a required field is missing (empty nodes)', () => {
@@ -66,7 +66,8 @@ describe('FlowIntentParser', () => {
       const bad = makeIntentFlow({ edges: [{ from: 'start', to: 'ghost' }], groups: [] });
       const result = parser.validate(bad);
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.includes('ghost'))).toBe(true);
+      expect(result.errors.some((e) => e.includes('unknown node id'))).toBe(true);
+      expect(result.errors.join(' ')).not.toContain('ghost');
       // Each error is a "path: message" string (flattened from {path, message}).
       expect(result.errors.every((e) => typeof e === 'string')).toBe(true);
       expect(Array.isArray(result.warnings)).toBe(true);

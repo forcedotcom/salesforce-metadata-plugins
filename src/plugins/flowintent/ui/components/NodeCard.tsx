@@ -1,7 +1,14 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
 import React from 'react';
 import type { IntentNodeType } from '../../types/index.js';
 import type { LayoutedNode } from '../layout/computeIntentFlowLayout.js';
-import { IconGlyph } from './icons.js';
+import { FlowIcon } from '../../../flow/ui/components/FlowVisualization/FlowIcons.js';
 
 /**
  * Human-readable label for each node type, used as the accessible name of the
@@ -17,6 +24,14 @@ const TYPE_LABEL: Record<IntentNodeType, string> = {
   end: 'End',
 };
 
+const FLOW_ICON_KIND = {
+  start: 'start',
+  process: 'action',
+  decision: 'decision',
+  loop: 'loop',
+  end: 'end',
+} as const;
+
 type NodeCardProps = { node: LayoutedNode };
 
 /**
@@ -25,8 +40,8 @@ type NodeCardProps = { node: LayoutedNode };
  *
  * All user-supplied strings (`label`, `intent`) render as React children, so
  * they are auto-escaped; no raw-HTML injection API is used, and the glyph is
- * built from first-party geometry (see IconGlyph), so no untrusted markup is
- * ever injected into the DOM.
+ * rendered by the approved first-party FlowIcon component, so no untrusted
+ * markup is ever injected into the DOM.
  */
 export function NodeCard({ node }: NodeCardProps): React.ReactElement {
   const left = node.x - node.width / 2;
@@ -51,11 +66,11 @@ export function NodeCard({ node }: NodeCardProps): React.ReactElement {
     >
       <div className="node-card__title">
         <span
-          className={`node-card__icon node-card__icon--${node.type}`}
+          className="node-card__icon"
           role="img"
           aria-label={`${TYPE_LABEL[node.type]} step`}
         >
-          <IconGlyph type={node.type} />
+          <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
         </span>
         <span className="node-card__label">{node.label}</span>
       </div>

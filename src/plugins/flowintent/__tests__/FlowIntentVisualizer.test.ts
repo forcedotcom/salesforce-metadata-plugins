@@ -73,9 +73,10 @@ describe('FlowIntentVisualizer', () => {
     const info = visualizer.getMetadataPluginInfo();
     expect(info.id).toBe(FLOW_INTENT_PLUGIN_ID);
     expect(info.id).toBe('flowintent'); // folder name == id (master §6/OQ-1)
-    expect(info.displayName).toBe('Flow Intent');
+    expect(info.displayName).toBe('Flow Intent (Pilot)');
     expect(info.author).toBeTruthy();
     expect(info.filePatterns).toEqual([]);
+    expect(info.defaultEnabled).toBe(false);
     expect(info.payloadOnly).toBe(true);
   });
 

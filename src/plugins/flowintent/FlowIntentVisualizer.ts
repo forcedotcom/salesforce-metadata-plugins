@@ -35,11 +35,12 @@ export class FlowIntentVisualizer implements IVisualizationPlugin<IntentFlow> {
   private readonly pluginMetadata: MetadataPluginInfo = {
     id: FLOW_INTENT_PLUGIN_ID,
     name: 'Flow Intent Visualizer',
-    displayName: 'Flow Intent',
+    displayName: 'Flow Intent (Pilot)',
     description:
       'Interactive diagram of a Flow Jam intent payload (pushed in-memory, not read from disk)',
     author: 'Metadata Visualizer Team',
     filePatterns: [],
+    defaultEnabled: false,
     payloadOnly: true,
     priority: 10,
   };

@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.8.0
+
+## Fixed
+
+- We improved the **Permission Set Visualizer** with layout and readability fixes so large permission sets are easier to navigate.
+
 # 1.7.0
 
 ## Added

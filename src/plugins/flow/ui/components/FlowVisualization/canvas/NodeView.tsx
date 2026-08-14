@@ -20,7 +20,7 @@
 
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
-import { FlowIcon } from '../FlowIcons';
+import { FlowIcon } from '../../../../../../shared/components/FlowIcons';
 import { ShapedTile } from '../ShapedTile';
 import { ChevronDown, ChevronRight, LayoutGrid } from '../ChromeIcons';
 import { GROUP_HEADER_H, GROUP_INNER_PAD, GROUP_SUMMARY_CARD_H } from '../layout';

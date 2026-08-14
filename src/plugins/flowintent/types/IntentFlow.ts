@@ -12,17 +12,18 @@
  * `sfdc_flow__preview_intent` tool call) and **never** parsed back out of
  * Mermaid.
  *
- * Every downstream surface keys off this one contract:
+ * The producer and consumer currently carry separate pilot-era shapes:
  *   - the Flow Jam host (`salesforcedx-vscode-flow-jam`) receives it as
  *     `PreviewIntentArgs` from the tool call and hands it to the visualizer
  *     in-memory via `sf.metadata.viz.showVisualizerData`;
  *   - the "Flow Intent" visualizer plugin (this package) validates that typed
  *     payload and renders a read-only diagram.
  *
- * Both surfaces share this shape, so it is defined exactly once. Vendored here
- * (rather than imported from `@salesforce/flowjam-intent-card-plugin`) so this
- * package publishes without an unresolvable sibling-path dependency; the
- * `./index` barrel is the single flip point for a future re-publish.
+ * The producer intentionally emits a narrower subset (for example, it does not
+ * currently author groups), while this consumer enforces additional runtime
+ * constraints such as non-empty strings and reference uniqueness. The gated
+ * pilot accepts that boundary; a publishable shared contract is a mandatory GA
+ * exit criterion. The `./index` barrel is the single future migration point.
  *
  * Tracking: @W-23729683@
  */
@@ -30,9 +31,9 @@
 /**
  * Plugin id for the `salesforce-metadata-plugins` FlowIntent visualizer plugin.
  * Consumed by `FlowIntentVisualizer`'s metadata `id` and by the flow-jam host
- * when invoking `sf.metadata.viz.showVisualizerData` — one source of truth, so
- * the two surfaces can't drift. The host keeps its own inline copy and asserts
- * by test that both stay in sync (see `intentFlowContract.test.ts`).
+ * when invoking `sf.metadata.viz.showVisualizerData`. The host currently keeps
+ * its own literal and each repository pins the expected value in a local test;
+ * those tests protect this identifier only, not the full payload contract.
  */
 export const FLOW_INTENT_PLUGIN_ID = 'flowintent';
 

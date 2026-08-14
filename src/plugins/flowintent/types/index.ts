@@ -31,6 +31,7 @@ export {
   validateIntentFlow,
   isIntentFlow,
   assertIntentFlow,
+  IntentFlowValidationFailure,
   type IntentFlowValidationError,
   type IntentFlowValidationResult,
 } from './validateIntentFlow.js';

@@ -43,7 +43,7 @@ describe('IntentFlowCanvas accessibility', () => {
       const html = render(makeIntentFlow());
       // A list wrapper with list items — SR announces "list, N items".
       expect(html).toMatch(/role="list"|<ul/);
-      const listItems = html.match(/<li[ >]/g) ?? [];
+      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(makeIntentFlow().nodes.length);
       // Non-interactive content must NOT be made focusable.
       expect(html).not.toContain('tabindex');
@@ -52,6 +52,42 @@ describe('IntentFlowCanvas accessibility', () => {
     it('keeps decorative edge SVGs hidden from assistive tech', () => {
       const html = render(makeIntentFlow());
       expect(html).toContain('aria-hidden="true"');
+    });
+
+    it('exposes every edge once in a hidden natural-language connection list', () => {
+      const flow = makeIntentFlow({
+        edges: [
+          { from: 'start', to: 'decide', kind: 'sequence' },
+          { from: 'decide', to: 'act', kind: 'branch', label: 'Yes' },
+          { from: 'act', to: 'decide', kind: 'loop-back', label: 'Try again' },
+        ],
+      });
+      const html = render(flow);
+      const connectionItems = html.match(/<li class="flow-connection">/g) ?? [];
+      expect(connectionItems).toHaveLength(flow.edges.length);
+      expect(html).toContain('Flow connections');
+      expect(html).toContain(
+        'Is it ready? connects to Do the thing via Yes. Connection type: branch.'
+      );
+      expect(html).toContain(
+        'Do the thing connects to Is it ready? via Try again. Connection type: loop back.'
+      );
+      // The hidden semantic section is adjacent to and precedes the visual
+      // canvas inside <main>, rather than being absolutely laid out inside it.
+      expect(html.indexOf('flow-connections')).toBeLessThan(html.indexOf('intent-canvas'));
+    });
+
+    it('announces each node type once and keeps the glyph subtree decorative', () => {
+      const html = render(
+        makeIntentFlow({
+          nodes: [{ id: 'only', label: 'Only node', type: 'process' }],
+          edges: [],
+          groups: [],
+        })
+      );
+      expect(html.match(/Process step:/g)).toHaveLength(1);
+      expect(html).toMatch(/node-card__icon" aria-hidden="true"/);
+      expect(html).not.toContain('role="img"');
     });
   });
 
@@ -78,7 +114,7 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).not.toContain('bullet one');
       // The only <li> elements are the node cards (the approved list-semantics
       // structure) — never extra list items for summary bullets.
-      const listItems = html.match(/<li[ >]/g) ?? [];
+      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(flow.nodes.length);
     });
 
@@ -93,7 +129,7 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('Trigger on won.');
       expect(html).toContain('Notify the owner.');
       // No extra <li> beyond the node cards → the summary is prose, not a list.
-      const listItems = html.match(/<li[ >]/g) ?? [];
+      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(flow.nodes.length);
     });
 

@@ -5,7 +5,15 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import type { IPlatformContext, ILogger } from '@salesforce/metadata-core-sdk';
+import {
+  NoOpTelemetry,
+  type IPlatformContext,
+  type ILogger,
+  type ITelemetry,
+  type ITelemetrySpan,
+  type TelemetryMeasurements,
+  type TelemetryProperties,
+} from '@salesforce/metadata-core-sdk';
 import type { IntentFlow } from '../types';
 
 /** A no-op logger that satisfies ILogger and returns itself from createChild. */
@@ -24,13 +32,121 @@ export function makeSilentLogger(): ILogger {
   return logger;
 }
 
+export interface RecordedSpan {
+  name: string;
+  properties: TelemetryProperties;
+  attributes: Record<string, string | number | boolean>;
+  errors: unknown[];
+  ended: boolean;
+}
+
+export interface RecordedEvent {
+  name: string;
+  properties: TelemetryProperties;
+  measurements: TelemetryMeasurements;
+}
+
+interface RecordingState {
+  spans: RecordedSpan[];
+  events: RecordedEvent[];
+}
+
+/** Faithful in-memory telemetry for parser span/event assertions. */
+export class RecordingTelemetry implements ITelemetry {
+  private readonly state: RecordingState;
+  private readonly defaults: TelemetryProperties;
+
+  public constructor(state?: RecordingState, defaults: TelemetryProperties = {}) {
+    this.state = state ?? { spans: [], events: [] };
+    this.defaults = defaults;
+  }
+
+  public get spans(): RecordedSpan[] {
+    return this.state.spans;
+  }
+
+  public get events(): RecordedEvent[] {
+    return this.state.events;
+  }
+
+  public sendEvent(
+    name: string,
+    properties: TelemetryProperties = {},
+    measurements: TelemetryMeasurements = {}
+  ): void {
+    this.state.events.push({
+      name,
+      properties: { ...this.defaults, ...properties },
+      measurements: { ...measurements },
+    });
+  }
+
+  public sendException(): void {
+    // Not used by the parser; present to satisfy ITelemetry.
+  }
+
+  public startSpan(name: string, properties: TelemetryProperties = {}): ITelemetrySpan {
+    const recorded: RecordedSpan = {
+      name,
+      properties: { ...this.defaults, ...properties },
+      attributes: {},
+      errors: [],
+      ended: false,
+    };
+    this.state.spans.push(recorded);
+    return {
+      setAttribute: (key, value) => {
+        recorded.attributes[key] = value;
+      },
+      recordError: (error) => {
+        recorded.errors.push(error);
+      },
+      end: () => {
+        recorded.ended = true;
+      },
+    };
+  }
+
+  public async withSpan<T>(
+    name: string,
+    fn: (span: ITelemetrySpan) => Promise<T>,
+    properties: TelemetryProperties = {}
+  ): Promise<T> {
+    const span = this.startSpan(name, properties);
+    try {
+      return await fn(span);
+    } catch (error) {
+      span.recordError(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  public createChild(defaultProperties: TelemetryProperties): ITelemetry {
+    return new RecordingTelemetry(this.state, { ...this.defaults, ...defaultProperties });
+  }
+
+  public isTelemetryEnabled(): boolean {
+    return true;
+  }
+
+  public async dispose(): Promise<void> {
+    // No resources to release.
+  }
+}
+
 /**
  * Build a minimal IPlatformContext whose fileSystem.readFile returns the given
  * map of path -> content. Unlisted paths resolve to a failed Result.
  */
-export function makeContext(files: Record<string, string>): IPlatformContext {
+export function makeContext(
+  files: Record<string, string>,
+  telemetry: ITelemetry = new NoOpTelemetry()
+): IPlatformContext {
   return {
     logger: makeSilentLogger(),
+    telemetry,
     fileSystem: {
       readFile: async (path: string) => {
         if (Object.prototype.hasOwnProperty.call(files, path)) {

@@ -65,6 +65,9 @@ export const EDGE_SIDE_CHANNEL_GAP = 40;
  */
 export const EDGE_SIDE_CHANNEL_LANE = 24;
 
+/** Command-agnostic x-coordinate matcher reused for every SVG path scan. */
+const SVG_X_COORDINATE = /(-?[\d.]+),/g;
+
 /**
  * Max disconnected ("island") nodes placed on one row. Nodes that no BFS from a
  * root ever reaches — e.g. a disconnected cycle, where every member has
@@ -336,6 +339,56 @@ interface DepthAssignment {
 }
 
 function assignDepths(flow: IntentFlow, graph: GraphIndex): DepthAssignment {
+  const remainingIndegree = new Map(graph.indegree);
+  const depth = new Map<string, number>();
+  const queue: string[] = [];
+
+  // Kahn traversal gives a deterministic topological order. Depth is relaxed
+  // with max(), so a merge waits for its longest inbound branch rather than
+  // appearing at the shortest-path row. Roots and row membership follow input
+  // node order, never edge insertion order.
+  for (const node of flow.nodes) {
+    if ((remainingIndegree.get(node.id) ?? 0) === 0) {
+      depth.set(node.id, 0);
+      queue.push(node.id);
+    }
+  }
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const nodeId = queue[cursor];
+    const nodeDepth = depth.get(nodeId) ?? 0;
+    for (const edge of graph.outgoing.get(nodeId) ?? []) {
+      if (edge.kind === 'loop-back') {
+        continue;
+      }
+      depth.set(edge.to, Math.max(depth.get(edge.to) ?? 0, nodeDepth + 1));
+      const nextIndegree = (remainingIndegree.get(edge.to) ?? 0) - 1;
+      remainingIndegree.set(edge.to, nextIndegree);
+      if (nextIndegree === 0) {
+        queue.push(edge.to);
+      }
+    }
+  }
+
+  if (queue.length === flow.nodes.length) {
+    const columnsAtDepth: string[][] = [];
+    for (const node of flow.nodes) {
+      const nodeDepth = depth.get(node.id) ?? 0;
+      (columnsAtDepth[nodeDepth] ??= []).push(node.id);
+    }
+    return { columnsAtDepth };
+  }
+
+  return assignDepthsWithCycleFallback(flow, graph);
+}
+
+/**
+ * Preserve the established deterministic behavior for malformed/cyclic input.
+ * Longest path is undefined when a non-loop-back cycle remains after Kahn's
+ * traversal, so the first input node becomes a synthetic root only when the
+ * graph has no natural root. The validator reports `NO_LAYOUT_ROOT`; this
+ * layout fallback ensures every node is still rendered predictably.
+ */
+function assignDepthsWithCycleFallback(flow: IntentFlow, graph: GraphIndex): DepthAssignment {
   let roots = flow.nodes.filter((n) => (graph.indegree.get(n.id) ?? 0) === 0);
   if (roots.length === 0 && flow.nodes.length > 0) {
     roots = [flow.nodes[0]];
@@ -567,7 +620,7 @@ function computeCanvasWidth(nodes: LayoutedNode[], edges: LayoutedEdge[]): numbe
   // point sits immediately before a comma, so match those command-agnostically
   // — the channel (and the loop-back bow) is never clipped by the SVG's edge.
   for (const e of edges) {
-    for (const m of e.d.matchAll(/(-?[\d.]+),/g)) {
+    for (const m of e.d.matchAll(SVG_X_COORDINATE)) {
       max = Math.max(max, Number(m[1]));
     }
   }

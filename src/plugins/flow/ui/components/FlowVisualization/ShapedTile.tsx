@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { FlowIcon } from './FlowIcons';
+import { FlowIcon } from '../../../../../shared/components/FlowIcons';
 import type { FlowNodeKind } from '../../../types/FlowData';
 
 export function ShapedTile({ kind, size }: { kind: FlowNodeKind; size: number; glyph?: number }) {

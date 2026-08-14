@@ -8,15 +8,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { FlowIntentParser } from '../FlowIntentParser';
-import { makeContext, makeIntentFlow } from './testUtils';
+import { makeContext, makeIntentFlow, RecordingTelemetry } from './testUtils';
 
 const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
 const SAMPLE_JSON = fs.readFileSync(SAMPLE_PATH, 'utf-8');
 
 describe('FlowIntentParser', () => {
-  it('parseContent parses the sample payload into a typed IntentFlow', () => {
+  it('parseContent parses the sample payload into a typed IntentFlow', async () => {
     const parser = new FlowIntentParser();
-    const flow = parser.parseContent(JSON.parse(SAMPLE_JSON));
+    const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
     expect(flow.flowLabel).toBe('Opportunity Closed Won Follow-Up');
     expect(flow.flowType).toBe('RecordTriggered');
     expect(flow.intentSummary).toHaveLength(4);
@@ -25,7 +25,7 @@ describe('FlowIntentParser', () => {
     expect(flow.groups).toHaveLength(1);
   });
 
-  it('returns a detached canonical projection and strips unknown fields', () => {
+  it('returns a detached canonical projection and strips unknown fields', async () => {
     const parser = new FlowIntentParser();
     const raw = makeIntentFlow() as ReturnType<typeof makeIntentFlow> & {
       ignored?: string;
@@ -34,7 +34,7 @@ describe('FlowIntentParser', () => {
     Object.assign(raw.nodes[0], { ignoredNodeField: 'do not retain' });
     Object.assign(raw.edges[0], { ignoredEdgeField: 'do not retain' });
 
-    const flow = parser.parseContent(raw);
+    const flow = await parser.parseContent(raw);
 
     expect(flow).not.toBe(raw);
     expect(flow.nodes).not.toBe(raw.nodes);
@@ -49,31 +49,114 @@ describe('FlowIntentParser', () => {
     expect(flow.nodes[0].label).toBe(originalLabel);
   });
 
-  it('parseContent throws (via assertIntentFlow) when an edge references an unknown node id', () => {
+  it('parseContent throws (via assertIntentFlow) when an edge references an unknown node id', async () => {
     const parser = new FlowIntentParser();
     const bad = makeIntentFlow({
       edges: [{ from: 'start', to: 'nope' }],
       groups: [],
     });
-    expect(() => parser.parseContent(bad)).toThrow('Invalid IntentFlow payload.');
+    await expect(parser.parseContent(bad)).rejects.toThrow('Invalid IntentFlow payload.');
   });
 
-  it('parseContent throws when a required field is missing (empty nodes)', () => {
+  it('parseContent throws when a required field is missing (empty nodes)', async () => {
     const parser = new FlowIntentParser();
     const bad = { ...makeIntentFlow(), nodes: [], edges: [] };
-    expect(() => parser.parseContent(bad)).toThrow(/Invalid IntentFlow/);
+    await expect(parser.parseContent(bad)).rejects.toThrow(/Invalid IntentFlow/);
   });
 
-  it('parseContent still parses after setPlatformContext (logs, does not throw)', () => {
+  it('parseContent still parses after setPlatformContext (logs, does not throw)', async () => {
     const parser = new FlowIntentParser();
     parser.setPlatformContext(makeContext({}));
-    const flow = parser.parseContent(JSON.parse(SAMPLE_JSON));
+    const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
     expect(flow.nodes).toHaveLength(5);
   });
 
   it('parse(filePath) throws — the plugin is payload-only', async () => {
     const parser = new FlowIntentParser();
     await expect(parser.parse('/anything.flowjam-intent.json')).rejects.toThrow(/payload-only/i);
+  });
+
+  describe('telemetry', () => {
+    it('uses the peer-parser span and success-event shape', async () => {
+      const telemetry = new RecordingTelemetry();
+      const parser = new FlowIntentParser();
+      parser.setPlatformContext(makeContext({}, telemetry));
+
+      const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
+
+      expect(telemetry.spans).toHaveLength(1);
+      expect(telemetry.spans[0]).toMatchObject({
+        name: 'flowintent.parse',
+        properties: { component: 'FlowIntentParser', pluginId: 'flowintent' },
+        attributes: { nodeCount: flow.nodes.length, edgeCount: flow.edges.length },
+        errors: [],
+        ended: true,
+      });
+      expect(telemetry.events).toContainEqual({
+        name: 'flowintent.parse_complete',
+        properties: { component: 'FlowIntentParser', pluginId: 'flowintent' },
+        measurements: { nodeCount: flow.nodes.length, edgeCount: flow.edges.length },
+      });
+    });
+
+    it('records sorted deduplicated validator codes and the total error count', async () => {
+      const telemetry = new RecordingTelemetry();
+      const parser = new FlowIntentParser();
+      parser.setPlatformContext(makeContext({}, telemetry));
+      const bad = makeIntentFlow({
+        flowLabel: '',
+        edges: [
+          { from: 'start', to: 'customer-secret-one' },
+          { from: 'start', to: 'customer-secret-two' },
+        ],
+        groups: [],
+      });
+
+      await expect(parser.parseContent(bad)).rejects.toThrow('Invalid IntentFlow payload.');
+
+      const span = telemetry.spans[0];
+      expect(span.attributes).toMatchObject({
+        validationCodes: 'FLOW_LABEL,UNKNOWN_EDGE_ENDPOINT',
+        validationErrorCount: 3,
+      });
+      expect(span.errors).toHaveLength(1);
+      expect(span.errors[0]).toEqual(new Error('Invalid IntentFlow payload.'));
+      expect(telemetry.events).toContainEqual({
+        name: 'flowintent.parse_error',
+        properties: {
+          component: 'FlowIntentParser',
+          pluginId: 'flowintent',
+          validationCodes: 'FLOW_LABEL,UNKNOWN_EDGE_ENDPOINT',
+        },
+        measurements: { validationErrorCount: 3 },
+      });
+      const recorded = JSON.stringify({ span, events: telemetry.events });
+      expect(recorded).not.toContain('customer-secret');
+      expect(recorded).not.toContain('flowLabel');
+    });
+
+    it('normalizes unexpected failures before withSpan records them', async () => {
+      const telemetry = new RecordingTelemetry();
+      const parser = new FlowIntentParser();
+      parser.setPlatformContext(makeContext({}, telemetry));
+      const raw = new Proxy(
+        {},
+        {
+          getPrototypeOf: () => {
+            throw new Error('customer-secret-proxy-message');
+          },
+        }
+      );
+
+      await expect(parser.parseContent(raw)).rejects.toThrow('Invalid IntentFlow payload.');
+
+      expect(telemetry.spans[0].attributes).toMatchObject({
+        validationCodes: 'UNEXPECTED_ERROR',
+        validationErrorCount: 1,
+      });
+      expect(telemetry.spans[0].errors[0]).toEqual(new Error('Invalid IntentFlow payload.'));
+      expect(JSON.stringify(telemetry)).not.toContain('customer-secret-proxy-message');
+    });
   });
 
   describe('validate()', () => {
@@ -95,6 +178,12 @@ describe('FlowIntentParser', () => {
       // Each error is a "path: message" string (flattened from {path, message}).
       expect(result.errors.every((e) => typeof e === 'string')).toBe(true);
       expect(Array.isArray(result.warnings)).toBe(true);
+    });
+
+    it('formats empty validation paths as (root)', () => {
+      const parser = new FlowIntentParser();
+      const result = parser.validate(null as unknown as ReturnType<typeof makeIntentFlow>);
+      expect(result.errors).toEqual(['(root): IntentFlow must be a JSON object.']);
     });
   });
 });

@@ -86,6 +86,91 @@ describe('computeIntentFlowLayout', () => {
     expect(yById.c).toBe(CANVAS_PADDING + 2 * ROW_HEIGHT);
   });
 
+  it('places an uneven branch merge after its longest inbound path', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'uneven-merge',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'a', label: 'A', type: 'process' },
+        { id: 'b', label: 'B', type: 'process' },
+        { id: 'merge', label: 'Merge', type: 'end' },
+      ],
+      edges: [
+        { from: 'root', to: 'merge', kind: 'branch' },
+        { from: 'root', to: 'a', kind: 'branch' },
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'b', to: 'merge', kind: 'sequence' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const yById = Object.fromEntries(layout.nodes.map((node) => [node.id, node.y]));
+    expect(yById.root).toBe(CANVAS_PADDING);
+    expect(yById.a).toBe(CANVAS_PADDING + ROW_HEIGHT);
+    expect(yById.b).toBe(CANVAS_PADDING + ROW_HEIGHT * 2);
+    expect(yById.merge).toBe(CANVAS_PADDING + ROW_HEIGHT * 3);
+  });
+
+  it('handles multiple DAG roots in original node order', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'multiple-roots',
+      nodes: [
+        { id: 'r2', label: 'Root 2', type: 'process' },
+        { id: 'r1', label: 'Root 1', type: 'start' },
+        { id: 'c2', label: 'Child 2', type: 'end' },
+        { id: 'c1', label: 'Child 1', type: 'end' },
+      ],
+      edges: [
+        { from: 'r1', to: 'c1' },
+        { from: 'r2', to: 'c2' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    expect(layout.nodes.filter((node) => node.y === CANVAS_PADDING).map((node) => node.id)).toEqual(
+      ['r2', 'r1']
+    );
+    expect(
+      layout.nodes.filter((node) => node.y === CANVAS_PADDING + ROW_HEIGHT).map((node) => node.id)
+    ).toEqual(['c2', 'c1']);
+  });
+
+  it('uses a deterministic fallback for a root feeding a non-loop-back cycle', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'rooted-cycle',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'a', label: 'A', type: 'process' },
+        { id: 'b', label: 'B', type: 'end' },
+      ],
+      edges: [
+        { from: 'root', to: 'a' },
+        { from: 'a', to: 'b' },
+        { from: 'b', to: 'a' },
+      ],
+    };
+    const first = computeIntentFlowLayout(flow);
+    const second = computeIntentFlowLayout(flow);
+    expect(first.nodes.map((node) => node.id)).toEqual(['root', 'a', 'b']);
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+  });
+
+  it('uses the first input node as a deterministic pseudo-root for a rootless cycle', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'rootless-cycle',
+      nodes: [
+        { id: 'b', label: 'B', type: 'process' },
+        { id: 'a', label: 'A', type: 'end' },
+      ],
+      edges: [
+        { from: 'b', to: 'a' },
+        { from: 'a', to: 'b' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    expect(layout.nodes.map((node) => node.id)).toEqual(['b', 'a']);
+    expect(layout.nodes[0].y).toBe(CANVAS_PADDING);
+    expect(layout.nodes[1].y).toBe(CANVAS_PADDING + ROW_HEIGHT);
+  });
+
   it('lays out two branch children of a decision on distinct, equidistant x values', () => {
     const flow: IntentFlow = {
       flowLabel: 'branchy',
@@ -147,7 +232,7 @@ describe('computeIntentFlowLayout', () => {
     }
   });
 
-  it('routes same-depth (sibling) edges without crossing the source or destination card', () => {
+  it('routes same-depth fallback edges without crossing either card', () => {
     const flow: IntentFlow = {
       flowLabel: 'sibling-jump',
       nodes: [
@@ -159,6 +244,9 @@ describe('computeIntentFlowLayout', () => {
         { from: 'd', to: 'y', kind: 'branch', label: 'Yes' },
         { from: 'd', to: 'n', kind: 'branch', label: 'No' },
         { from: 'y', to: 'n', kind: 'sequence' },
+        // A non-loop-back cycle selects the deterministic BFS fallback, where
+        // y and n remain siblings and exercise the horizontal route.
+        { from: 'n', to: 'y', kind: 'sequence' },
       ],
     };
     const layout = computeIntentFlowLayout(flow);

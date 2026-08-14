@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
-import { FlowIcon } from '../FlowIcons';
+import { FlowIcon } from '../../../../../../shared/components/FlowIcons';
 import { STAGE_HEADER_H, STAGE_STEPS_LABEL_H, STEP_ROW_H } from '../layout';
 import type { Placed } from '../layout';
 import type { FlowStageStep } from '../../../../types/FlowData';

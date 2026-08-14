@@ -22,9 +22,23 @@ import {
   IPlatformContext,
   ILogger,
   ITelemetry,
+  NoOpTelemetry,
   ValidationResult,
 } from '@salesforce/metadata-core-sdk';
-import { assertIntentFlow, validateIntentFlow, type IntentFlow } from './types/index.js';
+import {
+  assertIntentFlow,
+  IntentFlowValidationFailure,
+  validateIntentFlow,
+  type IntentFlow,
+  type IntentFlowValidationError,
+} from './types/index.js';
+
+const PLUGIN_ID = 'flowintent';
+const UNEXPECTED_ERROR_CODE = 'UNEXPECTED_ERROR';
+
+function formatIssue(issue: IntentFlowValidationError): string {
+  return `${issue.path || '(root)'}: ${issue.message}`;
+}
 
 /**
  * Project validated input into the exact supported contract. The command host
@@ -63,7 +77,7 @@ function canonicalizeIntentFlow(flow: IntentFlow): IntentFlow {
 
 export class FlowIntentParser implements IMetadataParser<IntentFlow> {
   private logger?: ILogger;
-  private telemetry?: ITelemetry;
+  private telemetry: ITelemetry = new NoOpTelemetry();
 
   /**
    * Store platform services for later use. Called by the visualizer during
@@ -72,7 +86,7 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    */
   setPlatformContext(context: IPlatformContext): void {
     this.logger = context.logger.createChild('FlowIntentParser');
-    this.telemetry = context.telemetry?.createChild({ component: 'FlowIntentParser' });
+    this.telemetry = context.telemetry.createChild({ component: 'FlowIntentParser' });
   }
 
   /**
@@ -83,30 +97,47 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    * referential integrity of edge/group refs, and id uniqueness, throwing with
    * every problem enumerated.
    */
-  parseContent(raw: unknown): IntentFlow {
-    const span = this.telemetry?.startSpan('flowintent.parse');
-    try {
-      const flow = canonicalizeIntentFlow(assertIntentFlow(raw));
-      span?.setAttribute('statusCode', 'complete');
-      span?.setAttribute('nodeCount', flow.nodes.length);
-      span?.setAttribute('edgeCount', flow.edges.length);
-      this.telemetry?.sendEvent(
-        'flowintent.parse.complete',
-        {},
-        { nodeCount: flow.nodes.length, edgeCount: flow.edges.length }
-      );
-      this.logger?.info(
-        `Parsed intent payload (${flow.nodes.length} nodes, ${flow.edges.length} edges).`
-      );
-      return flow;
-    } catch {
-      span?.setAttribute('statusCode', 'invalid_payload');
-      span?.recordError(new Error('INVALID_PAYLOAD'));
-      this.telemetry?.sendEvent('flowintent.parse.error', { code: 'INVALID_PAYLOAD' });
-      throw new Error('Invalid IntentFlow payload.');
-    } finally {
-      span?.end();
-    }
+  async parseContent(raw: unknown): Promise<IntentFlow> {
+    const telemetry = this.telemetry;
+    return telemetry.withSpan(
+      'flowintent.parse',
+      async (span) => {
+        try {
+          const flow = canonicalizeIntentFlow(assertIntentFlow(raw));
+          span.setAttribute('nodeCount', flow.nodes.length);
+          span.setAttribute('edgeCount', flow.edges.length);
+          telemetry.sendEvent(
+            'flowintent.parse_complete',
+            { pluginId: PLUGIN_ID },
+            { nodeCount: flow.nodes.length, edgeCount: flow.edges.length }
+          );
+          this.logger?.info(
+            `Parsed intent payload (${flow.nodes.length} nodes, ${flow.edges.length} edges).`
+          );
+          return flow;
+        } catch (error) {
+          const validationCodes =
+            error instanceof IntentFlowValidationFailure
+              ? error.codes.join(',')
+              : UNEXPECTED_ERROR_CODE;
+          const validationErrorCount =
+            error instanceof IntentFlowValidationFailure ? error.errorCount : 1;
+
+          // Attach content-free diagnostics before rethrowing. `withSpan` sees
+          // and records only the generic error below, never payload-derived
+          // paths, messages, labels, or identifiers.
+          span.setAttribute('validationCodes', validationCodes);
+          span.setAttribute('validationErrorCount', validationErrorCount);
+          telemetry.sendEvent(
+            'flowintent.parse_error',
+            { pluginId: PLUGIN_ID, validationCodes },
+            { validationErrorCount }
+          );
+          throw new Error('Invalid IntentFlow payload.');
+        }
+      },
+      { pluginId: PLUGIN_ID }
+    );
   }
 
   /**
@@ -132,8 +163,8 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
     const result = validateIntentFlow(data);
     return {
       valid: result.valid,
-      errors: result.errors.map((e) => `${e.path || '(root)'}: ${e.message}`),
-      warnings: result.warnings.map((warning) => `${warning.path}: ${warning.message}`),
+      errors: result.errors.map(formatIssue),
+      warnings: result.warnings.map(formatIssue),
     };
   }
 }

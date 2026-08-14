@@ -15,18 +15,16 @@ import {
   validateIntentFlow,
   isIntentFlow,
   assertIntentFlow,
+  IntentFlowValidationFailure,
 } from '../types';
 import { makeIntentFlow } from './testUtils';
 
 const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
 
-describe('FLOW_INTENT_PLUGIN_ID drift protection', () => {
-  it('is the literal "flowintent" (must match the host\'s inline copy + the card copy)', () => {
-    // If this test fails, the Flow Jam host (salesforcedx-vscode-flow-jam,
-    // `FLOW_INTENT_PLUGIN_ID` in visualizerConstants.ts) and the card plugin
-    // (@salesforce/flowjam-intent-card-plugin, src/intentFlow.ts) each keep an
-    // independent copy of this constant that MUST be updated in lockstep.
-    // See src/plugins/flowintent/types/IntentFlow.ts for the plugin-side copy.
+describe('FLOW_INTENT_PLUGIN_ID literal protection', () => {
+  it('is the pilot integration id "flowintent"', () => {
+    // Flow Jam currently carries an independent literal. This pins only the
+    // plugin id; it is not a full cross-repository contract-drift guarantee.
     expect(FLOW_INTENT_PLUGIN_ID).toBe('flowintent');
   });
 });
@@ -188,6 +186,60 @@ describe('validateIntentFlow', () => {
     );
     expect(none.valid).toBe(true);
     expect(none.warnings.some((e) => e.code === 'NO_START_NODE')).toBe(true);
+    expect(none.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(true);
+  });
+
+  it('warns only for truly isolated nodes when no start is declared', () => {
+    const connected = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'end' },
+        ],
+        edges: [{ from: 'a', to: 'b' }],
+        groups: [],
+      })
+    );
+    expect(connected.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(false);
+
+    const grouped = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [{ id: 'a', label: 'A', type: 'process' }],
+        edges: [],
+        groups: [{ id: 'g', description: 'G', memberNodeIds: ['a'] }],
+      })
+    );
+    expect(grouped.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(false);
+
+    const rootlessCycle = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'end' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'a' },
+        ],
+        groups: [],
+      })
+    );
+    expect(rootlessCycle.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(false);
+  });
+
+  it('does not add an orphan warning when start-based reachability applies', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'island', label: 'Island', type: 'end' },
+        ],
+        edges: [],
+        groups: [],
+      })
+    );
+    expect(result.errors.some((e) => e.code === 'UNREACHABLE_NODE')).toBe(true);
+    expect(result.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(false);
   });
 
   it('rejects an out-of-enum edge kind', () => {
@@ -284,10 +336,14 @@ describe('validateIntentFlow', () => {
 
       const accessor = makeIntentFlow() as unknown as Record<string, unknown>;
       const getter = jest.fn(() => 'secret');
-      Object.defineProperty(accessor, 'extra', { enumerable: true, get: getter });
-      expect(validateIntentFlow(accessor).errors.some((e) => e.code === 'ACCESSOR_PROPERTY')).toBe(
-        true
-      );
+      Object.defineProperty(accessor, 'customer-secret-property-name', {
+        enumerable: true,
+        get: getter,
+      });
+      const accessorErrors = validateIntentFlow(accessor).errors;
+      expect(accessorErrors.some((e) => e.code === 'ACCESSOR_PROPERTY')).toBe(true);
+      expect(accessorErrors.find((e) => e.code === 'ACCESSOR_PROPERTY')?.path).toBe('<property>');
+      expect(JSON.stringify(accessorErrors)).not.toContain('customer-secret-property-name');
       expect(getter).not.toHaveBeenCalled();
 
       const unusual = Object.assign(Object.create({ inherited: true }), makeIntentFlow());
@@ -320,5 +376,27 @@ describe('isIntentFlow / assertIntentFlow', () => {
     expect(() => assertIntentFlow(makeIntentFlow({ edges: [{ from: 'start', to: 'x' }] }))).toThrow(
       /UNKNOWN_EDGE_ENDPOINT/
     );
+  });
+
+  it('throws a content-free typed failure with frozen sorted codes and a total count', () => {
+    const bad = makeIntentFlow({
+      flowLabel: '',
+      edges: [
+        { from: 'start', to: 'private-one' },
+        { from: 'start', to: 'private-two' },
+      ],
+      groups: [],
+    });
+    try {
+      assertIntentFlow(bad);
+      throw new Error('expected validation to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(IntentFlowValidationFailure);
+      const failure = error as IntentFlowValidationFailure;
+      expect(failure.codes).toEqual(['FLOW_LABEL', 'UNKNOWN_EDGE_ENDPOINT']);
+      expect(failure.errorCount).toBe(3);
+      expect(Object.isFrozen(failure.codes)).toBe(true);
+      expect(failure.message).not.toContain('private-');
+    }
   });
 });

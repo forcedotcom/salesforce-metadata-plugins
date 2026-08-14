@@ -20,6 +20,24 @@ export interface IntentFlowValidationResult {
   warnings: IntentFlowValidationError[];
 }
 
+/**
+ * Content-free failure raised by {@link assertIntentFlow}. The full validation
+ * result remains local to the validator; callers receive only the fixed code
+ * vocabulary and the total number of errors, which are safe for telemetry.
+ */
+export class IntentFlowValidationFailure extends Error {
+  public readonly codes: readonly string[];
+  public readonly errorCount: number;
+
+  public constructor(errors: readonly IntentFlowValidationError[]) {
+    const codes = Object.freeze([...new Set(errors.map((error) => error.code))].sort());
+    super(`Invalid IntentFlow (${codes.join(', ')}).`);
+    this.name = 'IntentFlowValidationFailure';
+    this.codes = codes;
+    this.errorCount = errors.length;
+  }
+}
+
 const NODE_TYPES = new Set<string>(INTENT_NODE_TYPES);
 const EDGE_KIND_SET = new Set<string>(EDGE_KINDS);
 const FLOW_TYPE_SET = new Set<string>(FLOW_TYPES);
@@ -71,6 +89,8 @@ function inspectObjectGraph(root: unknown): IntentFlowValidationError[] {
       if (isArray && key === 'length') {
         continue;
       }
+      // Object member names are user-controlled. Keep them out of paths even
+      // when reporting an accessor, while array indexes remain structural.
       const childPath = isArray && typeof key === 'string' ? `${path}[${key}]` : '<property>';
       if (typeof key !== 'string') {
         errors.push({ path, code: 'SYMBOL_KEY', message: 'symbol keys are not allowed.' });
@@ -181,6 +201,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     indegreeWithoutLoopBack.set(id, 0);
   }
   const orderedPairs = new Map<string, Set<string>>();
+  const incidentNodeIds = new Set<string>();
   if (!Array.isArray(value.edges)) {
     err('edges', 'EDGES_TYPE', 'must be an array.');
   } else {
@@ -231,6 +252,8 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
         adjacency.get(from)!.add(to);
         weakAdjacency.get(from)!.add(to);
         weakAdjacency.get(to)!.add(from);
+        incidentNodeIds.add(from);
+        incidentNodeIds.add(to);
         if (edge.kind !== 'loop-back') {
           indegreeWithoutLoopBack.set(to, indegreeWithoutLoopBack.get(to)! + 1);
         }
@@ -238,6 +261,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     });
   }
 
+  const groupedNodeIds = new Set<string>();
   if (value.groups !== undefined) {
     if (!Array.isArray(value.groups)) {
       err('groups', 'GROUPS_TYPE', 'must be an array when present.');
@@ -274,6 +298,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
             );
           } else {
             members.add(ref);
+            groupedNodeIds.add(ref);
           }
         });
         if (members.size === 0) {
@@ -305,6 +330,13 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
   const starts = [...nodeTypes].filter(([, type]) => type === 'start').map(([id]) => id);
   if (starts.length === 0) {
     warn('nodes', 'NO_START_NODE', 'no start node; deterministic fallback layout will be used.');
+    if ([...nodeIds].some((id) => !incidentNodeIds.has(id) && !groupedNodeIds.has(id))) {
+      warn(
+        'nodes',
+        'ORPHAN_NODE',
+        'one or more nodes have no edge connection or group membership.'
+      );
+    }
   } else if (starts.length > 1) {
     err('nodes', 'MULTIPLE_START_NODES', 'must contain at most one start node.');
   }
@@ -337,7 +369,7 @@ export function isIntentFlow(value: unknown): value is IntentFlow {
 export function assertIntentFlow(value: unknown): IntentFlow {
   const { valid, errors } = validateIntentFlow(value);
   if (!valid) {
-    throw new Error(`Invalid IntentFlow (${errors.map((error) => error.code).join(', ')}).`);
+    throw new IntentFlowValidationFailure(errors);
   }
   return value as IntentFlow;
 }

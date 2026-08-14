@@ -44,7 +44,7 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
     expect(typeof visualizer.parser.parseContent).toBe('function');
 
     // Step 1 — parseContent(raw): what visualizeData calls after by-id lookup.
-    const data = visualizer.parser.parseContent!(raw);
+    const data = await visualizer.parser.parseContent!(raw);
     expect(data.flowLabel).toBe('Opportunity Closed Won Follow-Up');
     expect(data.nodes).toHaveLength(5);
     expect(data.edges).toHaveLength(5);
@@ -81,21 +81,23 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
     }
   });
 
-  it('is deterministic — the same payload yields a byte-identical layout', () => {
+  it('is deterministic — the same payload yields a byte-identical layout', async () => {
     const raw = JSON.parse(fs.readFileSync(SAMPLE_PATH, 'utf-8'));
     const parser = new FlowIntentVisualizer().parser;
-    const once = computeIntentFlowLayout(parser.parseContent!(raw));
-    const twice = computeIntentFlowLayout(parser.parseContent!(JSON.parse(JSON.stringify(raw))));
+    const once = computeIntentFlowLayout(await parser.parseContent!(raw));
+    const twice = computeIntentFlowLayout(
+      await parser.parseContent!(JSON.parse(JSON.stringify(raw)))
+    );
     expect(JSON.stringify(once)).toBe(JSON.stringify(twice));
   });
 
-  it('surfaces a bad payload as a throw at parseContent (no partial render)', () => {
+  it('surfaces a bad payload as a throw at parseContent (no partial render)', async () => {
     const parser = new FlowIntentVisualizer().parser;
     const bad = {
       flowLabel: 'x',
       nodes: [{ id: 'a', label: 'A', type: 'start' }],
       edges: [{ from: 'a', to: 'ghost' }],
     };
-    expect(() => parser.parseContent!(bad)).toThrow('Invalid IntentFlow payload.');
+    await expect(parser.parseContent!(bad)).rejects.toThrow('Invalid IntentFlow payload.');
   });
 });

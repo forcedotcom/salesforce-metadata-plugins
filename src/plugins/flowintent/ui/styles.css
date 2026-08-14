@@ -102,6 +102,18 @@ body {
   position: relative;
   margin: 0 auto;
 }
+/* Accessible text that remains in the document and reading order. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
 /*
  * The node-card list is a semantic wrapper only (role="list" for screen
  * readers). `display: contents` removes its own box from the layout so its

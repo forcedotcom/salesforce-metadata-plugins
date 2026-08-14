@@ -22,10 +22,9 @@ const FLOW_ICONS_PATH = path.join(
   __dirname,
   '..',
   '..',
-  'flow',
-  'ui',
+  '..',
+  'shared',
   'components',
-  'FlowVisualization',
   'FlowIcons.tsx'
 );
 

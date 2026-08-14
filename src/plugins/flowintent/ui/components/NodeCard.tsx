@@ -8,13 +8,11 @@
 import React from 'react';
 import type { IntentNodeType } from '../../types/index.js';
 import type { LayoutedNode } from '../layout/computeIntentFlowLayout.js';
-import { FlowIcon } from '../../../flow/ui/components/FlowVisualization/FlowIcons.js';
+import { FlowIcon } from '../../../../shared/components/FlowIcons.js';
 
 /**
- * Human-readable label for each node type, used as the accessible name of the
- * icon container. Node type is otherwise conveyed ONLY by the glyph shape +
- * accent color, which assistive tech cannot perceive — this text is the fix
- * for the PR#45 a11y BLOCKER.
+ * Human-readable label for each node type. The glyph stays decorative; this
+ * value is emitted once as visually-hidden plain text before the visible label.
  */
 const TYPE_LABEL: Record<IntentNodeType, string> = {
   start: 'Start',
@@ -65,11 +63,8 @@ export function NodeCard({ node }: NodeCardProps): React.ReactElement {
       }}
     >
       <div className="node-card__title">
-        <span
-          className="node-card__icon"
-          role="img"
-          aria-label={`${TYPE_LABEL[node.type]} step`}
-        >
+        <span className="visually-hidden node-card__type">{TYPE_LABEL[node.type]} step: </span>
+        <span className="node-card__icon" aria-hidden="true">
           <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
         </span>
         <span className="node-card__label">{node.label}</span>

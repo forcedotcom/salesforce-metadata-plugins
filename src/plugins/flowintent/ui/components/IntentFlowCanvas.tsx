@@ -6,13 +6,20 @@
  **/
 
 import React from 'react';
-import type { IntentFlow } from '../../types/index.js';
+import type { EdgeKind, IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout } from '../layout/computeIntentFlowLayout.js';
 import { NodeCard } from './NodeCard.js';
 import { EdgeLayer, EndpointLayer } from './Edge.js';
 import { GroupBox } from './GroupBox.js';
 
 type IntentFlowCanvasProps = { data: IntentFlow };
+
+const EDGE_KIND_LABEL: Record<EdgeKind, string> = {
+  sequence: 'sequence',
+  branch: 'branch',
+  'loop-back': 'loop back',
+  fault: 'fault',
+};
 
 /**
  * Flow-level text alternative to the diagram. Screen-reader users get only a
@@ -62,6 +69,32 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
   );
 }
 
+/** Text alternative for the visual SVG connector layer. */
+function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | null {
+  if (data.edges.length === 0) {
+    return null;
+  }
+  const labelsById = new Map(data.nodes.map((node) => [node.id, node.label]));
+  return (
+    <section className="visually-hidden flow-connections" aria-labelledby="flow-connections-title">
+      <h2 id="flow-connections-title">Flow connections</h2>
+      <ul>
+        {data.edges.map((edge, index) => {
+          const source = labelsById.get(edge.from) ?? 'Unknown source';
+          const destination = labelsById.get(edge.to) ?? 'Unknown destination';
+          const kind = EDGE_KIND_LABEL[edge.kind ?? 'sequence'];
+          return (
+            <li className="flow-connection" key={`${edge.from}-${edge.to}-${index}`}>
+              {source} connects to {destination}
+              {edge.label ? ` via ${edge.label}` : ''}. Connection type: {kind}.
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The full FlowIntent read-only diagram: a header plus an absolutely-positioned
  * canvas. Layout is computed client-side here (the parser emits typed data
@@ -79,10 +112,12 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
        * LIST: the cards are non-interactive (no handlers), so nothing needs to be
        * focusable (SC 2.1.1 is about interactive functionality); list semantics
        * make the node sequence perceivable and navigable to screen readers. Edge
-       * / endpoint SVGs stay `aria-hidden` — the visual routing carries no info
-       * the node list and narrative prose don't already convey.
+       * / endpoint SVGs stay `aria-hidden`; the adjacent visually-hidden
+       * connection list exposes the same source, destination, label, and kind
+       * semantics without duplicating the SVG geometry.
        */}
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
+        <FlowConnections data={data} />
         <div
           className="intent-canvas"
           style={{ width: `${layout.canvasWidth}px`, height: `${layout.canvasHeight}px` }}

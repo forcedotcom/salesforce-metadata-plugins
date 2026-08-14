@@ -11,6 +11,7 @@ import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 runPluginAppWhenReady({
   pluginName: 'FlexiPage',
   rootClass: 'flexipage-app',
+  expectedSourceKind: 'file',
   render: (data, context) => (
     <UEMVisualization data={data} context={context} selectableNodes={context.selectableNodes} />
   ),

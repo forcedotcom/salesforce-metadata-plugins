@@ -26,6 +26,41 @@ import {
 } from '@salesforce/metadata-core-sdk';
 import { assertIntentFlow, validateIntentFlow, type IntentFlow } from './types/index.js';
 
+/**
+ * Project validated input into the exact supported contract. The command host
+ * already detached the caller-owned object; this second boundary strips unknown
+ * fields and ensures the active render retains only canonical plugin data.
+ */
+function canonicalizeIntentFlow(flow: IntentFlow): IntentFlow {
+  return {
+    flowLabel: flow.flowLabel,
+    ...(flow.flowDescription === undefined ? {} : { flowDescription: flow.flowDescription }),
+    ...(flow.flowType === undefined ? {} : { flowType: flow.flowType }),
+    ...(flow.intentSummary === undefined ? {} : { intentSummary: [...flow.intentSummary] }),
+    nodes: flow.nodes.map((node) => ({
+      id: node.id,
+      label: node.label,
+      type: node.type,
+      ...(node.intent === undefined ? {} : { intent: node.intent }),
+    })),
+    edges: flow.edges.map((edge) => ({
+      from: edge.from,
+      to: edge.to,
+      ...(edge.label === undefined ? {} : { label: edge.label }),
+      ...(edge.kind === undefined ? {} : { kind: edge.kind }),
+    })),
+    ...(flow.groups === undefined
+      ? {}
+      : {
+          groups: flow.groups.map((group) => ({
+            id: group.id,
+            description: group.description,
+            memberNodeIds: [...group.memberNodeIds],
+          })),
+        }),
+  };
+}
+
 export class FlowIntentParser implements IMetadataParser<IntentFlow> {
   private logger?: ILogger;
   private telemetry?: ITelemetry;
@@ -51,7 +86,7 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
   parseContent(raw: unknown): IntentFlow {
     const span = this.telemetry?.startSpan('flowintent.parse');
     try {
-      const flow = assertIntentFlow(raw);
+      const flow = canonicalizeIntentFlow(assertIntentFlow(raw));
       span?.setAttribute('statusCode', 'complete');
       span?.setAttribute('nodeCount', flow.nodes.length);
       span?.setAttribute('edgeCount', flow.edges.length);

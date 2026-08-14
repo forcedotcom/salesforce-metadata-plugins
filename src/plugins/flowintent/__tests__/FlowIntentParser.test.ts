@@ -25,6 +25,30 @@ describe('FlowIntentParser', () => {
     expect(flow.groups).toHaveLength(1);
   });
 
+  it('returns a detached canonical projection and strips unknown fields', () => {
+    const parser = new FlowIntentParser();
+    const raw = makeIntentFlow() as ReturnType<typeof makeIntentFlow> & {
+      ignored?: string;
+    };
+    raw.ignored = 'do not retain';
+    Object.assign(raw.nodes[0], { ignoredNodeField: 'do not retain' });
+    Object.assign(raw.edges[0], { ignoredEdgeField: 'do not retain' });
+
+    const flow = parser.parseContent(raw);
+
+    expect(flow).not.toBe(raw);
+    expect(flow.nodes).not.toBe(raw.nodes);
+    expect(flow.nodes[0]).not.toBe(raw.nodes[0]);
+    expect(flow.edges[0]).not.toBe(raw.edges[0]);
+    expect(flow).not.toHaveProperty('ignored');
+    expect(flow.nodes[0]).not.toHaveProperty('ignoredNodeField');
+    expect(flow.edges[0]).not.toHaveProperty('ignoredEdgeField');
+
+    const originalLabel = flow.nodes[0].label;
+    raw.nodes[0].label = 'mutated after parse';
+    expect(flow.nodes[0].label).toBe(originalLabel);
+  });
+
   it('parseContent throws (via assertIntentFlow) when an edge references an unknown node id', () => {
     const parser = new FlowIntentParser();
     const bad = makeIntentFlow({

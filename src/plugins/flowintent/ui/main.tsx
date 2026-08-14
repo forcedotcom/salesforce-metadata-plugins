@@ -10,9 +10,10 @@ import { IntentFlowCanvas } from './components/IntentFlowCanvas';
 import type { IntentFlow } from '../types';
 import './styles.css';
 
-runPluginAppWhenReady<IntentFlow>({
+runPluginAppWhenReady<IntentFlow, 'payload'>({
   pluginName: 'FlowIntent',
   rootClass: 'flow-intent-app',
+  expectedSourceKind: 'payload',
   render: (data) => <IntentFlowCanvas data={data} />,
   validateData: (data) => (data?.nodes?.length ? null : 'Flow Intent has no nodes'),
 });

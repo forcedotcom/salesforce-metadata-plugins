@@ -14,9 +14,10 @@ import type { PermissionSetData } from '../types/PermissionSetData';
 // this the sticky toolbar crowds the list.
 import './styles.css';
 
-runPluginAppWhenReady<PermissionSetData>({
+runPluginAppWhenReady<PermissionSetData, 'file'>({
   pluginName: 'PermissionSet',
   rootClass: 'permissionset-app',
+  expectedSourceKind: 'file',
   render: (data, context) => (
     <PermissionSetPanel fileName={context.fileName} data={toPermissionSetView(data)} />
   ),

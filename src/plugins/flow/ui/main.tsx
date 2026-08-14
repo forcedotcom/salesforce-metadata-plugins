@@ -10,9 +10,10 @@ import { FlowVisualization } from './components/FlowVisualization/FlowVisualizat
 import type { FlowModel } from '../types/FlowData';
 import './styles.css';
 
-runPluginAppWhenReady<FlowModel>({
+runPluginAppWhenReady<FlowModel, 'file'>({
   pluginName: 'Flow',
   rootClass: 'flow-app',
+  expectedSourceKind: 'file',
   render: (data, context) => (
     <FlowVisualization
       model={data}

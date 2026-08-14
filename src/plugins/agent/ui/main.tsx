@@ -10,9 +10,10 @@ import { AgentApp } from './components/AgentApp';
 import type { AgentScriptData } from '../types/AgentScriptData';
 import './styles.css';
 
-runPluginAppWhenReady<AgentScriptData>({
+runPluginAppWhenReady<AgentScriptData, 'file'>({
   pluginName: 'Agent',
   rootClass: 'agent-app',
+  expectedSourceKind: 'file',
   render: (data, context) => (
     <AgentApp data={data} selectableNodes={context.selectableNodes} />
   ),

@@ -5,7 +5,14 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { FLOW_TYPES, INTENT_NODE_TYPES, EDGE_KINDS, type IntentFlow } from './IntentFlow.js';
+import {
+  FLOW_TYPES,
+  INTENT_NODE_TYPES,
+  EDGE_KINDS,
+  type EdgeKind,
+  type IntentFlow,
+} from './IntentFlow.js';
+import { analyzeIntentFlowGraph, hasDirectedPath } from './analyzeIntentFlowGraph.js';
 
 export interface IntentFlowValidationError {
   path: string;
@@ -159,8 +166,10 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
 
   const nodeIds = new Set<string>();
   const nodeTypes = new Map<string, string>();
+  let graphStructureValid = true;
   if (!Array.isArray(value.nodes)) {
     err('nodes', 'NODES_TYPE', 'must be an array.');
+    graphStructureValid = false;
   } else {
     if (value.nodes.length === 0) {
       err('nodes', 'NODES_EMPTY', 'must contain at least one node.');
@@ -168,11 +177,14 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     value.nodes.forEach((node, i) => {
       const p = `nodes[${i}]`;
       if (!isObject(node)) {
+        graphStructureValid = false;
         return err(p, 'NODE_TYPE', 'must be an object.');
       }
       if (!isNonEmptyString(node.id)) {
+        graphStructureValid = false;
         err(`${p}.id`, 'NODE_ID', 'must be a non-empty string.');
       } else if (nodeIds.has(node.id)) {
+        graphStructureValid = false;
         err(`${p}.id`, 'DUPLICATE_NODE_ID', 'duplicate node id.');
       } else {
         nodeIds.add(node.id);
@@ -184,6 +196,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
         err(`${p}.label`, 'NODE_LABEL', 'must be a non-empty string.');
       }
       if (!isNonEmptyString(node.type) || !NODE_TYPES.has(node.type)) {
+        graphStructureValid = false;
         err(`${p}.type`, 'NODE_KIND', 'must be a supported node type.');
       }
       if (node.intent !== undefined && typeof node.intent !== 'string') {
@@ -192,43 +205,49 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     });
   }
 
-  const adjacency = new Map<string, Set<string>>();
   const weakAdjacency = new Map<string, Set<string>>();
-  const indegreeWithoutLoopBack = new Map<string, number>();
   for (const id of nodeIds) {
-    adjacency.set(id, new Set());
     weakAdjacency.set(id, new Set());
-    indegreeWithoutLoopBack.set(id, 0);
   }
+  const validGraphEdges: Array<{ from: string; to: string; kind?: EdgeKind; index: number }> = [];
   const orderedPairs = new Map<string, Set<string>>();
   const incidentNodeIds = new Set<string>();
   if (!Array.isArray(value.edges)) {
     err('edges', 'EDGES_TYPE', 'must be an array.');
+    graphStructureValid = false;
   } else {
     value.edges.forEach((edge, i) => {
       const p = `edges[${i}]`;
       if (!isObject(edge)) {
+        graphStructureValid = false;
         return err(p, 'EDGE_TYPE', 'must be an object.');
       }
       const fromValid = isNonEmptyString(edge.from);
       const toValid = isNonEmptyString(edge.to);
       if (!fromValid) {
+        graphStructureValid = false;
         err(`${p}.from`, 'EDGE_FROM', 'must be a non-empty string.');
       } else if (nodeIds.size > 0 && !nodeIds.has(edge.from as string)) {
+        graphStructureValid = false;
         err(`${p}.from`, 'UNKNOWN_EDGE_ENDPOINT', 'references an unknown node id.');
       }
       if (!toValid) {
+        graphStructureValid = false;
         err(`${p}.to`, 'EDGE_TO', 'must be a non-empty string.');
       } else if (nodeIds.size > 0 && !nodeIds.has(edge.to as string)) {
+        graphStructureValid = false;
         err(`${p}.to`, 'UNKNOWN_EDGE_ENDPOINT', 'references an unknown node id.');
       }
       if (edge.label !== undefined && typeof edge.label !== 'string') {
         err(`${p}.label`, 'EDGE_LABEL', 'must be a string when present.');
       }
+      const kindValid =
+        edge.kind === undefined || (typeof edge.kind === 'string' && EDGE_KIND_SET.has(edge.kind));
       if (
         edge.kind !== undefined &&
         (typeof edge.kind !== 'string' || !EDGE_KIND_SET.has(edge.kind))
       ) {
+        graphStructureValid = false;
         err(`${p}.kind`, 'EDGE_KIND', 'must be a supported edge kind when present.');
       }
 
@@ -245,20 +264,62 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
           orderedPairs.set(from, (targets = new Set()));
         }
         if (targets.has(to)) {
+          graphStructureValid = false;
           err(p, 'DUPLICATE_EDGE', 'duplicate ordered edge endpoints.');
         } else {
           targets.add(to);
+          if (kindValid) {
+            validGraphEdges.push({
+              from,
+              to,
+              ...(edge.kind === undefined ? {} : { kind: edge.kind as EdgeKind }),
+              index: i,
+            });
+          }
         }
-        adjacency.get(from)!.add(to);
         weakAdjacency.get(from)!.add(to);
         weakAdjacency.get(to)!.add(from);
         incidentNodeIds.add(from);
         incidentNodeIds.add(to);
-        if (edge.kind !== 'loop-back') {
-          indegreeWithoutLoopBack.set(to, indegreeWithoutLoopBack.get(to)! + 1);
-        }
       }
     });
+  }
+
+  const graphAnalysis = graphStructureValid
+    ? analyzeIntentFlowGraph([...nodeIds], validGraphEdges)
+    : undefined;
+  if (graphAnalysis) {
+    for (const edge of validGraphEdges.filter((candidate) => candidate.kind === 'loop-back')) {
+      if (nodeTypes.get(edge.to) !== 'loop') {
+        err(
+          `edges[${edge.index}].to`,
+          'LOOP_BACK_TARGET_TYPE',
+          'loop-back targets must be collection loop nodes.'
+        );
+      }
+    }
+    if (graphAnalysis.hasNonLoopCycle) {
+      err('edges', 'NON_LOOP_CYCLE', 'sequence, branch, and fault edges must be acyclic.');
+    } else {
+      for (const edge of validGraphEdges.filter((candidate) => candidate.kind === 'loop-back')) {
+        const sourceDepth = graphAnalysis.depthByNode.get(edge.from);
+        const targetDepth = graphAnalysis.depthByNode.get(edge.to);
+        if (sourceDepth === undefined || targetDepth === undefined || targetDepth >= sourceDepth) {
+          err(
+            `edges[${edge.index}]`,
+            'INVALID_LOOP_BACK_DIRECTION',
+            'loop-back targets must be at a strictly earlier forward depth.'
+          );
+        }
+        if (!hasDirectedPath(graphAnalysis.nonLoopAdjacency, edge.to, edge.from)) {
+          err(
+            `edges[${edge.index}]`,
+            'LOOP_BACK_NOT_ANCESTOR',
+            'loop-back targets must be forward ancestors of their source.'
+          );
+        }
+      }
+    }
   }
 
   const groupedNodeIds = new Set<string>();
@@ -329,7 +390,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
 
   const starts = [...nodeTypes].filter(([, type]) => type === 'start').map(([id]) => id);
   if (starts.length === 0) {
-    warn('nodes', 'NO_START_NODE', 'no start node; deterministic fallback layout will be used.');
+    warn('nodes', 'NO_START_NODE', 'no start node.');
     if ([...nodeIds].some((id) => !incidentNodeIds.has(id) && !groupedNodeIds.has(id))) {
       warn(
         'nodes',
@@ -340,11 +401,11 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
   } else if (starts.length > 1) {
     err('nodes', 'MULTIPLE_START_NODES', 'must contain at most one start node.');
   }
-  if (starts.length === 1 && errors.length === 0) {
+  if (starts.length === 1 && graphAnalysis && !graphAnalysis.hasNonLoopCycle) {
     const reached = new Set([starts[0]]);
     const queue = [starts[0]];
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      for (const next of adjacency.get(queue[cursor]) ?? []) {
+      for (const next of graphAnalysis.nonLoopAdjacency.get(queue[cursor]) ?? []) {
         if (!reached.has(next)) {
           reached.add(next);
           queue.push(next);
@@ -354,9 +415,6 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     if (reached.size !== nodeIds.size) {
       err('nodes', 'UNREACHABLE_NODE', 'all nodes must be reachable from the start node.');
     }
-  }
-  if (nodeIds.size > 0 && ![...indegreeWithoutLoopBack.values()].some((degree) => degree === 0)) {
-    warn('edges', 'NO_LAYOUT_ROOT', 'no layout root; deterministic fallback layout will be used.');
   }
 
   return { valid: errors.length === 0, errors, warnings };

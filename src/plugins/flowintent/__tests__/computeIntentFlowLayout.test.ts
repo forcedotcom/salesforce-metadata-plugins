@@ -17,12 +17,84 @@ import {
   COL_WIDTH,
   CANVAS_PADDING,
   GROUP_PADDING,
-  MAX_ISLAND_ROW,
+  LOOP_BACK_LANE_GAP,
+  LOOP_BACK_NODE_CLEARANCE,
 } from '../ui/layout/computeIntentFlowLayout';
+import { measureEdgeLabel } from '../ui/edgeLabel';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow, IntentFlowNode } from '../types';
 
 const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
+
+type SamplePoint = { x: number; y: number };
+
+/** Sample the M/L/C subset emitted by the deterministic FlowIntent router. */
+function samplePath(d: string, steps = 24): SamplePoint[] {
+  const tokens = d.match(/[MLC]|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) ?? [];
+  const points: SamplePoint[] = [];
+  let cursor = 0;
+  let current: SamplePoint = { x: 0, y: 0 };
+  while (cursor < tokens.length) {
+    const command = tokens[cursor++];
+    if (command === 'M') {
+      current = { x: Number(tokens[cursor++]), y: Number(tokens[cursor++]) };
+      points.push(current);
+    } else if (command === 'L') {
+      const end = { x: Number(tokens[cursor++]), y: Number(tokens[cursor++]) };
+      for (let step = 1; step <= steps; step += 1) {
+        const t = step / steps;
+        points.push({
+          x: current.x + (end.x - current.x) * t,
+          y: current.y + (end.y - current.y) * t,
+        });
+      }
+      current = end;
+    } else if (command === 'C') {
+      const control1 = { x: Number(tokens[cursor++]), y: Number(tokens[cursor++]) };
+      const control2 = { x: Number(tokens[cursor++]), y: Number(tokens[cursor++]) };
+      const end = { x: Number(tokens[cursor++]), y: Number(tokens[cursor++]) };
+      for (let step = 1; step <= steps; step += 1) {
+        const t = step / steps;
+        const u = 1 - t;
+        points.push({
+          x:
+            u * u * u * current.x +
+            3 * u * u * t * control1.x +
+            3 * u * t * t * control2.x +
+            t * t * t * end.x,
+          y:
+            u * u * u * current.y +
+            3 * u * u * t * control1.y +
+            3 * u * t * t * control2.y +
+            t * t * t * end.y,
+        });
+      }
+      current = end;
+    } else {
+      throw new Error(`Unexpected SVG command ${command}`);
+    }
+  }
+  return points;
+}
+
+function pathXs(d: string): number[] {
+  return samplePath(d).map((point) => point.x);
+}
+
+function expectPathToClearNode(
+  d: string,
+  node: { x: number; y: number; width: number; height: number },
+  clearance = 0
+): void {
+  const left = node.x - node.width / 2 - clearance;
+  const right = node.x + node.width / 2 + clearance;
+  const top = node.y - clearance;
+  const bottom = node.y + node.height + clearance;
+  for (const point of samplePath(d)) {
+    const inside = point.x > left && point.x < right && point.y > top && point.y < bottom;
+    expect(inside).toBe(false);
+  }
+}
 
 describe('computeIntentFlowLayout', () => {
   describe('exports positive layout constants', () => {
@@ -43,7 +115,7 @@ describe('computeIntentFlowLayout', () => {
     const flow: IntentFlow = {
       flowLabel: 'linear',
       nodes: [
-        { id: 'a', label: 'A', type: 'start' },
+        { id: 'a', label: 'A', type: 'loop' },
         { id: 'b', label: 'B', type: 'process' },
         { id: 'c', label: 'C', type: 'end' },
       ],
@@ -69,7 +141,7 @@ describe('computeIntentFlowLayout', () => {
     const flow: IntentFlow = {
       flowLabel: 'loopy',
       nodes: [
-        { id: 'a', label: 'A', type: 'start' },
+        { id: 'a', label: 'A', type: 'loop' },
         { id: 'b', label: 'B', type: 'process' },
         { id: 'c', label: 'C', type: 'end' },
       ],
@@ -108,6 +180,14 @@ describe('computeIntentFlowLayout', () => {
     expect(yById.a).toBe(CANVAS_PADDING + ROW_HEIGHT);
     expect(yById.b).toBe(CANVAS_PADDING + ROW_HEIGHT * 2);
     expect(yById.merge).toBe(CANVAS_PADDING + ROW_HEIGHT * 3);
+    const longBranch = layout.edges.find((edge) => edge.from === 'root' && edge.to === 'merge')!;
+    for (const nodeId of ['a', 'b']) {
+      expectPathToClearNode(
+        longBranch.d,
+        layout.nodes.find((node) => node.id === nodeId)!,
+        LOOP_BACK_NODE_CLEARANCE - 0.5
+      );
+    }
   });
 
   it('handles multiple DAG roots in original node order', () => {
@@ -133,7 +213,7 @@ describe('computeIntentFlowLayout', () => {
     ).toEqual(['c2', 'c1']);
   });
 
-  it('uses a deterministic fallback for a root feeding a non-loop-back cycle', () => {
+  it('refuses to lay out a rooted non-loop cycle', () => {
     const flow: IntentFlow = {
       flowLabel: 'rooted-cycle',
       nodes: [
@@ -147,13 +227,10 @@ describe('computeIntentFlowLayout', () => {
         { from: 'b', to: 'a' },
       ],
     };
-    const first = computeIntentFlowLayout(flow);
-    const second = computeIntentFlowLayout(flow);
-    expect(first.nodes.map((node) => node.id)).toEqual(['root', 'a', 'b']);
-    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+    expect(() => computeIntentFlowLayout(flow)).toThrow(/non-loop edges contain a cycle/);
   });
 
-  it('uses the first input node as a deterministic pseudo-root for a rootless cycle', () => {
+  it('refuses to lay out a rootless non-loop cycle', () => {
     const flow: IntentFlow = {
       flowLabel: 'rootless-cycle',
       nodes: [
@@ -165,10 +242,7 @@ describe('computeIntentFlowLayout', () => {
         { from: 'a', to: 'b' },
       ],
     };
-    const layout = computeIntentFlowLayout(flow);
-    expect(layout.nodes.map((node) => node.id)).toEqual(['b', 'a']);
-    expect(layout.nodes[0].y).toBe(CANVAS_PADDING);
-    expect(layout.nodes[1].y).toBe(CANVAS_PADDING + ROW_HEIGHT);
+    expect(() => computeIntentFlowLayout(flow)).toThrow(/non-loop edges contain a cycle/);
   });
 
   it('lays out two branch children of a decision on distinct, equidistant x values', () => {
@@ -232,51 +306,44 @@ describe('computeIntentFlowLayout', () => {
     }
   });
 
-  it('routes same-depth fallback edges without crossing either card', () => {
+  it('places every non-loop target later and uses only bottom-to-top ports', () => {
     const flow: IntentFlow = {
-      flowLabel: 'sibling-jump',
+      flowLabel: 'strict-downward-ports',
       nodes: [
-        { id: 'd', label: 'D', type: 'decision' },
-        { id: 'y', label: 'Y', type: 'process' },
-        { id: 'n', label: 'N', type: 'end' },
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'left', label: 'Left', type: 'process' },
+        { id: 'right', label: 'Right', type: 'process' },
+        { id: 'handler', label: 'Fault handler', type: 'end' },
       ],
       edges: [
-        { from: 'd', to: 'y', kind: 'branch', label: 'Yes' },
-        { from: 'd', to: 'n', kind: 'branch', label: 'No' },
-        { from: 'y', to: 'n', kind: 'sequence' },
-        // A non-loop-back cycle selects the deterministic BFS fallback, where
-        // y and n remain siblings and exercise the horizontal route.
-        { from: 'n', to: 'y', kind: 'sequence' },
+        { from: 'start', to: 'left', kind: 'branch' },
+        { from: 'start', to: 'right', kind: 'branch' },
+        { from: 'left', to: 'handler', kind: 'fault' },
+        { from: 'right', to: 'handler', kind: 'sequence' },
       ],
     };
     const layout = computeIntentFlowLayout(flow);
-    const nodeById = Object.fromEntries(layout.nodes.map((n) => [n.id, n]));
-    const yNode = nodeById.y;
-    const nNode = nodeById.n;
-    const sibling = layout.edges.find((e) => e.from === 'y' && e.to === 'n');
-    expect(sibling).toBeDefined();
-
-    const coords = Array.from(sibling!.d.matchAll(/[-\d.]+,[-\d.]+/g)).map((m) => {
-      const [x, y] = m[0].split(',').map(Number);
-      return { x, y };
-    });
-    const yLeft = yNode.x - yNode.width / 2;
-    const yRight = yNode.x + yNode.width / 2;
-    const nLeft = nNode.x - nNode.width / 2;
-    const nRight = nNode.x + nNode.width / 2;
-    const yTop = yNode.y;
-    const yBottom = yNode.y + yNode.height;
-    const nTop = nNode.y;
-    const nBottom = nNode.y + nNode.height;
-
-    expect(coords[0].x).toBeCloseTo(yRight);
-    expect(coords[coords.length - 1].x).toBeCloseTo(nLeft);
-    for (const p of coords) {
-      const insideY = p.x > yLeft && p.x < yRight && p.y > yTop && p.y < yBottom;
-      const insideN = p.x > nLeft && p.x < nRight && p.y > nTop && p.y < nBottom;
-      expect(insideY).toBe(false);
-      expect(insideN).toBe(false);
+    const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
+    for (const edge of layout.edges) {
+      const source = nodes.get(edge.from)!;
+      const target = nodes.get(edge.to)!;
+      expect(target.y).toBeGreaterThan(source.y);
+      expect(edge.startY).toBeCloseTo(source.y + source.height);
+      expect(edge.startX).toBeCloseTo(source.x);
+      expect(edge.endY).toBeCloseTo(target.y);
+      expect(edge.endX).toBeCloseTo(target.x);
+      const points = samplePath(edge.d);
+      for (let index = 1; index < points.length; index += 1) {
+        expect(points[index].y).toBeGreaterThanOrEqual(points[index - 1].y - 1e-6);
+      }
     }
+    const branches = layout.edges.filter((edge) => edge.from === 'start');
+    const inbound = layout.edges.filter((edge) => edge.to === 'handler');
+    expect(branches[0].startX).toBeCloseTo(branches[1].startX);
+    expect(inbound[0].endX).toBeCloseTo(inbound[1].endX);
+    expect(new Set(layout.ports.map((port) => `${port.nodeId}:${port.face}`)).size).toBe(
+      layout.ports.length
+    );
   });
 
   it('aligns the horizontal arms of two branches merging into one node (shared bus)', () => {
@@ -308,19 +375,87 @@ describe('computeIntentFlowLayout', () => {
     expect(leftToMerge).toBeDefined();
     expect(rightToMerge).toBeDefined();
 
-    // Pull the horizontal-segment y from each path (the middle two vertices of
-    // the L-route share the bus y). Both inbound edges must turn at the same y.
-    const busY = (dAttr: string): number => {
-      const pts = Array.from(dAttr.matchAll(/[-\d.]+,([-\d.]+)/g)).map((m) => Number(m[1]));
-      return pts[1]; // first elbow
-    };
-    expect(busY(leftToMerge!.d)).toBeCloseTo(busY(rightToMerge!.d));
-    // And that shared bus sits just above the destination card's top.
+    const inboundTrunk = layout.trunks.find(
+      (trunk) => trunk.nodeId === 'merge' && trunk.face === 'top'
+    );
+    expect(inboundTrunk).toBeDefined();
+    const trunkPoints = Array.from(inboundTrunk!.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)).map(
+      (match) => ({ x: Number(match[1]), y: Number(match[2]) })
+    );
+    const horizontalBus = trunkPoints.find(
+      (point, index) => index > 0 && point.y === trunkPoints[index - 1].y
+    );
+    expect(horizontalBus).toBeDefined();
     const mergeNode = layout.nodes.find((n) => n.id === 'merge')!;
-    expect(busY(leftToMerge!.d)).toBeLessThan(mergeNode.y);
+    expect(horizontalBus!.y).toBeLessThan(mergeNode.y);
+    expect(leftToMerge!.endX).toBeCloseTo(mergeNode.x);
+    expect(rightToMerge!.endX).toBeCloseTo(mergeNode.x);
   });
 
-  it('places a downward branch label on its horizontal bus segment (not floating above)', () => {
+  it('uses one row-aligned split depth for unequal-height sibling cards', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'aligned-splits',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'short', label: 'Short', type: 'decision' },
+        {
+          id: 'tall',
+          label: 'Tall',
+          type: 'decision',
+          intent: 'Tall content '.repeat(24),
+        },
+        { id: 's1', label: 'S1', type: 'process' },
+        { id: 's2', label: 'S2', type: 'process' },
+        { id: 't1', label: 'T1', type: 'process' },
+        { id: 't2', label: 'T2', type: 'end' },
+      ],
+      edges: [
+        { from: 'root', to: 'short', kind: 'branch' },
+        { from: 'root', to: 'tall', kind: 'branch' },
+        { from: 'short', to: 's1', kind: 'branch' },
+        { from: 'short', to: 's2', kind: 'branch' },
+        { from: 'tall', to: 't1', kind: 'branch' },
+        { from: 'tall', to: 't2', kind: 'branch' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const splitDepth = (nodeId: string): number => {
+      const trunk = layout.trunks.find(
+        (candidate) => candidate.nodeId === nodeId && candidate.face === 'bottom'
+      )!;
+      return Math.max(
+        ...Array.from(trunk.d.matchAll(/-?[\d.]+,(-?[\d.]+)/g)).map((match) => Number(match[1]))
+      );
+    };
+    expect(splitDepth('short')).toBeCloseTo(splitDepth('tall'));
+    expect(layout.nodes.find((node) => node.id === 'short')!.height).toBeLessThan(
+      layout.nodes.find((node) => node.id === 'tall')!.height
+    );
+  });
+
+  it('keeps non-loop geometry stable when semantic edge input order changes', () => {
+    const nodes: IntentFlowNode[] = [
+      { id: 'root', label: 'Root', type: 'decision' },
+      { id: 'left', label: 'Left', type: 'process' },
+      { id: 'right', label: 'Right', type: 'process' },
+      { id: 'merge', label: 'Merge', type: 'end' },
+    ];
+    const edges: IntentFlow['edges'] = [
+      { from: 'root', to: 'left', kind: 'branch', label: 'Left path' },
+      { from: 'root', to: 'right', kind: 'fault', label: 'Right path' },
+      { from: 'left', to: 'merge', kind: 'sequence' },
+      { from: 'right', to: 'merge', kind: 'sequence' },
+    ];
+    const geometry = (orderedEdges: IntentFlow['edges']): Record<string, string> =>
+      Object.fromEntries(
+        computeIntentFlowLayout({ flowLabel: 'stable', nodes, edges: orderedEdges }).edges.map(
+          (edge) => [`${edge.from}->${edge.to}`, edge.d]
+        )
+      );
+    expect(geometry(edges)).toEqual(geometry([...edges].reverse()));
+  });
+
+  it('places a downward branch label on an edge-specific segment, never the shared trunk', () => {
     // A decision fanning into two children on the next row: each branch is a
     // downward merge-bus route, and the label must sit on the visible
     // horizontal segment (y === busY), not the old edge midpoint.
@@ -338,18 +473,49 @@ describe('computeIntentFlowLayout', () => {
     };
     const layout = computeIntentFlowLayout(flow);
     for (const e of layout.edges) {
-      // Vertices of the L-route; the label y must equal the horizontal run's y.
-      const ys = Array.from(e.d.matchAll(/[-\d.]+,([-\d.]+)/g)).map((m) => Number(m[1]));
-      const horizontalY = ys[1]; // the elbow / bus y
-      expect(e.labelY).toBeCloseTo(horizontalY);
+      const points = Array.from(e.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)).map((match) => ({
+        x: Number(match[1]),
+        y: Number(match[2]),
+      }));
+      const labelIsOnEdge = points.some((point, index) => {
+        if (index === 0) {
+          return false;
+        }
+        const previous = points[index - 1];
+        return (
+          (point.y === previous.y &&
+            Math.abs(e.labelY - point.y) < 1e-6 &&
+            e.labelX >= Math.min(point.x, previous.x) &&
+            e.labelX <= Math.max(point.x, previous.x)) ||
+          (point.x === previous.x &&
+            Math.abs(e.labelX - point.x) < 1e-6 &&
+            e.labelY >= Math.min(point.y, previous.y) &&
+            e.labelY <= Math.max(point.y, previous.y))
+        );
+      });
+      expect(labelIsOnEdge).toBe(true);
+      for (const trunk of layout.trunks) {
+        const trunkPoints = Array.from(trunk.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)).map((match) => ({
+          x: Number(match[1]),
+          y: Number(match[2]),
+        }));
+        expect(
+          trunkPoints.some(
+            (point, index) =>
+              index > 0 &&
+              point.y === trunkPoints[index - 1].y &&
+              Math.abs(e.labelY - point.y) < 1e-6
+          )
+        ).toBe(false);
+      }
     }
   });
 
-  it('loop-back edge uses a cubic bezier ("C"); plain sequence does not', () => {
+  it('uses one natural cubic for a clear upward loop-back; plain sequence does not', () => {
     const flow: IntentFlow = {
       flowLabel: 'shapes',
       nodes: [
-        { id: 'a', label: 'A', type: 'start' },
+        { id: 'a', label: 'A', type: 'loop' },
         { id: 'b', label: 'B', type: 'end' },
       ],
       edges: [
@@ -361,23 +527,237 @@ describe('computeIntentFlowLayout', () => {
     const seq = layout.edges.find((e) => e.kind === 'sequence');
     const loop = layout.edges.find((e) => e.kind === 'loop-back');
     expect(seq!.d).not.toContain('C');
-    expect(loop!.d).toContain('C');
+    // A normal return keeps the original single-Bezier visual signature.
+    expect(loop!.d.match(/C/g)).toHaveLength(1);
+    expect(loop!.d).not.toContain('L');
   });
 
-  it('routes upward fault edges with square 90° elbows (no curve), unlike loop-back', () => {
-    // A shared fault handler ABOVE two deeper steps: each fault edge points back
-    // up to it. These upward edges must use straight/right-angle segments (the
-    // reported bug: some faults curved), reserving the bezier for loop-back.
+  it('expands a single cubic just far enough to clear an intermediate card', () => {
+    const layout = computeIntentFlowLayout({
+      flowLabel: 'single-cubic-collision-solver',
+      nodes: [
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'middle', label: 'Intermediate card', type: 'process' },
+        { id: 'body', label: 'Loop body', type: 'process' },
+      ],
+      edges: [
+        { from: 'loop', to: 'middle', kind: 'sequence' },
+        { from: 'middle', to: 'body', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    });
+    const loop = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const middle = layout.nodes.find((node) => node.id === 'middle')!;
+
+    expect(loop.d.match(/C/g)).toHaveLength(1);
+    expect(loop.d).not.toContain('L');
+    expectPathToClearNode(loop.d, middle, LOOP_BACK_NODE_CLEARANCE - 0.5);
+  });
+
+  it('chooses a clear left lane when both loop endpoints are left of other nodes', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'left-return',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'right1', label: 'Right branch', type: 'process' },
+        { id: 'body', label: 'Loop body', type: 'process' },
+        {
+          id: 'right2',
+          label: 'Tall right branch',
+          type: 'process',
+          intent: 'A deliberately tall sibling. '.repeat(18),
+        },
+      ],
+      edges: [
+        { from: 'root', to: 'loop', kind: 'branch' },
+        { from: 'root', to: 'right1', kind: 'branch' },
+        { from: 'loop', to: 'body', kind: 'sequence' },
+        { from: 'right1', to: 'right2', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back', label: 'Next item' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const loopEdge = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const unrelated = layout.nodes.filter((node) => !['body', 'loop'].includes(node.id));
+    const minimumNodeLeft = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+
+    expect(Math.min(...pathXs(loopEdge.d))).toBeLessThan(minimumNodeLeft);
+    for (const node of unrelated) {
+      expectPathToClearNode(loopEdge.d, node, LOOP_BACK_NODE_CLEARANCE - 0.5);
+    }
+
+    // The long label sits outside the chosen channel and remains fully on-canvas.
+    const metrics = measureEdgeLabel(loopEdge.label!);
+    const labelLeft = loopEdge.labelX - metrics.width / 2;
+    const labelRight = loopEdge.labelX + metrics.width / 2;
+    expect(labelLeft).toBeGreaterThan(0);
+    expect(labelRight).toBeLessThan(layout.canvasWidth);
+    for (const node of layout.nodes) {
+      const nodeLeft = node.x - node.width / 2;
+      const nodeRight = node.x + node.width / 2;
+      const nodeTop = node.y;
+      const nodeBottom = node.y + node.height;
+      const labelTop = loopEdge.labelY - metrics.height / 2;
+      const labelBottom = loopEdge.labelY + metrics.height / 2;
+      expect(
+        labelLeft < nodeRight &&
+          labelRight > nodeLeft &&
+          labelTop < nodeBottom &&
+          labelBottom > nodeTop
+      ).toBe(false);
+    }
+  });
+
+  it('mirrors the adaptive route to the right when both endpoints are on the right', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'right-return',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'left1', label: 'Left branch', type: 'process' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'left2', label: 'Left continuation', type: 'process' },
+        { id: 'body', label: 'Loop body', type: 'process' },
+      ],
+      edges: [
+        { from: 'root', to: 'left1', kind: 'branch' },
+        { from: 'root', to: 'loop', kind: 'branch' },
+        { from: 'left1', to: 'left2', kind: 'sequence' },
+        { from: 'loop', to: 'body', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const loopEdge = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const maximumNodeRight = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    expect(Math.max(...pathXs(loopEdge.d))).toBeGreaterThan(maximumNodeRight);
+  });
+
+  it('separates overlapping loop channels and reuses a channel for disjoint spans', () => {
+    const nodes: IntentFlowNode[] = [
+      { id: 'a', label: 'A', type: 'loop' },
+      { id: 'b', label: 'B', type: 'loop' },
+      { id: 'c', label: 'C', type: 'loop' },
+      { id: 'd', label: 'D', type: 'process' },
+    ];
+    const structuralEdges: IntentFlow['edges'] = [
+      { from: 'a', to: 'b', kind: 'sequence' },
+      { from: 'b', to: 'c', kind: 'sequence' },
+      { from: 'c', to: 'd', kind: 'sequence' },
+    ];
+    const overlapping = computeIntentFlowLayout({
+      flowLabel: 'overlap',
+      nodes,
+      edges: [
+        ...structuralEdges,
+        { from: 'c', to: 'a', kind: 'loop-back' },
+        { from: 'd', to: 'b', kind: 'loop-back' },
+      ],
+    }).edges.filter((edge) => edge.kind === 'loop-back');
+    const disjoint = computeIntentFlowLayout({
+      flowLabel: 'reuse',
+      nodes,
+      edges: [
+        ...structuralEdges,
+        { from: 'b', to: 'a', kind: 'loop-back' },
+        { from: 'd', to: 'c', kind: 'loop-back' },
+      ],
+    }).edges.filter((edge) => edge.kind === 'loop-back');
+    const channelX = (edge: (typeof overlapping)[number]): number => Math.max(...pathXs(edge.d));
+
+    expect(Math.abs(channelX(overlapping[0]) - channelX(overlapping[1]))).toBeGreaterThanOrEqual(
+      LOOP_BACK_LANE_GAP
+    );
+    expect(channelX(disjoint[0])).toBeCloseTo(channelX(disjoint[1]));
+  });
+
+  it('anchors a loop-back only on the node faces selected by its exterior lane', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'side-anchors',
+      nodes: [
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+      ],
+      edges: [
+        { from: 'loop', to: 'body', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    const loop = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const source = layout.nodes.find((node) => node.id === 'body')!;
+    const target = layout.nodes.find((node) => node.id === 'loop')!;
+    const usesRight = loop.startX > source.x;
+    expect(loop.startX).toBeCloseTo(
+      usesRight ? source.x + source.width / 2 : source.x - source.width / 2
+    );
+    expect(loop.endX).toBeCloseTo(
+      usesRight ? target.x + target.width / 2 : target.x - target.width / 2
+    );
+    expect(loop.startY).toBeCloseTo(source.y + source.height / 2);
+    expect(loop.endY).toBeCloseTo(target.y + target.height / 2);
+    expect(loop.d.match(/C/g)).toHaveLength(1);
+  });
+
+  it('preserves input edge order after canonical loop planning', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'edge-order',
+      nodes: [
+        { id: 'a', label: 'A', type: 'loop' },
+        { id: 'b', label: 'B', type: 'loop' },
+        { id: 'c', label: 'C', type: 'process' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'sequence' },
+        { from: 'c', to: 'a', kind: 'loop-back' },
+        { from: 'b', to: 'c', kind: 'sequence' },
+        { from: 'c', to: 'b', kind: 'loop-back' },
+      ],
+    };
+    const layout = computeIntentFlowLayout(flow);
+    expect(layout.edges.map(({ from, to, kind }) => ({ from, to, kind }))).toEqual(flow.edges);
+  });
+
+  it('plans identical loop geometry when loop edges arrive in a different order', () => {
+    const nodes: IntentFlowNode[] = [
+      { id: 'a', label: 'A', type: 'loop' },
+      { id: 'b', label: 'B', type: 'loop' },
+      { id: 'c', label: 'C', type: 'process' },
+      { id: 'd', label: 'D', type: 'process' },
+    ];
+    const structural: IntentFlow['edges'] = [
+      { from: 'a', to: 'b', kind: 'sequence' },
+      { from: 'b', to: 'c', kind: 'sequence' },
+      { from: 'c', to: 'd', kind: 'sequence' },
+    ];
+    const loops: IntentFlow['edges'] = [
+      { from: 'c', to: 'a', kind: 'loop-back' },
+      { from: 'd', to: 'b', kind: 'loop-back' },
+    ];
+    const geometry = (edges: IntentFlow['edges']): Record<string, string> =>
+      Object.fromEntries(
+        computeIntentFlowLayout({ flowLabel: 'canonical', nodes, edges })
+          .edges.filter((edge) => edge.kind === 'loop-back')
+          .map((edge) => [`${edge.from}->${edge.to}`, edge.d])
+      );
+
+    expect(geometry([...structural, ...loops])).toEqual(
+      geometry([...structural, ...loops.reverse()])
+    );
+  });
+
+  it('places a shared fault handler below every source and routes faults orthogonally', () => {
     const flow: IntentFlow = {
       flowLabel: 'fault-shape',
       nodes: [
-        { id: 'handler', label: 'Fault Handler', type: 'process' },
+        { id: 'start', label: 'Start', type: 'start' },
         { id: 'step1', label: 'Step 1', type: 'process' },
         { id: 'step2', label: 'Step 2', type: 'process' },
+        { id: 'handler', label: 'Fault Handler', type: 'end' },
       ],
       edges: [
-        { from: 'handler', to: 'step1', kind: 'sequence' },
-        { from: 'step1', to: 'step2', kind: 'sequence' },
+        { from: 'start', to: 'step1', kind: 'branch' },
+        { from: 'start', to: 'step2', kind: 'branch' },
         { from: 'step1', to: 'handler', kind: 'fault' },
         { from: 'step2', to: 'handler', kind: 'fault' },
       ],
@@ -385,6 +765,8 @@ describe('computeIntentFlowLayout', () => {
     const layout = computeIntentFlowLayout(flow);
     const faults = layout.edges.filter((e) => e.kind === 'fault');
     expect(faults).toHaveLength(2);
+    const handler = layout.nodes.find((node) => node.id === 'handler')!;
+    const nodeById = new Map(layout.nodes.map((node) => [node.id, node]));
 
     for (const f of faults) {
       // Straight/orthogonal only: no cubic-bezier command anywhere in the path.
@@ -395,25 +777,18 @@ describe('computeIntentFlowLayout', () => {
         y: Number(m[2]),
       }));
       expect(pts.length).toBeGreaterThanOrEqual(2);
+      const source = nodeById.get(f.from)!;
+      expect(handler.y).toBeGreaterThan(source.y);
+      expect(f.startY).toBeCloseTo(source.y + source.height);
+      expect(f.endY).toBeCloseTo(handler.y);
       for (let i = 1; i < pts.length; i++) {
         const sameX = Math.abs(pts[i].x - pts[i - 1].x) < 1e-6;
         const sameY = Math.abs(pts[i].y - pts[i - 1].y) < 1e-6;
         expect(sameX || sameY).toBe(true);
+        expect(pts[i].y).toBeGreaterThanOrEqual(pts[i - 1].y);
       }
     }
-
-    // The two faults into the same handler ride different vertical lanes, so the
-    // channel x of one differs from the other (they don't draw on top).
-    const channelX = (dAttr: string): number => {
-      const xs = Array.from(dAttr.matchAll(/(-?[\d.]+),/g)).map((m) => Number(m[1]));
-      return Math.max(...xs); // the side channel is the rightmost x in the route
-    };
-    expect(channelX(faults[0].d)).not.toBeCloseTo(channelX(faults[1].d));
-
-    // The wider channel still lies within the canvas (width folds in edge x's).
-    for (const f of faults) {
-      expect(channelX(f.d)).toBeLessThan(layout.canvasWidth);
-    }
+    expect(faults[0].endX).toBeCloseTo(faults[1].endX);
   });
 
   it('places unreachable nodes without crashing', () => {
@@ -435,47 +810,6 @@ describe('computeIntentFlowLayout', () => {
     expect(ids.has('x')).toBe(true);
     expect(ids.has('y')).toBe(true);
     expect(layout.nodes.length).toBe(4);
-  });
-
-  it('chunks many un-depthed nodes across multiple rows with bounded width ([6546444])', () => {
-    // A disconnected CYCLE of 20 nodes: every member has in-degree 1, so none is
-    // a root and none is reached by BFS from the main component's root — they all
-    // fall into `assignDepths`'s un-depthed tail. (Truly isolated nodes have
-    // in-degree 0 → they become roots at depth 0, so a cycle is what exercises
-    // the tail.) Before the fix the tail dumped all 20 into a single row, making
-    // the canvas ~20×COL_WIDTH wide; the fix wraps them across bounded rows.
-    const ISLAND = 20;
-    const islandNodes: IntentFlowNode[] = Array.from({ length: ISLAND }, (_, i) => ({
-      id: `i${i}`,
-      label: `Island ${i}`,
-      type: 'process',
-    }));
-    const islandEdges = islandNodes.map((n, i) => ({
-      from: n.id,
-      to: islandNodes[(i + 1) % ISLAND].id,
-      kind: 'sequence' as const,
-    }));
-    const flow: IntentFlow = {
-      flowLabel: 'big-island',
-      nodes: [{ id: 'root', label: 'Root', type: 'start' }, ...islandNodes],
-      edges: [...islandEdges],
-    };
-    const layout = computeIntentFlowLayout(flow);
-
-    // No node dropped.
-    expect(layout.nodes.length).toBe(ISLAND + 1);
-
-    // The island spans more than one row (distinct y values), not one giant row.
-    const islandYs = new Set(layout.nodes.filter((n) => n.id.startsWith('i')).map((n) => n.y));
-    expect(islandYs.size).toBe(Math.ceil(ISLAND / MAX_ISLAND_ROW));
-    const nodesPerIslandRow = [...islandYs].map(
-      (y) => layout.nodes.filter((n) => n.id.startsWith('i') && n.y === y).length
-    );
-    expect(nodesPerIslandRow).toEqual([6, 6, 6, 2]);
-
-    // Canvas width stays bounded — nowhere near the ~20×COL_WIDTH a single row of
-    // 20 cards would demand.
-    expect(layout.canvasWidth).toBeLessThan(ISLAND * COL_WIDTH);
   });
 
   it('is deterministic — same input yields byte-identical serialization', () => {
@@ -505,6 +839,77 @@ describe('computeIntentFlowLayout', () => {
       expect(measureCardHeight({ id: 'x', label: '.', type: 'process' })).toBeGreaterThanOrEqual(
         CARD_MIN_HEIGHT
       );
+    });
+
+    it('uses browser-measured heights, rounds upward, and aligns ports to them', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'measured-card-heights',
+        nodes: [
+          { id: 'root', label: 'Root', type: 'start' },
+          {
+            id: 'personalized',
+            label: 'Send Personalized Welcome Email',
+            type: 'process',
+            intent: "Send a welcome email that includes the contact's name.",
+          },
+          {
+            id: 'generic',
+            label: 'Send Generic Welcome Email',
+            type: 'process',
+            intent: 'Send a general welcome email without a contact name.',
+          },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'root', to: 'personalized', kind: 'branch' },
+          { from: 'root', to: 'generic', kind: 'branch' },
+          { from: 'personalized', to: 'done', kind: 'sequence' },
+          { from: 'generic', to: 'done', kind: 'sequence' },
+        ],
+      };
+      const layout = computeIntentFlowLayout(flow, {
+        nodeHeights: new Map([
+          ['personalized', 110.01],
+          ['generic', 110.99],
+        ]),
+      });
+      const personalized = layout.nodes.find((node) => node.id === 'personalized')!;
+      const generic = layout.nodes.find((node) => node.id === 'generic')!;
+      expect(personalized.height).toBe(111);
+      expect(generic.height).toBe(111);
+      expect(
+        layout.ports.find((port) => port.nodeId === 'personalized' && port.face === 'bottom')!.y
+      ).toBeCloseTo(personalized.y + personalized.height);
+      expect(
+        layout.ports.find((port) => port.nodeId === 'generic' && port.face === 'bottom')!.y
+      ).toBeCloseTo(generic.y + generic.height);
+    });
+
+    it('falls back independently for missing, zero, negative, and non-finite measurements', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'invalid-measurements',
+        nodes: [
+          { id: 'a', label: 'A', type: 'start' },
+          { id: 'b', label: 'B', type: 'process' },
+          { id: 'c', label: 'C', type: 'process' },
+          { id: 'd', label: 'D', type: 'end' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'c' },
+          { from: 'c', to: 'd' },
+        ],
+      };
+      const layout = computeIntentFlowLayout(flow, {
+        nodeHeights: new Map([
+          ['a', 0],
+          ['b', -1],
+          ['c', Number.NaN],
+        ]),
+      });
+      for (const node of layout.nodes) {
+        expect(node.height).toBe(measureCardHeight(flow.nodes.find(({ id }) => id === node.id)!));
+      }
     });
 
     it('long intent produces a card taller than the minimum', () => {

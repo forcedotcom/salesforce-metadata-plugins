@@ -54,8 +54,46 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('aria-hidden="true"');
     });
 
+    it('keeps natural-height measurement clones hidden from the accessibility tree', () => {
+      const flow = makeIntentFlow();
+      const html = render(flow);
+      expect(html).toContain('class="node-measurement-layer" aria-hidden="true"');
+      expect(html.match(/data-node-measurement-id=/g)).toHaveLength(flow.nodes.length);
+      const measurementCards = html.match(
+        /<div class="node-card [^"]*node-card--measurement"[^>]*>/g
+      );
+      expect(measurementCards).toHaveLength(flow.nodes.length);
+      for (const card of measurementCards ?? []) {
+        expect(card).toContain('width:260px');
+        expect(card).not.toContain('height:');
+      }
+    });
+
+    it('renders one endpoint marker per used node face and paints shared trunks once', () => {
+      const flow: IntentFlow = {
+        flowLabel: 'Shared ports',
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'left', label: 'Left', type: 'process' },
+          { id: 'right', label: 'Right', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'left', kind: 'branch' },
+          { from: 'start', to: 'right', kind: 'fault' },
+        ],
+      };
+      const html = render(flow);
+      expect(html.match(/class="edge-endpoint"/g)).toHaveLength(3);
+      expect(html.match(/class="edge-path edge-trunk"/g)).toHaveLength(3);
+      expect(html).toContain('data-node-id="start" data-face="bottom"');
+      expect(html).not.toMatch(/edge-trunk[^>]*edge-path--fault/);
+    });
+
     it('exposes every edge once in a hidden natural-language connection list', () => {
       const flow = makeIntentFlow({
+        nodes: makeIntentFlow().nodes.map((node) =>
+          node.id === 'decide' ? { ...node, type: 'loop' as const } : node
+        ),
         edges: [
           { from: 'start', to: 'decide', kind: 'sequence' },
           { from: 'decide', to: 'act', kind: 'branch', label: 'Yes' },

@@ -8,7 +8,8 @@
 import React from 'react';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout } from '../layout/computeIntentFlowLayout.js';
-import { NodeCard } from './NodeCard.js';
+import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';
+import { NodeCard, NodeMeasurementLayer } from './NodeCard.js';
 import { EdgeLayer, EndpointLayer } from './Edge.js';
 import { GroupBox } from './GroupBox.js';
 
@@ -102,9 +103,14 @@ function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | 
  * lines, node cards, then endpoint dots (front) so dots are never clipped.
  */
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
-  const layout = React.useMemo(() => computeIntentFlowLayout(data), [data]);
+  const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
+  const layout = React.useMemo(
+    () => computeIntentFlowLayout(data, { nodeHeights }),
+    [data, nodeHeights]
+  );
   return (
     <div className="flow-intent-app">
+      <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
       <Header data={data} />
       {/*
        * `<main>` names the diagram as the primary content region (SC 1.3.1) with
@@ -125,14 +131,19 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
           {layout.groups.map((g) => (
             <GroupBox key={g.id} group={g} />
           ))}
-          <EdgeLayer edges={layout.edges} width={layout.canvasWidth} height={layout.canvasHeight} />
+          <EdgeLayer
+            edges={layout.edges}
+            trunks={layout.trunks}
+            width={layout.canvasWidth}
+            height={layout.canvasHeight}
+          />
           <ul className="node-card-list" role="list">
             {layout.nodes.map((n) => (
               <NodeCard key={n.id} node={n} />
             ))}
           </ul>
           <EndpointLayer
-            edges={layout.edges}
+            ports={layout.ports}
             width={layout.canvasWidth}
             height={layout.canvasHeight}
           />

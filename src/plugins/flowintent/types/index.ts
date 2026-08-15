@@ -35,3 +35,9 @@ export {
   type IntentFlowValidationError,
   type IntentFlowValidationResult,
 } from './validateIntentFlow.js';
+export {
+  analyzeIntentFlowGraph,
+  hasDirectedPath,
+  type IntentFlowGraphAnalysis,
+  type IntentFlowGraphEdge,
+} from './analyzeIntentFlowGraph.js';

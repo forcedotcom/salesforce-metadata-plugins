@@ -6,25 +6,31 @@
  **/
 
 import React from 'react';
-import type { LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
+import type {
+  LayoutedEdge,
+  LayoutedPort,
+  LayoutedTrunk,
+} from '../layout/computeIntentFlowLayout.js';
+import { MAX_EDGE_LABEL_CODE_POINTS, measureEdgeLabel, truncateEdgeLabel } from '../edgeLabel.js';
 
-export const MAX_EDGE_LABEL_CODE_POINTS = 40;
-
-export function truncateEdgeLabel(label: string): string {
-  const codePoints = Array.from(label);
-  return codePoints.length <= MAX_EDGE_LABEL_CODE_POINTS
-    ? label
-    : `${codePoints.slice(0, MAX_EDGE_LABEL_CODE_POINTS - 1).join('')}…`;
-}
+export { MAX_EDGE_LABEL_CODE_POINTS, truncateEdgeLabel };
 
 type EdgeLayerProps = {
   edges: LayoutedEdge[];
+  trunks: LayoutedTrunk[];
+  width: number;
+  height: number;
+};
+
+type EndpointLayerProps = {
+  ports: LayoutedPort[];
   width: number;
   height: number;
 };
 
 /**
- * Connector lines + labels, painted BELOW the node cards.
+ * Shared face trunks, edge-specific connector lines, and labels, painted BELOW
+ * the node cards.
  *
  * Edge kind is distinguished by line STYLE, not color: every stroke is the same
  * grey (`.edge-path`). Only `fault` edges are dashed (via the `--fault` modifier
@@ -33,7 +39,7 @@ type EdgeLayerProps = {
  * Each label sits on an opaque background rect so the connector behind the words
  * is fully hidden.
  */
-export function EdgeLayer({ edges, width, height }: EdgeLayerProps): React.ReactElement {
+export function EdgeLayer({ edges, trunks, width, height }: EdgeLayerProps): React.ReactElement {
   return (
     <svg
       width={width}
@@ -41,15 +47,25 @@ export function EdgeLayer({ edges, width, height }: EdgeLayerProps): React.React
       style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
       aria-hidden="true"
     >
+      {trunks.map((trunk) => (
+        <path
+          key={`${trunk.nodeId}-${trunk.face}`}
+          className="edge-path edge-trunk"
+          d={trunk.d}
+          fill="none"
+        />
+      ))}
       {edges.map((e, i) => (
         <path key={`p${i}`} className={`edge-path edge-path--${e.kind}`} d={e.d} fill="none" />
       ))}
       {edges
         .filter((e) => e.label)
         .map((e, i) => {
-          const label = truncateEdgeLabel(e.label as string);
-          const boxWidth = Array.from(label).length * 6.5 + 10;
-          const boxHeight = 16;
+          const {
+            text: label,
+            width: boxWidth,
+            height: boxHeight,
+          } = measureEdgeLabel(e.label as string);
           return (
             <g key={`l${i}`}>
               <rect
@@ -77,12 +93,12 @@ export function EdgeLayer({ edges, width, height }: EdgeLayerProps): React.React
 }
 
 /**
- * Endpoint dots, painted ABOVE the node cards so a dot sitting on a card edge is
- * never clipped by the card. Each dot has a background-colored ring so it reads
- * as a distinct marker on top of both the connector line and the card border.
- * These replace arrowheads.
+ * One endpoint dot per used node face, painted ABOVE the node cards so a dot
+ * sitting on a card edge is never clipped. Each dot has a background-colored
+ * ring so it reads as a distinct marker on top of both the connector line and
+ * the card border. These replace arrowheads.
  */
-export function EndpointLayer({ edges, width, height }: EdgeLayerProps): React.ReactElement {
+export function EndpointLayer({ ports, width, height }: EndpointLayerProps): React.ReactElement {
   return (
     <svg
       width={width}
@@ -90,10 +106,17 @@ export function EndpointLayer({ edges, width, height }: EdgeLayerProps): React.R
       style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
       aria-hidden="true"
     >
-      {edges.flatMap((e, i) => [
-        <circle key={`sp${i}`} className="edge-endpoint" cx={e.startX} cy={e.startY} r={4} />,
-        <circle key={`ep${i}`} className="edge-endpoint" cx={e.endX} cy={e.endY} r={4} />,
-      ])}
+      {ports.map((port) => (
+        <circle
+          key={`${port.nodeId}-${port.face}`}
+          className="edge-endpoint"
+          data-node-id={port.nodeId}
+          data-face={port.face}
+          cx={port.x}
+          cy={port.y}
+          r={4}
+        />
+      ))}
     </svg>
   );
 }

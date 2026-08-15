@@ -67,8 +67,11 @@ export const INTENT_NODE_TYPES = [
  * How one node connects to the next. Absent `kind` is treated as `"sequence"`.
  * - `sequence`  — plain next-step flow.
  * - `branch`    — a decision outcome; usually carries a `label` (e.g. "Yes"/"No").
- * - `loop-back` — an edge that returns to an earlier node (a loop).
- * - `fault`     — an error/fault path.
+ * - `loop-back` — return from a collection body to its earlier ancestor `loop` node.
+ * - `fault`     — a downstream error/fault path.
+ *
+ * Sequence, branch, and fault edges form an acyclic forward graph. Collection
+ * loop-backs are the only edges permitted to travel to an earlier depth.
  */
 export type EdgeKind = 'sequence' | 'branch' | 'loop-back' | 'fault';
 

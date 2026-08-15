@@ -6,8 +6,8 @@
  **/
 
 import React from 'react';
-import type { IntentNodeType } from '../../types/index.js';
-import type { LayoutedNode } from '../layout/computeIntentFlowLayout.js';
+import type { IntentFlowNode, IntentNodeType } from '../../types/index.js';
+import { CARD_WIDTH, type LayoutedNode } from '../layout/computeIntentFlowLayout.js';
 import { FlowIcon } from '../../../../shared/components/FlowIcons.js';
 
 /**
@@ -31,6 +31,41 @@ const FLOW_ICON_KIND = {
 } as const;
 
 type NodeCardProps = { node: LayoutedNode };
+
+type NodeCardContentProps = {
+  node: Pick<IntentFlowNode, 'label' | 'intent' | 'type'>;
+  includeAccessibleType?: boolean;
+};
+
+type NodeMeasurementLayerProps = {
+  nodes: IntentFlowNode[];
+  registerNode: (nodeId: string, element: HTMLDivElement | null) => void;
+};
+
+/** Shared visible content so measurement clones cannot drift from real cards. */
+function NodeCardContent({
+  node,
+  includeAccessibleType = true,
+}: NodeCardContentProps): React.ReactElement {
+  return (
+    <>
+      <div className="node-card__title">
+        {includeAccessibleType ? (
+          <span className="visually-hidden node-card__type">{TYPE_LABEL[node.type]} step: </span>
+        ) : null}
+        <span className="node-card__icon" aria-hidden="true">
+          <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
+        </span>
+        <span className="node-card__label">{node.label}</span>
+      </div>
+      {node.intent ? (
+        <div className="node-card__body">
+          <div className="node-card__intent">{node.intent}</div>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * A single flow node, absolutely positioned by the layout. Two bands: a title
@@ -62,18 +97,32 @@ export function NodeCard({ node }: NodeCardProps): React.ReactElement {
         height: `${node.height}px`,
       }}
     >
-      <div className="node-card__title">
-        <span className="visually-hidden node-card__type">{TYPE_LABEL[node.type]} step: </span>
-        <span className="node-card__icon" aria-hidden="true">
-          <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
-        </span>
-        <span className="node-card__label">{node.label}</span>
-      </div>
-      {node.intent ? (
-        <div className="node-card__body">
-          <div className="node-card__intent">{node.intent}</div>
-        </div>
-      ) : null}
+      <NodeCardContent node={node} />
     </li>
+  );
+}
+
+/**
+ * Natural-height clones used only for browser measurement. They stay mounted
+ * so late font substitution and ResizeObserver can correct the layout.
+ */
+export function NodeMeasurementLayer({
+  nodes,
+  registerNode,
+}: NodeMeasurementLayerProps): React.ReactElement {
+  return (
+    <div className="node-measurement-layer" aria-hidden="true">
+      {nodes.map((node) => (
+        <div
+          key={node.id}
+          ref={(element) => registerNode(node.id, element)}
+          className={`node-card node-card--${node.type} node-card--measurement`}
+          data-node-measurement-id={node.id}
+          style={{ width: `${CARD_WIDTH}px` }}
+        >
+          <NodeCardContent node={node} includeAccessibleType={false} />
+        </div>
+      ))}
+    </div>
   );
 }

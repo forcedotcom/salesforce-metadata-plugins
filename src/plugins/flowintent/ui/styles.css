@@ -26,7 +26,12 @@ body {
  * are distinguished by their curved routing (sequence & loop-back stay solid).
  */
 body {
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-family:
+    'Segoe UI',
+    -apple-system,
+    BlinkMacSystemFont,
+    Roboto,
+    sans-serif;
   background: var(--vscode-editor-background, #0f172a);
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
@@ -123,6 +128,18 @@ body {
   display: contents;
   list-style: none;
 }
+/*
+ * Natural-height card clones used by the browser measurement pass. Fixed
+ * positioning keeps them out of document flow and scroll bounds while
+ * `visibility: hidden` preserves layout (unlike `display: none`).
+ */
+.node-measurement-layer {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
 .node-card {
   position: absolute;
   display: flex;
@@ -133,6 +150,12 @@ body {
   border: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.2));
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.node-card--measurement {
+  position: relative;
+  left: auto;
+  top: auto;
+  height: auto;
 }
 .node-card__title {
   display: flex;
@@ -199,6 +222,14 @@ body {
   stroke-dasharray: 5 5;
 }
 /*
+ * A face stem/bus is shared by multiple semantic edges and is painted once.
+ * Keep it neutral and solid; kind-specific styling starts after the split or
+ * ends before the convergence point.
+ */
+.edge-trunk {
+  stroke-dasharray: none;
+}
+/*
  * Small grey dot at each edge's exit and entry point (replaces arrowheads).
  * Rendered in a layer above the node cards, with a background-colored ring so
  * the dot reads cleanly on top of both the connector line and the card border
@@ -219,7 +250,9 @@ body {
 }
 .edge-label {
   fill: var(--vscode-descriptionForeground, #cbd5e1);
-  font: 500 11px 'Segoe UI', sans-serif;
+  font:
+    500 11px 'Segoe UI',
+    sans-serif;
 }
 .group-outline {
   border: 1px dashed var(--vscode-widget-border, rgba(148, 163, 184, 0.4));

@@ -16,12 +16,15 @@
  */
 
 import {
+  analyzeIntentFlowGraph,
+  hasDirectedPath,
   type IntentFlow,
   type IntentFlowNode,
   type IntentFlowGroup,
   type EdgeKind,
   type IntentNodeType,
 } from '../../types/index.js';
+import { measureEdgeLabel } from '../edgeLabel.js';
 
 export const CARD_WIDTH = 260;
 export const CARD_HORIZONTAL_PADDING = 12;
@@ -47,59 +50,42 @@ export const ROW_GAP = 60;
  * Kept below ROW_GAP so the bus always sits within the inter-row gap and an arm
  * never has to route upward to reach it.
  */
-export const MERGE_BUS_GAP = 30;
 export const COL_WIDTH = 300;
 export const CANVAS_PADDING = 60;
 export const GROUP_PADDING = 16;
-/**
- * Horizontal gap from the rightmost of an upward edge's two cards to its
- * vertical "side channel". Upward edges (e.g. a fault connector pointing back
- * up to a shared handler) route out to this channel with square elbows instead
- * of a curve.
- */
-export const EDGE_SIDE_CHANNEL_GAP = 40;
-/**
- * Per-edge lane offset for the side channel. Successive upward edges each step
- * their channel this much further right so several fault connectors into one
- * handler get their own lane instead of drawing on top of each other.
- */
-export const EDGE_SIDE_CHANNEL_LANE = 24;
+/** Clearance from card bounds used by every obstacle-aware edge route. */
+export const EDGE_NODE_CLEARANCE = 8;
+/** Backward-compatible named export used by loop-routing tests and consumers. */
+export const LOOP_BACK_NODE_CLEARANCE = EDGE_NODE_CLEARANCE;
+/** Vertical distance from a row boundary to a safe horizontal edge gutter. */
+export const NON_LOOP_ROW_GUTTER = 20;
+/** Gap from the node envelope to an exterior orthogonal fallback lane. */
+export const NON_LOOP_CHANNEL_GAP = 24;
+/** Short vertical run before an edge may turn away from a shared face bus. */
+export const NON_LOOP_EDGE_ESCAPE = 8;
+/** Additional gap between the inflated node envelope and the nearest loop lane. */
+export const LOOP_BACK_CHANNEL_GAP = 32;
+/** Minimum visible separation between loop lanes whose vertical reservations overlap. */
+export const LOOP_BACK_LANE_GAP = 36;
+/** Gap between a loop-return channel and a label placed on its exterior side. */
+export const LOOP_BACK_LABEL_GAP = 8;
 
-/** Command-agnostic x-coordinate matcher reused for every SVG path scan. */
-const SVG_X_COORDINATE = /(-?[\d.]+),/g;
-
-/**
- * Max disconnected ("island") nodes placed on one row. Nodes that no BFS from a
- * root ever reaches — e.g. a disconnected cycle, where every member has
- * in-degree ≥ 1 so none is a root — carry no depth from the main pass. Rather
- * than dumping them all into a single row (which made the canvas grow ~N ×
- * COL_WIDTH wide for N orphans), they wrap across rows bounded by this width so
- * the canvas stays a sane size. For ≤ this many orphans the layout is identical
- * to the old single-row behavior.
- */
-export const MAX_ISLAND_ROW = 6;
+const EDGE_ENDPOINT_BOUNDS_RADIUS = 6;
+const NORMALIZED_CONTENT_MARGIN = 8;
+const LOOP_BACK_CURVE_COLLISION_RESOLUTION = 0.5;
+const LOOP_BACK_CURVE_MAX_SUBDIVISION_DEPTH = 14;
+const LOOP_BACK_CURVE_SEARCH_LIMIT = 48;
 
 interface GraphIndex {
   nodesById: Map<string, IntentFlowNode>;
-  outgoing: Map<string, Array<{ to: string; kind?: EdgeKind }>>;
-  indegree: Map<string, number>;
 }
 
 function buildGraphIndex(flow: IntentFlow): GraphIndex {
   const nodesById = new Map<string, IntentFlowNode>();
-  const outgoing = new Map<string, Array<{ to: string; kind?: EdgeKind }>>();
-  const indegree = new Map<string, number>();
   for (const node of flow.nodes) {
     nodesById.set(node.id, node);
-    outgoing.set(node.id, []);
-    indegree.set(node.id, 0);
   }
-  for (const edge of flow.edges) {
-    if (!nodesById.has(edge.from) || !nodesById.has(edge.to)) continue;
-    outgoing.get(edge.from)!.push({ to: edge.to, kind: edge.kind });
-    if (edge.kind !== 'loop-back') indegree.set(edge.to, indegree.get(edge.to)! + 1);
-  }
-  return { nodesById, outgoing, indegree };
+  return { nodesById };
 }
 
 /**
@@ -153,6 +139,24 @@ export interface LayoutedEdge {
   labelY: number;
 }
 
+export type LayoutedPortFace = 'top' | 'bottom' | 'left' | 'right';
+
+/** One visible endpoint marker for one used face of a node. */
+export interface LayoutedPort {
+  nodeId: string;
+  face: LayoutedPortFace;
+  x: number;
+  y: number;
+}
+
+/** Neutral connector shared by every edge entering or exiting one node face. */
+export interface LayoutedTrunk {
+  nodeId: string;
+  face: 'top' | 'bottom';
+  /** SVG path containing the face stem and, when needed, its horizontal bus. */
+  d: string;
+}
+
 export interface LayoutedGroup {
   id: string;
   description: string;
@@ -165,9 +169,106 @@ export interface LayoutedGroup {
 export interface LayoutedFlow {
   nodes: LayoutedNode[];
   edges: LayoutedEdge[];
+  trunks: LayoutedTrunk[];
+  ports: LayoutedPort[];
   groups: LayoutedGroup[];
   canvasWidth: number;
   canvasHeight: number;
+}
+
+export interface IntentFlowLayoutOptions {
+  /**
+   * Browser-measured outer card heights. A missing or invalid entry falls back
+   * to the deterministic text heuristic used by tests and server rendering.
+   */
+  nodeHeights?: ReadonlyMap<string, number>;
+}
+
+type Point = { x: number; y: number };
+type PathCommand =
+  | { type: 'M' | 'L'; x: number; y: number }
+  | { type: 'C'; x1: number; y1: number; x2: number; y2: number; x: number; y: number };
+
+interface InternalLayoutedEdge extends Omit<LayoutedEdge, 'd'> {
+  commands: PathCommand[];
+  labelWidth: number;
+  labelHeight: number;
+}
+
+interface InternalLayoutedTrunk extends Omit<LayoutedTrunk, 'd'> {
+  commands: PathCommand[];
+}
+
+interface RowBounds {
+  top: number;
+  bottom: number;
+}
+
+type ExteriorSide = 'left' | 'right';
+
+interface ChannelReservation {
+  side: ExteriorSide;
+  leftX: number;
+  rightX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface LoopBackRequest {
+  originalIndex: number;
+  from: string;
+  to: string;
+  label?: string;
+  src: LayoutedNode;
+  dst: LayoutedNode;
+  sourcePortY: number;
+  targetPortY: number;
+  minY: number;
+  maxY: number;
+  labelWidth: number;
+  labelHeight: number;
+}
+
+interface NonLoopEdgeAnchors {
+  sourcePort: Point;
+  sourceAttachment: Point;
+  targetAttachment: Point;
+  targetPort: Point;
+}
+
+interface NonLoopRoutingModel {
+  anchorsByEdgeIndex: Map<number, NonLoopEdgeAnchors>;
+  trunks: InternalLayoutedTrunk[];
+  ports: LayoutedPort[];
+}
+
+interface SegmentReservation {
+  a: Point;
+  b: Point;
+}
+
+interface Rect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+interface NodeObstacle extends Rect {
+  id: string;
+}
+
+interface CubicCurve {
+  p0: Point;
+  p1: Point;
+  p2: Point;
+  p3: Point;
+}
+
+interface LoopBackPlan {
+  side: ExteriorSide;
+  /** Visible midpoint lane of the single cubic curve. */
+  channelX: number;
 }
 
 /**
@@ -240,15 +341,19 @@ export function measureCardHeight(node: IntentFlowNode): number {
   return Math.max(CARD_MIN_HEIGHT, titleBand + bodyBand + CARD_OUTER_BORDER);
 }
 
-export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
+export function computeIntentFlowLayout(
+  flow: IntentFlow,
+  options: IntentFlowLayoutOptions = {}
+): LayoutedFlow {
   const graph = buildGraphIndex(flow);
-  const { columnsAtDepth } = assignDepths(flow, graph);
+  const { columnsAtDepth } = assignDepths(flow);
 
   const maxColsAtAnyDepth = columnsAtDepth.reduce((max, col) => Math.max(max, col.length), 1);
   const centerX = CANVAS_PADDING + ((maxColsAtAnyDepth - 1) * COL_WIDTH) / 2 + CARD_WIDTH / 2;
 
   const layoutedNodes: LayoutedNode[] = [];
   const layoutedById = new Map<string, LayoutedNode>();
+  const rowBoundsByNodeId = new Map<string, RowBounds>();
 
   let rowTopY = CANVAS_PADDING;
   for (let d = 0; d < columnsAtDepth.length; d++) {
@@ -261,7 +366,11 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
       if (!node) {
         continue;
       }
-      const height = measureCardHeight(node);
+      const measuredHeight = options.nodeHeights?.get(node.id);
+      const height =
+        measuredHeight !== undefined && Number.isFinite(measuredHeight) && measuredHeight > 0
+          ? Math.max(CARD_MIN_HEIGHT, Math.ceil(measuredHeight))
+          : measureCardHeight(node);
       rowMaxHeight = Math.max(rowMaxHeight, height);
       measuredThisRow.push({ node, height, c });
     }
@@ -281,6 +390,7 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
       }
       layoutedNodes.push(layouted);
       layoutedById.set(node.id, layouted);
+      rowBoundsByNodeId.set(node.id, { top: rowTopY, bottom: rowTopY + rowMaxHeight });
     }
     // Row step: at least the tallest card + ROW_GAP; ROW_HEIGHT is a floor so
     // short rows preserve the historical spacing.
@@ -288,33 +398,78 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
     rowTopY += rowStep;
   }
 
-  const layoutedEdges: LayoutedEdge[] = [];
-  // Lane counter per destination for upward (side-channel) edges, so several
-  // fault connectors into the same handler each get their own vertical lane
-  // instead of stacking on one line. Keyed by destination id; deterministic
-  // because flow.edges is iterated in its fixed input order.
-  const upwardLaneByDst = new Map<string, number>();
-  for (const edge of flow.edges) {
+  const internalEdges: Array<InternalLayoutedEdge | undefined> = new Array(flow.edges.length);
+  const nodeObstacles = layoutedNodes.map(inflateNodeRect);
+  const nodeMinX = Math.min(...layoutedNodes.map((node) => node.x - node.width / 2));
+  const nodeMaxX = Math.max(...layoutedNodes.map((node) => node.x + node.width / 2));
+  const nonLoopRouting = buildNonLoopRoutingModel(flow, layoutedById, rowBoundsByNodeId);
+  const channelReservations: ChannelReservation[] = [];
+  const segmentReservations: SegmentReservation[] = [];
+  const labelReservations: Rect[] = [];
+  const nonLoopEdgeIndexes = flow.edges
+    .map((edge, edgeIndex) => ({ edge, edgeIndex }))
+    .filter(({ edge }) => edge.kind !== 'loop-back')
+    .sort((a, b) => compareEdgeIdentity(a.edge, b.edge) || a.edgeIndex - b.edgeIndex)
+    .map(({ edgeIndex }) => edgeIndex);
+  for (const edgeIndex of nonLoopEdgeIndexes) {
+    const edge = flow.edges[edgeIndex];
     const src = layoutedById.get(edge.from);
     const dst = layoutedById.get(edge.to);
-    if (!src || !dst) {
+    const anchors = nonLoopRouting.anchorsByEdgeIndex.get(edgeIndex);
+    if (!src || !dst || !anchors) {
       continue;
     }
     const kind: EdgeKind = edge.kind ?? 'sequence';
-    // An upward edge (destination fully above the source, no y-overlap) that is
-    // not a loop-back routes through the side channel and claims the next lane
-    // for its destination. All other edges ignore the lane.
-    const isUpwardSideChannel = kind !== 'loop-back' && dst.y + dst.height <= src.y;
-    let lane = 0;
-    if (isUpwardSideChannel) {
-      lane = upwardLaneByDst.get(edge.to) ?? 0;
-      upwardLaneByDst.set(edge.to, lane + 1);
+    const { edge: layoutedEdge, reservation } = routeNonLoopEdge(
+      { from: edge.from, to: edge.to, kind, label: edge.label, src, dst },
+      anchors,
+      nodeObstacles,
+      nodeMinX,
+      nodeMaxX,
+      segmentReservations,
+      labelReservations
+    );
+    internalEdges[edgeIndex] = layoutedEdge;
+    reservePathSegments(layoutedEdge.commands, segmentReservations);
+    if (layoutedEdge.label !== undefined) {
+      labelReservations.push(
+        labelRectAt(
+          layoutedEdge.labelX,
+          layoutedEdge.labelY,
+          layoutedEdge.labelWidth,
+          layoutedEdge.labelHeight
+        )
+      );
     }
-    const layoutedEdge = routeEdge(edge.from, edge.to, kind, src, dst, lane);
-    if (edge.label !== undefined) {
-      layoutedEdge.label = edge.label;
+    if (reservation) {
+      channelReservations.push(reservation);
     }
-    layoutedEdges.push(layoutedEdge);
+  }
+
+  const loopRequests = buildLoopBackRequests(flow, layoutedById).sort(compareLoopBackRequests);
+  const portsByIdentity = new Map(
+    nonLoopRouting.ports.map((port) => [`${port.nodeId}:${port.face}`, port])
+  );
+
+  for (const request of loopRequests) {
+    const plan = planLoopBackRoute(request, nodeObstacles, channelReservations, nodeMinX, nodeMaxX);
+    const layoutedEdge = routeLoopBackEdge(request, plan.side, plan.channelX);
+    internalEdges[request.originalIndex] = layoutedEdge;
+    channelReservations.push(loopReservation(request, plan));
+    const sourcePort: LayoutedPort = {
+      nodeId: request.from,
+      face: plan.side,
+      x: layoutedEdge.startX,
+      y: layoutedEdge.startY,
+    };
+    const targetPort: LayoutedPort = {
+      nodeId: request.to,
+      face: plan.side,
+      x: layoutedEdge.endX,
+      y: layoutedEdge.endY,
+    };
+    portsByIdentity.set(`${sourcePort.nodeId}:${sourcePort.face}`, sourcePort);
+    portsByIdentity.set(`${targetPort.nodeId}:${targetPort.face}`, targetPort);
   }
 
   const layoutedGroups: LayoutedGroup[] = [];
@@ -322,12 +477,23 @@ export function computeIntentFlowLayout(flow: IntentFlow): LayoutedFlow {
     layoutOneGroup(group, layoutedById, layoutedGroups);
   }
 
-  const canvasWidth = computeCanvasWidth(layoutedNodes, layoutedEdges);
-  const canvasHeight = computeCanvasHeight(layoutedNodes);
+  const retainedEdges = internalEdges.filter((edge): edge is InternalLayoutedEdge => Boolean(edge));
+  const retainedPorts = [...portsByIdentity.values()];
+  const { canvasWidth, canvasHeight } = normalizeLayoutGeometry(
+    layoutedNodes,
+    retainedEdges,
+    nonLoopRouting.trunks,
+    retainedPorts,
+    layoutedGroups
+  );
+  const layoutedEdges = retainedEdges.map(toLayoutedEdge);
+  const layoutedTrunks = nonLoopRouting.trunks.map(toLayoutedTrunk);
 
   return {
     nodes: layoutedNodes,
     edges: layoutedEdges,
+    trunks: layoutedTrunks,
+    ports: retainedPorts,
     groups: layoutedGroups,
     canvasWidth,
     canvasHeight,
@@ -338,236 +504,865 @@ interface DepthAssignment {
   columnsAtDepth: string[][];
 }
 
-function assignDepths(flow: IntentFlow, graph: GraphIndex): DepthAssignment {
-  const remainingIndegree = new Map(graph.indegree);
-  const depth = new Map<string, number>();
-  const queue: string[] = [];
-
-  // Kahn traversal gives a deterministic topological order. Depth is relaxed
-  // with max(), so a merge waits for its longest inbound branch rather than
-  // appearing at the shortest-path row. Roots and row membership follow input
-  // node order, never edge insertion order.
-  for (const node of flow.nodes) {
-    if ((remainingIndegree.get(node.id) ?? 0) === 0) {
-      depth.set(node.id, 0);
-      queue.push(node.id);
+function assignDepths(flow: IntentFlow): DepthAssignment {
+  const analysis = analyzeIntentFlowGraph(
+    flow.nodes.map((node) => node.id),
+    flow.edges
+  );
+  if (analysis.hasNonLoopCycle) {
+    throw new Error('Cannot layout an IntentFlow whose non-loop edges contain a cycle.');
+  }
+  const nodesById = new Map(flow.nodes.map((node) => [node.id, node]));
+  for (const edge of flow.edges.filter((candidate) => candidate.kind === 'loop-back')) {
+    const sourceDepth = analysis.depthByNode.get(edge.from);
+    const targetDepth = analysis.depthByNode.get(edge.to);
+    if (
+      nodesById.get(edge.to)?.type !== 'loop' ||
+      sourceDepth === undefined ||
+      targetDepth === undefined ||
+      targetDepth >= sourceDepth ||
+      !hasDirectedPath(analysis.nonLoopAdjacency, edge.to, edge.from)
+    ) {
+      throw new Error('Cannot layout an invalid collection loop-back edge.');
     }
   }
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const nodeId = queue[cursor];
-    const nodeDepth = depth.get(nodeId) ?? 0;
-    for (const edge of graph.outgoing.get(nodeId) ?? []) {
-      if (edge.kind === 'loop-back') {
-        continue;
-      }
-      depth.set(edge.to, Math.max(depth.get(edge.to) ?? 0, nodeDepth + 1));
-      const nextIndegree = (remainingIndegree.get(edge.to) ?? 0) - 1;
-      remainingIndegree.set(edge.to, nextIndegree);
-      if (nextIndegree === 0) {
-        queue.push(edge.to);
-      }
-    }
-  }
-
-  if (queue.length === flow.nodes.length) {
-    const columnsAtDepth: string[][] = [];
-    for (const node of flow.nodes) {
-      const nodeDepth = depth.get(node.id) ?? 0;
-      (columnsAtDepth[nodeDepth] ??= []).push(node.id);
-    }
-    return { columnsAtDepth };
-  }
-
-  return assignDepthsWithCycleFallback(flow, graph);
-}
-
-/**
- * Preserve the established deterministic behavior for malformed/cyclic input.
- * Longest path is undefined when a non-loop-back cycle remains after Kahn's
- * traversal, so the first input node becomes a synthetic root only when the
- * graph has no natural root. The validator reports `NO_LAYOUT_ROOT`; this
- * layout fallback ensures every node is still rendered predictably.
- */
-function assignDepthsWithCycleFallback(flow: IntentFlow, graph: GraphIndex): DepthAssignment {
-  let roots = flow.nodes.filter((n) => (graph.indegree.get(n.id) ?? 0) === 0);
-  if (roots.length === 0 && flow.nodes.length > 0) {
-    roots = [flow.nodes[0]];
-  }
-
-  const depth = new Map<string, number>();
   const columnsAtDepth: string[][] = [];
-  const enqueued = new Set<string>();
-  const queue: Array<[IntentFlowNode, number]> = [];
-
-  for (const root of roots) {
-    queue.push([root, 0]);
-    enqueued.add(root.id);
+  for (const node of flow.nodes) {
+    const depth = analysis.depthByNode.get(node.id);
+    if (depth === undefined) {
+      throw new Error('Cannot layout an IntentFlow node without a forward depth.');
+    }
+    (columnsAtDepth[depth] ??= []).push(node.id);
   }
-
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const [n, d] = queue[cursor];
-    if (depth.has(n.id)) {
-      continue;
-    }
-    depth.set(n.id, d);
-    if (!columnsAtDepth[d]) {
-      columnsAtDepth[d] = [];
-    }
-    columnsAtDepth[d].push(n.id);
-    for (const edge of graph.outgoing.get(n.id) ?? []) {
-      if (edge.kind === 'loop-back') {
-        continue;
-      }
-      const target = graph.nodesById.get(edge.to);
-      if (target && !enqueued.has(target.id)) {
-        enqueued.add(target.id);
-        queue.push([target, d + 1]);
-      }
-    }
-  }
-
-  // Un-depthed nodes (no BFS from any root reached them — e.g. a disconnected
-  // cycle whose members all have in-degree ≥ 1, so none is a root) are appended
-  // as their own island rows below the main graph. Wrap them across rows bounded
-  // by MAX_ISLAND_ROW so a large island doesn't collapse into one giant row that
-  // blows out the canvas width; iteration follows input order, so the result
-  // stays deterministic. (Isolated source nodes are NOT orphans — in-degree 0
-  // makes them roots at depth 0 via the main pass.)
-  const orphans = flow.nodes.filter((node) => !depth.has(node.id));
-  for (let i = 0; i < orphans.length; i += MAX_ISLAND_ROW) {
-    const rowDepth = columnsAtDepth.length;
-    const rowIds = orphans.slice(i, i + MAX_ISLAND_ROW).map((n) => n.id);
-    for (const id of rowIds) {
-      depth.set(id, rowDepth);
-    }
-    columnsAtDepth[rowDepth] = rowIds;
-  }
-
   return { columnsAtDepth };
 }
 
-/**
- * Route an edge between two laid-out cards. The exit and entry sides are chosen
- * from the cards' relative position so lines never cross through card bodies:
- *
- * - Downward (`dst` is fully below `src`): exit src bottom-center, enter dst
- *   top-center, L-shape via the midpoint of the vertical gap.
- * - Horizontal-ish (bounding boxes overlap in y — e.g., siblings at the same
- *   depth): exit the src side facing the dst at side-center, enter the dst's
- *   opposite side at side-center. Straight line if y matches; otherwise a
- *   shallow L in the horizontal gap.
- * - Upward or explicit loop-back: bezier detour off to the side, same shape as
- *   today's loop-back edges (which now covers upward sequence edges too).
- */
-function routeEdge(
-  fromId: string,
-  toId: string,
-  kind: EdgeKind,
-  src: LayoutedNode,
-  dst: LayoutedNode,
-  lane: number
-): LayoutedEdge {
-  const srcTop = src.y;
-  const srcBottom = src.y + src.height;
-  const dstTop = dst.y;
-  const dstBottom = dst.y + dst.height;
-  const srcCenterX = src.x;
-  const srcLeftX = src.x - src.width / 2;
-  const srcRightX = src.x + src.width / 2;
-  const dstCenterX = dst.x;
-  const dstLeftX = dst.x - dst.width / 2;
-  const dstRightX = dst.x + dst.width / 2;
+function compareEdgeIdentity(
+  a: { from: string; to: string; kind?: EdgeKind; label?: string },
+  b: { from: string; to: string; kind?: EdgeKind; label?: string }
+): number {
+  return (
+    compareText(a.from, b.from) ||
+    compareText(a.to, b.to) ||
+    compareText(a.kind ?? 'sequence', b.kind ?? 'sequence') ||
+    compareText(a.label ?? '', b.label ?? '')
+  );
+}
 
-  let sx: number;
-  let sy: number;
-  let ex: number;
-  let ey: number;
-  let d: string;
-  // Set only for the downward merge-bus route; when present the label rides the
-  // horizontal bus (the visible segment) instead of the old edge midpoint,
-  // which after the bus change would float the label above the line.
-  let busY: number | undefined;
-
-  const isUpward = dstBottom <= srcTop;
-  const isDownward = dstTop >= srcBottom;
-
-  if (kind === 'loop-back') {
-    // Loop-back: a curved bezier detour to the side, kept curved ON PURPOSE so a
-    // loop reads as visually distinct from a fault/upward connector (which are
-    // square, below). Exit bottom-center, bow out past the cards, re-enter top.
-    sx = srcCenterX;
-    sy = srcBottom;
-    ex = dstCenterX;
-    ey = dstTop;
-    const detourX = Math.max(srcRightX, dstRightX) + 60;
-    d = `M${sx},${sy} C${detourX},${sy} ${detourX},${ey} ${ex},${ey}`;
-  } else if (isUpward) {
-    // Upward edge (e.g. a FAULT connector pointing back up to a shared handler):
-    // route with square 90° elbows via a vertical side channel to the right of
-    // both cards, matching the straight-line style of every other non-loop edge
-    // (previously these took a bezier, the sole curved outlier). Exit the
-    // source's right side, run out to the channel, travel vertically to the
-    // destination's mid-height, then in to the destination's right side. The
-    // per-edge `lane` steps the channel further right so multiple upward edges
-    // into one node get their own lane instead of overlapping. Card avoidance
-    // matches the old curve (channel sits right of both cards); it does not
-    // dodge cards that happen to lie between the two rows.
-    const channelX =
-      Math.max(srcRightX, dstRightX) + EDGE_SIDE_CHANNEL_GAP + lane * EDGE_SIDE_CHANNEL_LANE;
-    sx = srcRightX;
-    sy = srcTop + src.height / 2;
-    ex = dstRightX;
-    ey = dstTop + dst.height / 2;
-    d = `M${sx},${sy} L${channelX},${sy} L${channelX},${ey} L${ex},${ey}`;
-  } else if (isDownward) {
-    // Downward: exit bottom-center, enter top-center.
-    sx = srcCenterX;
-    sy = srcBottom;
-    ex = dstCenterX;
-    ey = dstTop;
-    if (sx === ex) {
-      d = `M${sx},${sy} L${ex},${ey}`;
-    } else {
-      // Route the horizontal segment along a "merge bus" anchored just above
-      // the destination — a fixed offset from dstTop rather than this edge's
-      // own midpoint. Every edge entering the same node therefore turns at the
-      // same y, so sibling branches merge onto one aligned line. Clamp so the
-      // bus never rises above the source exit (short/adjacent rows).
-      busY = Math.max(sy, ey - MERGE_BUS_GAP);
-      d = `M${sx},${sy} L${sx},${busY} L${ex},${busY} L${ex},${ey}`;
+function separateCoincidentCoordinates(values: number[]): number[] {
+  const separated = [...values];
+  let start = 0;
+  while (start < separated.length) {
+    let end = start + 1;
+    while (end < separated.length && separated[end] === separated[start]) {
+      end += 1;
     }
-  } else {
-    // Overlapping in y (e.g., same-depth siblings): exit side-center, enter the
-    // opposite side-center.
-    const goRight = dstCenterX > srcCenterX;
-    sx = goRight ? srcRightX : srcLeftX;
-    ex = goRight ? dstLeftX : dstRightX;
-    sy = srcTop + src.height / 2;
-    ey = dstTop + dst.height / 2;
-    if (sy === ey) {
-      d = `M${sx},${sy} L${ex},${ey}`;
-    } else {
-      const midX = (sx + ex) / 2;
-      d = `M${sx},${sy} L${midX},${sy} L${midX},${ey} L${ex},${ey}`;
+    const count = end - start;
+    if (count > 1) {
+      for (let index = start; index < end; index += 1) {
+        separated[index] += (index - start - (count - 1) / 2) * NON_LOOP_CHANNEL_GAP;
+      }
+    }
+    start = end;
+  }
+  return separated;
+}
+
+/**
+ * Build one canonical port and one neutral stem/bus for each used top or bottom
+ * face. Semantic edge paths attach to the bus; they never repaint the shared
+ * connector between the card and the row-aligned split/convergence depth.
+ */
+function buildNonLoopRoutingModel(
+  flow: IntentFlow,
+  nodesById: Map<string, LayoutedNode>,
+  rowBoundsByNodeId: Map<string, RowBounds>
+): NonLoopRoutingModel {
+  const pendingAnchorsByEdgeIndex = new Map<number, Partial<NonLoopEdgeAnchors>>();
+  const trunks: InternalLayoutedTrunk[] = [];
+  const ports: LayoutedPort[] = [];
+  const nonLoopIndexes = flow.edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => edge.kind !== 'loop-back');
+
+  for (const node of nodesById.values()) {
+    const outgoing = nonLoopIndexes
+      .filter(({ edge }) => edge.from === node.id && nodesById.has(edge.to))
+      .sort((a, b) => {
+        const aNode = nodesById.get(a.edge.to)!;
+        const bNode = nodesById.get(b.edge.to)!;
+        return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
+      });
+    if (outgoing.length > 0) {
+      const row = rowBoundsByNodeId.get(node.id)!;
+      const port = { x: node.x, y: node.y + node.height };
+      const junctionY = row.bottom + NON_LOOP_ROW_GUTTER;
+      const desiredXs =
+        outgoing.length === 1 ? [node.x] : outgoing.map(({ edge }) => nodesById.get(edge.to)!.x);
+      const attachmentXs = separateCoincidentCoordinates(desiredXs);
+      const minBusX = Math.min(node.x, ...attachmentXs);
+      const maxBusX = Math.max(node.x, ...attachmentXs);
+      const commands: PathCommand[] = [
+        { type: 'M', x: port.x, y: port.y },
+        { type: 'L', x: node.x, y: junctionY },
+      ];
+      if (minBusX !== maxBusX) {
+        commands.push(
+          { type: 'M', x: minBusX, y: junctionY },
+          { type: 'L', x: maxBusX, y: junctionY }
+        );
+      }
+      trunks.push({ nodeId: node.id, face: 'bottom', commands });
+      ports.push({ nodeId: node.id, face: 'bottom', ...port });
+      outgoing.forEach(({ index }, position) => {
+        const current = pendingAnchorsByEdgeIndex.get(index) ?? {};
+        pendingAnchorsByEdgeIndex.set(index, {
+          ...current,
+          sourcePort: port,
+          sourceAttachment: { x: attachmentXs[position], y: junctionY },
+        });
+      });
+    }
+
+    const incoming = nonLoopIndexes
+      .filter(({ edge }) => edge.to === node.id && nodesById.has(edge.from))
+      .sort((a, b) => {
+        const aNode = nodesById.get(a.edge.from)!;
+        const bNode = nodesById.get(b.edge.from)!;
+        return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
+      });
+    if (incoming.length > 0) {
+      const row = rowBoundsByNodeId.get(node.id)!;
+      const port = { x: node.x, y: node.y };
+      const junctionY = row.top - NON_LOOP_ROW_GUTTER;
+      const desiredXs =
+        incoming.length === 1 ? [node.x] : incoming.map(({ edge }) => nodesById.get(edge.from)!.x);
+      const attachmentXs = separateCoincidentCoordinates(desiredXs);
+      const minBusX = Math.min(node.x, ...attachmentXs);
+      const maxBusX = Math.max(node.x, ...attachmentXs);
+      const commands: PathCommand[] = [];
+      if (minBusX !== maxBusX) {
+        commands.push(
+          { type: 'M', x: minBusX, y: junctionY },
+          { type: 'L', x: maxBusX, y: junctionY }
+        );
+      }
+      commands.push({ type: 'M', x: node.x, y: junctionY }, { type: 'L', x: port.x, y: port.y });
+      trunks.push({ nodeId: node.id, face: 'top', commands });
+      ports.push({ nodeId: node.id, face: 'top', ...port });
+      incoming.forEach(({ index }, position) => {
+        const current = pendingAnchorsByEdgeIndex.get(index) ?? {};
+        pendingAnchorsByEdgeIndex.set(index, {
+          ...current,
+          targetAttachment: { x: attachmentXs[position], y: junctionY },
+          targetPort: port,
+        });
+      });
     }
   }
+  const anchorsByEdgeIndex = new Map<number, NonLoopEdgeAnchors>();
+  for (const [index, anchors] of pendingAnchorsByEdgeIndex) {
+    if (
+      anchors.sourcePort &&
+      anchors.sourceAttachment &&
+      anchors.targetAttachment &&
+      anchors.targetPort
+    ) {
+      anchorsByEdgeIndex.set(index, {
+        sourcePort: anchors.sourcePort,
+        sourceAttachment: anchors.sourceAttachment,
+        targetAttachment: anchors.targetAttachment,
+        targetPort: anchors.targetPort,
+      });
+    }
+  }
+  return { anchorsByEdgeIndex, trunks, ports };
+}
 
-  const labelX = (sx + ex) / 2;
-  // On the merge-bus route the visible horizontal segment sits at busY, not the
-  // edge's vertical midpoint, so anchor the label there (labelX is already the
-  // midpoint of that horizontal run). Other routes keep the segment midpoint.
-  const labelY = busY !== undefined ? busY : (sy + ey) / 2;
+function segmentIntersectsRect(a: Point, b: Point, rect: Rect): boolean {
+  if (a.x === b.x) {
+    return (
+      a.x > rect.left &&
+      a.x < rect.right &&
+      intervalsOverlap(Math.min(a.y, b.y), Math.max(a.y, b.y), rect.top, rect.bottom)
+    );
+  }
+  if (a.y === b.y) {
+    return (
+      a.y > rect.top &&
+      a.y < rect.bottom &&
+      intervalsOverlap(Math.min(a.x, b.x), Math.max(a.x, b.x), rect.left, rect.right)
+    );
+  }
+  throw new Error('IntentFlow orthogonal routes may contain only axis-aligned segments.');
+}
+
+function polylineClearsObstacles(points: Point[], obstacles: NodeObstacle[]): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    if (
+      obstacles.some((obstacle) =>
+        segmentIntersectsRect(points[index - 1], points[index], obstacle)
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function labelRectAt(centerX: number, centerY: number, width: number, height: number): Rect {
   return {
-    from: fromId,
-    to: toId,
-    kind,
-    d,
-    startX: sx,
-    startY: sy,
-    endX: ex,
-    endY: ey,
-    labelX,
-    labelY,
+    left: centerX - width / 2,
+    right: centerX + width / 2,
+    top: centerY - height / 2,
+    bottom: centerY + height / 2,
+  };
+}
+
+interface NonLoopRouteRequest {
+  from: string;
+  to: string;
+  kind: EdgeKind;
+  label?: string;
+  src: LayoutedNode;
+  dst: LayoutedNode;
+}
+
+interface OrthogonalCandidate {
+  points: Point[];
+  laneX: number;
+  labelX: number;
+  labelY: number;
+  score: number;
+}
+
+function collinearSegmentsOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
+  if (a.x === b.x && c.x === d.x && a.x === c.x) {
+    return (
+      Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) -
+        Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)) >
+      0.5
+    );
+  }
+  if (a.y === b.y && c.y === d.y && a.y === c.y) {
+    return (
+      Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) -
+        Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) >
+      0.5
+    );
+  }
+  return false;
+}
+
+function polylineOverlapsReservations(
+  points: Point[],
+  reservations: SegmentReservation[]
+): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    if (
+      reservations.some((reservation) =>
+        collinearSegmentsOverlap(points[index - 1], points[index], reservation.a, reservation.b)
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function reservePathSegments(commands: PathCommand[], reservations: SegmentReservation[]): void {
+  let previous: Point | undefined;
+  for (const command of commands) {
+    if (command.type === 'M') {
+      previous = { x: command.x, y: command.y };
+      continue;
+    }
+    if (command.type === 'L' && previous) {
+      const next = { x: command.x, y: command.y };
+      reservations.push({ a: previous, b: next });
+      previous = next;
+    }
+  }
+}
+
+function labelPositionForPolyline(points: Point[]): Point {
+  const segments = points.slice(1).map((point, index) => {
+    const previous = points[index];
+    return {
+      a: previous,
+      b: point,
+      horizontal: previous.y === point.y,
+      length: Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y),
+    };
+  });
+  segments.sort((a, b) => Number(b.horizontal) - Number(a.horizontal) || b.length - a.length);
+  const selected = segments[0];
+  return selected
+    ? { x: (selected.a.x + selected.b.x) / 2, y: (selected.a.y + selected.b.y) / 2 }
+    : points[0];
+}
+
+/** Route only the edge-specific portion between shared face buses. */
+function routeNonLoopEdge(
+  request: NonLoopRouteRequest,
+  anchors: NonLoopEdgeAnchors,
+  allObstacles: NodeObstacle[],
+  nodeMinX: number,
+  nodeMaxX: number,
+  segmentReservations: SegmentReservation[],
+  labelReservations: Rect[]
+): { edge: InternalLayoutedEdge; reservation?: ChannelReservation } {
+  const { x: sx, y: sy } = anchors.sourceAttachment;
+  const { x: ex, y: ey } = anchors.targetAttachment;
+  if (ey <= sy) {
+    throw new Error('Every non-loop IntentFlow edge must move to a later row.');
+  }
+  const obstacles = allObstacles.filter(
+    (obstacle) => obstacle.id !== request.from && obstacle.id !== request.to
+  );
+  const metrics = request.label === undefined ? undefined : measureEdgeLabel(request.label);
+  const labelWidth = metrics?.width ?? 0;
+  const labelHeight = metrics?.height ?? 0;
+  const labelIsClear = (x: number, y: number): boolean =>
+    request.label === undefined ||
+    (() => {
+      const rect = labelRectAt(x, y, labelWidth, labelHeight);
+      return (
+        allObstacles.every((obstacle) => !rectsOverlap(rect, obstacle)) &&
+        labelReservations.every((reservation) => !rectsOverlap(rect, reservation))
+      );
+    })();
+
+  const relevant = obstacles
+    .filter((obstacle) => intervalsOverlap(sy, ey, obstacle.top, obstacle.bottom))
+    .sort((a, b) => a.left - b.left || a.right - b.right);
+  const merged: Array<{ left: number; right: number }> = [];
+  for (const obstacle of relevant) {
+    const previous = merged[merged.length - 1];
+    if (previous && obstacle.left <= previous.right) {
+      previous.right = Math.max(previous.right, obstacle.right);
+    } else {
+      merged.push({ left: obstacle.left, right: obstacle.right });
+    }
+  }
+  const laneCandidates = new Set<number>([sx, ex, (sx + ex) / 2]);
+  for (let index = 1; index < merged.length; index += 1) {
+    if (merged[index].left > merged[index - 1].right) {
+      laneCandidates.add((merged[index - 1].right + merged[index].left) / 2);
+    }
+  }
+  for (let offset = 1; offset <= 12; offset += 1) {
+    laneCandidates.add(nodeMinX - NON_LOOP_CHANNEL_GAP * offset);
+    laneCandidates.add(nodeMaxX + NON_LOOP_CHANNEL_GAP * offset);
+  }
+
+  const candidates: OrthogonalCandidate[] = [];
+  for (const laneX of laneCandidates) {
+    const sourceEscapeY = Math.min(ey, sy + NON_LOOP_EDGE_ESCAPE);
+    const targetEscapeY = Math.max(sy, ey - NON_LOOP_EDGE_ESCAPE);
+    const rawPoints: Point[] = [
+      { x: sx, y: sy },
+      { x: sx, y: sourceEscapeY },
+      { x: laneX, y: sourceEscapeY },
+      { x: laneX, y: targetEscapeY },
+      { x: ex, y: targetEscapeY },
+      { x: ex, y: ey },
+    ];
+    const points = rawPoints.filter(
+      (point, index) =>
+        index === 0 || point.x !== rawPoints[index - 1].x || point.y !== rawPoints[index - 1].y
+    );
+    if (
+      !polylineClearsObstacles(points, obstacles) ||
+      polylineOverlapsReservations(points, segmentReservations)
+    ) {
+      continue;
+    }
+    const sourceRun = Math.abs(laneX - sx);
+    const targetRun = Math.abs(ex - laneX);
+    const labelPosition = labelPositionForPolyline(points);
+    const labelX = labelPosition.x;
+    const labelY = labelPosition.y;
+    if (!labelIsClear(labelX, labelY)) {
+      continue;
+    }
+    const canvasExpansion = Math.max(0, nodeMinX - laneX) + Math.max(0, laneX - nodeMaxX);
+    candidates.push({
+      points,
+      laneX,
+      labelX,
+      labelY,
+      score: sourceRun + targetRun + Math.abs(ey - sy) + canvasExpansion * 2 + points.length,
+    });
+  }
+  candidates.sort((a, b) => a.score - b.score || a.laneX - b.laneX);
+  const selected = candidates[0];
+  if (!selected) {
+    throw new Error('Unable to find a clear downward route for an IntentFlow edge.');
+  }
+  const commands: PathCommand[] = selected.points.map((point, index) => ({
+    type: index === 0 ? 'M' : 'L',
+    x: point.x,
+    y: point.y,
+  }));
+  const edge: InternalLayoutedEdge = {
+    from: request.from,
+    to: request.to,
+    kind: request.kind,
+    ...(request.label === undefined ? {} : { label: request.label }),
+    commands,
+    startX: anchors.sourcePort.x,
+    startY: anchors.sourcePort.y,
+    endX: anchors.targetPort.x,
+    endY: anchors.targetPort.y,
+    labelX: selected.labelX,
+    labelY: selected.labelY,
+    labelWidth,
+    labelHeight,
+  };
+  const side: ExteriorSide | undefined =
+    selected.laneX < nodeMinX ? 'left' : selected.laneX > nodeMaxX ? 'right' : undefined;
+  if (!side) {
+    return { edge };
+  }
+  const labelRect = labelRectAt(selected.labelX, selected.labelY, labelWidth, labelHeight);
+  return {
+    edge,
+    reservation: {
+      side,
+      leftX: Math.min(selected.laneX - EDGE_NODE_CLEARANCE, labelRect.left),
+      rightX: Math.max(selected.laneX + EDGE_NODE_CLEARANCE, labelRect.right),
+      minY: sy,
+      maxY: ey,
+    },
+  };
+}
+
+function buildLoopBackRequests(
+  flow: IntentFlow,
+  nodesById: Map<string, LayoutedNode>
+): LoopBackRequest[] {
+  const requests: LoopBackRequest[] = [];
+  for (let originalIndex = 0; originalIndex < flow.edges.length; originalIndex += 1) {
+    const edge = flow.edges[originalIndex];
+    if (edge.kind !== 'loop-back') {
+      continue;
+    }
+    const src = nodesById.get(edge.from);
+    const dst = nodesById.get(edge.to);
+    if (!src || !dst) {
+      continue;
+    }
+    const sourcePortY = src.y + src.height / 2;
+    const targetPortY = dst.y + dst.height / 2;
+    const metrics = edge.label === undefined ? undefined : measureEdgeLabel(edge.label);
+    requests.push({
+      originalIndex,
+      from: edge.from,
+      to: edge.to,
+      ...(edge.label === undefined ? {} : { label: edge.label }),
+      src,
+      dst,
+      sourcePortY,
+      targetPortY,
+      minY: Math.min(sourcePortY, targetPortY),
+      maxY: Math.max(sourcePortY, targetPortY),
+      labelWidth: metrics?.width ?? 0,
+      labelHeight: metrics?.height ?? 0,
+    });
+  }
+  return requests;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Longest spans reserve the nearest lanes first, independent of payload edge order. */
+function compareLoopBackRequests(a: LoopBackRequest, b: LoopBackRequest): number {
+  const spanDifference = b.maxY - b.minY - (a.maxY - a.minY);
+  if (spanDifference !== 0) return spanDifference;
+  const fromDifference = compareText(a.from, b.from);
+  if (fromDifference !== 0) return fromDifference;
+  const toDifference = compareText(a.to, b.to);
+  if (toDifference !== 0) return toDifference;
+  return a.originalIndex - b.originalIndex;
+}
+
+function inflateNodeRect(node: LayoutedNode): NodeObstacle {
+  return {
+    id: node.id,
+    left: node.x - node.width / 2 - EDGE_NODE_CLEARANCE,
+    right: node.x + node.width / 2 + EDGE_NODE_CLEARANCE,
+    top: node.y - EDGE_NODE_CLEARANCE,
+    bottom: node.y + node.height + EDGE_NODE_CLEARANCE,
+  };
+}
+
+function intervalsOverlap(aMin: number, aMax: number, bMin: number, bMax: number): boolean {
+  return aMin <= bMax && bMin <= aMax;
+}
+
+function findAvailableChannel(
+  side: ExteriorSide,
+  baseX: number,
+  minY: number,
+  maxY: number,
+  reservations: ChannelReservation[],
+  occupiedOffsets: { left: number; right: number }
+): number {
+  let channelX = baseX;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (const reservation of reservations) {
+      const candidateLeft = channelX + occupiedOffsets.left;
+      const candidateRight = channelX + occupiedOffsets.right;
+      if (
+        reservation.side !== side ||
+        !intervalsOverlap(minY, maxY, reservation.minY, reservation.maxY) ||
+        candidateRight + LOOP_BACK_LANE_GAP <= reservation.leftX ||
+        candidateLeft - LOOP_BACK_LANE_GAP >= reservation.rightX
+      ) {
+        continue;
+      }
+      channelX =
+        side === 'right'
+          ? Math.max(channelX, reservation.rightX + LOOP_BACK_LANE_GAP - occupiedOffsets.left)
+          : Math.min(channelX, reservation.leftX - LOOP_BACK_LANE_GAP - occupiedOffsets.right);
+      moved = true;
+    }
+  }
+  return channelX;
+}
+
+function loopOccupiedOffsets(
+  request: LoopBackRequest,
+  side: ExteriorSide
+): { left: number; right: number } {
+  const curveHalfWidth = EDGE_NODE_CLEARANCE / 2;
+  if (request.labelWidth <= 0) {
+    return { left: -curveHalfWidth, right: curveHalfWidth };
+  }
+  return side === 'right'
+    ? {
+        left: -curveHalfWidth,
+        right: LOOP_BACK_LABEL_GAP + request.labelWidth,
+      }
+    : {
+        left: -LOOP_BACK_LABEL_GAP - request.labelWidth,
+        right: curveHalfWidth,
+      };
+}
+
+function naturalCandidateScore(
+  request: LoopBackRequest,
+  side: ExteriorSide,
+  laneX: number,
+  nodeMinX: number,
+  nodeMaxX: number
+): number {
+  const sourceX =
+    side === 'right'
+      ? request.src.x + request.src.width / 2
+      : request.src.x - request.src.width / 2;
+  const targetX =
+    side === 'right'
+      ? request.dst.x + request.dst.width / 2
+      : request.dst.x - request.dst.width / 2;
+  const horizontalTravel = Math.abs(sourceX - laneX) + Math.abs(targetX - laneX);
+  const labelOuterX =
+    side === 'right'
+      ? laneX + (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0)
+      : laneX - (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0);
+  const addedCanvasWidth =
+    side === 'right' ? Math.max(0, labelOuterX - nodeMaxX) : Math.max(0, nodeMinX - labelOuterX);
+  return horizontalTravel + addedCanvasWidth;
+}
+
+function naturalLoopCurve(request: LoopBackRequest, side: ExteriorSide, laneX: number): CubicCurve {
+  const p0 = {
+    x:
+      side === 'right'
+        ? request.src.x + request.src.width / 2
+        : request.src.x - request.src.width / 2,
+    y: request.sourcePortY,
+  };
+  const p3 = {
+    x:
+      side === 'right'
+        ? request.dst.x + request.dst.width / 2
+        : request.dst.x - request.dst.width / 2,
+    y: request.targetPortY,
+  };
+  // With both controls on the same vertical line, Bx(0.5) is
+  // (p0.x + p3.x) / 8 + 3 * controlX / 4. Solve that expression so laneX is
+  // the curve's visible midpoint rather than an off-canvas control coordinate.
+  const controlX = (laneX - (p0.x + p3.x) / 8) * (4 / 3);
+  return {
+    p0,
+    p1: { x: controlX, y: p0.y },
+    p2: { x: controlX, y: p3.y },
+    p3,
+  };
+}
+
+function splitCubicAt(curve: CubicCurve, t: number): [CubicCurve, CubicCurve] {
+  const interpolate = (a: Point, b: Point): Point => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+  });
+  const p01 = interpolate(curve.p0, curve.p1);
+  const p12 = interpolate(curve.p1, curve.p2);
+  const p23 = interpolate(curve.p2, curve.p3);
+  const p012 = interpolate(p01, p12);
+  const p123 = interpolate(p12, p23);
+  const p0123 = interpolate(p012, p123);
+  return [
+    { p0: curve.p0, p1: p01, p2: p012, p3: p0123 },
+    { p0: p0123, p1: p123, p2: p23, p3: curve.p3 },
+  ];
+}
+
+/** Conservative adaptive collision test for a cubic and an axis-aligned card rectangle. */
+function cubicIntersectsRect(curve: CubicCurve, rect: Rect, depth = 0): boolean {
+  const points = [curve.p0, curve.p1, curve.p2, curve.p3];
+  const left = Math.min(...points.map((point) => point.x));
+  const right = Math.max(...points.map((point) => point.x));
+  const top = Math.min(...points.map((point) => point.y));
+  const bottom = Math.max(...points.map((point) => point.y));
+  if (right <= rect.left || left >= rect.right || bottom <= rect.top || top >= rect.bottom) {
+    return false;
+  }
+  if (
+    depth >= LOOP_BACK_CURVE_MAX_SUBDIVISION_DEPTH ||
+    Math.max(right - left, bottom - top) <= LOOP_BACK_CURVE_COLLISION_RESOLUTION
+  ) {
+    // At this scale the control hull is sub-pixel. Treat overlap as a hit; a
+    // false positive only moves the lane fractionally farther from a card.
+    return true;
+  }
+  const [first, second] = splitCubicAt(curve, 0.5);
+  return (
+    cubicIntersectsRect(first, rect, depth + 1) || cubicIntersectsRect(second, rect, depth + 1)
+  );
+}
+
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function naturalLabelRect(
+  request: LoopBackRequest,
+  side: ExteriorSide,
+  laneX: number
+): Rect | undefined {
+  if (request.labelWidth <= 0 || request.labelHeight <= 0) {
+    return undefined;
+  }
+  const directionX = side === 'right' ? 1 : -1;
+  const centerX = laneX + directionX * (LOOP_BACK_LABEL_GAP + request.labelWidth / 2);
+  const centerY = (request.sourcePortY + request.targetPortY) / 2;
+  return {
+    left: centerX - request.labelWidth / 2,
+    right: centerX + request.labelWidth / 2,
+    top: centerY - request.labelHeight / 2,
+    bottom: centerY + request.labelHeight / 2,
+  };
+}
+
+function naturalCandidateIsClear(
+  request: LoopBackRequest,
+  side: ExteriorSide,
+  laneX: number,
+  obstacles: NodeObstacle[]
+): boolean {
+  const curve = naturalLoopCurve(request, side, laneX);
+  const sourceFaceX = curve.p0.x;
+  const targetFaceX = curve.p3.x;
+  const controlIsExterior =
+    side === 'right'
+      ? curve.p1.x > Math.max(sourceFaceX, targetFaceX)
+      : curve.p1.x < Math.min(sourceFaceX, targetFaceX);
+  if (!controlIsExterior) {
+    return false;
+  }
+  const curveIsClear = obstacles
+    .filter((obstacle) => obstacle.id !== request.from && obstacle.id !== request.to)
+    .every((obstacle) => !cubicIntersectsRect(curve, obstacle));
+  if (!curveIsClear) {
+    return false;
+  }
+  const actualNodeRect = (node: LayoutedNode): Rect => ({
+    left: node.x - node.width / 2,
+    right: node.x + node.width / 2,
+    top: node.y,
+    bottom: node.y + node.height,
+  });
+  // Permit only the endpoint itself to touch each card. The remaining 99.9%
+  // of the curve must stay outside both endpoint rectangles.
+  const [, afterSourcePort] = splitCubicAt(curve, 0.001);
+  const [beforeTargetPort] = splitCubicAt(curve, 0.999);
+  if (
+    cubicIntersectsRect(afterSourcePort, actualNodeRect(request.src)) ||
+    cubicIntersectsRect(beforeTargetPort, actualNodeRect(request.dst))
+  ) {
+    return false;
+  }
+  const labelRect = naturalLabelRect(request, side, laneX);
+  return (
+    labelRect === undefined || obstacles.every((obstacle) => !rectsOverlap(labelRect, obstacle))
+  );
+}
+
+function findClearNaturalLane(
+  request: LoopBackRequest,
+  side: ExteriorSide,
+  baseX: number,
+  obstacles: NodeObstacle[],
+  reservations: ChannelReservation[]
+): number | undefined {
+  const directionX = side === 'right' ? 1 : -1;
+  const occupiedOffsets = loopOccupiedOffsets(request, side);
+  let collidingX = findAvailableChannel(
+    side,
+    baseX,
+    request.minY,
+    request.maxY,
+    reservations,
+    occupiedOffsets
+  );
+  if (naturalCandidateIsClear(request, side, collidingX, obstacles)) {
+    return collidingX;
+  }
+
+  for (let attempt = 0; attempt < LOOP_BACK_CURVE_SEARCH_LIMIT; attempt += 1) {
+    const proposedX = collidingX + directionX * LOOP_BACK_LANE_GAP;
+    const clearX = findAvailableChannel(
+      side,
+      proposedX,
+      request.minY,
+      request.maxY,
+      reservations,
+      occupiedOffsets
+    );
+    if (!naturalCandidateIsClear(request, side, clearX, obstacles)) {
+      collidingX = clearX;
+      continue;
+    }
+
+    // Pull the clear lane back toward the chart to within half a pixel. This
+    // preserves the original compact single-curve shape instead of accepting
+    // a coarse lane-sized jump merely because it cleared the final card.
+    let innerX = collidingX;
+    let outerX = clearX;
+    for (let iteration = 0; iteration < 12 && Math.abs(outerX - innerX) > 0.5; iteration += 1) {
+      const midpointX = (innerX + outerX) / 2;
+      const candidateX = findAvailableChannel(
+        side,
+        midpointX,
+        request.minY,
+        request.maxY,
+        reservations,
+        occupiedOffsets
+      );
+      const liesInsideBracket =
+        side === 'right'
+          ? candidateX > innerX && candidateX < outerX
+          : candidateX < innerX && candidateX > outerX;
+      if (!liesInsideBracket) {
+        break;
+      }
+      if (naturalCandidateIsClear(request, side, candidateX, obstacles)) {
+        outerX = candidateX;
+      } else {
+        innerX = candidateX;
+      }
+    }
+    return outerX;
+  }
+  return undefined;
+}
+
+function planLoopBackRoute(
+  request: LoopBackRequest,
+  obstacles: NodeObstacle[],
+  reservations: ChannelReservation[],
+  nodeMinX: number,
+  nodeMaxX: number
+): LoopBackPlan {
+  const intersecting = obstacles.filter((rect) =>
+    intervalsOverlap(request.minY, request.maxY, rect.top, rect.bottom)
+  );
+  const envelope = intersecting.length > 0 ? intersecting : obstacles;
+  const minLeft = Math.min(...envelope.map((rect) => rect.left));
+  const maxRight = Math.max(...envelope.map((rect) => rect.right));
+  const leftBaseX = minLeft - LOOP_BACK_CHANNEL_GAP;
+  const rightBaseX = maxRight + LOOP_BACK_CHANNEL_GAP;
+  const leftNaturalX = findClearNaturalLane(request, 'left', leftBaseX, obstacles, reservations);
+  const rightNaturalX = findClearNaturalLane(request, 'right', rightBaseX, obstacles, reservations);
+  if (leftNaturalX === undefined && rightNaturalX === undefined) {
+    throw new Error('Unable to find a clear side-anchored loop-back curve.');
+  }
+  if (leftNaturalX === undefined) {
+    return { side: 'right', channelX: rightNaturalX! };
+  }
+  if (rightNaturalX === undefined) {
+    return { side: 'left', channelX: leftNaturalX };
+  }
+  const leftScore = naturalCandidateScore(request, 'left', leftNaturalX, nodeMinX, nodeMaxX);
+  const rightScore = naturalCandidateScore(request, 'right', rightNaturalX, nodeMinX, nodeMaxX);
+  return rightScore <= leftScore
+    ? { side: 'right', channelX: rightNaturalX }
+    : { side: 'left', channelX: leftNaturalX };
+}
+
+function routeLoopBackEdge(
+  request: LoopBackRequest,
+  side: ExteriorSide,
+  channelX: number
+): InternalLayoutedEdge {
+  const curve = naturalLoopCurve(request, side, channelX);
+  const directionX = side === 'right' ? 1 : -1;
+  return {
+    from: request.from,
+    to: request.to,
+    kind: 'loop-back',
+    ...(request.label === undefined ? {} : { label: request.label }),
+    commands: [
+      { type: 'M', x: curve.p0.x, y: curve.p0.y },
+      {
+        type: 'C',
+        x1: curve.p1.x,
+        y1: curve.p1.y,
+        x2: curve.p2.x,
+        y2: curve.p2.y,
+        x: curve.p3.x,
+        y: curve.p3.y,
+      },
+    ],
+    startX: curve.p0.x,
+    startY: curve.p0.y,
+    endX: curve.p3.x,
+    endY: curve.p3.y,
+    labelX:
+      request.labelWidth > 0
+        ? channelX + directionX * (LOOP_BACK_LABEL_GAP + request.labelWidth / 2)
+        : channelX,
+    labelY: (curve.p0.y + curve.p3.y) / 2,
+    labelWidth: request.labelWidth,
+    labelHeight: request.labelHeight,
+  };
+}
+
+function loopReservation(request: LoopBackRequest, plan: LoopBackPlan): ChannelReservation {
+  const offsets = loopOccupiedOffsets(request, plan.side);
+  return {
+    side: plan.side,
+    leftX: plan.channelX + offsets.left,
+    rightX: plan.channelX + offsets.right,
+    minY: request.minY,
+    maxY: request.maxY,
   };
 }
 
@@ -606,34 +1401,175 @@ function layoutOneGroup(
   });
 }
 
-function computeCanvasWidth(nodes: LayoutedNode[], edges: LayoutedEdge[]): number {
-  if (nodes.length === 0) {
-    return CANVAS_PADDING * 2;
-  }
-  let max = 0;
-  for (const n of nodes) {
-    max = Math.max(max, n.x + n.width / 2);
-  }
-  // Fold in edge geometry: a side-channel (upward/fault) edge can run right of
-  // the rightmost card, further for each additional lane, and a loop-back curve
-  // bows out past it too. In every path `d` the x of each `x,y` vertex/control
-  // point sits immediately before a comma, so match those command-agnostically
-  // — the channel (and the loop-back bow) is never clipped by the SVG's edge.
-  for (const e of edges) {
-    for (const m of e.d.matchAll(SVG_X_COORDINATE)) {
-      max = Math.max(max, Number(m[1]));
-    }
-  }
-  return max + CANVAS_PADDING;
+function commandPoints(command: PathCommand): Point[] {
+  return command.type === 'C'
+    ? [
+        { x: command.x1, y: command.y1 },
+        { x: command.x2, y: command.y2 },
+        { x: command.x, y: command.y },
+      ]
+    : [{ x: command.x, y: command.y }];
 }
 
-function computeCanvasHeight(nodes: LayoutedNode[]): number {
-  if (nodes.length === 0) {
-    return CANVAS_PADDING * 2;
+/**
+ * Include every painted primitive in one content box, then translate all
+ * geometry together when a left/top route would otherwise leave the canvas.
+ */
+function normalizeLayoutGeometry(
+  nodes: LayoutedNode[],
+  edges: InternalLayoutedEdge[],
+  trunks: InternalLayoutedTrunk[],
+  ports: LayoutedPort[],
+  groups: LayoutedGroup[]
+): { canvasWidth: number; canvasHeight: number } {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  const includeRect = (left: number, top: number, right: number, bottom: number): void => {
+    minX = Math.min(minX, left);
+    minY = Math.min(minY, top);
+    maxX = Math.max(maxX, right);
+    maxY = Math.max(maxY, bottom);
+  };
+
+  for (const node of nodes) {
+    includeRect(node.x - node.width / 2, node.y, node.x + node.width / 2, node.y + node.height);
   }
-  let max = 0;
-  for (const n of nodes) {
-    max = Math.max(max, n.y + n.height);
+  for (const group of groups) {
+    includeRect(group.x, group.y, group.x + group.width, group.y + group.height);
   }
-  return max + CANVAS_PADDING;
+  for (const edge of edges) {
+    for (const command of edge.commands) {
+      for (const point of commandPoints(command)) {
+        includeRect(point.x, point.y, point.x, point.y);
+      }
+    }
+    includeRect(
+      edge.startX - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.startY - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.startX + EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.startY + EDGE_ENDPOINT_BOUNDS_RADIUS
+    );
+    includeRect(
+      edge.endX - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.endY - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.endX + EDGE_ENDPOINT_BOUNDS_RADIUS,
+      edge.endY + EDGE_ENDPOINT_BOUNDS_RADIUS
+    );
+    if (edge.label !== undefined) {
+      includeRect(
+        edge.labelX - edge.labelWidth / 2,
+        edge.labelY - edge.labelHeight / 2,
+        edge.labelX + edge.labelWidth / 2,
+        edge.labelY + edge.labelHeight / 2
+      );
+    }
+  }
+  for (const trunk of trunks) {
+    for (const command of trunk.commands) {
+      for (const point of commandPoints(command)) {
+        includeRect(point.x, point.y, point.x, point.y);
+      }
+    }
+  }
+  for (const port of ports) {
+    includeRect(
+      port.x - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      port.y - EDGE_ENDPOINT_BOUNDS_RADIUS,
+      port.x + EDGE_ENDPOINT_BOUNDS_RADIUS,
+      port.y + EDGE_ENDPOINT_BOUNDS_RADIUS
+    );
+  }
+
+  if (!Number.isFinite(minX)) {
+    return { canvasWidth: CANVAS_PADDING * 2, canvasHeight: CANVAS_PADDING * 2 };
+  }
+
+  const shiftX = Math.max(0, NORMALIZED_CONTENT_MARGIN - minX);
+  const shiftY = Math.max(0, NORMALIZED_CONTENT_MARGIN - minY);
+  if (shiftX !== 0 || shiftY !== 0) {
+    for (const node of nodes) {
+      node.x += shiftX;
+      node.y += shiftY;
+    }
+    for (const group of groups) {
+      group.x += shiftX;
+      group.y += shiftY;
+    }
+    for (const edge of edges) {
+      edge.startX += shiftX;
+      edge.startY += shiftY;
+      edge.endX += shiftX;
+      edge.endY += shiftY;
+      edge.labelX += shiftX;
+      edge.labelY += shiftY;
+      for (const command of edge.commands) {
+        command.x += shiftX;
+        command.y += shiftY;
+        if (command.type === 'C') {
+          command.x1 += shiftX;
+          command.y1 += shiftY;
+          command.x2 += shiftX;
+          command.y2 += shiftY;
+        }
+      }
+    }
+    for (const trunk of trunks) {
+      for (const command of trunk.commands) {
+        command.x += shiftX;
+        command.y += shiftY;
+        if (command.type === 'C') {
+          command.x1 += shiftX;
+          command.y1 += shiftY;
+          command.x2 += shiftX;
+          command.y2 += shiftY;
+        }
+      }
+    }
+    for (const port of ports) {
+      port.x += shiftX;
+      port.y += shiftY;
+    }
+  }
+
+  return {
+    canvasWidth: Math.max(CANVAS_PADDING * 2, maxX + shiftX + CANVAS_PADDING),
+    canvasHeight: Math.max(CANVAS_PADDING * 2, maxY + shiftY + CANVAS_PADDING),
+  };
+}
+
+function serializePath(commands: PathCommand[]): string {
+  return commands
+    .map((command) => {
+      if (command.type === 'C') {
+        return `C${command.x1},${command.y1} ${command.x2},${command.y2} ${command.x},${command.y}`;
+      }
+      return `${command.type}${command.x},${command.y}`;
+    })
+    .join(' ');
+}
+
+function toLayoutedEdge(edge: InternalLayoutedEdge): LayoutedEdge {
+  return {
+    from: edge.from,
+    to: edge.to,
+    kind: edge.kind,
+    ...(edge.label === undefined ? {} : { label: edge.label }),
+    d: serializePath(edge.commands),
+    startX: edge.startX,
+    startY: edge.startY,
+    endX: edge.endX,
+    endY: edge.endY,
+    labelX: edge.labelX,
+    labelY: edge.labelY,
+  };
+}
+
+function toLayoutedTrunk(trunk: InternalLayoutedTrunk): LayoutedTrunk {
+  return {
+    nodeId: trunk.nodeId,
+    face: trunk.face,
+    d: serializePath(trunk.commands),
+  };
 }

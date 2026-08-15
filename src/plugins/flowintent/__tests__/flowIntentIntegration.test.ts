@@ -62,6 +62,8 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
     // Every node/edge/group is carried through to a positioned render primitive.
     expect(layout.nodes).toHaveLength(data.nodes.length);
     expect(layout.edges).toHaveLength(data.edges.length);
+    expect(layout.trunks.length).toBeGreaterThan(0);
+    expect(layout.ports.length).toBeGreaterThan(0);
     expect(layout.groups).toHaveLength(data.groups!.length);
     expect(layout.canvasWidth).toBeGreaterThan(0);
     expect(layout.canvasHeight).toBeGreaterThan(0);
@@ -73,12 +75,15 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
       expect(n.height).toBeGreaterThan(0);
       expect(Number.isFinite(n.x) && Number.isFinite(n.y)).toBe(true);
     }
-    // Every edge has a drawable SVG path (EdgeLayer renders `d`) + endpoint dots.
+    // Every edge has a drawable SVG path; shared endpoint dots come from ports.
     for (const e of layout.edges) {
       expect(typeof e.d).toBe('string');
       expect(e.d.length).toBeGreaterThan(0);
       expect(Number.isFinite(e.startX) && Number.isFinite(e.endX)).toBe(true);
     }
+    expect(new Set(layout.ports.map((port) => `${port.nodeId}:${port.face}`)).size).toBe(
+      layout.ports.length
+    );
   });
 
   it('is deterministic — the same payload yields a byte-identical layout', async () => {

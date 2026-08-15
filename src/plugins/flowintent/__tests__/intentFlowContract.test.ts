@@ -16,6 +16,7 @@ import {
   isIntentFlow,
   assertIntentFlow,
   IntentFlowValidationFailure,
+  type IntentFlow,
 } from '../types';
 import { makeIntentFlow } from './testUtils';
 
@@ -146,6 +147,126 @@ describe('validateIntentFlow', () => {
     expect(result.errors.some((e) => e.code === 'DUPLICATE_EDGE')).toBe(true);
     expect(JSON.stringify(result.errors)).not.toContain('start');
     expect(JSON.stringify(result.errors)).not.toContain('decide');
+  });
+
+  it.each([
+    {
+      name: 'rooted downstream cycle',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' as const },
+        { id: 'a', label: 'A', type: 'process' as const },
+        { id: 'b', label: 'B', type: 'process' as const },
+      ],
+      edges: [
+        { from: 'start', to: 'a' },
+        { from: 'a', to: 'b' },
+        { from: 'b', to: 'a' },
+      ],
+    },
+    {
+      name: 'rootless cycle',
+      nodes: [
+        { id: 'a', label: 'A', type: 'process' as const },
+        { id: 'b', label: 'B', type: 'process' as const },
+      ],
+      edges: [
+        { from: 'a', to: 'b' },
+        { from: 'b', to: 'a' },
+      ],
+    },
+    {
+      name: 'self edge',
+      nodes: [{ id: 'a', label: 'A', type: 'process' as const }],
+      edges: [{ from: 'a', to: 'a' }],
+    },
+  ])('rejects a non-loop $name', ({ nodes, edges }) => {
+    const result = validateIntentFlow(makeIntentFlow({ nodes, edges, groups: [] }));
+    expect(result.errors.some((error) => error.code === 'NON_LOOP_CYCLE')).toBe(true);
+  });
+
+  it('accepts a collection loop-back to an earlier forward ancestor', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'loop', label: 'Loop collection', type: 'loop' },
+          { id: 'body', label: 'Body', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'body' },
+          { from: 'body', to: 'done' },
+          { from: 'body', to: 'loop', kind: 'loop-back' },
+        ],
+        groups: [],
+      })
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it('requires loop-backs to target an earlier collection-loop ancestor', () => {
+    const baseNodes: IntentFlow['nodes'] = [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'loop', label: 'Loop', type: 'loop' },
+      { id: 'body', label: 'Body', type: 'process' },
+      { id: 'other', label: 'Other', type: 'process' },
+    ];
+    const wrongType = validateIntentFlow(
+      makeIntentFlow({
+        nodes: baseNodes,
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'body' },
+          { from: 'body', to: 'start', kind: 'loop-back' },
+          { from: 'body', to: 'other' },
+        ],
+        groups: [],
+      })
+    );
+    expect(wrongType.errors.some((error) => error.code === 'LOOP_BACK_TARGET_TYPE')).toBe(true);
+
+    const unrelated = validateIntentFlow(
+      makeIntentFlow({
+        nodes: baseNodes,
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'start', to: 'other' },
+          { from: 'other', to: 'loop', kind: 'loop-back' },
+          { from: 'loop', to: 'body' },
+        ],
+        groups: [],
+      })
+    );
+    expect(unrelated.errors.some((error) => error.code === 'LOOP_BACK_NOT_ANCESTOR')).toBe(true);
+
+    const self = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [{ id: 'loop', label: 'Loop', type: 'loop' }],
+        edges: [{ from: 'loop', to: 'loop', kind: 'loop-back' }],
+        groups: [],
+      })
+    );
+    expect(self.errors.some((error) => error.code === 'INVALID_LOOP_BACK_DIRECTION')).toBe(true);
+    expect(self.errors.some((error) => error.code === 'LOOP_BACK_NOT_ANCESTOR')).toBe(true);
+  });
+
+  it('does not use a loop-back to make a node reachable from start', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'body', label: 'Body', type: 'process' },
+        ],
+        edges: [
+          { from: 'start', to: 'body' },
+          { from: 'body', to: 'loop', kind: 'loop-back' },
+        ],
+        groups: [],
+      })
+    );
+    expect(result.errors.some((error) => error.code === 'UNREACHABLE_NODE')).toBe(true);
   });
 
   it('requires every node to be reachable when there is one start node', () => {

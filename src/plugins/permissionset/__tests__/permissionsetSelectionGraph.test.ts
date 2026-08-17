@@ -8,6 +8,8 @@
 import {
   permissionsetSelectableNodes,
   permissionSetNodeId,
+  permissionSetTitleNodeId,
+  permissionSetDescriptionNodeId,
   objectPermissionNodeId,
   fieldPermissionNodeId,
   recordTypeVisibilityNodeId,
@@ -87,9 +89,11 @@ const OBJ = {
 
 describe('permissionsetSelectableNodes (SelectionGraph / C1)', () => {
   describe('root node', () => {
-    it('emits a single permissionset root for an otherwise-empty set', () => {
+    it('emits the permissionset root plus its title + description header nodes for an otherwise-empty set', () => {
       const nodes = permissionsetSelectableNodes(makeData());
-      expect(nodes).toHaveLength(1);
+      // root + title heading + description (the fixture has both a label and a
+      // description); no object/named-access grants ⇒ nothing else.
+      expect(nodes).toHaveLength(3);
       expect(nodes[0]).toMatchObject({
         id: permissionSetNodeId('Sales_Manager'),
         type: 'permissionset',
@@ -103,6 +107,33 @@ describe('permissionsetSelectableNodes (SelectionGraph / C1)', () => {
         license: 'Salesforce',
         hasActivationRequired: false,
       });
+    });
+
+    it('emits the title heading + description as selectable children of the root', () => {
+      const nodes = permissionsetSelectableNodes(makeData());
+      const rootId = permissionSetNodeId('Sales_Manager');
+
+      const title = nodes.find((n) => n.type === 'heading')!;
+      expect(title.id).toBe(permissionSetTitleNodeId('Sales_Manager'));
+      expect(title.parentId).toBe(rootId);
+      expect(title.apiName).toBe('Sales Manager');
+      expect(title.attributes).toMatchObject({ role: 'title', label: 'Sales Manager' });
+
+      const desc = nodes.find((n) => n.type === 'description')!;
+      expect(desc.id).toBe(permissionSetDescriptionNodeId('Sales_Manager'));
+      expect(desc.parentId).toBe(rootId);
+      expect(desc.attributes).toMatchObject({ description: 'A role' });
+    });
+
+    it('always emits a title heading but omits the description node when there is no description', () => {
+      const nodes = permissionsetSelectableNodes(makeData({ label: '', description: '' }));
+      expect(nodes).toHaveLength(2); // root + title
+      const title = nodes.find((n) => n.type === 'heading')!;
+      expect(title.id).toBe(permissionSetTitleNodeId('Sales_Manager'));
+      // With no label the heading falls back to the api name (matching the h1,
+      // which renders the file name; the id is keyed on the api name either way).
+      expect(title.apiName).toBe('Sales_Manager');
+      expect(nodes.some((n) => n.type === 'description')).toBe(false);
     });
   });
 
@@ -127,6 +158,8 @@ describe('permissionsetSelectableNodes (SelectionGraph / C1)', () => {
       const types = nodes.map((n) => n.type);
       expect(types).toEqual([
         'permissionset',
+        'heading', // title (label)
+        'description',
         'objectPermission',
         'fieldPermission',
         'fieldPermission',
@@ -296,10 +329,18 @@ describe('permissionsetSelectableNodes (SelectionGraph / C1)', () => {
   });
 
   describe('edge cases', () => {
-    it('empty data → root-only array', () => {
+    it('no grants → root + header nodes only (title always, description when present)', () => {
       expect(permissionsetSelectableNodes(makeData()).map((n) => n.type)).toEqual([
         'permissionset',
+        'heading',
+        'description',
       ]);
+    });
+
+    it('no grants and no label/description → root + title only', () => {
+      expect(
+        permissionsetSelectableNodes(makeData({ label: '', description: '' })).map((n) => n.type)
+      ).toEqual(['permissionset', 'heading']);
     });
   });
 });

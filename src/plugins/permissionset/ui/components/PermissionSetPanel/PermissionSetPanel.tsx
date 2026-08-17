@@ -28,6 +28,8 @@ import { ObjectSettingsSection } from './components/ObjectSettingsSection';
 import { usePrefersReducedMotion } from './components/usePrefersReducedMotion';
 import {
   permissionSetNodeId,
+  permissionSetTitleNodeId,
+  permissionSetDescriptionNodeId,
   namedAccessNodeId,
   type NamedAccessSectionKey,
 } from '../../../permissionsetSelectionGraph';
@@ -547,6 +549,14 @@ export function PermissionSetPanel({
           position:relative <main>. Rendered null by the hook when select-mode
           is off or no nodes were forwarded. */}
       {overlay}
+      {/* vibe-edit "Select to Edit" toggle — floats at the panel's top-right
+          corner (matching agent's `.agent-app__vibe-toggle`, flow, and schema's
+          top-right Panel) rather than inline in the toolbar. Positioned against
+          this `position:relative` <main> and lifted above the marquee overlay
+          (z-index:15) so a second click still lands on the button and resets
+          select-mode instead of being swallowed by the overlay as a drag. Null
+          when the host forwarded no selectable nodes. */}
+      <div style={{ position: 'absolute', top: 12, right: 16, zIndex: 46 }}>{toggleButton}</div>
       {/* Floating "Go to top" pill — top-center, appears once scrolled past a
           screenful and fades out at the top. Matches the DrilldownBackButton
           FAB language (panel bg + border + shadow, small icon + label). */}
@@ -668,6 +678,10 @@ export function PermissionSetPanel({
             >
               <h1
                 id={titleId}
+                // vibe-edit: the title (label) is its own selectable heading
+                // node so the user can target JUST the label. Clicking elsewhere
+                // in the card still selects the whole permission set (ancestor).
+                data-mv-id={permissionSetTitleNodeId(psApiName)}
                 style={{ margin: 0, fontSize: V.fontSize2xl, fontWeight: 700, color: V.textBright }}
               >
                 {data.label || fileName}
@@ -698,6 +712,9 @@ export function PermissionSetPanel({
             </div>
             {data.description && (
               <p
+                // vibe-edit: the description is its own selectable node so it can
+                // be edited on its own, matching the agent plugin's header card.
+                data-mv-id={permissionSetDescriptionNodeId(psApiName)}
                 style={{
                   margin: `0 0 ${V.spacingLg}px`,
                   fontSize: V.fontSizeMd,
@@ -793,17 +810,6 @@ export function PermissionSetPanel({
             >
               {allCollapsed ? 'Expand all' : 'Collapse all'}
             </button>
-            {/* vibe-edit "Select to Edit" toggle — sits at the far right of the
-                toolbar. Null when the host forwarded no selectable nodes.
-                Wrapped in a positioned, elevated container (z-index above the
-                marquee overlay's 15) so the toggle stays clickable while
-                select-mode is ON: the overlay is `position:absolute; inset:0;
-                z-index:15` over this whole `<main>`, so without lifting the
-                toggle above it the second click would land on the overlay (which
-                swallows it as a drag gesture) instead of the button — leaving
-                select-mode stuck on. Matches how agent (`z-index:25`) and flow
-                (`zIndex:25`) keep their toggles above the overlay. */}
-            <div style={{ position: 'relative', zIndex: 25 }}>{toggleButton}</div>
           </div>
 
           {/* Sections in a fixed, security-weighted order (SECTION_DISPLAY_ORDER)

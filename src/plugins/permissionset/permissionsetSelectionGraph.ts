@@ -67,6 +67,24 @@ export function permissionSetNodeId(apiName: string): string {
   return structuralId('', 'permissionset', apiName);
 }
 
+/**
+ * The overview-card title (the permission set's label) — a pure-label heading
+ * child of the root. Selecting it targets JUST the label, without pulling in the
+ * whole permission set. Mirrors the agent plugin's header-card title heading.
+ */
+export function permissionSetTitleNodeId(psApiName: string): string {
+  return structuralId(permissionSetNodeId(psApiName), 'heading', 'title');
+}
+
+/**
+ * The overview-card description paragraph — a child of the root, selectable on
+ * its own so the user can edit just the description. Mirrors the agent plugin's
+ * standalone description node.
+ */
+export function permissionSetDescriptionNodeId(psApiName: string): string {
+  return structuralId(permissionSetNodeId(psApiName), 'description', 'description');
+}
+
 /** An Object Settings row (real or synthetic) — child of the root. */
 export function objectPermissionNodeId(psApiName: string, objectApiName: string): string {
   return structuralId(permissionSetNodeId(psApiName), 'objectPermission', objectApiName);
@@ -206,8 +224,8 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
   const rootId = permissionSetNodeId(psApiName);
   const nodes: SelectableNode[] = [];
 
-  // Root — always present (a PS always has an api name). This is the only node
-  // for an otherwise-empty permission set.
+  // Root — always present (a PS always has an api name). For an otherwise-empty
+  // permission set the only nodes are this root plus its title heading.
   nodes.push({
     id: rootId,
     type: 'permissionset',
@@ -220,6 +238,31 @@ export function permissionsetSelectableNodes(data: PermissionSetData): Selectabl
     },
     filePath,
   });
+
+  // Overview-card header sub-nodes — the title (label) and description are
+  // individually selectable so the user can target JUST the label or JUST the
+  // description without selecting the whole set. Mirrors the agent plugin's
+  // header card (title heading + standalone description). The title always
+  // renders (the h1 shows the label or the file name), so it is always emitted;
+  // the description node exists only when there is a description to stamp.
+  nodes.push({
+    id: permissionSetTitleNodeId(psApiName),
+    type: 'heading',
+    apiName: data.label || psApiName,
+    parentId: rootId,
+    attributes: { role: 'title', ...(data.label ? { label: data.label } : {}) },
+    filePath,
+  });
+  if (data.description) {
+    nodes.push({
+      id: permissionSetDescriptionNodeId(psApiName),
+      type: 'description',
+      apiName: `${data.label || psApiName}.description`,
+      parentId: rootId,
+      attributes: { description: data.description },
+      filePath,
+    });
+  }
 
   // Object Settings — one node per row (real OR synthetic), then its nested
   // field / tab / record-type children. Child order mirrors the DOM

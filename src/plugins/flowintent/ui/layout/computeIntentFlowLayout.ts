@@ -584,15 +584,27 @@ function buildNonLoopRoutingModel(
   const nonLoopIndexes = flow.edges
     .map((edge, index) => ({ edge, index }))
     .filter(({ edge }) => edge.kind !== 'loop-back');
+  const outgoingByFrom = new Map<string, typeof nonLoopIndexes>();
+  const incomingByTo = new Map<string, typeof nonLoopIndexes>();
+  for (const indexedEdge of nonLoopIndexes) {
+    if (!nodesById.has(indexedEdge.edge.from) || !nodesById.has(indexedEdge.edge.to)) {
+      continue;
+    }
+    const outgoing = outgoingByFrom.get(indexedEdge.edge.from) ?? [];
+    outgoing.push(indexedEdge);
+    outgoingByFrom.set(indexedEdge.edge.from, outgoing);
+    const incoming = incomingByTo.get(indexedEdge.edge.to) ?? [];
+    incoming.push(indexedEdge);
+    incomingByTo.set(indexedEdge.edge.to, incoming);
+  }
 
   for (const node of nodesById.values()) {
-    const outgoing = nonLoopIndexes
-      .filter(({ edge }) => edge.from === node.id && nodesById.has(edge.to))
-      .sort((a, b) => {
-        const aNode = nodesById.get(a.edge.to)!;
-        const bNode = nodesById.get(b.edge.to)!;
-        return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
-      });
+    const outgoing = outgoingByFrom.get(node.id) ?? [];
+    outgoing.sort((a, b) => {
+      const aNode = nodesById.get(a.edge.to)!;
+      const bNode = nodesById.get(b.edge.to)!;
+      return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
+    });
     if (outgoing.length > 0) {
       const row = rowBoundsByNodeId.get(node.id)!;
       const port = { x: node.x, y: node.y + node.height };
@@ -624,13 +636,12 @@ function buildNonLoopRoutingModel(
       });
     }
 
-    const incoming = nonLoopIndexes
-      .filter(({ edge }) => edge.to === node.id && nodesById.has(edge.from))
-      .sort((a, b) => {
-        const aNode = nodesById.get(a.edge.from)!;
-        const bNode = nodesById.get(b.edge.from)!;
-        return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
-      });
+    const incoming = incomingByTo.get(node.id) ?? [];
+    incoming.sort((a, b) => {
+      const aNode = nodesById.get(a.edge.from)!;
+      const bNode = nodesById.get(b.edge.from)!;
+      return aNode.x - bNode.x || compareEdgeIdentity(a.edge, b.edge);
+    });
     if (incoming.length > 0) {
       const row = rowBoundsByNodeId.get(node.id)!;
       const port = { x: node.x, y: node.y };

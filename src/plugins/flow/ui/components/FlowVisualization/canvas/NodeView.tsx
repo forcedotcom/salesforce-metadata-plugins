@@ -20,7 +20,7 @@
 
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
-import { FlowIcon } from '../../../../../../shared/components/FlowIcons';
+import { FlowIcon } from '@shared/components/FlowIcons';
 import { ShapedTile } from '../ShapedTile';
 import { ChevronDown, ChevronRight, LayoutGrid } from '../ChromeIcons';
 import { GROUP_HEADER_H, GROUP_INNER_PAD, GROUP_SUMMARY_CARD_H } from '../layout';
@@ -182,9 +182,7 @@ export function NodeView({
                   lineHeight: 1.2,
                 }}
               >
-                {node.detail
-                  ? node.detail.replace(/^(\d+) element/, '$1 Element')
-                  : 'Elements'}
+                {node.detail ? node.detail.replace(/^(\d+) element/, '$1 Element') : 'Elements'}
               </div>
               {connText ? (
                 <div

@@ -8,7 +8,7 @@
 import React from 'react';
 import type { IntentFlowNode, IntentNodeType } from '../../types/index.js';
 import { CARD_WIDTH, type LayoutedNode } from '../layout/computeIntentFlowLayout.js';
-import { FlowIcon } from '../../../../shared/components/FlowIcons.js';
+import { FlowIcon } from '@shared/components/FlowIcons';
 
 /**
  * Human-readable label for each node type. The glyph stays decorative; this

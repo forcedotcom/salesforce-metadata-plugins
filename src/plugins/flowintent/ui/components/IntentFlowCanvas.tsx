@@ -22,6 +22,11 @@ const EDGE_KIND_LABEL: Record<EdgeKind, string> = {
   fault: 'fault',
 };
 
+/** Exact fingerprint of every field consumed by the layout engine. */
+export function intentFlowLayoutSignature(data: IntentFlow): string {
+  return JSON.stringify({ nodes: data.nodes, edges: data.edges, groups: data.groups ?? [] });
+}
+
 /**
  * Flow-level text alternative to the diagram. Screen-reader users get only a
  * flat sequence of per-node card texts from the graph itself, with no holistic
@@ -96,6 +101,31 @@ function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | 
   );
 }
 
+/** Text alternative for visual group outlines and their member relationships. */
+function FlowGroups({ data }: IntentFlowCanvasProps): React.ReactElement | null {
+  if (!data.groups || data.groups.length === 0) {
+    return null;
+  }
+  const labelsById = new Map(data.nodes.map((node) => [node.id, node.label]));
+  return (
+    <section className="visually-hidden flow-groups" aria-labelledby="flow-groups-title">
+      <h2 id="flow-groups-title">Flow groups</h2>
+      <ul>
+        {data.groups.map((group) => {
+          const memberLabels = group.memberNodeIds.map(
+            (memberId) => labelsById.get(memberId) ?? 'Unknown member'
+          );
+          return (
+            <li className="flow-group" key={group.id}>
+              {group.description}. Members: {memberLabels.join(', ')}.
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The full FlowIntent read-only diagram: a header plus an absolutely-positioned
  * canvas. Layout is computed client-side here (the parser emits typed data
@@ -104,9 +134,15 @@ function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | 
  */
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
   const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
+  const layoutSignature = React.useMemo(() => intentFlowLayoutSignature(data), [data]);
+  // Host updates deserialize fresh objects even when their layout content is
+  // unchanged. The exact signature above lets React retain the prior layout
+  // input without treating same-length but differently wrapped text as equal.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const layoutData = React.useMemo(() => data, [layoutSignature]);
   const layout = React.useMemo(
-    () => computeIntentFlowLayout(data, { nodeHeights }),
-    [data, nodeHeights]
+    () => computeIntentFlowLayout(layoutData, { nodeHeights }),
+    [layoutData, nodeHeights]
   );
   return (
     <div className="flow-intent-app">
@@ -123,6 +159,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
        * semantics without duplicating the SVG geometry.
        */}
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
+        <FlowGroups data={data} />
         <FlowConnections data={data} />
         <div
           className="intent-canvas"

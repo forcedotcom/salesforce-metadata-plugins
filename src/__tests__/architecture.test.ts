@@ -78,4 +78,18 @@ describe('Architecture Tests - Plugins', () => {
       expect(source).toContain('Licensed under the BSD 3-Clause license');
     }
   });
+
+  it('requires plugin UIs to import shared code through the @shared alias', async () => {
+    const fs = await import('fs/promises');
+    const glob = await import('glob');
+    const files = await glob.glob('src/plugins/**/ui/**/*.{ts,tsx}', { cwd: packageRoot });
+    const violations: string[] = [];
+    for (const file of files) {
+      const source = await fs.readFile(path.join(packageRoot, file), 'utf8');
+      if (/from\s+['"][^'"]*\/shared\//.test(source)) {
+        violations.push(file);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

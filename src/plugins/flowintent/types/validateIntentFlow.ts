@@ -104,7 +104,7 @@ function inspectObjectGraph(root: unknown): IntentFlowValidationError[] {
         continue;
       }
       if (FORBIDDEN_KEYS.has(key)) {
-        errors.push({ path: key, code: 'FORBIDDEN_KEY', message: 'forbidden own key.' });
+        errors.push({ path: '<property>', code: 'FORBIDDEN_KEY', message: 'forbidden own key.' });
         continue;
       }
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -389,15 +389,11 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
   }
 
   const starts = [...nodeTypes].filter(([, type]) => type === 'start').map(([id]) => id);
+  const hasIsolatedNode = [...nodeIds].some(
+    (id) => !incidentNodeIds.has(id) && !groupedNodeIds.has(id)
+  );
   if (starts.length === 0) {
     warn('nodes', 'NO_START_NODE', 'no start node.');
-    if ([...nodeIds].some((id) => !incidentNodeIds.has(id) && !groupedNodeIds.has(id))) {
-      warn(
-        'nodes',
-        'ORPHAN_NODE',
-        'one or more nodes have no edge connection or group membership.'
-      );
-    }
   } else if (starts.length > 1) {
     err('nodes', 'MULTIPLE_START_NODES', 'must contain at most one start node.');
   }
@@ -415,6 +411,12 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     if (reached.size !== nodeIds.size) {
       err('nodes', 'UNREACHABLE_NODE', 'all nodes must be reachable from the start node.');
     }
+  } else if (hasIsolatedNode) {
+    // When start-based reachability cannot run (invalid graph, no start, or
+    // multiple starts), retain a content-free diagnostic for truly isolated
+    // nodes. A valid one-start graph uses UNREACHABLE_NODE instead so callers
+    // do not receive duplicate diagnostics for the same structural problem.
+    warn('nodes', 'ORPHAN_NODE', 'one or more nodes have no edge connection or group membership.');
   }
 
   return { valid: errors.length === 0, errors, warnings };

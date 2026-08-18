@@ -20,6 +20,7 @@ export function GroupBox({ group }: GroupBoxProps): React.ReactElement {
   return (
     <div
       className="group-outline"
+      aria-hidden="true"
       style={{
         left: `${group.x}px`,
         top: `${group.y}px`,

@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
-import { FlowIcon } from '../../../../../../shared/components/FlowIcons';
+import { FlowIcon } from '@shared/components/FlowIcons';
 import type { FlowNodeView, FlowStageStep } from '../../../../types/FlowData';
 import { BackToFlowButton, PropRow } from './primitives';
 

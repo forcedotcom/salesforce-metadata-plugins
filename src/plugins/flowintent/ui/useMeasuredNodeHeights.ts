@@ -52,6 +52,11 @@ function heightMapsMatch(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, 
  */
 export function useMeasuredNodeHeights(nodes: IntentFlowNode[]): MeasuredNodeHeights {
   const signature = React.useMemo(() => nodeMeasurementSignature(nodes), [nodes]);
+  // The exact signature encodes every field that can affect card height. Keep
+  // the previous array identity when a host update recreates equivalent nodes
+  // so the observer and its subscriptions do not churn unnecessarily.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const measurementNodes = React.useMemo(() => nodes, [signature]);
   const elementsById = React.useRef(new Map<string, HTMLDivElement>());
   const [measurement, setMeasurement] = React.useState<MeasurementState>({
     signature: '',
@@ -75,7 +80,7 @@ export function useMeasuredNodeHeights(nodes: IntentFlowNode[]): MeasuredNodeHei
         return;
       }
       const readings = new Map<string, number>();
-      for (const node of nodes) {
+      for (const node of measurementNodes) {
         const element = elementsById.current.get(node.id);
         const height = element?.getBoundingClientRect().height;
         if (height !== undefined && Number.isFinite(height) && height > 0) {
@@ -121,7 +126,7 @@ export function useMeasuredNodeHeights(nodes: IntentFlowNode[]): MeasuredNodeHei
         window.cancelAnimationFrame(scheduledFrame);
       }
     };
-  }, [nodes, signature]);
+  }, [measurementNodes, signature]);
 
   return {
     nodeHeights: measurement.signature === signature ? measurement.heights : EMPTY_HEIGHTS,

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { IntentFlowCanvas } from '../ui/components/IntentFlowCanvas';
+import { IntentFlowCanvas, intentFlowLayoutSignature } from '../ui/components/IntentFlowCanvas';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow } from '../types';
 
@@ -115,6 +115,26 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html.indexOf('flow-connections')).toBeLessThan(html.indexOf('intent-canvas'));
     });
 
+    it('exposes group membership even when the flow has no edges', () => {
+      const html = render(
+        makeIntentFlow({
+          nodes: [{ id: 'approval', label: 'Manager approval', type: 'process' }],
+          edges: [],
+          groups: [
+            {
+              id: 'approval-group',
+              description: 'Approval steps',
+              memberNodeIds: ['approval'],
+            },
+          ],
+        })
+      );
+      expect(html).toContain('Flow groups');
+      expect(html).toContain('Approval steps. Members: Manager approval.');
+      expect(html).not.toContain('Flow connections');
+      expect(html).toMatch(/class="group-outline" aria-hidden="true"/);
+    });
+
     it('announces each node type once and keeps the glyph subtree decorative', () => {
       const html = render(
         makeIntentFlow({
@@ -126,6 +146,30 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html.match(/Process step:/g)).toHaveLength(1);
       expect(html).toMatch(/node-card__icon" aria-hidden="true"/);
       expect(html).not.toContain('role="img"');
+    });
+  });
+
+  describe('layout signature', () => {
+    it('is stable for equivalent content and changes for same-length text changes', () => {
+      const flow = makeIntentFlow({
+        nodes: [{ id: 'node', label: 'iiiiiiiiiiii', type: 'process' }],
+        edges: [],
+        groups: [],
+      });
+      expect(intentFlowLayoutSignature(flow)).toBe(
+        intentFlowLayoutSignature({
+          ...flow,
+          nodes: flow.nodes.map((node) => ({ ...node })),
+          edges: [...flow.edges],
+          groups: [...(flow.groups ?? [])],
+        })
+      );
+      expect(intentFlowLayoutSignature(flow)).not.toBe(
+        intentFlowLayoutSignature({
+          ...flow,
+          nodes: [{ ...flow.nodes[0], label: 'WWWWWWWWWWWW' }],
+        })
+      );
     });
   });
 

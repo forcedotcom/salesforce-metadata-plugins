@@ -27,4 +27,11 @@ describe('nodeMeasurementSignature', () => {
   ])('changes when a reused node id receives different %s content', (_field, changed) => {
     expect(nodeMeasurementSignature([changed])).not.toBe(nodeMeasurementSignature([node]));
   });
+
+  it('distinguishes same-length text that can wrap at different glyph widths', () => {
+    const narrow = { ...node, label: 'iiiiiiiiiiii' };
+    const wide = { ...node, label: 'WWWWWWWWWWWW' };
+    expect(narrow.label).toHaveLength(wide.label.length);
+    expect(nodeMeasurementSignature([narrow])).not.toBe(nodeMeasurementSignature([wide]));
+  });
 });

@@ -34,6 +34,24 @@ function ruleBody(css: string, selector: string): string | null {
   return match ? match[1] : null;
 }
 
+function relativeLuminance(color: string): number {
+  const channels = color
+    .slice(1)
+    .match(/../g)!
+    .map((channel) => Number.parseInt(channel, 16) / 255)
+    .map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const foregroundLuminance = relativeLuminance(foreground);
+  const backgroundLuminance = relativeLuminance(background);
+  return (
+    (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+    (Math.min(foregroundLuminance, backgroundLuminance) + 0.05)
+  );
+}
+
 describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
   const css = fs.readFileSync(STYLES_PATH, 'utf-8');
 
@@ -82,4 +100,17 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     const luminance = 0.2126 * channel(0xdd) + 0.7152 * channel(0x7a) + 0.0722 * channel(0x01);
     expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(3);
   });
+
+  it.each([
+    ['Light+', '#FFFFFF', '#717171', '#237893'],
+    ['Dark+', '#1E1E1E', '#989898', '#858585'],
+    ['High Contrast Dark', '#000000', '#B3B3B3', '#FFFFFF'],
+    ['High Contrast Light', '#FFFFFF', '#696969', '#292929'],
+  ])(
+    '%s default palette keeps edge labels at 4.5:1 and connectors at 3:1',
+    (_theme, background, descriptionForeground, editorLineNumberForeground) => {
+      expect(contrastRatio(descriptionForeground, background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(editorLineNumberForeground, background)).toBeGreaterThanOrEqual(3);
+    }
+  );
 });

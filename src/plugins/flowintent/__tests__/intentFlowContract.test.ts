@@ -363,6 +363,29 @@ describe('validateIntentFlow', () => {
     expect(result.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(false);
   });
 
+  it('retains an orphan warning when an unrelated graph error blocks reachability', () => {
+    const result = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'reachable', label: 'Reachable', type: 'process' },
+          { id: 'island', label: 'Island', type: 'end' },
+        ],
+        edges: [
+          {
+            from: 'start',
+            to: 'reachable',
+            kind: 'zigzag' as unknown as 'sequence',
+          },
+        ],
+        groups: [],
+      })
+    );
+    expect(result.errors.some((e) => e.code === 'EDGE_KIND')).toBe(true);
+    expect(result.errors.some((e) => e.code === 'UNREACHABLE_NODE')).toBe(false);
+    expect(result.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(true);
+  });
+
   it('rejects an out-of-enum edge kind', () => {
     const result = validateIntentFlow(
       makeIntentFlow({
@@ -438,7 +461,8 @@ describe('validateIntentFlow', () => {
       (key) => {
         const result = validateIntentFlow(pollute(key));
         expect(result.valid).toBe(false);
-        expect(result.errors.some((e) => e.path === key)).toBe(true);
+        expect(result.errors.some((e) => e.path === '<property>')).toBe(true);
+        expect(JSON.stringify(result.errors)).not.toContain(key);
       }
     );
 

@@ -327,6 +327,15 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
       }}
     >
       {overlay}
+      {/* vibe-edit Select-to-Edit toggle. Mounted here — a sibling of the
+          overlay inside this position:relative wrapper — rather than inside a
+          ReactFlow <Panel>. A <Panel> lives in the .react-flow__panel stacking
+          context (z-index:5), which sits BELOW the marquee overlay (z-index:15),
+          so in select-mode the overlay covered the button and the second click
+          (which toggles select-mode off and clears the selection) never landed —
+          selection only cleared on submit or refresh. Lifting it above the
+          overlay (z-index:25) restores the click-to-deselect gesture. */}
+      <div className="erd-vibe-toggle">{toggleButton}</div>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -373,9 +382,6 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
             </button>
             {legendOpen && <LegendPanel />}
           </div>
-        </Panel>
-        <Panel position="top-right" style={{ margin: 'var(--mv-spacing-md)' }}>
-          {toggleButton}
         </Panel>
         <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
       </ReactFlow>

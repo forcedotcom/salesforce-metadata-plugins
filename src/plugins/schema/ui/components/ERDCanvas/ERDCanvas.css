@@ -1,3 +1,15 @@
+/* vibe-edit Select-to-Edit toggle — positioned against the ERDCanvas
+   position:relative wrapper and lifted ABOVE the marquee overlay (z-index:15)
+   so a second click still lands on the button and resets select-mode instead
+   of being swallowed by the overlay. Mounted outside the ReactFlow subtree for
+   this reason — a ReactFlow <Panel> caps at z-index:5, below the overlay. */
+.erd-vibe-toggle {
+  position: absolute;
+  top: var(--mv-spacing-md);
+  right: var(--mv-spacing-md);
+  z-index: 25;
+}
+
 .erd-zoom-bar {
   position: relative;
   background: var(--mv-panel-bg);

@@ -19,7 +19,7 @@ import type {
   PermissionSetFieldPerm,
   ObjectRow,
 } from './permissionset-types';
-import { splitFieldName } from './helpers';
+import { groupObjectSettings } from '../../../objectGrouping';
 
 export interface DerivedObjectData {
   objectRows: ObjectRow[];
@@ -71,55 +71,61 @@ export function useObjectRows(data: PermissionSetView | undefined): DerivedObjec
       };
     }
 
-    type FieldEntry = ObjectRow['fields'][number];
-    const fieldsByObject = new Map<string, FieldEntry[]>();
-    for (const perm of data.fieldPermissions) {
-      const { object, field } = splitFieldName(perm.field);
-      const entry: FieldEntry = {
-        field,
-        perm,
-        fieldLower: field.toLowerCase(),
-        qualifiedLower: `${object.toLowerCase()}.${field.toLowerCase()}`,
-        grantWordsLower: fieldGrantWordsRaw(perm),
+    // The "Object Settings" grouping (which rows exist, in what order, and what
+    // folds under each) is owned by the SHARED `groupObjectSettings` that the
+    // parser's SelectionGraph projection also consumes — so the `data-mv-id`s
+    // stamped from these rows resolve to the nodes the parser emitted. Here we
+    // only DECORATE each grouped row with the panel's search/display fields
+    // (lowercased names, per-row `searchHaystack`); we do not re-derive the
+    // grouping. Accessors adapt this panel's `PermissionSetView` shape (record
+    // types use `name`/`enabled`) to the grouper's expected inputs.
+    const grouped = groupObjectSettings({
+      objectPermissions: data.objectPermissions,
+      objectKey: (p) => p.object,
+      fieldPermissions: data.fieldPermissions,
+      fieldName: (fp) => fp.field,
+      tabSettings: data.tabSettings,
+      tabValue: (t) => t.tab,
+      recordTypeVisibilities: data.recordTypeVisibilities,
+      recordTypeName: (rt) => rt.name,
+    });
+
+    const decorate = (row: (typeof grouped)[number]): ObjectRow => {
+      // Real rows carry their ObjectPermission through as `objectSource`;
+      // synthetic rows (object referenced only via a field/tab/record type)
+      // render dashed all-false CRUD so nothing is dropped from the audit.
+      const base: PermissionSetObjectPerm = row.objectSource ?? {
+        object: row.object,
+        create: false,
+        read: false,
+        edit: false,
+        del: false,
+        viewAll: false,
+        viewAllFields: false,
+        modifyAll: false,
       };
-      const list = fieldsByObject.get(object);
-      if (list) list.push(entry);
-      else fieldsByObject.set(object, [entry]);
-    }
-
-    // Tabs keyed by object name. A custom-object tab's name IS the object API
-    // name (e.g. "Space_Station__c"); a standard-object tab is prefixed
-    // "standard-" (e.g. "standard-Opportunity"), so strip that to match the
-    // object. VF-page / web tabs won't match any object and fall through.
-    const tabToObject = (tab: string) =>
-      tab.startsWith('standard-') ? tab.slice('standard-'.length) : tab;
-    const tabByObject = new Map<string, string>();
-    for (const t of data.tabSettings) tabByObject.set(tabToObject(t.tab), t.visibility);
-
-    // Record types keyed by their object prefix ("Object.RecordType").
-    type RtEntry = ObjectRow['recordTypes'][number];
-    const rtsByObject = new Map<string, RtEntry[]>();
-    for (const rt of data.recordTypeVisibilities) {
-      const dot = rt.name.indexOf('.');
-      const object = dot < 0 ? rt.name : rt.name.slice(0, dot);
-      const name = dot < 0 ? rt.name : rt.name.slice(dot + 1);
-      const visible = rt.enabled;
-      const entry: RtEntry = {
-        name,
-        visible,
-        nameLower: name.toLowerCase(),
-        visibilityLower: visible ? 'visible' : 'hidden',
-      };
-      const list = rtsByObject.get(object);
-      if (list) list.push(entry);
-      else rtsByObject.set(object, [entry]);
-    }
-
-    const buildRow = (base: PermissionSetObjectPerm, synthetic = false): ObjectRow => {
-      const fields = fieldsByObject.get(base.object) ?? [];
-      const tabVisibility = tabByObject.get(base.object);
-      const recordTypes = rtsByObject.get(base.object) ?? [];
       const objectLower = base.object.toLowerCase();
+      const fields: ObjectRow['fields'] = row.fields.map((gf) => {
+        const perm = gf.source;
+        return {
+          field: gf.field,
+          perm,
+          fieldLower: gf.field.toLowerCase(),
+          qualifiedLower: `${objectLower}.${gf.field.toLowerCase()}`,
+          grantWordsLower: fieldGrantWordsRaw(perm),
+        };
+      });
+      const tabVisibility = row.tab?.source.visibility;
+      const tabName = row.tab?.rawTab;
+      const recordTypes: ObjectRow['recordTypes'] = row.recordTypes.map((gr) => {
+        const visible = gr.source.enabled;
+        return {
+          name: gr.name,
+          visible,
+          nameLower: gr.name.toLowerCase(),
+          visibilityLower: visible ? 'visible' : 'hidden',
+        };
+      });
       const grantWordsLower = objectGrantWordsRaw(base);
       // Concatenate every searchable string into a single lowercased string.
       // A single `indexOf` on the full haystack replaces the old per-row loop
@@ -136,48 +142,16 @@ export function useObjectRows(data: PermissionSetView | undefined): DerivedObjec
         ...base,
         fields,
         tabVisibility,
+        tabName,
         recordTypes,
-        synthetic,
+        synthetic: row.synthetic,
         objectLower,
         grantWordsLower,
         searchHaystack: haystackParts.join(' '),
       };
     };
 
-    const rows: ObjectRow[] = data.objectPermissions.map((p) => buildRow(p));
-    const covered = new Set(data.objectPermissions.map((p) => p.object));
-
-    // Any object that only appears via fields, record types, or tabs still
-    // deserves a row so its nested grants show. Tabs that don't map to a real
-    // SObject (VF-page / web tabs like "MyVFPageTab") mint a synthetic row too
-    // — the object column shows the tab name, CRUD/View All render dashed, and
-    // the tab folds into the row's Tab Settings subgroup like any other tab.
-    // This keeps every tab under Object Settings rather than a parallel
-    // "Other Tabs" bucket that split the mental model.
-    const extra = new Set<string>();
-    for (const object of fieldsByObject.keys())
-      if (object !== '—' && !covered.has(object)) extra.add(object);
-    for (const object of rtsByObject.keys()) if (!covered.has(object)) extra.add(object);
-    for (const object of tabByObject.keys()) if (!covered.has(object)) extra.add(object);
-    for (const object of extra) {
-      rows.push(
-        buildRow(
-          {
-            object,
-            create: false,
-            read: false,
-            edit: false,
-            del: false,
-            viewAll: false,
-            viewAllFields: false,
-            modifyAll: false,
-          },
-          true
-        )
-      );
-    }
-
-    return { objectRows: rows };
+    return { objectRows: grouped.map(decorate) };
   }, [data]);
 }
 

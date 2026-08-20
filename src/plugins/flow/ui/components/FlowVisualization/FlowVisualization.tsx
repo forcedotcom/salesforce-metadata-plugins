@@ -178,8 +178,8 @@ export function FlowVisualization({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: 'Select elements',
-      selectingLabel: 'Selecting',
+      selectLabel: 'Select to Edit',
+      selectingLabel: 'Selecting…',
     },
   });
 

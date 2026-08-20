@@ -11,12 +11,13 @@ This package provides metadata visualization plugins that parse Salesforce XML m
 
 ## Supported Metadata Types
 
-| Metadata Type | File Pattern                          | Plugin ID   | Description                                                         |
-| ------------- | ------------------------------------- | ----------- | ------------------------------------------------------------------- |
-| FlexiPages    | `.flexipage-meta.xml`                 | `flexipage` | Lightning Page layout visualization                                 |
-| Data Model    | `.object-meta.xml`, `.field-meta.xml` | `schema`    | Interactive ERD visualization of objects, fields, and relationships |
-| Agent Script  | `.agent`                              | `agent`     | Agent script visualization                                          |
-| Flow          | `.flow-meta.xml`                      | `flow`      | Interactive Flow diagram with decisions, loops, and fault paths     |
+| Metadata Type  | File Pattern                                | Plugin ID       | Description                                                                        |
+| -------------- | ------------------------------------------- | --------------- | ---------------------------------------------------------------------------------- |
+| FlexiPages     | `.flexipage-meta.xml`                       | `flexipage`     | Lightning Page layout visualization                                                |
+| Data Model     | `.object-meta.xml`, `.field-meta.xml`       | `schema`        | Interactive ERD visualization of objects, fields, and relationships                |
+| Agent Script   | `.agent`                                    | `agent`         | Agent script visualization                                                         |
+| Flow           | `.flow-meta.xml`                            | `flow`          | Interactive Flow diagram with decisions, loops, and fault paths                    |
+| Permission Set | `.permissionset-meta.xml`, `.permissionset` | `permissionset` | Permission set overview — object, field, tab, record-type, and named-access grants |
 
 ## Installation
 
@@ -61,12 +62,14 @@ import {
   SchemaVisualizer,
   AgentVisualizer,
   FlowVisualizer,
+  PermissionSetVisualizer,
 } from '@salesforce/metadata-plugins';
 
 const flexipageViz = new FlexipageVisualizer();
 const schemaViz = new SchemaVisualizer();
 const agentViz = new AgentVisualizer();
 const flowViz = new FlowVisualizer();
+const permissionSetViz = new PermissionSetVisualizer();
 
 // Check plugin metadata
 const info = schemaViz.getMetadataPluginInfo();
@@ -86,6 +89,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`SchemaVisualizer`** — Implements `IVisualizationPlugin<SchemaERDData>` for Custom Object and Field metadata
 - **`AgentVisualizer`** — Implements `IVisualizationPlugin<AgentScriptData>` for Agent script metadata
 - **`FlowVisualizer`** — Implements `IVisualizationPlugin<FlowModel>` for Flow metadata
+- **`PermissionSetVisualizer`** — Implements `IVisualizationPlugin<PermissionSetData>` for Permission Set metadata
 
 ### Parsers
 
@@ -93,6 +97,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`SchemaParser`** — Implements `IMetadataParser<SchemaERDData>`
 - **`AgentParser`** — Implements `IMetadataParser<AgentScriptData>`
 - **`FlowParser`** — Implements `IMetadataParser<FlowModel>`
+- **`PermissionSetParser`** — Implements `IMetadataParser<PermissionSetData>`
 
 ### Types
 
@@ -100,6 +105,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`SchemaERDData`** — Parsed ERD data with objects, fields, and relationships
 - **`AgentScriptData`** — Parsed Agent script structure
 - **`FlowModel`** — Parsed Flow structure with nodes, connectors, and metadata
+- **`PermissionSetData`** — Parsed Permission Set structure with object, field, tab, record-type, and named-access grants
 
 ## Package Exports
 
@@ -110,6 +116,7 @@ import {
   SchemaVisualizer,
   AgentVisualizer,
   FlowVisualizer,
+  PermissionSetVisualizer,
   getAllVisualizers,
 } from '@salesforce/metadata-plugins';
 
@@ -119,6 +126,7 @@ import {
   SchemaParser,
   AgentParser,
   FlowParser,
+  PermissionSetParser,
 } from '@salesforce/metadata-plugins';
 
 // Types
@@ -127,6 +135,7 @@ import type {
   SchemaERDData,
   AgentScriptData,
   FlowModel,
+  PermissionSetData,
 } from '@salesforce/metadata-plugins';
 ```
 

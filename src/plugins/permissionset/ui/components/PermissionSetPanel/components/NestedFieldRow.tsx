@@ -38,12 +38,15 @@ const TICK_COL_LABELS = [
  * render, so a custom equality check compares its contents.
  */
 function NestedFieldRowImpl({
+  mvId,
   name,
   mono = false,
   ticks,
   divider = true,
   term = '',
 }: {
+  /** vibe-edit selectable-node id (data-mv-id) for this field-permission row. */
+  mvId?: string;
   name: string;
   mono?: boolean;
   ticks: (boolean | null)[];
@@ -52,6 +55,7 @@ function NestedFieldRowImpl({
 }) {
   return (
     <div
+      data-mv-id={mvId}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -103,6 +107,7 @@ const ticksEqual = (a: (boolean | null)[], b: (boolean | null)[]) => {
 
 export const NestedFieldRow = memo(NestedFieldRowImpl, (prev, next) => {
   return (
+    prev.mvId === next.mvId &&
     prev.name === next.name &&
     prev.mono === next.mono &&
     prev.divider === next.divider &&

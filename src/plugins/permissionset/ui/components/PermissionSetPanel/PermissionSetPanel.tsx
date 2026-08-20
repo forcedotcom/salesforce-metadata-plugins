@@ -6,6 +6,7 @@
  **/
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 import { ArrowUp } from './components/icons';
 import { VSCODE_TOKENS as V } from './vscode-tokens';
 import type {
@@ -25,6 +26,13 @@ import { CollapsibleSearch } from './components/CollapsibleSearch';
 import { ContainsChip } from './components/ContainsChip';
 import { ObjectSettingsSection } from './components/ObjectSettingsSection';
 import { usePrefersReducedMotion } from './components/usePrefersReducedMotion';
+import {
+  permissionSetNodeId,
+  permissionSetTitleNodeId,
+  permissionSetDescriptionNodeId,
+  namedAccessNodeId,
+  type NamedAccessSectionKey,
+} from '../../../permissionsetSelectionGraph';
 
 /**
  * Container for the permission-set panel: composes the overview card, toolbar,
@@ -33,8 +41,33 @@ import { usePrefersReducedMotion } from './components/usePrefersReducedMotion';
  * sort, jump-to-section highlight, go-to-top FAB). Derivations moved to
  * {@link useObjectRows}; each section shell / sub-row is its own component.
  */
-export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanelProps) {
+export function PermissionSetPanel({
+  fileName,
+  data,
+  error,
+  selectableNodes,
+}: PermissionSetPanelProps) {
   const reducedMotion = usePrefersReducedMotion();
+
+  // Vibe-edit (SelectionGraph / C1). Mounted unconditionally at the top so hook
+  // order stays stable across the error / no-data early returns below; the hook
+  // self-gates on an empty `nodes` array (returns all-null UI), so the panel
+  // degrades to a plain, non-selectable view when the host withholds nodes. We
+  // pass the host-forwarded array straight through (no client recompute) so a
+  // host feature-gate can actually close the toggle, and `fileName` as the
+  // per-node filePath fallback. Ids are deterministic (structuralId), so they
+  // match the `data-mv-id` the cards/rows render by construction.
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    nodes: selectableNodes ?? [],
+    fileName,
+    options: {
+      selectLabel: 'Select to Edit',
+      selectingLabel: 'Selecting…',
+      placeholder: 'Describe your changes…',
+    },
+  });
+  // The PS api name roots every node id; the panel stamps children keyed off it.
+  const psApiName = data?.apiName ?? '';
   // A single global search that narrows every section at once — the only search
   // in the panel. (Per-section filter boxes were removed: they duplicated this
   // and quietly ANDed with it, which read as confusing.)
@@ -352,6 +385,7 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
         <ObjectSettingsSection
           key={key}
           sectionKey={key}
+          psApiName={psApiName}
           objectRows={filteredObjectRows}
           globalQuery={g}
           globalQueryLower={gLower}
@@ -382,11 +416,11 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
     const isUserPerms = key === 'userPermissions';
     const items = isUserPerms
       ? userPermFriendly
-          .filter(
-            (i) => !gLower || i.labelLower.includes(gLower) || i.nameLower.includes(gLower)
-          )
+          .filter((i) => !gLower || i.labelLower.includes(gLower) || i.nameLower.includes(gLower))
           .map((i) => ({ name: i.name, enabled: true, label: i.label }))
-      : (enabledToggles[key] ?? []).filter((i) => match(i.name)).map((i) => ({ ...i, label: i.name }));
+      : (enabledToggles[key] ?? [])
+          .filter((i) => match(i.name))
+          .map((i) => ({ ...i, label: i.name }));
     return (
       <Section
         key={key}
@@ -414,6 +448,11 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
             {items.map((i) => (
               <li
                 key={i.name}
+                // vibe-edit: each named-access grant is its own selectable node.
+                // `key` here is always a named-access section (objectPermissions
+                // is handled by the branch above), so the id is scoped by the
+                // section — same-named grants in two sections stay distinct.
+                data-mv-id={namedAccessNodeId(psApiName, key as NamedAccessSectionKey, i.name)}
                 style={{ ...tdName, borderBottom: `1px solid ${V.separator}`, display: 'block' }}
               >
                 <Highlight text={i.label} term={g} />
@@ -465,10 +504,7 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
   );
   // Keys currently rendered, so a "Contains" chip for a section hidden by the
   // active search clears the query first (below) instead of a dead scroll.
-  const renderedKeys = useMemo(
-    () => new Set(orderedSections.map((s) => s.key)),
-    [orderedSections]
-  );
+  const renderedKeys = useMemo(() => new Set(orderedSections.map((s) => s.key)), [orderedSections]);
 
   // "Collapse all / Expand all" over the visible sections. All-collapsed when
   // every visible section is explicitly collapsed; the button then expands all.
@@ -509,6 +545,18 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
       <div role="status" aria-live="polite" style={srOnly}>
         {liveMessage}
       </div>
+      {/* vibe-edit marquee overlay — absolute; inset:0, hit-tests against this
+          position:relative <main>. Rendered null by the hook when select-mode
+          is off or no nodes were forwarded. */}
+      {overlay}
+      {/* vibe-edit "Select to Edit" toggle — floats at the panel's top-right
+          corner (matching agent's `.agent-app__vibe-toggle`, flow, and schema's
+          top-right Panel) rather than inline in the toolbar. Positioned against
+          this `position:relative` <main> and lifted above the marquee overlay
+          (z-index:15) so a second click still lands on the button and resets
+          select-mode instead of being swallowed by the overlay as a drag. Null
+          when the host forwarded no selectable nodes. */}
+      <div style={{ position: 'absolute', top: 12, right: 16, zIndex: 46 }}>{toggleButton}</div>
       {/* Floating "Go to top" pill — top-center, appears once scrolled past a
           screenful and fades out at the top. Matches the DrilldownBackButton
           FAB language (panel bg + border + shadow, small icon + label). */}
@@ -567,8 +615,10 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
             margin: '0 auto',
           }}
         >
-          {/* Overview card */}
+          {/* Overview card — the root permission-set node (vibe-edit). Selecting
+              it hands the whole permission set to the coding agent. */}
           <div
+            data-mv-id={permissionSetNodeId(psApiName)}
             style={{
               border: `1px solid ${V.borderDefault}`,
               borderRadius: V.radiusLg,
@@ -628,6 +678,10 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
             >
               <h1
                 id={titleId}
+                // vibe-edit: the title (label) is its own selectable heading
+                // node so the user can target JUST the label. Clicking elsewhere
+                // in the card still selects the whole permission set (ancestor).
+                data-mv-id={permissionSetTitleNodeId(psApiName)}
                 style={{ margin: 0, fontSize: V.fontSize2xl, fontWeight: 700, color: V.textBright }}
               >
                 {data.label || fileName}
@@ -658,6 +712,9 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
             </div>
             {data.description && (
               <p
+                // vibe-edit: the description is its own selectable node so it can
+                // be edited on its own, matching the agent plugin's header card.
+                data-mv-id={permissionSetDescriptionNodeId(psApiName)}
                 style={{
                   margin: `0 0 ${V.spacingLg}px`,
                   fontSize: V.fontSizeMd,
@@ -781,9 +838,11 @@ export function PermissionSetPanel({ fileName, data, error }: PermissionSetPanel
           ) : (
             orderedSections.map(({ key }) => renderSection(key))
           )}
-
         </div>
       </div>
+      {/* vibe-edit prompt / chip / submit panel — mounted once as a sibling of
+          the scroll container. Null until select-mode has a selection. */}
+      {panel}
     </main>
   );
 }

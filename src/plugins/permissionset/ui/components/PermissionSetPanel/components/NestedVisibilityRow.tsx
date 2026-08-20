@@ -26,12 +26,19 @@ import { Highlight } from './Highlight';
  * Memoized so unrelated parent re-renders skip reconciling each visibility row.
  */
 function NestedVisibilityRowImpl({
+  mvId,
   name,
   mono = false,
   label,
   divider = true,
   term = '',
 }: {
+  /**
+   * vibe-edit selectable-node id (data-mv-id) for this row. Shared component
+   * (renders BOTH tabSetting and recordTypeVisibility rows), so the caller
+   * passes the already-computed id rather than the row computing its own.
+   */
+  mvId?: string;
   name: string;
   mono?: boolean;
   label: string;
@@ -43,6 +50,7 @@ function NestedVisibilityRowImpl({
   const off = v.includes('hidden') || v === 'none' || v === 'defaultoff';
   return (
     <div
+      data-mv-id={mvId}
       style={{
         display: 'flex',
         alignItems: 'center',

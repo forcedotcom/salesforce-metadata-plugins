@@ -27,9 +27,21 @@ import { SubgroupHeader } from './SubgroupHeader';
 import { NestedFieldRow } from './NestedFieldRow';
 import { NestedVisibilityRow } from './NestedVisibilityRow';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import {
+  objectPermissionNodeId,
+  fieldPermissionNodeId,
+  tabSettingNodeId,
+  recordTypeVisibilityNodeId,
+} from '../../../../permissionsetSelectionGraph';
 
 interface ObjectSettingsSectionProps {
   sectionKey: string;
+  /**
+   * The permission-set api name — roots every vibe-edit node id. Used to
+   * compute the `data-mv-id` for each object row and its nested field / tab /
+   * record-type rows so they match the ids the parser emitted.
+   */
+  psApiName: string;
   /** Already filtered by the parent using the shared `objectRowMatchesLower`. */
   objectRows: ObjectRow[];
   globalQuery: string;
@@ -78,6 +90,7 @@ const BOOL_COLS: Record<string, (p: ObjectRow) => boolean> = {
  */
 export function ObjectSettingsSection({
   sectionKey,
+  psApiName,
   objectRows,
   globalQuery: g,
   globalQueryLower: t,
@@ -320,6 +333,10 @@ export function ObjectSettingsSection({
             return (
               <tbody key={p.object}>
                 <tr
+                  // vibe-edit: the object row is a selectable objectPermission
+                  // node (real or synthetic). The id matches what the parser
+                  // emitted for this object under this permission set.
+                  data-mv-id={objectPermissionNodeId(psApiName, p.object)}
                   style={{
                     borderBottom: expanded || isLast ? 'none' : `1px solid ${V.separator}`,
                   }}
@@ -388,6 +405,7 @@ export function ObjectSettingsSection({
                   <ObjectNestedRow
                     open={expanded}
                     p={p}
+                    psApiName={psApiName}
                     isLast={isLast}
                     nestedBodyId={nestedBodyId}
                     term={g}
@@ -417,6 +435,7 @@ export function ObjectSettingsSection({
 function ObjectNestedRow({
   open,
   p,
+  psApiName,
   isLast,
   nestedBodyId,
   term,
@@ -428,6 +447,7 @@ function ObjectNestedRow({
 }: {
   open: boolean;
   p: ObjectRow;
+  psApiName: string;
   isLast: boolean;
   nestedBodyId: string;
   term: string;
@@ -505,6 +525,7 @@ function ObjectNestedRow({
                   {shownFields.map(({ field, perm }, i) => (
                     <NestedFieldRow
                       key={field}
+                      mvId={fieldPermissionNodeId(psApiName, p.object, field)}
                       name={field}
                       mono
                       ticks={flsTicks(perm.readable, perm.editable)}
@@ -527,6 +548,11 @@ function ObjectNestedRow({
                 />
                 <Collapse open={tabOpen} id={tabBodyId} labelledBy={tabHeaderId}>
                   <NestedVisibilityRow
+                    mvId={
+                      p.tabName
+                        ? tabSettingNodeId(psApiName, p.object, p.tabName)
+                        : undefined
+                    }
                     name={p.object}
                     mono
                     label={shownTab}
@@ -550,6 +576,7 @@ function ObjectNestedRow({
                   {shownRts.map((rt, i) => (
                     <NestedVisibilityRow
                       key={rt.name}
+                      mvId={recordTypeVisibilityNodeId(psApiName, p.object, rt.name)}
                       name={rt.name}
                       mono
                       label={rt.visible ? 'Visible' : 'Hidden'}

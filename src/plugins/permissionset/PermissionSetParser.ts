@@ -31,8 +31,10 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
+  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
 import { PermissionSetData } from './types/PermissionSetData.js';
+import { permissionsetSelectableNodes } from './permissionsetSelectionGraph.js';
 import { isPluginError } from '../../shared/utils/isPluginError.js';
 import { str, bool } from './parser/xmlHelpers.js';
 import { ParsedPermissionSetFile } from './parser/rawTypes.js';
@@ -190,6 +192,17 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
     );
   }
 
+  /**
+   * SelectionGraph projection (vibe-edit). Thin delegate — all logic lives in
+   * `permissionsetSelectionGraph.ts` so it's unit-testable without the parser
+   * and shares its id helpers with the UI (C4 determinism). The framework calls
+   * this once per visualize, error-isolates it, and forwards the array on
+   * PLUGIN_DATA_RESPONSE / PLUGIN_DATA_UPDATE.
+   */
+  getSelectableNodes(data: PermissionSetData): SelectableNode[] {
+    return permissionsetSelectableNodes(data);
+  }
+
   /** Reuse the parser output so the framework skips its generic label extraction. */
   extractMetadataInfo(data: PermissionSetData): MetadataFileInfo | null {
     const label = data.label?.trim();
@@ -271,6 +284,7 @@ export class PermissionSetParser implements IMetadataParser<PermissionSetData> {
 
     return {
       apiName,
+      filePath,
       label: str(root.label) ?? apiName,
       description: str(root.description),
       license: str(root.license),

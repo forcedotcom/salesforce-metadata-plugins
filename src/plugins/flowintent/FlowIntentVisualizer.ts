@@ -38,7 +38,7 @@ export class FlowIntentVisualizer implements IVisualizationPlugin<IntentFlow> {
     displayName: 'Flow Intent (Pilot)',
     description:
       'Interactive diagram of a Flow Jam intent payload (pushed in-memory, not read from disk)',
-    author: 'Metadata Visualizer Team',
+    author: 'Agentic Flow Authoring Team',
     filePatterns: [],
     defaultEnabled: false,
     payloadOnly: true,

@@ -16,8 +16,9 @@ import { MAX_EDGE_LABEL_CODE_POINTS, truncateEdgeLabel } from '../ui/components/
  * distinction can only be verified by reading `styles.css`. Reads the file with
  * `fs` like the layout determinism test reads its sample fixture.
  *
- * Scheme (Session 14): fault = DASHED (the only dashed kind); loop-back = SOLID
- * (distinguished instead by its curved bezier routing); sequence = SOLID.
+ * Scheme: fault = DASHED (the only dashed kind); loop-back and sequence are
+ * SOLID. Every destination has an arrowhead; loop-backs remain visually
+ * distinct through their exterior orthogonal route.
  */
 const STYLES_PATH = path.join(__dirname, '..', 'ui', 'styles.css');
 
@@ -38,11 +39,34 @@ describe('edge styles ([6542617] fault dashed, loop-back solid)', () => {
     expect(fault as string).toMatch(/stroke-dasharray/);
   });
 
-  it('loop-back edges are solid (no dash) — distinct via curved routing only', () => {
+  it('loop-back edges are solid (no dash) — distinct via exterior routing', () => {
     const loopBack = ruleBody(css, '.edge-path--loop-back');
     // Either the now-redundant rule is removed, or it defines no dash.
     const hasDash = loopBack !== null && /stroke-dasharray/.test(loopBack);
     expect(hasDash).toBe(false);
+  });
+
+  it('themes every arrowhead with the edge stroke token', () => {
+    const edge = ruleBody(css, '.edge-path') as string;
+    const arrow = ruleBody(css, '.edge-arrow') as string;
+    const edgeToken = edge.match(/stroke:\s*var\((--vscode-[\w-]+)/)?.[1];
+    const arrowToken = arrow.match(/fill:\s*var\((--vscode-[\w-]+)/)?.[1];
+
+    expect(arrow).not.toBeNull();
+    expect(arrowToken).toBe(edgeToken);
+  });
+
+  it('uses the same editor-background halo thickness as standard endpoints', () => {
+    const halo = ruleBody(css, '.edge-arrow-halo') as string;
+    const endpoint = ruleBody(css, '.edge-endpoint') as string;
+    const haloToken = halo.match(/stroke:\s*var\((--vscode-[\w-]+)/)?.[1];
+    const endpointRingToken = endpoint.match(/stroke:\s*var\((--vscode-[\w-]+)/)?.[1];
+    const haloWidth = halo.match(/stroke-width:\s*([\d.]+)/)?.[1];
+    const endpointRingWidth = endpoint.match(/stroke-width:\s*([\d.]+)/)?.[1];
+
+    expect(halo).not.toBeNull();
+    expect(haloToken).toBe(endpointRingToken);
+    expect(haloWidth).toBe(endpointRingWidth);
   });
 });
 

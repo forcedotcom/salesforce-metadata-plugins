@@ -55,14 +55,18 @@ function contrastRatio(foreground: string, background: string): number {
 describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
   const css = fs.readFileSync(STYLES_PATH, 'utf-8');
 
-  it.each(['.intent-icon', '.flow-type-badge', '.edge-path', '.edge-endpoint'])(
-    '%s reads at least one --vscode-* token',
-    (selector) => {
-      const body = ruleBody(css, selector);
-      expect(body).not.toBeNull();
-      expect(body as string).toMatch(/var\(--vscode-/);
-    }
-  );
+  it.each([
+    '.intent-icon',
+    '.flow-type-badge',
+    '.edge-path',
+    '.edge-endpoint',
+    '.edge-arrow-halo',
+    '.edge-arrow',
+  ])('%s reads at least one --vscode-* token', (selector) => {
+    const body = ruleBody(css, selector);
+    expect(body).not.toBeNull();
+    expect(body as string).toMatch(/var\(--vscode-/);
+  });
 
   it('the title-icon glyph color is themed (no bare #fff)', () => {
     const body = ruleBody(css, '.intent-icon') as string;

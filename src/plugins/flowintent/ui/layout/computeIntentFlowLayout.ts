@@ -72,9 +72,7 @@ export const LOOP_BACK_LABEL_GAP = 8;
 
 const EDGE_ENDPOINT_BOUNDS_RADIUS = 6;
 const NORMALIZED_CONTENT_MARGIN = 8;
-const LOOP_BACK_CURVE_COLLISION_RESOLUTION = 0.5;
-const LOOP_BACK_CURVE_MAX_SUBDIVISION_DEPTH = 14;
-const LOOP_BACK_CURVE_SEARCH_LIMIT = 48;
+const LOOP_BACK_CROSSING_GAP = 8;
 
 interface GraphIndex {
   nodesById: Map<string, IntentFlowNode>;
@@ -132,7 +130,7 @@ export interface LayoutedEdge {
   /** Exit point on the source card (where the endpoint circle is drawn). */
   startX: number;
   startY: number;
-  /** Entry point on the destination card (where the endpoint circle is drawn). */
+  /** Entry point on the destination card (where the arrowhead is drawn). */
   endX: number;
   endY: number;
   labelX: number;
@@ -141,7 +139,7 @@ export interface LayoutedEdge {
 
 export type LayoutedPortFace = 'top' | 'bottom' | 'left' | 'right';
 
-/** One visible endpoint marker for one used face of a node. */
+/** Coordinate for one used face of a node. */
 export interface LayoutedPort {
   nodeId: string;
   face: LayoutedPortFace;
@@ -258,17 +256,13 @@ interface NodeObstacle extends Rect {
   id: string;
 }
 
-interface CubicCurve {
-  p0: Point;
-  p1: Point;
-  p2: Point;
-  p3: Point;
-}
-
 interface LoopBackPlan {
   side: ExteriorSide;
-  /** Visible midpoint lane of the single cubic curve. */
+  /** Exterior vertical lane used by the orthogonal return. */
   channelX: number;
+  points: Point[];
+  crossings: Point[];
+  detour: boolean;
 }
 
 /**
@@ -350,6 +344,7 @@ export function computeIntentFlowLayout(
 
   const maxColsAtAnyDepth = columnsAtDepth.reduce((max, col) => Math.max(max, col.length), 1);
   const centerX = CANVAS_PADDING + ((maxColsAtAnyDepth - 1) * COL_WIDTH) / 2 + CARD_WIDTH / 2;
+  const xByNodeId = assignHorizontalPositions(flow, columnsAtDepth, centerX);
 
   const layoutedNodes: LayoutedNode[] = [];
   const layoutedById = new Map<string, LayoutedNode>();
@@ -359,7 +354,7 @@ export function computeIntentFlowLayout(
   for (let d = 0; d < columnsAtDepth.length; d++) {
     const row = columnsAtDepth[d];
     let rowMaxHeight = 0;
-    const measuredThisRow: Array<{ node: IntentFlowNode; height: number; c: number }> = [];
+    const measuredThisRow: Array<{ node: IntentFlowNode; height: number }> = [];
     for (let c = 0; c < row.length; c++) {
       const nodeId = row[c];
       const node = graph.nodesById.get(nodeId);
@@ -372,10 +367,10 @@ export function computeIntentFlowLayout(
           ? Math.max(CARD_MIN_HEIGHT, Math.ceil(measuredHeight))
           : measureCardHeight(node);
       rowMaxHeight = Math.max(rowMaxHeight, height);
-      measuredThisRow.push({ node, height, c });
+      measuredThisRow.push({ node, height });
     }
-    for (const { node, height, c } of measuredThisRow) {
-      const x = centerX + (c - (row.length - 1) / 2) * COL_WIDTH;
+    for (const { node, height } of measuredThisRow) {
+      const x = xByNodeId.get(node.id) ?? centerX;
       const layouted: LayoutedNode = {
         id: node.id,
         label: node.label,
@@ -447,29 +442,33 @@ export function computeIntentFlowLayout(
   }
 
   const loopRequests = buildLoopBackRequests(flow, layoutedById).sort(compareLoopBackRequests);
+  const loopCrossingReservations = [...segmentReservations];
+  for (const trunk of nonLoopRouting.trunks) {
+    reservePathSegments(trunk.commands, loopCrossingReservations);
+  }
   const portsByIdentity = new Map(
     nonLoopRouting.ports.map((port) => [`${port.nodeId}:${port.face}`, port])
   );
 
   for (const request of loopRequests) {
-    const plan = planLoopBackRoute(request, nodeObstacles, channelReservations, nodeMinX, nodeMaxX);
-    const layoutedEdge = routeLoopBackEdge(request, plan.side, plan.channelX);
+    const plan = planLoopBackRoute(
+      request,
+      nodeObstacles,
+      channelReservations,
+      loopCrossingReservations,
+      nodeMinX,
+      nodeMaxX
+    );
+    const layoutedEdge = routeLoopBackEdge(request, plan);
     internalEdges[request.originalIndex] = layoutedEdge;
     channelReservations.push(loopReservation(request, plan));
     const sourcePort: LayoutedPort = {
       nodeId: request.from,
-      face: plan.side,
+      face: 'bottom',
       x: layoutedEdge.startX,
       y: layoutedEdge.startY,
     };
-    const targetPort: LayoutedPort = {
-      nodeId: request.to,
-      face: plan.side,
-      x: layoutedEdge.endX,
-      y: layoutedEdge.endY,
-    };
     portsByIdentity.set(`${sourcePort.nodeId}:${sourcePort.face}`, sourcePort);
-    portsByIdentity.set(`${targetPort.nodeId}:${targetPort.face}`, targetPort);
   }
 
   const layoutedGroups: LayoutedGroup[] = [];
@@ -535,6 +534,145 @@ function assignDepths(flow: IntentFlow): DepthAssignment {
     (columnsAtDepth[depth] ??= []).push(node.id);
   }
   return { columnsAtDepth };
+}
+
+/**
+ * Position each forward child relative to its source rather than centering
+ * every row independently. A single child stays on its parent's center line;
+ * sibling sets fan out symmetrically around the parent. Explicit FlowIntent
+ * groups are intentionally absent from this calculation because they are
+ * decorative bounds, not graph relationships. Loop-backs are likewise
+ * excluded because they must not change the forward hierarchy.
+ *
+ * When a DAG merge gives one node multiple forward parents, their preferred
+ * positions are averaged. The row is then projected onto the minimum-column-
+ * spacing constraint so independent branch families cannot overlap while the
+ * original node order remains stable.
+ */
+function assignHorizontalPositions(
+  flow: IntentFlow,
+  columnsAtDepth: readonly (readonly string[])[],
+  centerX: number
+): Map<string, number> {
+  const nodeOrder = new Map(flow.nodes.map((node, index) => [node.id, index]));
+  const childrenBySource = new Map<string, string[]>();
+  const parentsByTarget = new Map<string, string[]>();
+
+  for (const edge of flow.edges) {
+    if (edge.kind === 'loop-back') {
+      continue;
+    }
+    const children = childrenBySource.get(edge.from) ?? [];
+    if (!children.includes(edge.to)) {
+      children.push(edge.to);
+      childrenBySource.set(edge.from, children);
+    }
+    const parents = parentsByTarget.get(edge.to) ?? [];
+    if (!parents.includes(edge.from)) {
+      parents.push(edge.from);
+      parentsByTarget.set(edge.to, parents);
+    }
+  }
+  for (const children of childrenBySource.values()) {
+    children.sort((a, b) => (nodeOrder.get(a) ?? 0) - (nodeOrder.get(b) ?? 0));
+  }
+
+  const xByNodeId = new Map<string, number>();
+  for (const row of columnsAtDepth) {
+    const fallback = row.map(
+      (_nodeId, column) => centerX + (column - (row.length - 1) / 2) * COL_WIDTH
+    );
+    const preferred = row.map((nodeId, column) => {
+      const parentPreferences: number[] = [];
+      for (const parentId of parentsByTarget.get(nodeId) ?? []) {
+        const parentX = xByNodeId.get(parentId);
+        const siblings = childrenBySource.get(parentId) ?? [];
+        const siblingIndex = siblings.indexOf(nodeId);
+        if (parentX === undefined || siblingIndex < 0) {
+          continue;
+        }
+        parentPreferences.push(parentX + (siblingIndex - (siblings.length - 1) / 2) * COL_WIDTH);
+      }
+      if (parentPreferences.length === 0) {
+        return fallback[column];
+      }
+      return (
+        parentPreferences.reduce((sum, preferredX) => sum + preferredX, 0) /
+        parentPreferences.length
+      );
+    });
+    const spaced = enforceMinimumRowSpacing(preferred);
+    row.forEach((nodeId, column) => xByNodeId.set(nodeId, spaced[column]));
+  }
+
+  // A spacing projection can push neighboring child families apart. Recenter
+  // their parents from the bottom up so the adjustment propagates through the
+  // hierarchy instead of leaving a deeper fan-out centered on the old lane.
+  for (let depth = columnsAtDepth.length - 1; depth >= 0; depth -= 1) {
+    for (const nodeId of columnsAtDepth[depth]) {
+      const children = childrenBySource.get(nodeId) ?? [];
+      // A shared merge target cannot sit directly below every source. Keep the
+      // top-down compromise for that DAG case and only propagate adjustments
+      // through unambiguous parent/child hierarchies.
+      if (children.some((childId) => (parentsByTarget.get(childId) ?? []).length !== 1)) {
+        continue;
+      }
+      const childXs = children
+        .map((childId) => xByNodeId.get(childId))
+        .filter((childX): childX is number => childX !== undefined);
+      if (childXs.length === 1) {
+        xByNodeId.set(nodeId, childXs[0]);
+      } else if (childXs.length > 1) {
+        xByNodeId.set(nodeId, (childXs[0] + childXs[childXs.length - 1]) / 2);
+      }
+    }
+  }
+  return xByNodeId;
+}
+
+/**
+ * Least-squares isotonic projection with a COL_WIDTH minimum gap. Subtracting
+ * each column's required offset reduces the constraint to a non-decreasing
+ * sequence, which the pooled-adjacent-violators algorithm solves exactly.
+ */
+function enforceMinimumRowSpacing(preferred: readonly number[]): number[] {
+  interface Block {
+    start: number;
+    end: number;
+    sum: number;
+    count: number;
+  }
+  const blocks: Block[] = [];
+  for (let index = 0; index < preferred.length; index += 1) {
+    blocks.push({
+      start: index,
+      end: index,
+      sum: preferred[index] - index * COL_WIDTH,
+      count: 1,
+    });
+    while (blocks.length >= 2) {
+      const right = blocks[blocks.length - 1];
+      const left = blocks[blocks.length - 2];
+      if (left.sum / left.count <= right.sum / right.count) {
+        break;
+      }
+      blocks.splice(blocks.length - 2, 2, {
+        start: left.start,
+        end: right.end,
+        sum: left.sum + right.sum,
+        count: left.count + right.count,
+      });
+    }
+  }
+
+  const result = new Array<number>(preferred.length);
+  for (const block of blocks) {
+    const value = block.sum / block.count;
+    for (let index = block.start; index <= block.end; index += 1) {
+      result[index] = value + index * COL_WIDTH;
+    }
+  }
+  return result;
 }
 
 function compareEdgeIdentity(
@@ -964,7 +1102,7 @@ function buildLoopBackRequests(
     if (!src || !dst) {
       continue;
     }
-    const sourcePortY = src.y + src.height / 2;
+    const sourcePortY = src.y + src.height;
     const targetPortY = dst.y + dst.height / 2;
     const metrics = edge.label === undefined ? undefined : measureEdgeLabel(edge.label);
     requests.push({
@@ -1051,316 +1189,305 @@ function loopOccupiedOffsets(
   request: LoopBackRequest,
   side: ExteriorSide
 ): { left: number; right: number } {
-  const curveHalfWidth = EDGE_NODE_CLEARANCE / 2;
+  const pathHalfWidth = EDGE_NODE_CLEARANCE / 2;
   if (request.labelWidth <= 0) {
-    return { left: -curveHalfWidth, right: curveHalfWidth };
+    return { left: -pathHalfWidth, right: pathHalfWidth };
   }
   return side === 'right'
     ? {
-        left: -curveHalfWidth,
+        left: -pathHalfWidth,
         right: LOOP_BACK_LABEL_GAP + request.labelWidth,
       }
     : {
         left: -LOOP_BACK_LABEL_GAP - request.labelWidth,
-        right: curveHalfWidth,
+        right: pathHalfWidth,
       };
-}
-
-function naturalCandidateScore(
-  request: LoopBackRequest,
-  side: ExteriorSide,
-  laneX: number,
-  nodeMinX: number,
-  nodeMaxX: number
-): number {
-  const sourceX =
-    side === 'right'
-      ? request.src.x + request.src.width / 2
-      : request.src.x - request.src.width / 2;
-  const targetX =
-    side === 'right'
-      ? request.dst.x + request.dst.width / 2
-      : request.dst.x - request.dst.width / 2;
-  const horizontalTravel = Math.abs(sourceX - laneX) + Math.abs(targetX - laneX);
-  const labelOuterX =
-    side === 'right'
-      ? laneX + (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0)
-      : laneX - (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0);
-  const addedCanvasWidth =
-    side === 'right' ? Math.max(0, labelOuterX - nodeMaxX) : Math.max(0, nodeMinX - labelOuterX);
-  return horizontalTravel + addedCanvasWidth;
-}
-
-function naturalLoopCurve(request: LoopBackRequest, side: ExteriorSide, laneX: number): CubicCurve {
-  const p0 = {
-    x:
-      side === 'right'
-        ? request.src.x + request.src.width / 2
-        : request.src.x - request.src.width / 2,
-    y: request.sourcePortY,
-  };
-  const p3 = {
-    x:
-      side === 'right'
-        ? request.dst.x + request.dst.width / 2
-        : request.dst.x - request.dst.width / 2,
-    y: request.targetPortY,
-  };
-  // With both controls on the same vertical line, Bx(0.5) is
-  // (p0.x + p3.x) / 8 + 3 * controlX / 4. Solve that expression so laneX is
-  // the curve's visible midpoint rather than an off-canvas control coordinate.
-  const controlX = (laneX - (p0.x + p3.x) / 8) * (4 / 3);
-  return {
-    p0,
-    p1: { x: controlX, y: p0.y },
-    p2: { x: controlX, y: p3.y },
-    p3,
-  };
-}
-
-function splitCubicAt(curve: CubicCurve, t: number): [CubicCurve, CubicCurve] {
-  const interpolate = (a: Point, b: Point): Point => ({
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t,
-  });
-  const p01 = interpolate(curve.p0, curve.p1);
-  const p12 = interpolate(curve.p1, curve.p2);
-  const p23 = interpolate(curve.p2, curve.p3);
-  const p012 = interpolate(p01, p12);
-  const p123 = interpolate(p12, p23);
-  const p0123 = interpolate(p012, p123);
-  return [
-    { p0: curve.p0, p1: p01, p2: p012, p3: p0123 },
-    { p0: p0123, p1: p123, p2: p23, p3: curve.p3 },
-  ];
-}
-
-/** Conservative adaptive collision test for a cubic and an axis-aligned card rectangle. */
-function cubicIntersectsRect(curve: CubicCurve, rect: Rect, depth = 0): boolean {
-  const points = [curve.p0, curve.p1, curve.p2, curve.p3];
-  const left = Math.min(...points.map((point) => point.x));
-  const right = Math.max(...points.map((point) => point.x));
-  const top = Math.min(...points.map((point) => point.y));
-  const bottom = Math.max(...points.map((point) => point.y));
-  if (right <= rect.left || left >= rect.right || bottom <= rect.top || top >= rect.bottom) {
-    return false;
-  }
-  if (
-    depth >= LOOP_BACK_CURVE_MAX_SUBDIVISION_DEPTH ||
-    Math.max(right - left, bottom - top) <= LOOP_BACK_CURVE_COLLISION_RESOLUTION
-  ) {
-    // At this scale the control hull is sub-pixel. Treat overlap as a hit; a
-    // false positive only moves the lane fractionally farther from a card.
-    return true;
-  }
-  const [first, second] = splitCubicAt(curve, 0.5);
-  return (
-    cubicIntersectsRect(first, rect, depth + 1) || cubicIntersectsRect(second, rect, depth + 1)
-  );
 }
 
 function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
-function naturalLabelRect(
-  request: LoopBackRequest,
-  side: ExteriorSide,
-  laneX: number
-): Rect | undefined {
-  if (request.labelWidth <= 0 || request.labelHeight <= 0) {
-    return undefined;
-  }
-  const directionX = side === 'right' ? 1 : -1;
-  const centerX = laneX + directionX * (LOOP_BACK_LABEL_GAP + request.labelWidth / 2);
-  const centerY = (request.sourcePortY + request.targetPortY) / 2;
-  return {
-    left: centerX - request.labelWidth / 2,
-    right: centerX + request.labelWidth / 2,
-    top: centerY - request.labelHeight / 2,
-    bottom: centerY + request.labelHeight / 2,
-  };
-}
-
-function naturalCandidateIsClear(
+function loopCandidateScore(
   request: LoopBackRequest,
   side: ExteriorSide,
   laneX: number,
-  obstacles: NodeObstacle[]
-): boolean {
-  const curve = naturalLoopCurve(request, side, laneX);
-  const sourceFaceX = curve.p0.x;
-  const targetFaceX = curve.p3.x;
-  const controlIsExterior =
+  points: Point[],
+  nodeMinX: number,
+  nodeMaxX: number
+): number {
+  const routeLength = points.slice(1).reduce((total, point, index) => {
+    const previous = points[index];
+    return total + Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y);
+  }, 0);
+  const labelOuterX =
     side === 'right'
-      ? curve.p1.x > Math.max(sourceFaceX, targetFaceX)
-      : curve.p1.x < Math.min(sourceFaceX, targetFaceX);
-  if (!controlIsExterior) {
-    return false;
-  }
-  const curveIsClear = obstacles
-    .filter((obstacle) => obstacle.id !== request.from && obstacle.id !== request.to)
-    .every((obstacle) => !cubicIntersectsRect(curve, obstacle));
-  if (!curveIsClear) {
-    return false;
-  }
-  const actualNodeRect = (node: LayoutedNode): Rect => ({
-    left: node.x - node.width / 2,
-    right: node.x + node.width / 2,
-    top: node.y,
-    bottom: node.y + node.height,
-  });
-  // Permit only the endpoint itself to touch each card. The remaining 99.9%
-  // of the curve must stay outside both endpoint rectangles.
-  const [, afterSourcePort] = splitCubicAt(curve, 0.001);
-  const [beforeTargetPort] = splitCubicAt(curve, 0.999);
-  if (
-    cubicIntersectsRect(afterSourcePort, actualNodeRect(request.src)) ||
-    cubicIntersectsRect(beforeTargetPort, actualNodeRect(request.dst))
-  ) {
-    return false;
-  }
-  const labelRect = naturalLabelRect(request, side, laneX);
-  return (
-    labelRect === undefined || obstacles.every((obstacle) => !rectsOverlap(labelRect, obstacle))
+      ? laneX + (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0)
+      : laneX - (request.labelWidth > 0 ? LOOP_BACK_LABEL_GAP + request.labelWidth : 0);
+  const addedCanvasWidth =
+    side === 'right' ? Math.max(0, labelOuterX - nodeMaxX) : Math.max(0, nodeMinX - labelOuterX);
+  return routeLength + addedCanvasWidth;
+}
+
+function rowObstaclesForNode(node: LayoutedNode, obstacles: NodeObstacle[]): NodeObstacle[] {
+  return obstacles.filter((obstacle) =>
+    intervalsOverlap(node.y, node.y + node.height, obstacle.top, obstacle.bottom)
   );
 }
 
-function findClearNaturalLane(
+interface LoopBackCandidate extends LoopBackPlan {
+  score: number;
+}
+
+function perpendicularSegmentIntersection(
+  loopA: Point,
+  loopB: Point,
+  reservation: SegmentReservation
+): Point | undefined {
+  const loopVertical = loopA.x === loopB.x;
+  const reservedVertical = reservation.a.x === reservation.b.x;
+  if (loopVertical === reservedVertical) {
+    return undefined;
+  }
+  const verticalA = loopVertical ? loopA : reservation.a;
+  const verticalB = loopVertical ? loopB : reservation.b;
+  const horizontalA = loopVertical ? reservation.a : loopA;
+  const horizontalB = loopVertical ? reservation.b : loopB;
+  const point = { x: verticalA.x, y: horizontalA.y };
+  const withinVertical =
+    point.y >= Math.min(verticalA.y, verticalB.y) && point.y <= Math.max(verticalA.y, verticalB.y);
+  const withinHorizontal =
+    point.x >= Math.min(horizontalA.x, horizontalB.x) &&
+    point.x <= Math.max(horizontalA.x, horizontalB.x);
+  if (!withinVertical || !withinHorizontal) {
+    return undefined;
+  }
+
+  // Gaps belong inside a loop segment, never at its turn or node endpoint.
+  const distanceFromStart = Math.abs(point.x - loopA.x) + Math.abs(point.y - loopA.y);
+  const loopLength = Math.abs(loopB.x - loopA.x) + Math.abs(loopB.y - loopA.y);
+  return distanceFromStart > 0.5 && distanceFromStart < loopLength - 0.5 ? point : undefined;
+}
+
+function polylineCrossings(points: Point[], reservations: SegmentReservation[]): Point[] {
+  const crossings: Point[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    for (const reservation of reservations) {
+      const crossing = perpendicularSegmentIntersection(
+        points[index - 1],
+        points[index],
+        reservation
+      );
+      if (
+        crossing &&
+        !crossings.some((existing) => existing.x === crossing.x && existing.y === crossing.y)
+      ) {
+        crossings.push(crossing);
+      }
+    }
+  }
+  return crossings;
+}
+
+function compactPolyline(points: Point[]): Point[] {
+  return points.filter(
+    (point, index) =>
+      index === 0 || point.x !== points[index - 1].x || point.y !== points[index - 1].y
+  );
+}
+
+function buildOrthogonalLoopBackCandidate(
   request: LoopBackRequest,
   side: ExteriorSide,
-  baseX: number,
   obstacles: NodeObstacle[],
-  reservations: ChannelReservation[]
-): number | undefined {
+  reservations: ChannelReservation[],
+  crossingReservations: SegmentReservation[],
+  nodeMinX: number,
+  nodeMaxX: number
+): LoopBackCandidate | undefined {
   const directionX = side === 'right' ? 1 : -1;
-  const occupiedOffsets = loopOccupiedOffsets(request, side);
-  let collidingX = findAvailableChannel(
-    side,
-    baseX,
-    request.minY,
-    request.maxY,
-    reservations,
-    occupiedOffsets
+  const sourceRow = rowObstaclesForNode(request.src, obstacles);
+  const targetRow = rowObstaclesForNode(request.dst, obstacles);
+  const sourceEscapeY =
+    Math.max(...sourceRow.map((obstacle) => obstacle.bottom)) + NON_LOOP_ROW_GUTTER;
+  const targetFaceX = request.dst.x + directionX * (request.dst.width / 2);
+  const targetApproachX = targetFaceX + directionX * EDGE_NODE_CLEARANCE;
+  const minLeft = Math.min(...obstacles.map((obstacle) => obstacle.left));
+  const maxRight = Math.max(...obstacles.map((obstacle) => obstacle.right));
+  const baseX =
+    side === 'right' ? maxRight + LOOP_BACK_CHANNEL_GAP : minLeft - LOOP_BACK_CHANNEL_GAP;
+  const unrelatedObstacles = obstacles.filter(
+    (obstacle) => obstacle.id !== request.from && obstacle.id !== request.to
   );
-  if (naturalCandidateIsClear(request, side, collidingX, obstacles)) {
-    return collidingX;
-  }
 
-  for (let attempt = 0; attempt < LOOP_BACK_CURVE_SEARCH_LIMIT; attempt += 1) {
-    const proposedX = collidingX + directionX * LOOP_BACK_LANE_GAP;
-    const clearX = findAvailableChannel(
+  const candidateFor = (targetEscapeY?: number): LoopBackCandidate | undefined => {
+    const routeMinY = Math.min(sourceEscapeY, targetEscapeY ?? request.targetPortY);
+    const routeMaxY = Math.max(sourceEscapeY, targetEscapeY ?? request.targetPortY);
+    const channelX = findAvailableChannel(
       side,
-      proposedX,
-      request.minY,
-      request.maxY,
+      baseX,
+      routeMinY,
+      routeMaxY,
       reservations,
-      occupiedOffsets
+      loopOccupiedOffsets(request, side)
     );
-    if (!naturalCandidateIsClear(request, side, clearX, obstacles)) {
-      collidingX = clearX;
-      continue;
+    const points = compactPolyline(
+      targetEscapeY === undefined
+        ? [
+            { x: request.src.x, y: request.sourcePortY },
+            { x: request.src.x, y: sourceEscapeY },
+            { x: channelX, y: sourceEscapeY },
+            { x: channelX, y: request.targetPortY },
+            { x: targetFaceX, y: request.targetPortY },
+          ]
+        : [
+            { x: request.src.x, y: request.sourcePortY },
+            { x: request.src.x, y: sourceEscapeY },
+            { x: channelX, y: sourceEscapeY },
+            { x: channelX, y: targetEscapeY },
+            { x: targetApproachX, y: targetEscapeY },
+            { x: targetApproachX, y: request.targetPortY },
+            { x: targetFaceX, y: request.targetPortY },
+          ]
+    );
+    if (!polylineClearsObstacles(points, unrelatedObstacles)) {
+      return undefined;
     }
+    return {
+      side,
+      channelX,
+      points,
+      crossings: polylineCrossings(points, crossingReservations),
+      detour: targetEscapeY !== undefined,
+      score: loopCandidateScore(request, side, channelX, points, nodeMinX, nodeMaxX),
+    };
+  };
 
-    // Pull the clear lane back toward the chart to within half a pixel. This
-    // preserves the original compact single-curve shape instead of accepting
-    // a coarse lane-sized jump merely because it cleared the final card.
-    let innerX = collidingX;
-    let outerX = clearX;
-    for (let iteration = 0; iteration < 12 && Math.abs(outerX - innerX) > 0.5; iteration += 1) {
-      const midpointX = (innerX + outerX) / 2;
-      const candidateX = findAvailableChannel(
-        side,
-        midpointX,
-        request.minY,
-        request.maxY,
-        reservations,
-        occupiedOffsets
-      );
-      const liesInsideBracket =
-        side === 'right'
-          ? candidateX > innerX && candidateX < outerX
-          : candidateX < innerX && candidateX > outerX;
-      if (!liesInsideBracket) {
-        break;
-      }
-      if (naturalCandidateIsClear(request, side, candidateX, obstacles)) {
-        outerX = candidateX;
-      } else {
-        innerX = candidateX;
-      }
-    }
-    return outerX;
+  // Prefer the short side-center approach whenever no card blocks it. Connector
+  // crossings are handled with a bridge gap and do not justify a larger route.
+  const direct = candidateFor();
+  if (direct) {
+    return direct;
   }
-  return undefined;
+
+  return candidateFor(Math.min(...targetRow.map((obstacle) => obstacle.top)) - NON_LOOP_ROW_GUTTER);
+}
+
+function compareLoopBackCandidates(a: LoopBackCandidate, b: LoopBackCandidate): number {
+  return (
+    Number(a.detour) - Number(b.detour) ||
+    a.crossings.length - b.crossings.length ||
+    a.score - b.score ||
+    Number(a.side === 'left') - Number(b.side === 'left')
+  );
 }
 
 function planLoopBackRoute(
   request: LoopBackRequest,
   obstacles: NodeObstacle[],
   reservations: ChannelReservation[],
+  crossingReservations: SegmentReservation[],
   nodeMinX: number,
   nodeMaxX: number
 ): LoopBackPlan {
-  const intersecting = obstacles.filter((rect) =>
-    intervalsOverlap(request.minY, request.maxY, rect.top, rect.bottom)
+  const left = buildOrthogonalLoopBackCandidate(
+    request,
+    'left',
+    obstacles,
+    reservations,
+    crossingReservations,
+    nodeMinX,
+    nodeMaxX
   );
-  const envelope = intersecting.length > 0 ? intersecting : obstacles;
-  const minLeft = Math.min(...envelope.map((rect) => rect.left));
-  const maxRight = Math.max(...envelope.map((rect) => rect.right));
-  const leftBaseX = minLeft - LOOP_BACK_CHANNEL_GAP;
-  const rightBaseX = maxRight + LOOP_BACK_CHANNEL_GAP;
-  const leftNaturalX = findClearNaturalLane(request, 'left', leftBaseX, obstacles, reservations);
-  const rightNaturalX = findClearNaturalLane(request, 'right', rightBaseX, obstacles, reservations);
-  if (leftNaturalX === undefined && rightNaturalX === undefined) {
-    throw new Error('Unable to find a clear side-anchored loop-back curve.');
+  const right = buildOrthogonalLoopBackCandidate(
+    request,
+    'right',
+    obstacles,
+    reservations,
+    crossingReservations,
+    nodeMinX,
+    nodeMaxX
+  );
+  if (!left && !right) {
+    throw new Error('Unable to find a clear orthogonal loop-back route.');
   }
-  if (leftNaturalX === undefined) {
-    return { side: 'right', channelX: rightNaturalX! };
-  }
-  if (rightNaturalX === undefined) {
-    return { side: 'left', channelX: leftNaturalX };
-  }
-  const leftScore = naturalCandidateScore(request, 'left', leftNaturalX, nodeMinX, nodeMaxX);
-  const rightScore = naturalCandidateScore(request, 'right', rightNaturalX, nodeMinX, nodeMaxX);
-  return rightScore <= leftScore
-    ? { side: 'right', channelX: rightNaturalX }
-    : { side: 'left', channelX: leftNaturalX };
+  return [left, right]
+    .filter((candidate): candidate is LoopBackCandidate => Boolean(candidate))
+    .sort(compareLoopBackCandidates)[0];
 }
 
-function routeLoopBackEdge(
-  request: LoopBackRequest,
-  side: ExteriorSide,
-  channelX: number
-): InternalLayoutedEdge {
-  const curve = naturalLoopCurve(request, side, channelX);
-  const directionX = side === 'right' ? 1 : -1;
+function commandsForPolylineWithGaps(points: Point[], crossings: Point[]): PathCommand[] {
+  const commands: PathCommand[] = [{ type: 'M', x: points[0].x, y: points[0].y }];
+  const gapRadius = LOOP_BACK_CROSSING_GAP / 2;
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1];
+    const end = points[index];
+    const length = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
+    const directionX = length === 0 ? 0 : (end.x - start.x) / length;
+    const directionY = length === 0 ? 0 : (end.y - start.y) / length;
+    const gapRanges = crossings
+      .filter((crossing) =>
+        start.x === end.x
+          ? crossing.x === start.x &&
+            crossing.y > Math.min(start.y, end.y) &&
+            crossing.y < Math.max(start.y, end.y)
+          : crossing.y === start.y &&
+            crossing.x > Math.min(start.x, end.x) &&
+            crossing.x < Math.max(start.x, end.x)
+      )
+      .map((crossing) => {
+        const distance = Math.abs(crossing.x - start.x) + Math.abs(crossing.y - start.y);
+        return {
+          start: Math.max(0, distance - gapRadius),
+          end: Math.min(length, distance + gapRadius),
+        };
+      })
+      .sort((a, b) => a.start - b.start)
+      .reduce<Array<{ start: number; end: number }>>((merged, range) => {
+        const previous = merged[merged.length - 1];
+        if (previous && range.start <= previous.end) {
+          previous.end = Math.max(previous.end, range.end);
+        } else {
+          merged.push({ ...range });
+        }
+        return merged;
+      }, []);
+    for (const gap of gapRanges) {
+      commands.push({
+        type: 'L',
+        x: start.x + directionX * gap.start,
+        y: start.y + directionY * gap.start,
+      });
+      commands.push({
+        type: 'M',
+        x: start.x + directionX * gap.end,
+        y: start.y + directionY * gap.end,
+      });
+    }
+    commands.push({ type: 'L', x: end.x, y: end.y });
+  }
+  return commands;
+}
+
+function routeLoopBackEdge(request: LoopBackRequest, plan: LoopBackPlan): InternalLayoutedEdge {
+  const directionX = plan.side === 'right' ? 1 : -1;
+  const start = plan.points[0];
+  const end = plan.points[plan.points.length - 1];
   return {
     from: request.from,
     to: request.to,
     kind: 'loop-back',
     ...(request.label === undefined ? {} : { label: request.label }),
-    commands: [
-      { type: 'M', x: curve.p0.x, y: curve.p0.y },
-      {
-        type: 'C',
-        x1: curve.p1.x,
-        y1: curve.p1.y,
-        x2: curve.p2.x,
-        y2: curve.p2.y,
-        x: curve.p3.x,
-        y: curve.p3.y,
-      },
-    ],
-    startX: curve.p0.x,
-    startY: curve.p0.y,
-    endX: curve.p3.x,
-    endY: curve.p3.y,
+    commands: commandsForPolylineWithGaps(plan.points, plan.crossings),
+    startX: start.x,
+    startY: start.y,
+    endX: end.x,
+    endY: end.y,
     labelX:
       request.labelWidth > 0
-        ? channelX + directionX * (LOOP_BACK_LABEL_GAP + request.labelWidth / 2)
-        : channelX,
-    labelY: (curve.p0.y + curve.p3.y) / 2,
+        ? plan.channelX + directionX * (LOOP_BACK_LABEL_GAP + request.labelWidth / 2)
+        : plan.channelX,
+    labelY: (request.sourcePortY + request.targetPortY) / 2,
     labelWidth: request.labelWidth,
     labelHeight: request.labelHeight,
   };
@@ -1368,12 +1495,13 @@ function routeLoopBackEdge(
 
 function loopReservation(request: LoopBackRequest, plan: LoopBackPlan): ChannelReservation {
   const offsets = loopOccupiedOffsets(request, plan.side);
+  const routeYs = plan.points.map((point) => point.y);
   return {
     side: plan.side,
     leftX: plan.channelX + offsets.left,
     rightX: plan.channelX + offsets.right,
-    minY: request.minY,
-    maxY: request.maxY,
+    minY: Math.min(...routeYs),
+    maxY: Math.max(...routeYs),
   };
 }
 

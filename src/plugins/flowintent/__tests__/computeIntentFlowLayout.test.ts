@@ -268,6 +268,128 @@ describe('computeIntentFlowLayout', () => {
     expect(Math.abs(ny!.x - nd!.x)).toBe(Math.abs(nn!.x - nd!.x));
   });
 
+  it('places a sole non-loop child directly below an off-center parent', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'single-child-centering',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'decision' },
+        { id: 'parent', label: 'Parent', type: 'process' },
+        { id: 'sibling', label: 'Sibling', type: 'end' },
+        { id: 'child', label: 'Child', type: 'end' },
+      ],
+      edges: [
+        { from: 'root', to: 'parent', kind: 'branch' },
+        { from: 'root', to: 'sibling', kind: 'branch' },
+        { from: 'parent', to: 'child', kind: 'sequence' },
+      ],
+    };
+
+    const layout = computeIntentFlowLayout(flow);
+    const parent = layout.nodes.find((node) => node.id === 'parent')!;
+    const child = layout.nodes.find((node) => node.id === 'child')!;
+
+    expect(child.x).toBeCloseTo(parent.x);
+    expect(child.y).toBeGreaterThan(parent.y);
+  });
+
+  it('centers multiple non-loop children below an off-center parent', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'nested-branch-centering',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'loop' },
+        { id: 'decision', label: 'Decision', type: 'decision' },
+        { id: 'after', label: 'After', type: 'end' },
+        { id: 'left', label: 'Left', type: 'process' },
+        { id: 'right', label: 'Right', type: 'process' },
+      ],
+      edges: [
+        { from: 'root', to: 'decision', kind: 'branch' },
+        { from: 'root', to: 'after', kind: 'branch' },
+        { from: 'decision', to: 'left', kind: 'branch' },
+        { from: 'decision', to: 'right', kind: 'branch' },
+      ],
+    };
+
+    const layout = computeIntentFlowLayout(flow);
+    const decision = layout.nodes.find((node) => node.id === 'decision')!;
+    const left = layout.nodes.find((node) => node.id === 'left')!;
+    const right = layout.nodes.find((node) => node.id === 'right')!;
+
+    expect((left.x + right.x) / 2).toBeCloseTo(decision.x);
+    expect(right.x - left.x).toBeCloseTo(COL_WIDTH);
+  });
+
+  it('keeps neighboring nested fan-outs centered without overlapping their children', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'neighboring-fan-outs',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'decision' },
+        { id: 'left-parent', label: 'Left parent', type: 'decision' },
+        { id: 'right-parent', label: 'Right parent', type: 'decision' },
+        { id: 'left-a', label: 'Left A', type: 'process' },
+        { id: 'left-b', label: 'Left B', type: 'process' },
+        { id: 'right-a', label: 'Right A', type: 'process' },
+        { id: 'right-b', label: 'Right B', type: 'process' },
+      ],
+      edges: [
+        { from: 'root', to: 'left-parent', kind: 'branch' },
+        { from: 'root', to: 'right-parent', kind: 'branch' },
+        { from: 'left-parent', to: 'left-a', kind: 'branch' },
+        { from: 'left-parent', to: 'left-b', kind: 'branch' },
+        { from: 'right-parent', to: 'right-a', kind: 'branch' },
+        { from: 'right-parent', to: 'right-b', kind: 'branch' },
+      ],
+    };
+
+    const layout = computeIntentFlowLayout(flow);
+    const x = (id: string): number => layout.nodes.find((node) => node.id === id)!.x;
+
+    expect((x('left-a') + x('left-b')) / 2).toBeCloseTo(x('left-parent'));
+    expect((x('right-a') + x('right-b')) / 2).toBeCloseTo(x('right-parent'));
+    expect((x('left-parent') + x('right-parent')) / 2).toBeCloseTo(x('root'));
+    const orderedChildren = ['left-a', 'left-b', 'right-a', 'right-b'].map(x);
+    for (let index = 1; index < orderedChildren.length; index += 1) {
+      expect(orderedChildren[index] - orderedChildren[index - 1]).toBeGreaterThanOrEqual(COL_WIDTH);
+    }
+  });
+
+  it('ignores loop-backs and FlowIntent groups when centering ordinary children', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'semantic-layout-boundaries',
+      nodes: [
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+        { id: 'after', label: 'After', type: 'end' },
+        { id: 'child', label: 'Child', type: 'process' },
+      ],
+      edges: [
+        { from: 'loop', to: 'body', kind: 'branch' },
+        { from: 'loop', to: 'after', kind: 'branch' },
+        { from: 'body', to: 'child', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+      groups: [
+        {
+          id: 'intent-group',
+          description: 'A visual FlowIntent group',
+          memberNodeIds: ['after', 'child'],
+        },
+      ],
+    };
+
+    const groupedLayout = computeIntentFlowLayout(flow);
+    const ungroupedLayout = computeIntentFlowLayout({ ...flow, groups: [] });
+    const groupedX = Object.fromEntries(groupedLayout.nodes.map((node) => [node.id, node.x]));
+    const ungroupedX = Object.fromEntries(ungroupedLayout.nodes.map((node) => [node.id, node.x]));
+    const relativeToBody = (positions: Record<string, number>): Record<string, number> =>
+      Object.fromEntries(
+        Object.entries(positions).map(([nodeId, nodeX]) => [nodeId, nodeX - positions.body])
+      );
+
+    expect(groupedX.child).toBeCloseTo(groupedX.body);
+    expect(relativeToBody(groupedX)).toEqual(relativeToBody(ungroupedX));
+  });
+
   it('produces a group bbox that contains its member card plus GROUP_PADDING', () => {
     const flow = makeIntentFlow();
     const layout = computeIntentFlowLayout(flow);
@@ -511,7 +633,7 @@ describe('computeIntentFlowLayout', () => {
     }
   });
 
-  it('uses one natural cubic for a clear upward loop-back; plain sequence does not', () => {
+  it('routes an upward loop-back orthogonally; plain sequence remains orthogonal', () => {
     const flow: IntentFlow = {
       flowLabel: 'shapes',
       nodes: [
@@ -527,12 +649,12 @@ describe('computeIntentFlowLayout', () => {
     const seq = layout.edges.find((e) => e.kind === 'sequence');
     const loop = layout.edges.find((e) => e.kind === 'loop-back');
     expect(seq!.d).not.toContain('C');
-    // A normal return keeps the original single-Bezier visual signature.
-    expect(loop!.d.match(/C/g)).toHaveLength(1);
-    expect(loop!.d).not.toContain('L');
+    expect(loop!.d).not.toContain('C');
+    expect(loop!.d.match(/M/g)).toHaveLength(1);
+    expect(loop!.d.match(/L/g)).toHaveLength(4);
   });
 
-  it('expands a single cubic just far enough to clear an intermediate card', () => {
+  it('routes an orthogonal loop-back around an intermediate card', () => {
     const layout = computeIntentFlowLayout({
       flowLabel: 'single-cubic-collision-solver',
       nodes: [
@@ -549,8 +671,8 @@ describe('computeIntentFlowLayout', () => {
     const loop = layout.edges.find((edge) => edge.kind === 'loop-back')!;
     const middle = layout.nodes.find((node) => node.id === 'middle')!;
 
-    expect(loop.d.match(/C/g)).toHaveLength(1);
-    expect(loop.d).not.toContain('L');
+    expect(loop.d).not.toContain('C');
+    expect(loop.d).toContain('L');
     expectPathToClearNode(loop.d, middle, LOOP_BACK_NODE_CLEARANCE - 0.5);
   });
 
@@ -671,7 +793,7 @@ describe('computeIntentFlowLayout', () => {
     expect(channelX(disjoint[0])).toBeCloseTo(channelX(disjoint[1]));
   });
 
-  it('anchors a loop-back only on the node faces selected by its exterior lane', () => {
+  it('exits a loop-back from the source bottom and enters the target side', () => {
     const flow: IntentFlow = {
       flowLabel: 'side-anchors',
       nodes: [
@@ -687,16 +809,90 @@ describe('computeIntentFlowLayout', () => {
     const loop = layout.edges.find((edge) => edge.kind === 'loop-back')!;
     const source = layout.nodes.find((node) => node.id === 'body')!;
     const target = layout.nodes.find((node) => node.id === 'loop')!;
-    const usesRight = loop.startX > source.x;
-    expect(loop.startX).toBeCloseTo(
-      usesRight ? source.x + source.width / 2 : source.x - source.width / 2
-    );
+    const usesRight = loop.endX > target.x;
+    expect(loop.startX).toBeCloseTo(source.x);
+    expect(loop.startY).toBeCloseTo(source.y + source.height);
     expect(loop.endX).toBeCloseTo(
       usesRight ? target.x + target.width / 2 : target.x - target.width / 2
     );
-    expect(loop.startY).toBeCloseTo(source.y + source.height / 2);
     expect(loop.endY).toBeCloseTo(target.y + target.height / 2);
-    expect(loop.d.match(/C/g)).toHaveLength(1);
+    expect(loop.d).not.toContain('C');
+    expect(loop.d).toContain('L');
+    expect(layout.ports).toEqual(
+      expect.arrayContaining([expect.objectContaining({ nodeId: 'body', face: 'bottom' })])
+    );
+    expect(
+      layout.ports.some(
+        (port) => port.nodeId === 'loop' && port.face === (usesRight ? 'right' : 'left')
+      )
+    ).toBe(false);
+  });
+
+  it('uses an upper target-side clearance corridor when siblings block direct approaches', () => {
+    const layout = computeIntentFlowLayout({
+      flowLabel: 'blocked-loop-sides',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'left', label: 'Left sibling', type: 'process' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'right', label: 'Right sibling', type: 'process' },
+        { id: 'body', label: 'Loop body', type: 'process' },
+      ],
+      edges: [
+        { from: 'root', to: 'left', kind: 'branch' },
+        { from: 'root', to: 'loop', kind: 'branch' },
+        { from: 'root', to: 'right', kind: 'branch' },
+        { from: 'loop', to: 'body', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back', label: 'Next item' },
+      ],
+    });
+    const loopEdge = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const source = layout.nodes.find((node) => node.id === 'body')!;
+    const target = layout.nodes.find((node) => node.id === 'loop')!;
+
+    expect(loopEdge.startX).toBeCloseTo(source.x);
+    expect(loopEdge.startY).toBeCloseTo(source.y + source.height);
+    expect(Math.abs(loopEdge.endX - target.x)).toBeCloseTo(target.width / 2);
+    expect(loopEdge.endY).toBeCloseTo(target.y + target.height / 2);
+    expect(loopEdge.d).not.toContain('C');
+    expect(Math.min(...samplePath(loopEdge.d).map((point) => point.y))).toBeLessThan(target.y);
+    for (const node of layout.nodes.filter(
+      (candidate) => !['body', 'loop'].includes(candidate.id)
+    )) {
+      expectPathToClearNode(loopEdge.d, node, LOOP_BACK_NODE_CLEARANCE - 0.5);
+    }
+  });
+
+  it('gaps only the loop-back when its upper corridor crosses a continuous downward path', () => {
+    const layout = computeIntentFlowLayout({
+      flowLabel: 'loop-crossing-bridge',
+      nodes: [
+        { id: 'root', label: 'Root', type: 'start' },
+        { id: 'left', label: 'Left sibling', type: 'process' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'right', label: 'Right sibling', type: 'process' },
+        { id: 'leftChild', label: 'Left child', type: 'process' },
+        { id: 'body', label: 'Loop body', type: 'process' },
+        { id: 'rightChild', label: 'Right child', type: 'process' },
+      ],
+      edges: [
+        { from: 'root', to: 'left', kind: 'branch' },
+        { from: 'root', to: 'loop', kind: 'branch' },
+        { from: 'root', to: 'right', kind: 'branch' },
+        { from: 'left', to: 'leftChild', kind: 'sequence' },
+        { from: 'loop', to: 'body', kind: 'sequence' },
+        { from: 'right', to: 'rightChild', kind: 'sequence' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    });
+    const loopEdge = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const target = layout.nodes.find((node) => node.id === 'loop')!;
+
+    expect(loopEdge.d.match(/M/g)).toHaveLength(2);
+    expect(Math.min(...samplePath(loopEdge.d).map((point) => point.y))).toBeLessThan(target.y);
+    for (const edge of layout.edges.filter((candidate) => candidate.kind !== 'loop-back')) {
+      expect(edge.d.match(/M/g)).toHaveLength(1);
+    }
   });
 
   it('preserves input edge order after canonical loop planning', () => {

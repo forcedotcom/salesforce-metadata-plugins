@@ -15,6 +15,8 @@ import { MAX_EDGE_LABEL_CODE_POINTS, measureEdgeLabel, truncateEdgeLabel } from 
 
 export { MAX_EDGE_LABEL_CODE_POINTS, truncateEdgeLabel };
 
+export const EDGE_ARROW_MARKER_ID = 'flowintent-edge-arrow';
+
 type EdgeLayerProps = {
   edges: LayoutedEdge[];
   trunks: LayoutedTrunk[];
@@ -23,7 +25,9 @@ type EdgeLayerProps = {
 };
 
 type EndpointLayerProps = {
+  edges: LayoutedEdge[];
   ports: LayoutedPort[];
+  trunks: LayoutedTrunk[];
   width: number;
   height: number;
 };
@@ -34,8 +38,9 @@ type EndpointLayerProps = {
  *
  * Edge kind is distinguished by line STYLE, not color: every stroke is the same
  * grey (`.edge-path`). Only `fault` edges are dashed (via the `--fault` modifier
- * class); `loop-back` stays solid and reads as distinct through its curved
- * bezier routing, and a plain `sequence` edge is a solid straight/elbow line.
+ * class); `loop-back` stays solid and uses an orthogonal exterior return, while
+ * a plain `sequence` edge is a solid straight/elbow line. Every destination
+ * arrowhead is painted separately in the above-card endpoint layer.
  * Each label sits on an opaque background rect so the connector behind the words
  * is fully hidden.
  */
@@ -93,12 +98,19 @@ export function EdgeLayer({ edges, trunks, width, height }: EdgeLayerProps): Rea
 }
 
 /**
- * One endpoint dot per used node face, painted ABOVE the node cards so a dot
- * sitting on a card edge is never clipped. Each dot has a background-colored
- * ring so it reads as a distinct marker on top of both the connector line and
- * the card border. These replace arrowheads.
+ * Source dots and destination arrowheads, painted ABOVE the node cards so each
+ * marker overlaps the card boundary instead of being clipped. Both marker
+ * shapes use the same 2px background-colored halo. The visually larger 12px
+ * arrow places 6px over its destination card; the 10px source dot places 5px
+ * over its source card.
  */
-export function EndpointLayer({ ports, width, height }: EndpointLayerProps): React.ReactElement {
+export function EndpointLayer({
+  edges,
+  ports,
+  trunks,
+  width,
+  height,
+}: EndpointLayerProps): React.ReactElement {
   return (
     <svg
       width={width}
@@ -106,17 +118,53 @@ export function EndpointLayer({ ports, width, height }: EndpointLayerProps): Rea
       style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
       aria-hidden="true"
     >
-      {ports.map((port) => (
-        <circle
-          key={`${port.nodeId}-${port.face}`}
-          className="edge-endpoint"
-          data-node-id={port.nodeId}
-          data-face={port.face}
-          cx={port.x}
-          cy={port.y}
-          r={4}
-        />
-      ))}
+      <defs>
+        <marker
+          id={EDGE_ARROW_MARKER_ID}
+          markerUnits="userSpaceOnUse"
+          viewBox="-1 -1 12 12"
+          refX="5"
+          refY="5"
+          markerWidth="12"
+          markerHeight="12"
+          orient="auto"
+        >
+          <path className="edge-arrow edge-arrow-halo" d="M0,0 L10,5 L0,10 Z" />
+        </marker>
+      </defs>
+      {trunks
+        .filter((trunk) => trunk.face === 'top')
+        .map((trunk) => (
+          <path
+            key={`target-arrow-${trunk.nodeId}`}
+            className="edge-arrow-anchor"
+            d={trunk.d}
+            markerEnd={`url(#${EDGE_ARROW_MARKER_ID})`}
+          />
+        ))}
+      {edges
+        .filter((edge) => edge.kind === 'loop-back')
+        .map((edge, index) => (
+          <path
+            key={`loop-arrow-${index}`}
+            className="edge-arrow-anchor"
+            d={edge.d}
+            markerEnd={`url(#${EDGE_ARROW_MARKER_ID})`}
+          />
+        ))}
+      {ports
+        .filter((port) => port.face === 'bottom')
+        .map((port) => (
+          <circle
+            key={`${port.nodeId}-${port.face}`}
+            className="edge-endpoint"
+            data-node-id={port.nodeId}
+            data-face={port.face}
+            cx={port.x}
+            cy={port.y}
+            r={4}
+          />
+        ))}
     </svg>
   );
 }

@@ -69,7 +69,7 @@ describe('IntentFlowCanvas accessibility', () => {
       }
     });
 
-    it('renders one endpoint marker per used node face and paints shared trunks once', () => {
+    it('renders source circles and one target arrow per shared destination trunk', () => {
       const flow: IntentFlow = {
         flowLabel: 'Shared ports',
         nodes: [
@@ -83,10 +83,38 @@ describe('IntentFlowCanvas accessibility', () => {
         ],
       };
       const html = render(flow);
-      expect(html.match(/class="edge-endpoint"/g)).toHaveLength(3);
+      expect(html.match(/class="edge-endpoint"/g)).toHaveLength(1);
+      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(2);
+      expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(2);
       expect(html.match(/class="edge-path edge-trunk"/g)).toHaveLength(3);
       expect(html).toContain('data-node-id="start" data-face="bottom"');
+      expect(html).not.toContain('data-face="top"');
       expect(html).not.toMatch(/edge-trunk[^>]*edge-path--fault/);
+    });
+
+    it('renders the larger arrowhead on standard and loop-back destinations', () => {
+      const html = render({
+        flowLabel: 'Loop arrow',
+        nodes: [
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'body', label: 'Body', type: 'process' },
+        ],
+        edges: [
+          { from: 'loop', to: 'body', kind: 'sequence' },
+          { from: 'body', to: 'loop', kind: 'loop-back' },
+        ],
+      });
+
+      expect(html).toContain('id="flowintent-edge-arrow"');
+      expect(html).toContain('class="edge-arrow edge-arrow-halo"');
+      expect(html).toContain('markerUnits="userSpaceOnUse"');
+      expect(html).toContain('viewBox="-1 -1 12 12"');
+      expect(html).toContain('refX="5"');
+      expect(html).toContain('markerWidth="12"');
+      expect(html).toContain('markerHeight="12"');
+      expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(2);
+      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(2);
+      expect(html).not.toMatch(/edge-path--\S+[^>]*marker-end=/);
     });
 
     it('exposes every edge once in a hidden natural-language connection list', () => {

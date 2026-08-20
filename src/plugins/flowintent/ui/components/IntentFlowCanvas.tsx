@@ -180,7 +180,9 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
             ))}
           </ul>
           <EndpointLayer
+            edges={layout.edges}
             ports={layout.ports}
+            trunks={layout.trunks}
             width={layout.canvasWidth}
             height={layout.canvasHeight}
           />

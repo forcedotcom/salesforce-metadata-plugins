@@ -846,17 +846,16 @@ function segmentIntersectsRect(a: Point, b: Point, rect: Rect): boolean {
   throw new Error('IntentFlow orthogonal routes may contain only axis-aligned segments.');
 }
 
-function polylineClearsObstacles(points: Point[], obstacles: NodeObstacle[]): boolean {
+function polylineObstacleIntersectionCount(points: Point[], obstacles: NodeObstacle[]): number {
+  let intersections = 0;
   for (let index = 1; index < points.length; index += 1) {
-    if (
-      obstacles.some((obstacle) =>
-        segmentIntersectsRect(points[index - 1], points[index], obstacle)
-      )
-    ) {
-      return false;
+    for (const obstacle of obstacles) {
+      if (segmentIntersectsRect(points[index - 1], points[index], obstacle)) {
+        intersections += 1;
+      }
     }
   }
-  return true;
+  return intersections;
 }
 
 function labelRectAt(centerX: number, centerY: number, width: number, height: number): Rect {
@@ -882,6 +881,9 @@ interface OrthogonalCandidate {
   laneX: number;
   labelX: number;
   labelY: number;
+  obstacleIntersections: number;
+  reservationOverlaps: number;
+  labelCollisions: number;
   score: number;
 }
 
@@ -903,20 +905,21 @@ function collinearSegmentsOverlap(a: Point, b: Point, c: Point, d: Point): boole
   return false;
 }
 
-function polylineOverlapsReservations(
+function polylineReservationOverlapCount(
   points: Point[],
   reservations: SegmentReservation[]
-): boolean {
+): number {
+  let overlaps = 0;
   for (let index = 1; index < points.length; index += 1) {
-    if (
-      reservations.some((reservation) =>
+    for (const reservation of reservations) {
+      if (
         collinearSegmentsOverlap(points[index - 1], points[index], reservation.a, reservation.b)
-      )
-    ) {
-      return true;
+      ) {
+        overlaps += 1;
+      }
     }
   }
-  return false;
+  return overlaps;
 }
 
 function reservePathSegments(commands: PathCommand[], reservations: SegmentReservation[]): void {
@@ -972,15 +975,16 @@ function routeNonLoopEdge(
   const metrics = request.label === undefined ? undefined : measureEdgeLabel(request.label);
   const labelWidth = metrics?.width ?? 0;
   const labelHeight = metrics?.height ?? 0;
-  const labelIsClear = (x: number, y: number): boolean =>
-    request.label === undefined ||
-    (() => {
-      const rect = labelRectAt(x, y, labelWidth, labelHeight);
-      return (
-        allObstacles.every((obstacle) => !rectsOverlap(rect, obstacle)) &&
-        labelReservations.every((reservation) => !rectsOverlap(rect, reservation))
-      );
-    })();
+  const labelCollisionCount = (x: number, y: number): number => {
+    if (request.label === undefined) {
+      return 0;
+    }
+    const rect = labelRectAt(x, y, labelWidth, labelHeight);
+    return (
+      allObstacles.filter((obstacle) => rectsOverlap(rect, obstacle)).length +
+      labelReservations.filter((reservation) => rectsOverlap(rect, reservation)).length
+    );
+  };
 
   const relevant = obstacles
     .filter((obstacle) => intervalsOverlap(sy, ey, obstacle.top, obstacle.bottom))
@@ -1021,34 +1025,41 @@ function routeNonLoopEdge(
       (point, index) =>
         index === 0 || point.x !== rawPoints[index - 1].x || point.y !== rawPoints[index - 1].y
     );
-    if (
-      !polylineClearsObstacles(points, obstacles) ||
-      polylineOverlapsReservations(points, segmentReservations)
-    ) {
-      continue;
-    }
+    const obstacleIntersections = polylineObstacleIntersectionCount(points, obstacles);
+    const reservationOverlaps = polylineReservationOverlapCount(points, segmentReservations);
     const sourceRun = Math.abs(laneX - sx);
     const targetRun = Math.abs(ex - laneX);
     const labelPosition = labelPositionForPolyline(points);
     const labelX = labelPosition.x;
     const labelY = labelPosition.y;
-    if (!labelIsClear(labelX, labelY)) {
-      continue;
-    }
+    const labelCollisions = labelCollisionCount(labelX, labelY);
     const canvasExpansion = Math.max(0, nodeMinX - laneX) + Math.max(0, laneX - nodeMaxX);
     candidates.push({
       points,
       laneX,
       labelX,
       labelY,
+      obstacleIntersections,
+      reservationOverlaps,
+      labelCollisions,
       score: sourceRun + targetRun + Math.abs(ey - sy) + canvasExpansion * 2 + points.length,
     });
   }
-  candidates.sort((a, b) => a.score - b.score || a.laneX - b.laneX);
+  // A collision-free route always wins. When a dense graph makes that
+  // impossible, retain the complete diagram by choosing the least-conflicted
+  // orthogonal route instead of failing the entire React render.
+  candidates.sort(
+    (a, b) =>
+      a.obstacleIntersections - b.obstacleIntersections ||
+      a.reservationOverlaps - b.reservationOverlaps ||
+      a.labelCollisions - b.labelCollisions ||
+      a.score - b.score ||
+      a.laneX - b.laneX
+  );
   const selected = candidates[0];
-  if (!selected) {
-    throw new Error('Unable to find a clear downward route for an IntentFlow edge.');
-  }
+  // laneCandidates is seeded with sx/ex/their midpoint, so valid finite layout
+  // geometry always produces at least one candidate.
+  if (!selected) return fallbackNonLoopEdge(request, anchors, labelWidth, labelHeight);
   const commands: PathCommand[] = selected.points.map((point, index) => ({
     type: index === 0 ? 'M' : 'L',
     x: point.x,
@@ -1083,6 +1094,43 @@ function routeNonLoopEdge(
       rightX: Math.max(selected.laneX + EDGE_NODE_CLEARANCE, labelRect.right),
       minY: sy,
       maxY: ey,
+    },
+  };
+}
+
+function fallbackNonLoopEdge(
+  request: NonLoopRouteRequest,
+  anchors: NonLoopEdgeAnchors,
+  labelWidth: number,
+  labelHeight: number
+): { edge: InternalLayoutedEdge } {
+  const { x: sx, y: sy } = anchors.sourceAttachment;
+  const { x: ex, y: ey } = anchors.targetAttachment;
+  const points = compactPolyline([
+    { x: sx, y: sy },
+    { x: ex, y: sy },
+    { x: ex, y: ey },
+  ]);
+  const labelPosition = labelPositionForPolyline(points);
+  return {
+    edge: {
+      from: request.from,
+      to: request.to,
+      kind: request.kind,
+      ...(request.label === undefined ? {} : { label: request.label }),
+      commands: points.map((point, index) => ({
+        type: index === 0 ? 'M' : 'L',
+        x: point.x,
+        y: point.y,
+      })),
+      startX: anchors.sourcePort.x,
+      startY: anchors.sourcePort.y,
+      endX: anchors.targetPort.x,
+      endY: anchors.targetPort.y,
+      labelX: labelPosition.x,
+      labelY: labelPosition.y,
+      labelWidth,
+      labelHeight,
     },
   };
 }
@@ -1236,6 +1284,7 @@ function rowObstaclesForNode(node: LayoutedNode, obstacles: NodeObstacle[]): Nod
 }
 
 interface LoopBackCandidate extends LoopBackPlan {
+  obstacleIntersections: number;
   score: number;
 }
 
@@ -1304,7 +1353,7 @@ function buildOrthogonalLoopBackCandidate(
   crossingReservations: SegmentReservation[],
   nodeMinX: number,
   nodeMaxX: number
-): LoopBackCandidate | undefined {
+): LoopBackCandidate {
   const directionX = side === 'right' ? 1 : -1;
   const sourceRow = rowObstaclesForNode(request.src, obstacles);
   const targetRow = rowObstaclesForNode(request.dst, obstacles);
@@ -1320,7 +1369,7 @@ function buildOrthogonalLoopBackCandidate(
     (obstacle) => obstacle.id !== request.from && obstacle.id !== request.to
   );
 
-  const candidateFor = (targetEscapeY?: number): LoopBackCandidate | undefined => {
+  const candidateFor = (targetEscapeY?: number): LoopBackCandidate => {
     const routeMinY = Math.min(sourceEscapeY, targetEscapeY ?? request.targetPortY);
     const routeMaxY = Math.max(sourceEscapeY, targetEscapeY ?? request.targetPortY);
     const channelX = findAvailableChannel(
@@ -1350,15 +1399,13 @@ function buildOrthogonalLoopBackCandidate(
             { x: targetFaceX, y: request.targetPortY },
           ]
     );
-    if (!polylineClearsObstacles(points, unrelatedObstacles)) {
-      return undefined;
-    }
     return {
       side,
       channelX,
       points,
       crossings: polylineCrossings(points, crossingReservations),
       detour: targetEscapeY !== undefined,
+      obstacleIntersections: polylineObstacleIntersectionCount(points, unrelatedObstacles),
       score: loopCandidateScore(request, side, channelX, points, nodeMinX, nodeMaxX),
     };
   };
@@ -1366,15 +1413,21 @@ function buildOrthogonalLoopBackCandidate(
   // Prefer the short side-center approach whenever no card blocks it. Connector
   // crossings are handled with a bridge gap and do not justify a larger route.
   const direct = candidateFor();
-  if (direct) {
+  if (direct.obstacleIntersections === 0) {
     return direct;
   }
-
-  return candidateFor(Math.min(...targetRow.map((obstacle) => obstacle.top)) - NON_LOOP_ROW_GUTTER);
+  const detour = candidateFor(
+    Math.min(...targetRow.map((obstacle) => obstacle.top)) - NON_LOOP_ROW_GUTTER
+  );
+  if (detour.obstacleIntersections === 0) {
+    return detour;
+  }
+  return [direct, detour].sort(compareLoopBackCandidates)[0];
 }
 
 function compareLoopBackCandidates(a: LoopBackCandidate, b: LoopBackCandidate): number {
   return (
+    a.obstacleIntersections - b.obstacleIntersections ||
     Number(a.detour) - Number(b.detour) ||
     a.crossings.length - b.crossings.length ||
     a.score - b.score ||
@@ -1408,12 +1461,7 @@ function planLoopBackRoute(
     nodeMinX,
     nodeMaxX
   );
-  if (!left && !right) {
-    throw new Error('Unable to find a clear orthogonal loop-back route.');
-  }
-  return [left, right]
-    .filter((candidate): candidate is LoopBackCandidate => Boolean(candidate))
-    .sort(compareLoopBackCandidates)[0];
+  return [left, right].sort(compareLoopBackCandidates)[0];
 }
 
 function commandsForPolylineWithGaps(points: Point[], crossings: Point[]): PathCommand[] {

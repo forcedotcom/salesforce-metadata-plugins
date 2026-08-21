@@ -577,6 +577,40 @@ describe('computeIntentFlowLayout', () => {
     expect(geometry(edges)).toEqual(geometry([...edges].reverse()));
   });
 
+  it('retains every edge when a dense valid DAG has no collision-free route', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'dense-valid-dag',
+      nodes: [
+        { id: 'n0', label: 'Start', type: 'start' },
+        { id: 'n1', label: 'Decide', type: 'decision' },
+        { id: 'n2', label: 'Process', type: 'process' },
+        { id: 'n3', label: 'End', type: 'end' },
+      ],
+      edges: [
+        { from: 'n0', to: 'n1', kind: 'branch' },
+        { from: 'n0', to: 'n2', kind: 'sequence' },
+        { from: 'n0', to: 'n3', kind: 'sequence' },
+        { from: 'n1', to: 'n2', kind: 'branch' },
+        { from: 'n1', to: 'n3', kind: 'sequence' },
+      ],
+    };
+
+    const layout = computeIntentFlowLayout(flow);
+
+    expect(layout.edges).toHaveLength(flow.edges.length);
+    expect(layout.edges.map(({ from, to }) => `${from}->${to}`)).toEqual(
+      flow.edges.map(({ from, to }) => `${from}->${to}`)
+    );
+    for (const edge of layout.edges) {
+      const points = samplePath(edge.d);
+      for (let index = 1; index < points.length; index += 1) {
+        const previous = points[index - 1];
+        const point = points[index];
+        expect(point.x === previous.x || point.y === previous.y).toBe(true);
+      }
+    }
+  });
+
   it('places a downward branch label on an edge-specific segment, never the shared trunk', () => {
     // A decision fanning into two children on the next row: each branch is a
     // downward merge-bus route, and the label must sit on the visible

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
-import { computeIntentFlowLayout } from '../layout/computeIntentFlowLayout.js';
+import { computeIntentFlowLayout, type LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
 import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';
 import { NodeCard, NodeMeasurementLayer } from './NodeCard.js';
 import { EdgeLayer, EndpointLayer } from './Edge.js';
@@ -76,8 +76,11 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
 }
 
 /** Text alternative for the visual SVG connector layer. */
-function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | null {
-  if (data.edges.length === 0) {
+function FlowConnections({
+  data,
+  edges,
+}: IntentFlowCanvasProps & { edges: LayoutedEdge[] }): React.ReactElement | null {
+  if (edges.length === 0) {
     return null;
   }
   const labelsById = new Map(data.nodes.map((node) => [node.id, node.label]));
@@ -85,7 +88,7 @@ function FlowConnections({ data }: IntentFlowCanvasProps): React.ReactElement | 
     <section className="visually-hidden flow-connections" aria-labelledby="flow-connections-title">
       <h2 id="flow-connections-title">Flow connections</h2>
       <ul>
-        {data.edges.map((edge, index) => {
+        {edges.map((edge, index) => {
           const source = labelsById.get(edge.from) ?? 'Unknown source';
           const destination = labelsById.get(edge.to) ?? 'Unknown destination';
           const kind = EDGE_KIND_LABEL[edge.kind ?? 'sequence'];
@@ -160,7 +163,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
        */}
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
         <FlowGroups data={data} />
-        <FlowConnections data={data} />
+        <FlowConnections data={data} edges={layout.edges} />
         <div
           className="intent-canvas"
           style={{ width: `${layout.canvasWidth}px`, height: `${layout.canvasHeight}px` }}

@@ -135,18 +135,35 @@ describe('validateIntentFlow', () => {
     expect(JSON.stringify(result.errors)).not.toContain('ghost');
   });
 
-  it('rejects duplicate ordered edges without echoing endpoints', () => {
+  it('rejects identical edges without echoing endpoints', () => {
     const result = validateIntentFlow(
       makeIntentFlow({
         edges: [
-          { from: 'start', to: 'decide', label: 'first' },
-          { from: 'start', to: 'decide', label: 'second' },
+          { from: 'start', to: 'decide' },
+          { from: 'start', to: 'decide' },
         ],
       })
     );
     expect(result.errors.some((e) => e.code === 'DUPLICATE_EDGE')).toBe(true);
     expect(JSON.stringify(result.errors)).not.toContain('start');
     expect(JSON.stringify(result.errors)).not.toContain('decide');
+  });
+
+  it('accepts distinct decision outcomes that immediately share a target', () => {
+    const result = validateIntentFlow({
+      flowLabel: 'Empty outcomes',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Decision', type: 'decision' },
+        { id: 'end', label: 'End', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'end', kind: 'branch', label: 'Yes' },
+        { from: 'decision', to: 'end', kind: 'branch', label: 'No' },
+      ],
+    });
+    expect(result.errors).toEqual([]);
   });
 
   it.each([
@@ -195,14 +212,49 @@ describe('validateIntentFlow', () => {
         ],
         edges: [
           { from: 'start', to: 'loop' },
-          { from: 'loop', to: 'body' },
-          { from: 'body', to: 'done' },
+          { from: 'loop', to: 'body', kind: 'branch', label: 'For Each' },
+          { from: 'loop', to: 'done', kind: 'sequence', label: 'After Last' },
           { from: 'body', to: 'loop', kind: 'loop-back' },
         ],
         groups: [],
       })
     );
     expect(result.valid).toBe(true);
+  });
+
+  it('derives For Each and After Last from unlabeled loop paths', () => {
+    const result = validateIntentFlow({
+      flowLabel: 'Collection loop',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'body' },
+        { from: 'loop', to: 'done' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    });
+    expect(result.errors).toEqual([]);
+  });
+
+  it('accepts Start immediate and scheduled paths', () => {
+    const result = validateIntentFlow({
+      flowLabel: 'Scheduled path',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'immediate', label: 'Immediate', type: 'end' },
+        { id: 'scheduled', label: 'Scheduled', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'immediate' },
+        { from: 'start', to: 'scheduled', kind: 'branch', label: 'One day later' },
+      ],
+    });
+    expect(result.errors).toEqual([]);
   });
 
   it('requires loop-backs to target an earlier collection-loop ancestor', () => {
@@ -285,7 +337,7 @@ describe('validateIntentFlow', () => {
     expect(JSON.stringify(result.errors)).not.toContain('island');
   });
 
-  it('rejects multiple start nodes and warns when there is no start', () => {
+  it('requires exactly one start node', () => {
     const multiple = validateIntentFlow(
       makeIntentFlow({
         nodes: [
@@ -296,7 +348,7 @@ describe('validateIntentFlow', () => {
         groups: [],
       })
     );
-    expect(multiple.errors.some((e) => e.code === 'MULTIPLE_START_NODES')).toBe(true);
+    expect(multiple.errors.some((e) => e.code === 'START_NODE_COUNT')).toBe(true);
 
     const none = validateIntentFlow(
       makeIntentFlow({
@@ -305,9 +357,40 @@ describe('validateIntentFlow', () => {
         groups: [],
       })
     );
-    expect(none.valid).toBe(true);
-    expect(none.warnings.some((e) => e.code === 'NO_START_NODE')).toBe(true);
+    expect(none.valid).toBe(false);
+    expect(none.errors.some((e) => e.code === 'START_NODE_COUNT')).toBe(true);
     expect(none.warnings.some((e) => e.code === 'ORPHAN_NODE')).toBe(true);
+  });
+
+  it('enforces Flow Builder path roles for every supported node type', () => {
+    const invalid = validateIntentFlow(
+      makeIntentFlow({
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'process', label: 'Process', type: 'process' },
+          { id: 'decision', label: 'Decision', type: 'decision' },
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'end', label: 'End', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'process', kind: 'branch' },
+          { from: 'process', to: 'decision', kind: 'branch' },
+          { from: 'decision', to: 'loop', kind: 'sequence' },
+          { from: 'loop', to: 'end', kind: 'sequence' },
+          { from: 'end', to: 'loop', kind: 'loop-back' },
+        ],
+        groups: [],
+      })
+    );
+    expect(invalid.errors.map((error) => error.code)).toEqual(
+      expect.arrayContaining([
+        'START_PATH_SHAPE',
+        'BRANCH_SOURCE_TYPE',
+        'DECISION_PATH_SHAPE',
+        'LOOP_PATH_SHAPE',
+        'END_HAS_OUTGOING',
+      ])
+    );
   });
 
   it('warns only for truly isolated nodes when no start is declared', () => {

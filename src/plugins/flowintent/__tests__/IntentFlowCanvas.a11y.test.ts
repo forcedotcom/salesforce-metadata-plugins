@@ -74,22 +74,52 @@ describe('IntentFlowCanvas accessibility', () => {
         flowLabel: 'Shared ports',
         nodes: [
           { id: 'start', label: 'Start', type: 'start' },
+          { id: 'work', label: 'Work', type: 'process' },
           { id: 'left', label: 'Left', type: 'process' },
-          { id: 'right', label: 'Right', type: 'end' },
+          { id: 'right', label: 'Right', type: 'process' },
+          { id: 'fault-end', label: 'Fault End', type: 'end' },
         ],
         edges: [
-          { from: 'start', to: 'left', kind: 'branch' },
-          { from: 'start', to: 'right', kind: 'fault' },
+          { from: 'start', to: 'work' },
+          { from: 'work', to: 'left' },
+          { from: 'work', to: 'right', kind: 'fault' },
+          { from: 'right', to: 'fault-end' },
         ],
       };
       const html = render(flow);
-      expect(html.match(/class="edge-endpoint"/g)).toHaveLength(1);
-      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(2);
+      expect(html.match(/class="edge-endpoint/g)).toHaveLength(4);
+      expect(html.match(/edge-endpoint--fault/g)).toHaveLength(2);
+      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(4);
       expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(2);
-      expect(html.match(/class="edge-path edge-trunk"/g)).toHaveLength(3);
+      expect(html.match(/marker-end="url\(#flowintent-fault-edge-arrow\)"/g)).toHaveLength(2);
+      expect(html.match(/class="edge-path edge-trunk/g)).toHaveLength(7);
       expect(html).toContain('data-node-id="start" data-face="bottom"');
       expect(html).not.toContain('data-face="top"');
-      expect(html).not.toMatch(/edge-trunk[^>]*edge-path--fault/);
+      expect(html.match(/edge-trunk edge-path--fault/g)).toHaveLength(3);
+      expect(html).toContain('edge-path--sequence edge-path--fault');
+    });
+
+    it('renders a fault GoTo with its own fault arrow without repainting the normal target trunk', () => {
+      const html = render({
+        flowLabel: 'Fault GoTo',
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'work', label: 'Work', type: 'process' },
+          { id: 'main', label: 'Main', type: 'process' },
+          { id: 'handler', label: 'Handler', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'work' },
+          { from: 'work', to: 'main' },
+          { from: 'work', to: 'handler', kind: 'fault' },
+          { from: 'handler', to: 'main' },
+          { from: 'main', to: 'done' },
+        ],
+      });
+      expect(html.match(/marker-end="url\(#flowintent-fault-edge-arrow\)"/g)).toHaveLength(2);
+      expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(3);
+      expect(html).toContain('edge-path--sequence edge-path--fault');
     });
 
     it('renders the larger arrowhead on standard and loop-back destinations', () => {
@@ -98,9 +128,11 @@ describe('IntentFlowCanvas accessibility', () => {
         nodes: [
           { id: 'loop', label: 'Loop', type: 'loop' },
           { id: 'body', label: 'Body', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
         ],
         edges: [
           { from: 'loop', to: 'body', kind: 'sequence' },
+          { from: 'loop', to: 'done', kind: 'sequence' },
           { from: 'body', to: 'loop', kind: 'loop-back' },
         ],
       });
@@ -112,8 +144,8 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('refX="5"');
       expect(html).toContain('markerWidth="12"');
       expect(html).toContain('markerHeight="12"');
-      expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(2);
-      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(2);
+      expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(3);
+      expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(3);
       expect(html).not.toMatch(/edge-path--\S+[^>]*marker-end=/);
     });
 
@@ -125,6 +157,7 @@ describe('IntentFlowCanvas accessibility', () => {
         edges: [
           { from: 'start', to: 'decide', kind: 'sequence' },
           { from: 'decide', to: 'act', kind: 'branch', label: 'Yes' },
+          { from: 'decide', to: 'done', kind: 'branch' },
           { from: 'act', to: 'decide', kind: 'loop-back', label: 'Try again' },
         ],
       });
@@ -134,6 +167,9 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('Flow connections');
       expect(html).toContain(
         'Is it ready? connects to Do the thing via Yes. Connection type: branch.'
+      );
+      expect(html).toContain(
+        'Is it ready? connects to Done via After Last. Connection type: branch.'
       );
       expect(html).toContain(
         'Do the thing connects to Is it ready? via Try again. Connection type: loop back.'

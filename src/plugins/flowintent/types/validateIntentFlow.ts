@@ -210,7 +210,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
     weakAdjacency.set(id, new Set());
   }
   const validGraphEdges: Array<{ from: string; to: string; kind?: EdgeKind; index: number }> = [];
-  const orderedPairs = new Map<string, Set<string>>();
+  const edgeSignatures = new Set<string>();
   const incidentNodeIds = new Set<string>();
   if (!Array.isArray(value.edges)) {
     err('edges', 'EDGES_TYPE', 'must be an array.');
@@ -259,15 +259,14 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
       ) {
         const from = edge.from as string;
         const to = edge.to as string;
-        let targets = orderedPairs.get(from);
-        if (!targets) {
-          orderedPairs.set(from, (targets = new Set()));
-        }
-        if (targets.has(to)) {
+        const signature = `${from}\u0000${to}\u0000${String(edge.kind ?? 'sequence')}\u0000${String(
+          edge.label ?? ''
+        )}`;
+        if (edgeSignatures.has(signature)) {
           graphStructureValid = false;
-          err(p, 'DUPLICATE_EDGE', 'duplicate ordered edge endpoints.');
+          err(p, 'DUPLICATE_EDGE', 'duplicate edge.');
         } else {
-          targets.add(to);
+          edgeSignatures.add(signature);
           if (kindValid) {
             validGraphEdges.push({
               from,
@@ -316,6 +315,100 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
             `edges[${edge.index}]`,
             'LOOP_BACK_NOT_ANCESTOR',
             'loop-back targets must be forward ancestors of their source.'
+          );
+        }
+      }
+    }
+
+    const outgoingByNode = new Map<string, typeof validGraphEdges>();
+    const incomingByNode = new Map<string, typeof validGraphEdges>();
+    for (const id of nodeIds) {
+      outgoingByNode.set(id, []);
+      incomingByNode.set(id, []);
+    }
+    for (const edge of validGraphEdges) {
+      outgoingByNode.get(edge.from)?.push(edge);
+      incomingByNode.get(edge.to)?.push(edge);
+    }
+
+    for (const [nodeId, nodeType] of nodeTypes) {
+      const outgoing = outgoingByNode.get(nodeId) ?? [];
+      const incoming = incomingByNode.get(nodeId) ?? [];
+      const sequence = outgoing.filter((edge) => (edge.kind ?? 'sequence') === 'sequence');
+      const branches = outgoing.filter((edge) => edge.kind === 'branch');
+      const faults = outgoing.filter((edge) => edge.kind === 'fault');
+      const loopBacks = outgoing.filter((edge) => edge.kind === 'loop-back');
+
+      if (nodeType === 'start') {
+        if (incoming.length > 0) {
+          err('edges', 'START_HAS_INCOMING', 'the start node cannot have incoming paths.');
+        }
+        if (sequence.length !== 1 || faults.length > 0 || loopBacks.length > 0) {
+          err('edges', 'START_PATH_SHAPE', 'the start node must have exactly one next path.');
+        }
+      } else if (nodeType === 'end') {
+        if (outgoing.length > 0) {
+          err('edges', 'END_HAS_OUTGOING', 'end nodes cannot have outgoing paths.');
+        }
+      } else if (nodeType === 'decision') {
+        if (branches.length < 2 || sequence.length > 0 || faults.length > 0) {
+          err(
+            'edges',
+            'DECISION_PATH_SHAPE',
+            'decision nodes must have at least two outcome paths and no next or fault path.'
+          );
+        }
+      } else if (nodeType === 'loop') {
+        const incomingLoopBacks = incoming.filter((edge) => edge.kind === 'loop-back');
+        const forwardPaths = [...sequence, ...branches];
+        if (forwardPaths.length !== 2 || faults.length > 0 || loopBacks.length > 0) {
+          err(
+            'edges',
+            'LOOP_PATH_SHAPE',
+            'loop nodes must have one For Each outcome and one After Last next path.'
+          );
+        }
+        if (incomingLoopBacks.length === 0) {
+          err('edges', 'LOOP_RETURN_MISSING', 'loop nodes must have a loop-back path.');
+        } else if (forwardPaths.length === 2) {
+          const pathsReachingReturn = forwardPaths.filter((path) =>
+            incomingLoopBacks.some(
+              (loopBack) =>
+                loopBack.from === path.to ||
+                hasDirectedPath(graphAnalysis.nonLoopAdjacency, path.to, loopBack.from)
+            )
+          );
+          if (pathsReachingReturn.length !== 1) {
+            err(
+              'edges',
+              'LOOP_BODY_WITHOUT_RETURN',
+              'exactly one loop path must reach a loop-back to its loop node.'
+            );
+          }
+        }
+      } else if (branches.length > 0 || sequence.length > 1 || faults.length > 1) {
+        err(
+          'edges',
+          'PROCESS_PATH_SHAPE',
+          'process nodes may have at most one next path and one fault path.'
+        );
+      }
+
+      for (const edge of faults) {
+        if (nodeType !== 'process') {
+          err(
+            `edges[${edge.index}]`,
+            'FAULT_SOURCE_TYPE',
+            'fault paths must start at process nodes.'
+          );
+        }
+      }
+      for (const edge of branches) {
+        if (nodeType !== 'start' && nodeType !== 'decision' && nodeType !== 'loop') {
+          err(
+            `edges[${edge.index}]`,
+            'BRANCH_SOURCE_TYPE',
+            'outcome paths must start at start, decision, or loop nodes.'
           );
         }
       }
@@ -392,10 +485,8 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
   const hasIsolatedNode = [...nodeIds].some(
     (id) => !incidentNodeIds.has(id) && !groupedNodeIds.has(id)
   );
-  if (starts.length === 0) {
-    warn('nodes', 'NO_START_NODE', 'no start node.');
-  } else if (starts.length > 1) {
-    err('nodes', 'MULTIPLE_START_NODES', 'must contain at most one start node.');
+  if (starts.length !== 1) {
+    err('nodes', 'START_NODE_COUNT', 'must contain exactly one start node.');
   }
   if (starts.length === 1 && graphAnalysis && !graphAnalysis.hasNonLoopCycle) {
     const reached = new Set([starts[0]]);

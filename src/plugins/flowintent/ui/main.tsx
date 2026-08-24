@@ -7,13 +7,22 @@
 
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { IntentFlowCanvas } from './components/IntentFlowCanvas';
-import type { IntentFlow } from '../types';
+import { FlowIntentEmptyState } from './components/FlowIntentEmptyState';
+import { isFlowIntentEmptyStateData, type FlowIntentViewData } from '../types';
 import './styles.css';
 
-runPluginAppWhenReady<IntentFlow, 'payload'>({
+runPluginAppWhenReady<FlowIntentViewData, 'payload'>({
   pluginName: 'FlowIntent',
   rootClass: 'flow-intent-app',
   expectedSourceKind: 'payload',
-  render: (data) => <IntentFlowCanvas data={data} />,
-  validateData: (data) => (data?.nodes?.length ? null : 'Flow Intent has no nodes'),
+  render: (data) =>
+    isFlowIntentEmptyStateData(data) ? (
+      <FlowIntentEmptyState />
+    ) : (
+      <IntentFlowCanvas data={data} />
+    ),
+  validateData: (data) =>
+    isFlowIntentEmptyStateData(data) || data?.nodes?.length
+      ? null
+      : 'Flow Intent has no nodes',
 });

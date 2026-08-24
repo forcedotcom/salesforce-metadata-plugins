@@ -148,3 +148,45 @@ export interface IntentFlow {
   /** Optional node groupings. */
   groups?: IntentFlowGroup[];
 }
+
+/**
+ * Plugin-owned view state shown before a chat has produced an intent graph.
+ * This is deliberately separate from {@link IntentFlow}: an actual flow must
+ * still contain a valid, non-empty graph.
+ */
+export interface FlowIntentEmptyStateData {
+  viewState: 'empty';
+}
+
+/** Data the FlowIntent plugin can render without changing the IntentFlow contract. */
+export type FlowIntentViewData = IntentFlow | FlowIntentEmptyStateData;
+
+/**
+ * Recognizes only the exact, inert empty-state sentinel. Avoid reading through
+ * accessors/proxies and reject arrays, unusual prototypes, symbols, and extra
+ * keys so the sentinel cannot become a second loosely-validated payload shape.
+ */
+export function isFlowIntentEmptyStateData(value: unknown): value is FlowIntentEmptyStateData {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  try {
+    const prototype = Reflect.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      return false;
+    }
+    const keys = Reflect.ownKeys(value);
+    if (keys.length !== 1 || keys[0] !== 'viewState') {
+      return false;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, 'viewState');
+    return (
+      descriptor !== undefined &&
+      descriptor.enumerable === true &&
+      'value' in descriptor &&
+      descriptor.value === 'empty'
+    );
+  } catch {
+    return false;
+  }
+}

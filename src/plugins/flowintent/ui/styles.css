@@ -15,6 +15,9 @@ body {
   width: 100%;
   min-height: 100%;
 }
+#root {
+  min-height: 100vh;
+}
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
  * diagram adopts the active editor theme (Dark+, Light+, high-contrast).
@@ -38,6 +41,17 @@ body {
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
   overflow: auto;
+}
+.flow-intent-empty-state {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
 }
 #intent-header {
   padding: 16px 24px;

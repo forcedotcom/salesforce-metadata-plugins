@@ -9,14 +9,23 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { FlowIntentParser } from '../FlowIntentParser';
 import { makeContext, makeIntentFlow, RecordingTelemetry } from './testUtils';
+import { isFlowIntentEmptyStateData, type FlowIntentViewData, type IntentFlow } from '../types';
 
 const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
 const SAMPLE_JSON = fs.readFileSync(SAMPLE_PATH, 'utf-8');
+
+function expectIntentFlow(data: FlowIntentViewData): asserts data is IntentFlow {
+  expect(isFlowIntentEmptyStateData(data)).toBe(false);
+  if (isFlowIntentEmptyStateData(data)) {
+    throw new Error('Expected an IntentFlow');
+  }
+}
 
 describe('FlowIntentParser', () => {
   it('parseContent parses the sample payload into a typed IntentFlow', async () => {
     const parser = new FlowIntentParser();
     const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
+    expectIntentFlow(flow);
     expect(flow.flowLabel).toBe('Opportunity Closed Won Follow-Up');
     expect(flow.flowType).toBe('RecordTriggered');
     expect(flow.intentSummary).toHaveLength(4);
@@ -35,6 +44,7 @@ describe('FlowIntentParser', () => {
     Object.assign(raw.edges[0], { ignoredEdgeField: 'do not retain' });
 
     const flow = await parser.parseContent(raw);
+    expectIntentFlow(flow);
 
     expect(flow).not.toBe(raw);
     expect(flow.nodes).not.toBe(raw.nodes);
@@ -64,10 +74,43 @@ describe('FlowIntentParser', () => {
     await expect(parser.parseContent(bad)).rejects.toThrow(/Invalid IntentFlow/);
   });
 
+  it('accepts and canonicalizes the exact plugin empty-state sentinel', async () => {
+    const parser = new FlowIntentParser();
+    const raw = Object.create(null) as { viewState: 'empty' };
+    raw.viewState = 'empty';
+
+    const result = await parser.parseContent(raw);
+
+    expect(result).toEqual({ viewState: 'empty' });
+    expect(result).not.toBe(raw);
+    expect(parser.validate(result)).toEqual({ valid: true, errors: [], warnings: [] });
+  });
+
+  it.each([
+    [{ viewState: 'empty', extra: true }, 'extra key'],
+    [{ viewState: 'other' }, 'other discriminator'],
+    [[], 'array'],
+    [Object.create({ viewState: 'empty' }), 'inherited discriminator'],
+  ])('rejects a malformed empty-state sentinel (%s)', async (raw) => {
+    const parser = new FlowIntentParser();
+    await expect(parser.parseContent(raw)).rejects.toThrow('Invalid IntentFlow payload.');
+  });
+
+  it('does not evaluate an accessor masquerading as the empty-state discriminator', async () => {
+    const parser = new FlowIntentParser();
+    const getter = jest.fn(() => 'empty');
+    const raw = {};
+    Object.defineProperty(raw, 'viewState', { enumerable: true, get: getter });
+
+    await expect(parser.parseContent(raw)).rejects.toThrow('Invalid IntentFlow payload.');
+    expect(getter).not.toHaveBeenCalled();
+  });
+
   it('parseContent still parses after setPlatformContext (logs, does not throw)', async () => {
     const parser = new FlowIntentParser();
     parser.setPlatformContext(makeContext({}));
     const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
+    expectIntentFlow(flow);
     expect(flow.nodes).toHaveLength(5);
   });
 
@@ -83,6 +126,7 @@ describe('FlowIntentParser', () => {
       parser.setPlatformContext(makeContext({}, telemetry));
 
       const flow = await parser.parseContent(JSON.parse(SAMPLE_JSON));
+      expectIntentFlow(flow);
 
       expect(telemetry.spans).toHaveLength(1);
       expect(telemetry.spans[0]).toMatchObject({

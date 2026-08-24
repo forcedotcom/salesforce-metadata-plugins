@@ -25,6 +25,9 @@ export {
   type IntentFlowEdge,
   type IntentFlowGroup,
   type IntentFlow,
+  type FlowIntentEmptyStateData,
+  type FlowIntentViewData,
+  isFlowIntentEmptyStateData,
 } from './IntentFlow.js';
 
 export {

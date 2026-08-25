@@ -25,6 +25,12 @@ import {
   type LayoutedFlow,
 } from '../ui/layout/computeIntentFlowLayout.js';
 
+/**
+ * Scenario index: linear/Start paths; Decision merges and tails; fault regions;
+ * Loop For Each/After Last/returns; cross-context GoTo routing; groups; dynamic
+ * card measurement; dense-graph safety; deterministic geometry.
+ */
+
 function layoutValid(flow: IntentFlow, nodeHeights?: ReadonlyMap<string, number>): LayoutedFlow {
   const result = validateIntentFlow(flow);
   expect(result.errors).toEqual([]);

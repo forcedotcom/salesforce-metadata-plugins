@@ -7,14 +7,17 @@
 
 import React from 'react';
 
-export const FLOW_INTENT_EMPTY_STATE_MESSAGE =
-  'Chat to build a flow to see the visualization';
+export const FLOW_INTENT_EMPTY_STATE_MESSAGE = 'Chat to build a flow to see the visualization';
+export const FLOW_INTENT_EMPTY_STATE_TITLE = 'Flow preview';
 
 /** Plugin-owned state shown when the selected chat has no valid preview yet. */
 export function FlowIntentEmptyState(): React.ReactElement {
   return (
-    <div className="flow-intent-empty-state" role="status">
-      {FLOW_INTENT_EMPTY_STATE_MESSAGE}
-    </div>
+    <main className="flow-intent-empty-state" aria-labelledby="flow-intent-empty-state-title">
+      <h1 id="flow-intent-empty-state-title" className="visually-hidden">
+        {FLOW_INTENT_EMPTY_STATE_TITLE}
+      </h1>
+      <p>{FLOW_INTENT_EMPTY_STATE_MESSAGE}</p>
+    </main>
   );
 }

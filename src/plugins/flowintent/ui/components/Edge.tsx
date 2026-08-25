@@ -33,6 +33,22 @@ type EndpointLayerProps = {
   height: number;
 };
 
+/** Only source faces receive endpoint dots; top/left are destination arrow faces. */
+function isSourcePortFace(face: LayoutedPort['face']): boolean {
+  switch (face) {
+    case 'bottom':
+    case 'right':
+      return true;
+    case 'top':
+    case 'left':
+      return false;
+    default: {
+      const exhaustiveFace: never = face;
+      return exhaustiveFace;
+    }
+  }
+}
+
 /**
  * Shared face trunks, edge-specific connector lines, and labels, painted BELOW
  * the node cards.
@@ -175,7 +191,7 @@ export function EndpointLayer({
           />
         ))}
       {ports
-        .filter((port) => port.face === 'bottom' || port.face === 'right')
+        .filter((port) => isSourcePortFace(port.face))
         .map((port) => (
           <circle
             key={`${port.nodeId}-${port.face}`}

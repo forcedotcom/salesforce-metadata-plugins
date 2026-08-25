@@ -259,9 +259,7 @@ export function validateIntentFlow(value: unknown): IntentFlowValidationResult {
       ) {
         const from = edge.from as string;
         const to = edge.to as string;
-        const signature = `${from}\u0000${to}\u0000${String(edge.kind ?? 'sequence')}\u0000${String(
-          edge.label ?? ''
-        )}`;
+        const signature = JSON.stringify([from, to, edge.kind ?? 'sequence', edge.label ?? '']);
         if (edgeSignatures.has(signature)) {
           graphStructureValid = false;
           err(p, 'DUPLICATE_EDGE', 'duplicate edge.');

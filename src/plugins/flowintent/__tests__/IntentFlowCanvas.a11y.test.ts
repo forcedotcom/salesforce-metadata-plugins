@@ -94,7 +94,9 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html.match(/marker-end="url\(#flowintent-fault-edge-arrow\)"/g)).toHaveLength(2);
       expect(html.match(/class="edge-path edge-trunk/g)).toHaveLength(7);
       expect(html).toContain('data-node-id="start" data-face="bottom"');
+      expect(html).toContain('data-node-id="work" data-face="right"');
       expect(html).not.toContain('data-face="top"');
+      expect(html).not.toContain('data-face="left"');
       expect(html.match(/edge-trunk edge-path--fault/g)).toHaveLength(3);
       expect(html).toContain('edge-path--sequence edge-path--fault');
     });
@@ -147,6 +149,7 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html.match(/marker-end="url\(#flowintent-edge-arrow\)"/g)).toHaveLength(3);
       expect(html.match(/class="edge-arrow-anchor"/g)).toHaveLength(3);
       expect(html).not.toMatch(/edge-path--\S+[^>]*marker-end=/);
+      expect(html).not.toContain('data-face="left"');
     });
 
     it('exposes every edge once in a hidden natural-language connection list', () => {

@@ -16,13 +16,9 @@ runPluginAppWhenReady<FlowIntentViewData, 'payload'>({
   rootClass: 'flow-intent-app',
   expectedSourceKind: 'payload',
   render: (data) =>
-    isFlowIntentEmptyStateData(data) ? (
-      <FlowIntentEmptyState />
-    ) : (
-      <IntentFlowCanvas data={data} />
-    ),
+    isFlowIntentEmptyStateData(data) ? <FlowIntentEmptyState /> : <IntentFlowCanvas data={data} />,
+  // The parser validates before transport; retain this lightweight webview
+  // boundary check because createPluginApp applies it to initial and live data.
   validateData: (data) =>
-    isFlowIntentEmptyStateData(data) || data?.nodes?.length
-      ? null
-      : 'Flow Intent has no nodes',
+    isFlowIntentEmptyStateData(data) || data?.nodes?.length ? null : 'Flow Intent has no nodes',
 });

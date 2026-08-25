@@ -48,7 +48,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  color: var(--vscode-descriptionForeground, #cbd5e1);
+  color: var(--vscode-editor-foreground, #e0e0e0);
   font-size: 13px;
   line-height: 1.5;
   text-align: center;

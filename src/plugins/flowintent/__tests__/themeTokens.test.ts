@@ -78,6 +78,12 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     expect(body).not.toMatch(/color:\s*#fff\s*;/i);
   });
 
+  it('uses the primary editor foreground for the primary empty-state message', () => {
+    const body = ruleBody(css, '.flow-intent-empty-state') as string;
+    expect(body).toMatch(/color:\s*var\(--vscode-editor-foreground,\s*#e0e0e0\)/i);
+    expect(body).not.toContain('--vscode-descriptionForeground');
+  });
+
   it('the edge stroke and endpoint fill share the same token (dots track lines)', () => {
     const edgePath = ruleBody(css, '.edge-path') as string;
     const endpoint = ruleBody(css, '.edge-endpoint') as string;

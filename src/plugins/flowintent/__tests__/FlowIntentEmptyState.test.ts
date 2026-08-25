@@ -9,6 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   FLOW_INTENT_EMPTY_STATE_MESSAGE,
+  FLOW_INTENT_EMPTY_STATE_TITLE,
   FlowIntentEmptyState,
 } from '../ui/components/FlowIntentEmptyState';
 
@@ -16,8 +17,12 @@ describe('FlowIntentEmptyState', () => {
   it('renders the plugin-owned accessible empty-state message', () => {
     const html = renderToStaticMarkup(React.createElement(FlowIntentEmptyState));
 
-    expect(html).toContain('role="status"');
+    expect(html).toMatch(/^<main\b/);
+    expect(html).toContain('aria-labelledby="flow-intent-empty-state-title"');
+    expect(html).toContain('<h1 id="flow-intent-empty-state-title" class="visually-hidden">');
+    expect(html).toContain(FLOW_INTENT_EMPTY_STATE_TITLE);
     expect(html).toContain(FLOW_INTENT_EMPTY_STATE_MESSAGE);
     expect(html).toContain('flow-intent-empty-state');
+    expect(html).not.toContain('role="status"');
   });
 });

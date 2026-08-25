@@ -79,17 +79,28 @@ function findBranchMerge(
   const candidates = [...distances[0].keys()].filter((id) =>
     distances.every((distance) => distance.has(id))
   );
-  candidates.sort((a, b) => {
-    const aDistances = distances.map((distance) => distance.get(a) ?? Number.POSITIVE_INFINITY);
-    const bDistances = distances.map((distance) => distance.get(b) ?? Number.POSITIVE_INFINITY);
-    return (
-      Math.max(...aDistances) - Math.max(...bDistances) ||
-      aDistances.reduce((sum, value) => sum + value, 0) -
-        bDistances.reduce((sum, value) => sum + value, 0) ||
-      (topologicalIndex.get(a) ?? 0) - (topologicalIndex.get(b) ?? 0)
-    );
+  const summaries = candidates.map((id) => {
+    let maxDistance = 0;
+    let totalDistance = 0;
+    for (const distance of distances) {
+      const value = distance.get(id) as number;
+      maxDistance = Math.max(maxDistance, value);
+      totalDistance += value;
+    }
+    return {
+      id,
+      maxDistance,
+      totalDistance,
+      topologicalIndex: topologicalIndex.get(id) ?? 0,
+    };
   });
-  return candidates[0];
+  summaries.sort(
+    (a, b) =>
+      a.maxDistance - b.maxDistance ||
+      a.totalDistance - b.totalDistance ||
+      a.topologicalIndex - b.topologicalIndex
+  );
+  return summaries[0]?.id;
 }
 
 /**
@@ -140,25 +151,48 @@ export function analyzeFlowBuilderGraph(flow: IntentFlow): FlowBuilderGraphModel
   // it is represented as a GoTo rather than a structural branch or merge.
   const contextByNode = new Map<string, string>();
   const crossContextEdgeIndexes = new Set<number>();
+  const contextEdges = (nodeId: string): IndexedIntentFlowEdge[] =>
+    [...(outgoingByNode.get(nodeId) ?? [])]
+      .filter((edge) => edge.kind !== 'loop-back')
+      .sort((a, b) => Number(a.kind === 'fault') - Number(b.kind === 'fault') || a.index - b.index);
+  type ContextFrame = {
+    nodeId: string;
+    context: string;
+    outgoing: IndexedIntentFlowEdge[];
+    nextEdgeIndex: number;
+  };
   const visitContext = (nodeId: string, context: string): void => {
     if (contextByNode.has(nodeId)) {
       return;
     }
     contextByNode.set(nodeId, context);
-    const source = nodesById.get(nodeId);
-    const outgoing = [...(outgoingByNode.get(nodeId) ?? [])]
-      .filter((edge) => edge.kind !== 'loop-back')
-      .sort((a, b) => Number(a.kind === 'fault') - Number(b.kind === 'fault') || a.index - b.index);
-    for (const edge of outgoing) {
+    const stack: ContextFrame[] = [
+      { nodeId, context, outgoing: contextEdges(nodeId), nextEdgeIndex: 0 },
+    ];
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      const edge = frame.outgoing[frame.nextEdgeIndex];
+      if (!edge) {
+        stack.pop();
+        continue;
+      }
+      frame.nextEdgeIndex += 1;
+      const source = nodesById.get(frame.nodeId);
       const nextContext =
         edge.kind === 'fault'
-          ? `${context}|fault:${edge.from}:${edge.index}`
+          ? `${frame.context}|fault:${edge.from}:${edge.index}`
           : source?.type === 'loop' && isLoopBodyEdge(edge)
-            ? `${context}|loop:${edge.from}`
-            : context;
+            ? `${frame.context}|loop:${edge.from}`
+            : frame.context;
       const targetContext = contextByNode.get(edge.to);
       if (targetContext === undefined) {
-        visitContext(edge.to, nextContext);
+        contextByNode.set(edge.to, nextContext);
+        stack.push({
+          nodeId: edge.to,
+          context: nextContext,
+          outgoing: contextEdges(edge.to),
+          nextEdgeIndex: 0,
+        });
       } else if (targetContext !== nextContext) {
         crossContextEdgeIndexes.add(edge.index);
       }

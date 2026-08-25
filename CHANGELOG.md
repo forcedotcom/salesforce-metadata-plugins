@@ -2,6 +2,17 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.9.0
+
+## Added
+
+- We expanded **Select to Edit (vibe-edit)** in the **Permission Set Visualizer** so you can select the permission set, its overview-card title and description, object settings, and individual named-access grants when describing a change.
+
+## Fixed
+
+- We fixed the **Select to Edit** toggle in the **Flow Visualizer**, which previously read "Select elements"; it now matches the other visualizers with "Select to Edit" and a "Selecting..." state while a selection is in progress.
+- We fixed the **Select to Edit** toggle in the **Schema** and **Permission Set** visualizers so it stays above the selection marquee overlay and resets correctly after each selection.
+
 # 1.8.0
 
 ## Fixed

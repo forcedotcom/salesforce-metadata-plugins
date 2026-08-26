@@ -7,7 +7,7 @@
 
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { FlowIntentView } from './components/FlowIntentView';
-import type { FlowIntentViewData } from '../types';
+import { isFlowIntentEmptyStateData, type FlowIntentViewData } from '../types';
 import './styles.css';
 
 runPluginAppWhenReady<FlowIntentViewData, 'payload'>({

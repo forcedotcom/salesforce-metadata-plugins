@@ -12,6 +12,11 @@ import {
   FLOW_INTENT_EMPTY_STATE_TITLE,
   FlowIntentEmptyState,
 } from '../ui/components/FlowIntentEmptyState';
+import {
+  FLOW_INTENT_EMPTY_STATE_ANNOUNCEMENT,
+  FlowIntentView,
+} from '../ui/components/FlowIntentView';
+import { makeIntentFlow } from './testUtils';
 
 describe('FlowIntentEmptyState', () => {
   it('renders the plugin-owned accessible empty-state message', () => {
@@ -24,5 +29,28 @@ describe('FlowIntentEmptyState', () => {
     expect(html).toContain(FLOW_INTENT_EMPTY_STATE_MESSAGE);
     expect(html).toContain('flow-intent-empty-state');
     expect(html).not.toContain('role="status"');
+  });
+});
+
+describe('FlowIntentView live updates', () => {
+  it('keeps an empty polite live region mounted for a populated flow', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FlowIntentView, { data: makeIntentFlow() })
+    );
+
+    expect(html).toContain('<p class="visually-hidden" aria-live="polite" aria-atomic="true"></p>');
+    expect(html).not.toContain(FLOW_INTENT_EMPTY_STATE_ANNOUNCEMENT);
+    expect(html).toContain('Flow diagram:');
+  });
+
+  it('updates the persistent polite live region when the preview becomes empty', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FlowIntentView, { data: { viewState: 'empty' } })
+    );
+
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('aria-atomic="true"');
+    expect(html).toContain(FLOW_INTENT_EMPTY_STATE_ANNOUNCEMENT);
+    expect(html).toContain(FLOW_INTENT_EMPTY_STATE_MESSAGE);
   });
 });

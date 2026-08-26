@@ -6,17 +6,15 @@
  **/
 
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
-import { IntentFlowCanvas } from './components/IntentFlowCanvas';
-import { FlowIntentEmptyState } from './components/FlowIntentEmptyState';
-import { isFlowIntentEmptyStateData, type FlowIntentViewData } from '../types';
+import { FlowIntentView } from './components/FlowIntentView';
+import type { FlowIntentViewData } from '../types';
 import './styles.css';
 
 runPluginAppWhenReady<FlowIntentViewData, 'payload'>({
   pluginName: 'FlowIntent',
   rootClass: 'flow-intent-app',
   expectedSourceKind: 'payload',
-  render: (data) =>
-    isFlowIntentEmptyStateData(data) ? <FlowIntentEmptyState /> : <IntentFlowCanvas data={data} />,
+  render: (data) => <FlowIntentView data={data} />,
   // The parser validates before transport; retain this lightweight webview
   // boundary check because createPluginApp applies it to initial and live data.
   validateData: (data) =>

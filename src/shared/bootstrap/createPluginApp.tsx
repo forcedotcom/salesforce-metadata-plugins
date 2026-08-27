@@ -26,6 +26,31 @@ type PluginDataResponseT = NonNullable<Awaited<ReturnType<typeof getPluginData>>
 type PluginSourceKind = PluginDataContext['kind'];
 
 /**
+ * Normalizes the file context shape sent by hosts that predate the source-kind
+ * discriminator. Keep this compatibility at the untrusted message boundary so
+ * every downstream consumer still receives the current discriminated union.
+ */
+function normalizeLegacyFileContext(context: unknown): PluginDataContext {
+  if (typeof context !== 'object' || context === null) {
+    return context as PluginDataContext;
+  }
+  const runtimeContext = context as Record<string, unknown>;
+  if (
+    runtimeContext.kind === undefined &&
+    typeof runtimeContext.filePath === 'string' &&
+    typeof runtimeContext.fileName === 'string'
+  ) {
+    return {
+      ...runtimeContext,
+      kind: 'file',
+      filePath: runtimeContext.filePath,
+      fileName: runtimeContext.fileName,
+    };
+  }
+  return context as PluginDataContext;
+}
+
+/**
  * Source-specific context passed to a plugin render function.
  */
 export type PluginAppContext<K extends PluginSourceKind> = Extract<
@@ -259,7 +284,9 @@ export async function createPluginApp<
   };
 
   const handleData = (incoming: PluginDataResponseT, isUpdate: boolean): void => {
-    const incomingContext = incoming?.context;
+    const incomingContext = incoming?.context
+      ? normalizeLegacyFileContext(incoming.context)
+      : undefined;
     const incomingData = incoming?.data as T | undefined;
 
     if (!incomingContext || incomingData == null) {

@@ -87,6 +87,90 @@ describe('createPluginApp source contracts', () => {
     expect(rootElement.innerHTML).not.toContain('File: Unknown');
   });
 
+  it('normalizes legacy file contexts for initial data and live updates', async () => {
+    const renderPlugin = jest.fn(() => null);
+    mockGetPluginData.mockResolvedValue({
+      data: { version: 1 },
+      context: { filePath: '/legacy.xml', fileName: 'legacy.xml' },
+      fileId: 'file-1',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      render: renderPlugin,
+    });
+    mockUpdateHandler?.({
+      data: { version: 2 },
+      context: { filePath: '/legacy.xml', fileName: 'legacy.xml' },
+      fileId: 'file-2',
+    });
+
+    expect(mockSendError).not.toHaveBeenCalled();
+    expect(mockCreateRoot).toHaveBeenCalledTimes(1);
+    expect(renderPlugin).toHaveBeenNthCalledWith(
+      1,
+      { version: 1 },
+      expect.objectContaining({
+        kind: 'file',
+        filePath: '/legacy.xml',
+        fileName: 'legacy.xml',
+      })
+    );
+    expect(renderPlugin).toHaveBeenNthCalledWith(
+      2,
+      { version: 2 },
+      expect.objectContaining({
+        kind: 'file',
+        filePath: '/legacy.xml',
+        fileName: 'legacy.xml',
+      })
+    );
+  });
+
+  it('rejects a legacy file context for a payload-only plugin', async () => {
+    mockGetPluginData.mockResolvedValue({
+      data: { nodes: [] },
+      context: { filePath: '/legacy.xml', fileName: 'legacy.xml' },
+      fileId: 'file-1',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'Payload Plugin',
+      rootClass: 'payload-plugin',
+      expectedSourceKind: 'payload',
+      render: () => null,
+    });
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockSendError).toHaveBeenCalledTimes(1);
+    expect(mockCreateRoot).not.toHaveBeenCalled();
+  });
+
+  it('reports a malformed primitive context without throwing', async () => {
+    mockGetPluginData.mockResolvedValue({
+      data: { nodes: [] },
+      context: 'invalid-context',
+      fileId: 'file-1',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      render: () => null,
+    });
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockSendError).toHaveBeenCalledTimes(1);
+    expect(mockCreateRoot).not.toHaveBeenCalled();
+    expect(rootElement.innerHTML).toContain('Error: Unsupported visualization source');
+  });
+
   it('keeps payload component identity stable across render-envelope updates', async () => {
     mockGetPluginData.mockResolvedValue({
       data: { version: 1 },

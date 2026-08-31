@@ -2,6 +2,16 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.10.0
+
+## Fixed
+
+- We fixed the **Agent Visualizer** so non-fatal lint diagnostics from the AgentScript parser (currently `config-missing-default-agent-user`) no longer block visualization
+
+## Changed
+
+- We updated the `@sf-agentscript/agentforce` parser dependency to `^2.10.38`.
+
 # 1.9.0
 
 ## Added

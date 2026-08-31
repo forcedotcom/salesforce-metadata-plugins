@@ -120,6 +120,21 @@ describe('AgentParser', () => {
     });
   });
 
+  it('still throws on blocking lint errors outside the non-fatal allowlist (e.g. missing agent_name)', async () => {
+    const parser = new AgentParser();
+    // `config-missing-agent-name` is emitted by `agentscript-lint` at
+    // severity=Error, but it indicates a genuinely broken config — the parser
+    // produces an empty graph. It must NOT be swept into the non-fatal bucket
+    // just because it shares a source with `config-missing-default-agent-user`.
+    const missingName = `config:\n  agent_label: "x"\n\nstart_agent\n`;
+    parser.setPlatformContext(createMockContext({ success: true, data: missingName }));
+
+    await expect(parser.parse('/tmp/missing-name.agent', {} as never)).rejects.toMatchObject({
+      category: 'Parsing',
+      message: expect.stringMatching(/parse errors/i),
+    });
+  });
+
   it('continues visualization when the script has only lint/schema errors (non-fatal)', async () => {
     const parser = new AgentParser();
     // Lint rules like `config-missing-default-agent-user` emit severity=Error

@@ -47,16 +47,18 @@ import { astToOverviewGraph } from './extract/ast-to-graph.js';
 const LSP_SEVERITY_ERROR = 1;
 
 /**
- * Diagnostic `source` values emitted by the AgentScript parser. Only true
- * parser errors block visualization — schema/lint diagnostics run against a
- * successfully parsed AST, so the graph is still renderable. Sources observed
- * from the 2.10.x parser: `parser`, `agentscript`, `agentscript-schema`,
- * `agentscript-lint`, `agentforce-lint`, `agentforce-plugin-lint`. Anything
- * ending in `-lint` or `-schema` is treated as non-fatal.
+ * Rule codes that the AgentScript parser flags at severity=Error but which
+ * leave the AST intact and the graph renderable. We surface these as warnings
+ * rather than failing the parse. Everything not in this allowlist — including
+ * other `agentscript-lint` codes like `config-missing-agent-name` or the
+ * undefined-reference checks — stays fatal, because those indicate the script
+ * is genuinely broken even though the grammar accepted it.
+ *
+ * Keep this list narrow: only add a code after confirming (a) the parser
+ * still produces a usable AST when it fires, and (b) failing on it would
+ * regress users who upgrade the parser without changing their scripts.
  */
-function isNonFatalDiagnosticSource(source: string): boolean {
-  return source.endsWith('-lint') || source.endsWith('-schema');
-}
+const NON_FATAL_DIAGNOSTIC_CODES = new Set<string>(['config-missing-default-agent-user']);
 
 /**
  * Extract basename from a file path without importing Node's `path` module.
@@ -82,16 +84,19 @@ function toDiagnosticArray(diagnostics: unknown): Array<Record<string, unknown>>
 }
 
 /**
- * A diagnostic is fatal (blocks visualization) only if it is severity=Error
- * AND originates from the parser itself. Schema/lint errors leave the AST
- * intact and are surfaced as warnings so the user still gets a visualization.
+ * A diagnostic is fatal (blocks visualization) if it is severity=Error and
+ * its `code` is not in the explicit non-fatal allowlist. We match by code
+ * (a stable kebab-case identifier) rather than by `source` suffix, because
+ * sources like `agentscript-lint` cover both benign rules and genuinely
+ * blocking config/reference errors (e.g. `config-missing-agent-name`,
+ * undefined `@variable`/`@action` references).
  */
 function isFatalDiagnostic(d: Record<string, unknown>): boolean {
   if (d.severity !== LSP_SEVERITY_ERROR) {
     return false;
   }
-  const source = typeof d.source === 'string' ? d.source : '';
-  return !isNonFatalDiagnosticSource(source);
+  const code = typeof d.code === 'string' ? d.code : '';
+  return !NON_FATAL_DIAGNOSTIC_CODES.has(code);
 }
 
 /**
@@ -172,11 +177,12 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
           span.setAttribute('sourceLength', String(source.length));
           const doc = parse(source);
 
-          // Only true parser errors block visualization — the parser bumped to
-          // 2.10.x introduced lint/schema rules (e.g. `config-missing-default-
-          // agent-user`) that emit severity=Error on a successfully parsed AST.
-          // Those leave the graph renderable, so we ignore them and only fail
-          // on diagnostics from the parser itself.
+          // Filter to fatal errors only. The 2.10.x parser adds new severity=
+          // Error lint rules (e.g. `config-missing-default-agent-user`) that
+          // fire on a successfully parsed AST; those are allowlisted in
+          // NON_FATAL_DIAGNOSTIC_CODES so users still see their graph. Any
+          // other severity=Error diagnostic — grammar failures, missing
+          // required config, undefined references — remains blocking.
           const fatalErrors = toDiagnosticArray(doc.diagnostics).filter(isFatalDiagnostic);
 
           if (fatalErrors.length > 0) {

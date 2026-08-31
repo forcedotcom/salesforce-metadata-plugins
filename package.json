@@ -110,6 +110,6 @@
     "test-exclude": ">=7.0.0"
   },
   "dependencies": {
-    "@sf-agentscript/agentforce": "2.5.32"
+    "@sf-agentscript/agentforce": "^2.10.38"
   }
 }

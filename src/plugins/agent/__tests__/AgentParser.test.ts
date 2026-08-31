@@ -107,16 +107,46 @@ describe('AgentParser', () => {
 
   it('throws a Parsing error with diagnostic details when the script has parse errors', async () => {
     const parser = new AgentParser();
-    // `start_agent` declaration missing its name + body — the parser surfaces
-    // this via diagnostics rather than an exception, so the parser must
-    // synthesize a thrown error from the diagnostics.
-    const broken = `config:\n  agent_label: "x"\n\nstart_agent\n`;
+    // Raw syntax garbage the AgentScript grammar can't recognise. Produces
+    // severity=Error diagnostics from the parser itself (source=`parser`),
+    // which the plugin must surface as a thrown Parsing error since there is
+    // no AST to visualize.
+    const broken = `!!!not valid at all!!!`;
     parser.setPlatformContext(createMockContext({ success: true, data: broken }));
 
     await expect(parser.parse('/tmp/broken.agent', {} as never)).rejects.toMatchObject({
       category: 'Parsing',
       message: expect.stringMatching(/parse errors/i),
     });
+  });
+
+  it('still throws on blocking lint errors outside the non-fatal allowlist (e.g. missing agent_name)', async () => {
+    const parser = new AgentParser();
+    // `config-missing-agent-name` is emitted by `agentscript-lint` at
+    // severity=Error, but it indicates a genuinely broken config — the parser
+    // produces an empty graph. It must NOT be swept into the non-fatal bucket
+    // just because it shares a source with `config-missing-default-agent-user`.
+    const missingName = `config:\n  agent_label: "x"\n\nstart_agent\n`;
+    parser.setPlatformContext(createMockContext({ success: true, data: missingName }));
+
+    await expect(parser.parse('/tmp/missing-name.agent', {} as never)).rejects.toMatchObject({
+      category: 'Parsing',
+      message: expect.stringMatching(/parse errors/i),
+    });
+  });
+
+  it('continues visualization when the script has only lint/schema errors (non-fatal)', async () => {
+    const parser = new AgentParser();
+    // Lint rules like `config-missing-default-agent-user` emit severity=Error
+    // on a successfully parsed AST. The graph is still renderable, so the
+    // plugin must NOT throw — otherwise a valid-shape script becomes
+    // unviewable the moment a new lint rule ships in the parser.
+    const lintOnly = `config:\n  agent_label: "x"\n  agent_name: "x"\n  agent_type: "AgentforceServiceAgent"\n`;
+    parser.setPlatformContext(createMockContext({ success: true, data: lintOnly }));
+
+    const data = await parser.parse('/tmp/lint.agent', {} as never);
+    expect(data.filePath).toBe('/tmp/lint.agent');
+    expect(data.graph).toEqual({ nodes: expect.any(Array), edges: expect.any(Array) });
   });
 
   it('produces a JSON-serializable payload (no AST shipped over postMessage)', async () => {

@@ -47,6 +47,18 @@ import { astToOverviewGraph } from './extract/ast-to-graph.js';
 const LSP_SEVERITY_ERROR = 1;
 
 /**
+ * Diagnostic `source` values emitted by the AgentScript parser. Only true
+ * parser errors block visualization — schema/lint diagnostics run against a
+ * successfully parsed AST, so the graph is still renderable. Sources observed
+ * from the 2.10.x parser: `parser`, `agentscript`, `agentscript-schema`,
+ * `agentscript-lint`, `agentforce-lint`, `agentforce-plugin-lint`. Anything
+ * ending in `-lint` or `-schema` is treated as non-fatal.
+ */
+function isNonFatalDiagnosticSource(source: string): boolean {
+  return source.endsWith('-lint') || source.endsWith('-schema');
+}
+
+/**
  * Extract basename from a file path without importing Node's `path` module.
  * Handles both `/` and `\` separators.
  */
@@ -55,34 +67,50 @@ function basename(filePath: string): string {
 }
 
 /**
- * Format diagnostics into a single-line summary for the thrown error message.
- * Each entry shows `Line L:C — message [code]` with 1-based positions (LSP
- * positions are zero-based; humans read 1-based). The first few errors are
- * inlined; the rest are summarized as "(+N more)" so a flood of cascading
- * errors doesn't produce an unreadable wall of text.
+ * Coerce the parser's diagnostics into a plain array. The public type is
+ * `readonly Diagnostic[]`, but older parser builds and recovery paths have
+ * been observed to return `undefined` or an iterable, so we defend against
+ * both shapes.
  */
-function formatErrorSummary(diagnostics: unknown): string {
-  // The parser's public type is `readonly Diagnostic[]`, but defend against
-  // any shape — older parser builds and recovery paths have been observed
-  // to return `undefined` or an iterable. Coerce to a plain array first so
-  // the .filter below never blows up.
+function toDiagnosticArray(diagnostics: unknown): Array<Record<string, unknown>> {
   const list: unknown[] = Array.isArray(diagnostics)
     ? diagnostics
     : diagnostics && typeof (diagnostics as Iterable<unknown>)[Symbol.iterator] === 'function'
       ? Array.from(diagnostics as Iterable<unknown>)
       : [];
-  const errors = list.filter(
-    (d): d is Record<string, unknown> =>
-      !!d && typeof d === 'object' && (d as Record<string, unknown>).severity === LSP_SEVERITY_ERROR
-  );
+  return list.filter((d): d is Record<string, unknown> => !!d && typeof d === 'object');
+}
+
+/**
+ * A diagnostic is fatal (blocks visualization) only if it is severity=Error
+ * AND originates from the parser itself. Schema/lint errors leave the AST
+ * intact and are surfaced as warnings so the user still gets a visualization.
+ */
+function isFatalDiagnostic(d: Record<string, unknown>): boolean {
+  if (d.severity !== LSP_SEVERITY_ERROR) {
+    return false;
+  }
+  const source = typeof d.source === 'string' ? d.source : '';
+  return !isNonFatalDiagnosticSource(source);
+}
+
+/**
+ * Format diagnostics into a single-line summary for the thrown error message.
+ * Each entry shows `Line L:C [code]` with 1-based positions (LSP positions are
+ * zero-based; humans read 1-based). Diagnostic `message` is intentionally
+ * omitted — parser messages routinely embed source excerpts (e.g.
+ * `Unrecognized syntax: <customer text>`), which is customer-authored content
+ * that must not flow into logs or telemetry. `code` is a fixed kebab-case
+ * identifier (`syntax-error`, `missing-token`, …) and is safe.
+ */
+function formatErrorSummary(errors: Array<Record<string, unknown>>): string {
   const MAX = 5;
   const head = errors.slice(0, MAX).map((d) => {
     const range = d.range as { start?: { line?: unknown; character?: unknown } } | undefined;
     const line = typeof range?.start?.line === 'number' ? range.start.line + 1 : 1;
     const col = typeof range?.start?.character === 'number' ? range.start.character + 1 : 1;
     const code = typeof d.code === 'string' ? ` [${d.code}]` : '';
-    const message = typeof d.message === 'string' ? d.message : String(d.message ?? '');
-    return `Line ${line}:${col} — ${message}${code}`;
+    return `Line ${line}:${col}${code}`;
   });
   const overflow = errors.length > MAX ? ` (+${errors.length - MAX} more)` : '';
   return head.join('; ') + overflow;
@@ -144,21 +172,20 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
           span.setAttribute('sourceLength', String(source.length));
           const doc = parse(source);
 
-          // A script with parse errors must fail the plugin — there's no useful
-          // visualization to show, and silently rendering a possibly-empty graph
-          // hides the real problem from the user. The host surfaces this as a
-          // plugin error in the webview chrome.
-          if (doc.hasErrors) {
-            const summary = formatErrorSummary(doc.diagnostics);
-            const errorCount = Array.isArray(doc.diagnostics)
-              ? doc.diagnostics.filter(
-                  (d): d is Record<string, unknown> =>
-                    !!d &&
-                    typeof d === 'object' &&
-                    (d as Record<string, unknown>).severity === LSP_SEVERITY_ERROR
-                ).length
-              : 0;
-            telemetry.sendEvent('agent.parse_error', { pluginId: 'agent' }, { errorCount });
+          // Only true parser errors block visualization — the parser bumped to
+          // 2.10.x introduced lint/schema rules (e.g. `config-missing-default-
+          // agent-user`) that emit severity=Error on a successfully parsed AST.
+          // Those leave the graph renderable, so we ignore them and only fail
+          // on diagnostics from the parser itself.
+          const fatalErrors = toDiagnosticArray(doc.diagnostics).filter(isFatalDiagnostic);
+
+          if (fatalErrors.length > 0) {
+            const summary = formatErrorSummary(fatalErrors);
+            telemetry.sendEvent(
+              'agent.parse_error',
+              { pluginId: 'agent' },
+              { errorCount: fatalErrors.length }
+            );
             throw ErrorBuilder.create()
               .category(ErrorCategory.Parsing)
               .message(`Agent script has parse errors: ${summary}`)
@@ -215,11 +242,23 @@ export class AgentParser implements IMetadataParser<AgentScriptData> {
             graph,
           };
         } catch (error) {
-          log.error('Error parsing agent file:', error);
+          // Plugin errors were built with sanitized content above — safe to
+          // re-throw and safe to log by category. Non-plugin errors may carry
+          // raw source excerpts in their `message`/`stack` (parser library
+          // throws are not under our control), so we log only a fixed string
+          // and the error's constructor name — no message, no stack, no cause.
           if (isPluginError(error)) {
+            const category = (error as { category: string }).category;
+            log.error(`Error parsing agent file (category=${category})`);
             throw error;
           }
-          throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, { fileName }).build();
+          const errorName = error instanceof Error ? error.constructor.name : 'unknown';
+          log.error(`Error parsing agent file (name=${errorName})`);
+          throw ErrorBuilder.create()
+            .category(ErrorCategory.Parsing)
+            .message('Agent script parsing failed')
+            .context({ fileName, errorName })
+            .build();
         }
       },
       { pluginId: 'agent' }

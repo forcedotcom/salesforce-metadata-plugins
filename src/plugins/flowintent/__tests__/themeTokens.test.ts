@@ -62,6 +62,9 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     '.edge-endpoint',
     '.edge-arrow-halo',
     '.edge-arrow',
+    '.edge-path--fault',
+    '.edge-arrow--fault',
+    '.edge-endpoint--fault',
   ])('%s reads at least one --vscode-* token', (selector) => {
     const body = ruleBody(css, selector);
     expect(body).not.toBeNull();
@@ -75,6 +78,12 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     expect(body).not.toMatch(/color:\s*#fff\s*;/i);
   });
 
+  it('uses the primary editor foreground for the primary empty-state message', () => {
+    const body = ruleBody(css, '.flow-intent-empty-state') as string;
+    expect(body).toMatch(/color:\s*var\(--vscode-editor-foreground,\s*#e0e0e0\)/i);
+    expect(body).not.toContain('--vscode-descriptionForeground');
+  });
+
   it('the edge stroke and endpoint fill share the same token (dots track lines)', () => {
     const edgePath = ruleBody(css, '.edge-path') as string;
     const endpoint = ruleBody(css, '.edge-endpoint') as string;
@@ -86,6 +95,15 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     const fillToken = tokenOf(endpoint, 'fill');
     expect(strokeToken).not.toBeNull();
     expect(fillToken).toBe(strokeToken);
+  });
+
+  it('uses one VS Code error token and the Flow Builder fallback for every fault primitive', () => {
+    const faultPath = ruleBody(css, '.edge-path--fault') as string;
+    const faultArrow = ruleBody(css, '.edge-arrow--fault') as string;
+    const faultEndpoint = ruleBody(css, '.edge-endpoint--fault') as string;
+    for (const body of [faultPath, faultArrow, faultEndpoint]) {
+      expect(body).toMatch(/var\(--vscode-errorForeground,\s*#ea001e\)/i);
+    }
   });
 
   it('reuses the approved Flow full-tile icons without duplicate type backgrounds', () => {
@@ -117,4 +135,21 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
       expect(contrastRatio(editorLineNumberForeground, background)).toBeGreaterThanOrEqual(3);
     }
   );
+
+  it.each([
+    ['Light+', '#FFFFFF', '#A1260D'],
+    ['Dark+', '#1E1E1E', '#F48771'],
+    ['High Contrast Dark', '#000000', '#F48771'],
+    ['High Contrast Light', '#FFFFFF', '#B5200D'],
+  ])('%s error foreground keeps fault connectors at 3:1', (_theme, background, faultColor) => {
+    expect(contrastRatio(faultColor, background)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ['light', '#FFFFFF'],
+    ['dark', '#1E1E1E'],
+    ['high contrast dark', '#000000'],
+  ])('Flow Builder fault fallback passes 3:1 on %s', (_theme, background) => {
+    expect(contrastRatio('#EA001E', background)).toBeGreaterThanOrEqual(3);
+  });
 });

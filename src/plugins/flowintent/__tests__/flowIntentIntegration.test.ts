@@ -24,8 +24,16 @@ import * as path from 'path';
 import { FlowIntentVisualizer } from '../FlowIntentVisualizer';
 import { computeIntentFlowLayout } from '../ui/layout/computeIntentFlowLayout';
 import { makeContext } from './testUtils';
+import { isFlowIntentEmptyStateData, type FlowIntentViewData, type IntentFlow } from '../types';
 
 const SAMPLE_PATH = path.join(__dirname, 'sample', 'sample.flowjam-intent.json');
+
+function expectIntentFlow(data: FlowIntentViewData): asserts data is IntentFlow {
+  expect(isFlowIntentEmptyStateData(data)).toBe(false);
+  if (isFlowIntentEmptyStateData(data)) {
+    throw new Error('Expected an IntentFlow');
+  }
+}
 
 describe('FlowIntent by-id in-memory render path (integration)', () => {
   it('routes a raw payload parseContent → validate → the shape IntentFlowCanvas renders', async () => {
@@ -45,6 +53,7 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
 
     // Step 1 — parseContent(raw): what visualizeData calls after by-id lookup.
     const data = await visualizer.parser.parseContent!(raw);
+    expectIntentFlow(data);
     expect(data.flowLabel).toBe('Opportunity Closed Won Follow-Up');
     expect(data.nodes).toHaveLength(5);
     expect(data.edges).toHaveLength(5);
@@ -89,10 +98,12 @@ describe('FlowIntent by-id in-memory render path (integration)', () => {
   it('is deterministic — the same payload yields a byte-identical layout', async () => {
     const raw = JSON.parse(fs.readFileSync(SAMPLE_PATH, 'utf-8'));
     const parser = new FlowIntentVisualizer().parser;
-    const once = computeIntentFlowLayout(await parser.parseContent!(raw));
-    const twice = computeIntentFlowLayout(
-      await parser.parseContent!(JSON.parse(JSON.stringify(raw)))
-    );
+    const onceData = await parser.parseContent!(raw);
+    const twiceData = await parser.parseContent!(JSON.parse(JSON.stringify(raw)));
+    expectIntentFlow(onceData);
+    expectIntentFlow(twiceData);
+    const once = computeIntentFlowLayout(onceData);
+    const twice = computeIntentFlowLayout(twiceData);
     expect(JSON.stringify(once)).toBe(JSON.stringify(twice));
   });
 

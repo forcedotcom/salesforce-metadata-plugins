@@ -16,6 +16,7 @@ import { MAX_EDGE_LABEL_CODE_POINTS, measureEdgeLabel, truncateEdgeLabel } from 
 export { MAX_EDGE_LABEL_CODE_POINTS, truncateEdgeLabel };
 
 export const EDGE_ARROW_MARKER_ID = 'flowintent-edge-arrow';
+export const FAULT_EDGE_ARROW_MARKER_ID = 'flowintent-fault-edge-arrow';
 
 type EdgeLayerProps = {
   edges: LayoutedEdge[];
@@ -32,15 +33,31 @@ type EndpointLayerProps = {
   height: number;
 };
 
+/** Only source faces receive endpoint dots; top/left are destination arrow faces. */
+function isSourcePortFace(face: LayoutedPort['face']): boolean {
+  switch (face) {
+    case 'bottom':
+    case 'right':
+      return true;
+    case 'top':
+    case 'left':
+      return false;
+    default: {
+      const exhaustiveFace: never = face;
+      return exhaustiveFace;
+    }
+  }
+}
+
 /**
  * Shared face trunks, edge-specific connector lines, and labels, painted BELOW
  * the node cards.
  *
- * Edge kind is distinguished by line STYLE, not color: every stroke is the same
- * grey (`.edge-path`). Only `fault` edges are dashed (via the `--fault` modifier
- * class); `loop-back` stays solid and uses an orthogonal exterior return, while
- * a plain `sequence` edge is a solid straight/elbow line. Every destination
- * arrowhead is painted separately in the above-card endpoint layer.
+ * The fault modifier is inherited by every connector and exclusive trunk inside
+ * a fault execution context, making the path dashed and theme-adaptive red.
+ * Normal connectors remain grey; `loop-back` stays solid in the normal context
+ * and uses an orthogonal exterior return. Every destination arrowhead is painted
+ * separately in the above-card endpoint layer.
  * Each label sits on an opaque background rect so the connector behind the words
  * is fully hidden.
  */
@@ -55,13 +72,18 @@ export function EdgeLayer({ edges, trunks, width, height }: EdgeLayerProps): Rea
       {trunks.map((trunk) => (
         <path
           key={`${trunk.nodeId}-${trunk.face}`}
-          className="edge-path edge-trunk"
+          className={`edge-path edge-trunk${trunk.isFaultPath ? ' edge-path--fault' : ''}`}
           d={trunk.d}
           fill="none"
         />
       ))}
       {edges.map((e, i) => (
-        <path key={`p${i}`} className={`edge-path edge-path--${e.kind}`} d={e.d} fill="none" />
+        <path
+          key={`p${i}`}
+          className={`edge-path edge-path--${e.kind}${e.isFaultPath ? ' edge-path--fault' : ''}`}
+          d={e.d}
+          fill="none"
+        />
       ))}
       {edges
         .filter((e) => e.label)
@@ -131,6 +153,18 @@ export function EndpointLayer({
         >
           <path className="edge-arrow edge-arrow-halo" d="M0,0 L10,5 L0,10 Z" />
         </marker>
+        <marker
+          id={FAULT_EDGE_ARROW_MARKER_ID}
+          markerUnits="userSpaceOnUse"
+          viewBox="-1 -1 12 12"
+          refX="5"
+          refY="5"
+          markerWidth="12"
+          markerHeight="12"
+          orient="auto"
+        >
+          <path className="edge-arrow edge-arrow--fault edge-arrow-halo" d="M0,0 L10,5 L0,10 Z" />
+        </marker>
       </defs>
       {trunks
         .filter((trunk) => trunk.face === 'top')
@@ -139,25 +173,29 @@ export function EndpointLayer({
             key={`target-arrow-${trunk.nodeId}`}
             className="edge-arrow-anchor"
             d={trunk.d}
-            markerEnd={`url(#${EDGE_ARROW_MARKER_ID})`}
+            markerEnd={`url(#${
+              trunk.isFaultPath ? FAULT_EDGE_ARROW_MARKER_ID : EDGE_ARROW_MARKER_ID
+            })`}
           />
         ))}
       {edges
-        .filter((edge) => edge.kind === 'loop-back')
+        .filter((edge) => edge.kind === 'loop-back' || edge.usesOwnTargetArrow)
         .map((edge, index) => (
           <path
             key={`loop-arrow-${index}`}
             className="edge-arrow-anchor"
             d={edge.d}
-            markerEnd={`url(#${EDGE_ARROW_MARKER_ID})`}
+            markerEnd={`url(#${
+              edge.isFaultPath ? FAULT_EDGE_ARROW_MARKER_ID : EDGE_ARROW_MARKER_ID
+            })`}
           />
         ))}
       {ports
-        .filter((port) => port.face === 'bottom')
+        .filter((port) => isSourcePortFace(port.face))
         .map((port) => (
           <circle
             key={`${port.nodeId}-${port.face}`}
-            className="edge-endpoint"
+            className={`edge-endpoint${port.isFaultPath ? ' edge-endpoint--fault' : ''}`}
             data-node-id={port.nodeId}
             data-face={port.face}
             cx={port.x}

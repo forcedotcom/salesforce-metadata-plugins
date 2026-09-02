@@ -28,9 +28,11 @@ import {
 import {
   assertIntentFlow,
   IntentFlowValidationFailure,
+  isFlowIntentEmptyStateData,
   validateIntentFlow,
   type IntentFlow,
   type IntentFlowValidationError,
+  type FlowIntentViewData,
 } from './types/index.js';
 
 const PLUGIN_ID = 'flowintent';
@@ -75,7 +77,7 @@ function canonicalizeIntentFlow(flow: IntentFlow): IntentFlow {
   };
 }
 
-export class FlowIntentParser implements IMetadataParser<IntentFlow> {
+export class FlowIntentParser implements IMetadataParser<FlowIntentViewData> {
   private logger?: ILogger;
   private telemetry: ITelemetry = new NoOpTelemetry();
 
@@ -97,12 +99,21 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    * referential integrity of edge/group refs, and id uniqueness, throwing with
    * every problem enumerated.
    */
-  async parseContent(raw: unknown): Promise<IntentFlow> {
+  async parseContent(raw: unknown): Promise<FlowIntentViewData> {
     const telemetry = this.telemetry;
     return telemetry.withSpan(
       'flowintent.parse',
       async (span) => {
         try {
+          if (isFlowIntentEmptyStateData(raw)) {
+            span.setAttribute('viewState', 'empty');
+            telemetry.sendEvent('flowintent.parse_complete', {
+              pluginId: PLUGIN_ID,
+              viewState: 'empty',
+            });
+            this.logger?.info('Parsed empty FlowIntent view state.');
+            return { viewState: 'empty' };
+          }
           const flow = canonicalizeIntentFlow(assertIntentFlow(raw));
           span.setAttribute('nodeCount', flow.nodes.length);
           span.setAttribute('edgeCount', flow.edges.length);
@@ -148,7 +159,7 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    * signature; a clear error beats a silent misroute if some future caller
    * hits `visualize()` on this plugin.
    */
-  async parse(_filePath: string): Promise<IntentFlow> {
+  async parse(_filePath: string): Promise<FlowIntentViewData> {
     throw new Error('FlowIntent is payload-only; invoke via the by-id in-memory path');
   }
 
@@ -159,7 +170,10 @@ export class FlowIntentParser implements IMetadataParser<IntentFlow> {
    * validator's rich error objects onto the framework's `string[]`
    * {@link ValidationResult} shape.
    */
-  validate(data: IntentFlow): ValidationResult {
+  validate(data: FlowIntentViewData): ValidationResult {
+    if (isFlowIntentEmptyStateData(data)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
     const result = validateIntentFlow(data);
     return {
       valid: result.valid,

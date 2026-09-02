@@ -28,10 +28,10 @@ import {
   IPlatformContext,
   ILogger,
 } from '@salesforce/metadata-core-sdk';
-import { IntentFlow, FLOW_INTENT_PLUGIN_ID } from './types/index.js';
+import { FlowIntentViewData, FLOW_INTENT_PLUGIN_ID } from './types/index.js';
 import { FlowIntentParser } from './FlowIntentParser.js';
 
-export class FlowIntentVisualizer implements IVisualizationPlugin<IntentFlow> {
+export class FlowIntentVisualizer implements IVisualizationPlugin<FlowIntentViewData> {
   private readonly pluginMetadata: MetadataPluginInfo = {
     id: FLOW_INTENT_PLUGIN_ID,
     name: 'Flow Intent Visualizer',

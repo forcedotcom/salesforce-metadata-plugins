@@ -15,6 +15,9 @@ body {
   width: 100%;
   min-height: 100%;
 }
+#root {
+  min-height: 100vh;
+}
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
  * diagram adopts the active editor theme (Dark+, Light+, high-contrast).
@@ -22,9 +25,10 @@ body {
  * hosts still render coherently. Semantic node-type accents (start green,
  * end red, decision amber, process cyan, loop violet) are intentionally NOT
  * tokenized — they carry meaning independent of the theme. Edges are drawn in
- * a single grey; the fault edge is the only dashed kind, and loop-back edges
- * are distinguished by their exterior return (sequence & loop-back stay
- * solid). Every destination uses an arrowhead.
+ * a single grey; connectors inherit dashed styling throughout fault execution
+ * contexts, while normal sequence and loop-back paths stay solid. Loop-backs
+ * are distinguished by their exterior return. Every destination uses an
+ * arrowhead.
  */
 body {
   font-family:
@@ -37,6 +41,17 @@ body {
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
   overflow: auto;
+}
+.flow-intent-empty-state {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--vscode-editor-foreground, #e0e0e0);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
 }
 #intent-header {
   padding: 16px 24px;
@@ -214,12 +229,12 @@ body {
   fill: none;
 }
 /*
- * Edge kinds are distinguished by line STYLE, not color: all edges share the
- * same grey stroke. The fault edge is the only dashed kind; loop-back stays
- * solid and is told apart by its exterior return, and a plain sequence edge is
- * a solid straight/elbow line. Every destination uses an arrowhead (Edge.tsx).
+ * Flow Builder uses its error border token for fault connectors. In VS Code,
+ * use the equivalent semantic error token so the red adapts to light, dark, and
+ * high-contrast themes; the Flow Builder red remains the non-VS-Code fallback.
  */
 .edge-path--fault {
+  stroke: var(--vscode-errorForeground, #ea001e);
   stroke-dasharray: 5 5;
 }
 .edge-arrow-halo {
@@ -230,17 +245,12 @@ body {
 .edge-arrow {
   fill: var(--vscode-editorLineNumber-foreground, #94a3b8);
 }
+.edge-arrow--fault {
+  fill: var(--vscode-errorForeground, #ea001e);
+}
 .edge-arrow-anchor {
   fill: none;
   stroke: none;
-}
-/*
- * A face stem/bus is shared by multiple semantic edges and is painted once.
- * Keep it neutral and solid; kind-specific styling starts after the split or
- * ends before the convergence point.
- */
-.edge-trunk {
-  stroke-dasharray: none;
 }
 /*
  * Small grey dot at each source endpoint. Rendered in a layer above the node
@@ -253,6 +263,9 @@ body {
   fill: var(--vscode-editorLineNumber-foreground, #94a3b8);
   stroke: var(--vscode-editor-background, #0f172a);
   stroke-width: 2;
+}
+.edge-endpoint--fault {
+  fill: var(--vscode-errorForeground, #ea001e);
 }
 /*
  * Opaque background behind each edge label so the connector line is hidden

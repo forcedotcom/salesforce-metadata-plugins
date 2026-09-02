@@ -23,6 +23,7 @@ export default {
   verbose: true,
   testTimeout: 10000,
   moduleNameMapper: {
+    '^@shared/(.*)$': '<rootDir>/src/shared/$1',
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
     '\\?raw$': '<rootDir>/src/__mocks__/rawAsset.ts',
     '\\.css$': '<rootDir>/src/__mocks__/styleMock.ts',

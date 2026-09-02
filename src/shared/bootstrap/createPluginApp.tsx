@@ -14,21 +14,49 @@ import {
   getPluginData,
   onDataUpdate,
   setupErrorHandlers,
+  type PluginDataContext,
 } from '@salesforce/metadata-core-sdk';
 
 let currentRoot: ReactDOM.Root | null = null;
-let currentFilePath: string | null = null;
+let currentSourceIdentity: string | null = null;
 let currentUnsubscribe: (() => void) | null = null;
 let pageHideListenerInstalled = false;
 
 type PluginDataResponseT = NonNullable<Awaited<ReturnType<typeof getPluginData>>>;
+type PluginSourceKind = PluginDataContext['kind'];
 
 /**
- * Context passed to the plugin's render function. Provides file metadata from the host.
+ * Normalizes the file context shape sent by hosts that predate the source-kind
+ * discriminator. Keep this compatibility at the untrusted message boundary so
+ * every downstream consumer still receives the current discriminated union.
  */
-export interface PluginAppContext {
-  filePath: string;
-  fileName: string;
+function normalizeLegacyFileContext(context: unknown): PluginDataContext {
+  if (typeof context !== 'object' || context === null) {
+    return context as PluginDataContext;
+  }
+  const runtimeContext = context as Record<string, unknown>;
+  if (
+    runtimeContext.kind === undefined &&
+    typeof runtimeContext.filePath === 'string' &&
+    typeof runtimeContext.fileName === 'string'
+  ) {
+    return {
+      ...runtimeContext,
+      kind: 'file',
+      filePath: runtimeContext.filePath,
+      fileName: runtimeContext.fileName,
+    };
+  }
+  return context as PluginDataContext;
+}
+
+/**
+ * Source-specific context passed to a plugin render function.
+ */
+export type PluginAppContext<K extends PluginSourceKind> = Extract<
+  PluginDataContext,
+  { kind: K }
+> & {
   /**
    * SelectionGraph (vibe-edit): the host-forwarded selectable nodes for this
    * file, taken verbatim from `PLUGIN_DATA_RESPONSE.selectableNodes`. Present
@@ -40,7 +68,7 @@ export interface PluginAppContext {
    * / hosts that don't participate in the SelectionGraph path.
    */
   selectableNodes?: PluginDataResponseT['selectableNodes'];
-}
+};
 
 /**
  * Renders a user-visible error message into the root element when the plugin cannot render
@@ -116,13 +144,18 @@ function reportAndShowError(
  *
  * @typeParam T - Type of the plugin data received from the host (e.g. flow data, flexipage data).
  */
-export interface CreatePluginAppOptions<T = unknown> {
+export interface CreatePluginAppOptions<
+  T = unknown,
+  K extends PluginSourceKind = PluginSourceKind,
+> {
   /** Plugin name for logs and error reporting (e.g. "Flow", "FlexiPage"). */
   pluginName: string;
   /** CSS class applied to the root/error container for scoped styling. */
   rootClass: string;
+  /** Host source contract this bundle supports. Enforced before rendering. */
+  expectedSourceKind: K;
   /** Renders the main visualization. Called only after data is loaded and validated. */
-  render: (data: T, context: PluginAppContext) => React.ReactNode;
+  render: (data: T, context: PluginAppContext<K>) => React.ReactNode;
   /**
    * Optional validator. Return a string (error message to show) or null if data is valid.
    * Use to fail fast with a clear message when required fields or shape are missing.
@@ -153,10 +186,13 @@ export interface CreatePluginAppOptions<T = unknown> {
  * @typeParam T - Type of the plugin data.
  * @param options - Plugin name, root class, render function, and optional validateData.
  */
-export async function createPluginApp<T = unknown>(
-  options: CreatePluginAppOptions<T>
+export async function createPluginApp<
+  T = unknown,
+  K extends PluginSourceKind = PluginSourceKind,
+>(
+  options: CreatePluginAppOptions<T, K>
 ): Promise<void> {
-  const { pluginName, rootClass, render, validateData } = options;
+  const { pluginName, rootClass, expectedSourceKind, render, validateData } = options;
   const logPrefix = `[${pluginName} React App]`;
 
   const rootElement = document.getElementById('root');
@@ -184,12 +220,16 @@ export async function createPluginApp<T = unknown>(
       console.warn(`${logPrefix} Error unmounting previous root:`, e);
     }
     currentRoot = null;
-    currentFilePath = null;
+    currentSourceIdentity = null;
   }
 
   const handlerRef: { fn: ((data: PluginDataResponseT) => void) | null } = { fn: null };
   let pendingUpdate: PluginDataResponseT | null = null;
+  let sourceContractFailed = false;
   const unsubscribe = onDataUpdate((freshPluginData: PluginDataResponseT) => {
+    if (sourceContractFailed) {
+      return;
+    }
     if (handlerRef.fn) {
       try {
         handlerRef.fn(freshPluginData);
@@ -205,7 +245,7 @@ export async function createPluginApp<T = unknown>(
   const renderInto = (
     target: ReactDOM.Root,
     data: T,
-    ctx: PluginAppContext
+    ctx: PluginAppContext<K>
   ): void => {
     target.render(
       <React.StrictMode>
@@ -217,7 +257,7 @@ export async function createPluginApp<T = unknown>(
   // Unmount the current React root before painting an error message via innerHTML.
   // showErrorInDOM wipes the container React owns; if we leave currentRoot live, a later
   // valid update would render into a root whose DOM was clobbered, producing React
-  // warnings and transient glitches. Clearing currentFilePath also forces the next
+  // warnings and transient glitches. Clearing currentSourceIdentity also forces the next
   // valid update to take the recreate-root branch in handleData.
   const tearDownRootForError = (): void => {
     if (currentRoot) {
@@ -228,15 +268,30 @@ export async function createPluginApp<T = unknown>(
       }
       currentRoot = null;
     }
-    currentFilePath = null;
+    currentSourceIdentity = null;
+  };
+
+  const hasExpectedSourceKind = (
+    context: PluginDataContext
+  ): context is Extract<PluginDataContext, { kind: K }> =>
+    context.kind === expectedSourceKind;
+
+  const stopAfterSourceMismatch = (): void => {
+    sourceContractFailed = true;
+    currentUnsubscribe?.();
+    currentUnsubscribe = null;
+    pendingUpdate = null;
   };
 
   const handleData = (incoming: PluginDataResponseT, isUpdate: boolean): void => {
-    const incomingContext = incoming?.context;
+    const incomingContext = incoming?.context
+      ? normalizeLegacyFileContext(incoming.context)
+      : undefined;
     const incomingData = incoming?.data as T | undefined;
 
     if (!incomingContext || incomingData == null) {
       tearDownRootForError();
+      const filePath = incomingContext?.kind === 'file' ? incomingContext.filePath : undefined;
       reportAndShowError(rootElement, {
         logPrefix,
         rootClass,
@@ -244,14 +299,33 @@ export async function createPluginApp<T = unknown>(
         consoleMessage: 'No data provided',
         errorBuilderMessage: `${pluginName} data is missing or invalid`,
         context: {
-          filePath: incomingContext?.filePath,
+          sourceKind: incomingContext?.kind,
           reason: 'No data provided in response',
         },
         domMessage: `${pluginName} data is missing or invalid.`,
-        filePath: incomingContext?.filePath || 'Unknown',
+        filePath,
       });
       return;
     }
+
+    if (!hasExpectedSourceKind(incomingContext)) {
+      tearDownRootForError();
+      stopAfterSourceMismatch();
+      reportAndShowError(rootElement, {
+        logPrefix,
+        rootClass,
+        title: 'Error: Unsupported visualization source',
+        consoleMessage: `Expected ${expectedSourceKind} context but received ${incomingContext.kind}`,
+        errorBuilderMessage: `${pluginName} received an incompatible visualization source`,
+        context: {
+          expectedSourceKind,
+          actualSourceKind: incomingContext.kind,
+        },
+        domMessage: `${pluginName} cannot render data from this source.`,
+      });
+      return;
+    }
+    const sourceContext: PluginDataContext = incomingContext;
 
     const validationError =
       validateData != null ? validateData(incomingData) : null;
@@ -264,28 +338,33 @@ export async function createPluginApp<T = unknown>(
         consoleMessage: `Validation failed: ${validationError}`,
         errorBuilderMessage: `${pluginName} data structure is invalid`,
         context: {
-          filePath: incomingContext.filePath,
+          sourceKind: sourceContext.kind,
           reason: validationError,
         },
         domMessage: validationError,
+        filePath: sourceContext.kind === 'file' ? sourceContext.filePath : undefined,
       });
       return;
     }
 
-    const ctx: PluginAppContext = {
-      filePath: incomingContext.filePath,
-      fileName: incomingContext.fileName,
+    const ctx: PluginAppContext<K> = {
+      ...sourceContext,
       // Forward the host's selectable nodes verbatim (undefined when the host
       // gated vibe-edit off or produced none). Both the initial and live-update
       // paths run through handleData, so a gate flip on a later push is honored.
       selectableNodes: incoming.selectableNodes,
-    };
+    } as PluginAppContext<K>;
 
-    // If the underlying file changed (or no root yet), unmount and recreate so React
-    // state doesn't bleed across distinct files. Compare on filePath rather than fileId
-    // because fileId is a host-side counter that changes on every push, which would
-    // force a remount on each update and discard scroll/expand/selection state.
-    if (currentRoot == null || ctx.filePath !== currentFilePath) {
+    const sourceIdentity =
+      sourceContext.kind === 'file'
+        ? `file:${sourceContext.filePath}`
+        : `payload:${sourceContext.pluginId}`;
+
+    // Remount only when the source identity changes. File identity is its path;
+    // payload identity is kind + plugin id. The page/bootstrap render envelope
+    // owns generation correlation, so fileId/renderId must not become component
+    // identity and discard state on every update.
+    if (currentRoot == null || sourceIdentity !== currentSourceIdentity) {
       if (currentRoot) {
         try {
           currentRoot.unmount();
@@ -296,7 +375,7 @@ export async function createPluginApp<T = unknown>(
       }
       rootElement.innerHTML = '';
       currentRoot = ReactDOM.createRoot(rootElement);
-      currentFilePath = ctx.filePath;
+      currentSourceIdentity = sourceIdentity;
     }
 
     renderInto(currentRoot, incomingData, ctx);
@@ -325,6 +404,9 @@ export async function createPluginApp<T = unknown>(
   }
 
   handleData(pluginData, false);
+  if (sourceContractFailed) {
+    return;
+  }
 
   // Install the live update handler and replay any update buffered during the await.
   handlerRef.fn = (fresh) => handleData(fresh, true);
@@ -356,6 +438,7 @@ export async function createPluginApp<T = unknown>(
  * runPluginAppWhenReady({
  *   pluginName: 'MyPlugin',
  *   rootClass: 'myplugin-app',
+ *   expectedSourceKind: 'file',
  *   render: (data, context) => <MyVisualization data={data} context={context} />,
  *   validateData: (data) => (data?.id ? null : 'Missing required field: id'),
  * });
@@ -363,8 +446,11 @@ export async function createPluginApp<T = unknown>(
  * @typeParam T - Type of the plugin data (inferred from render/validateData if used).
  * @param options - Same as CreatePluginAppOptions; passed through to createPluginApp.
  */
-export function runPluginAppWhenReady<T = unknown>(
-  options: CreatePluginAppOptions<T>
+export function runPluginAppWhenReady<
+  T = unknown,
+  K extends PluginSourceKind = PluginSourceKind,
+>(
+  options: CreatePluginAppOptions<T, K>
 ): void {
   setupErrorHandlers();
   // Ensure the subscription is cleaned up on page teardown so listeners do not leak.

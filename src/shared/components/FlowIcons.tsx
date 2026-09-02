@@ -22,7 +22,6 @@
  */
 
 import React from 'react';
-import type { FlowNodeKind } from '../../../types/FlowData';
 
 /**
  * Flow Builder brand palette per element category. Kept as literals — these
@@ -42,7 +41,7 @@ const TILE_FILL: Record<TileKind, string> = {
 type TileKind = 'start' | 'end' | 'interaction' | 'logic' | 'data' | 'action';
 type TileShape = 'circle' | 'square' | 'diamond';
 
-interface FlowIconProps {
+export interface FlowIconProps {
   size?: number;
   title?: string;
 }
@@ -476,12 +475,14 @@ export function IconRouteWork(props: FlowIconProps) {
 }
 
 /**
- * Master registry: FlowNodeKind → full-tile icon component. Callers should
+ * Master registry: shared icon kind → full-tile icon component. Callers should
  * render via `<FlowIcon kind={...} size={...} />` so future additions live in
  * one place. `collectionProcessor` maps to the Filter glyph; the Sort variant
- * remains exported for callers that want it explicitly.
+ * remains exported for callers that want it explicitly. `group` is the
+ * renderer-only collapsed-group kind and intentionally uses the core-action
+ * fallback as an explicit registry entry.
  */
-const ICONS: Partial<Record<FlowNodeKind, React.FC<FlowIconProps>>> = {
+const ICONS = {
   start: IconStart,
   end: IconEnd,
   screen: IconScreen,
@@ -513,16 +514,19 @@ const ICONS: Partial<Record<FlowNodeKind, React.FC<FlowIconProps>>> = {
   stage: IconStage,
   interactiveStep: IconInteractiveStep,
   managedContentStep: IconManagedContentStep,
-};
+  group: IconCoreAction,
+} as const satisfies Record<string, React.FC<FlowIconProps>>;
 
-interface FlowIconKindProps extends FlowIconProps {
-  kind: FlowNodeKind;
+export type FlowIconKind = keyof typeof ICONS;
+
+/** Stable runtime list used by registry/render contract tests. */
+export const FLOW_ICON_KINDS = Object.freeze(Object.keys(ICONS) as FlowIconKind[]);
+
+export interface FlowIconKindProps extends FlowIconProps {
+  kind: FlowIconKind;
 }
 
 export function FlowIcon({ kind, size = 48, title }: FlowIconKindProps) {
   const Icon = ICONS[kind];
-  if (Icon) {
-    return <Icon size={size} title={title} />;
-  }
-  return <IconCoreAction size={size} title={title} />;
+  return <Icon size={size} title={title} />;
 }

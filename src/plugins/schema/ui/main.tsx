@@ -28,9 +28,10 @@ function extractObjectNameFromFilePath(filePath: string): string | undefined {
   return undefined;
 }
 
-runPluginAppWhenReady<SchemaERDData>({
+runPluginAppWhenReady<SchemaERDData, 'file'>({
   pluginName: 'Schema',
   rootClass: 'schema-app',
+  expectedSourceKind: 'file',
   render: (data, context) => {
     const activeObjectName = extractObjectNameFromFilePath(context.filePath);
     return (

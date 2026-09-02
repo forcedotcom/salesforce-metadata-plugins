@@ -1,0 +1,300 @@
+/*
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+}
+#root {
+  min-height: 100vh;
+}
+/*
+ * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
+ * diagram adopts the active editor theme (Dark+, Light+, high-contrast).
+ * Fallback values retain the original dark palette so tests / non-VS-Code
+ * hosts still render coherently. Semantic node-type accents (start green,
+ * end red, decision amber, process cyan, loop violet) are intentionally NOT
+ * tokenized — they carry meaning independent of the theme. Edges are drawn in
+ * a single grey; connectors inherit dashed styling throughout fault execution
+ * contexts, while normal sequence and loop-back paths stay solid. Loop-backs
+ * are distinguished by their exterior return. Every destination uses an
+ * arrowhead.
+ */
+body {
+  font-family:
+    'Segoe UI',
+    -apple-system,
+    BlinkMacSystemFont,
+    Roboto,
+    sans-serif;
+  background: var(--vscode-editor-background, #0f172a);
+  background-attachment: fixed;
+  color: var(--vscode-editor-foreground, #e0e0e0);
+  overflow: auto;
+}
+.flow-intent-empty-state {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--vscode-editor-foreground, #e0e0e0);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+#intent-header {
+  padding: 16px 24px;
+  background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
+  border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
+}
+#intent-header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--vscode-editor-foreground, #f1f5f9);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.intent-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /*
+   * Theme off the button tokens: button-fg on button-bg is a pairing VS Code
+   * guarantees legible in every theme. Fallbacks keep the original cyan badge +
+   * white glyph for tests / non-VS-Code hosts.
+   */
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0891b2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.intent-icon svg {
+  width: 60%;
+  height: 60%;
+  display: block;
+}
+.flow-type-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  /*
+   * Theme off the badge tokens (badge-fg on badge-bg); fallbacks keep the
+   * original cyan pill for tests / non-VS-Code hosts.
+   */
+  background: var(--vscode-badge-background, rgba(34, 211, 238, 0.18));
+  color: var(--vscode-badge-foreground, #67e8f9);
+  border: 1px solid var(--vscode-contrastBorder, rgba(34, 211, 238, 0.5));
+}
+/*
+ * Flow-level narrative prose (restored for a11y — the text alternative to the
+ * diagram). Themed off `--vscode-*` tokens with dark fallbacks like the rest of
+ * the chrome.
+ */
+.intent-description {
+  margin-top: 8px;
+  max-width: 70ch;
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+#intent-root {
+  padding: 32px 24px;
+  overflow: auto;
+}
+.intent-canvas {
+  position: relative;
+  margin: 0 auto;
+}
+/* Accessible text that remains in the document and reading order. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+/*
+ * The node-card list is a semantic wrapper only (role="list" for screen
+ * readers). `display: contents` removes its own box from the layout so its
+ * `<li>` cards position absolutely against `.intent-canvas` exactly as before.
+ */
+.node-card-list {
+  display: contents;
+  list-style: none;
+}
+/*
+ * Natural-height card clones used by the browser measurement pass. Fixed
+ * positioning keeps them out of document flow and scroll bounds while
+ * `visibility: hidden` preserves layout (unlike `display: none`).
+ */
+.node-measurement-layer {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.node-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  /* `<li>`: drop the list marker; positioning/paint are unchanged. */
+  list-style: none;
+  background: var(--vscode-editorWidget-background, rgba(30, 41, 59, 0.6));
+  border: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.2));
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.node-card--measurement {
+  position: relative;
+  left: auto;
+  top: auto;
+  height: auto;
+}
+.node-card__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.node-card__icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.node-card__icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.node-card__label {
+  font-weight: 700;
+  color: var(--vscode-editor-foreground, #f1f5f9);
+  font-size: 14px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+.node-card__body {
+  padding: 10px 12px;
+  background: var(--vscode-editorHoverWidget-background, rgba(255, 255, 255, 0.04));
+  border-top: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.12));
+  border-radius: 0 0 8px 8px;
+  /*
+   * The card's height is pinned (in NodeCard) to the layout's conservative
+   * height estimate so endpoint dots land on the true border. Let the body
+   * grow to fill any slack between that estimate and the actual content, so
+   * its rounded bottom stays flush with the card — never shrink below content.
+   */
+  flex: 1 0 auto;
+}
+.node-card__intent {
+  color: var(--vscode-descriptionForeground, #cbd5e1);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.edge-path {
+  /*
+   * Muted grey connector, themed off a neutral foreground token so it stays
+   * legible on any editor background. The endpoint dots below use the SAME token
+   * for their fill so the dots always track the line color.
+   */
+  stroke: var(--vscode-editorLineNumber-foreground, #94a3b8);
+  stroke-width: 2;
+  fill: none;
+}
+/*
+ * Flow Builder uses its error border token for fault connectors. In VS Code,
+ * use the equivalent semantic error token so the red adapts to light, dark, and
+ * high-contrast themes; the Flow Builder red remains the non-VS-Code fallback.
+ */
+.edge-path--fault {
+  stroke: var(--vscode-errorForeground, #ea001e);
+  stroke-dasharray: 5 5;
+}
+.edge-arrow-halo {
+  stroke: var(--vscode-editor-background, #1e1e1e);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.edge-arrow {
+  fill: var(--vscode-editorLineNumber-foreground, #94a3b8);
+}
+.edge-arrow--fault {
+  fill: var(--vscode-errorForeground, #ea001e);
+}
+.edge-arrow-anchor {
+  fill: none;
+  stroke: none;
+}
+/*
+ * Small grey dot at each source endpoint. Rendered in a layer above the node
+ * cards, with a background-colored ring so the dot reads cleanly on top of both
+ * the connector line and the card border instead of being clipped where it sits
+ * on a card edge. Every destination uses the arrowhead defined in Edge.tsx.
+ */
+.edge-endpoint {
+  /* Same token as `.edge-path` stroke so dots track the connector color. */
+  fill: var(--vscode-editorLineNumber-foreground, #94a3b8);
+  stroke: var(--vscode-editor-background, #0f172a);
+  stroke-width: 2;
+}
+.edge-endpoint--fault {
+  fill: var(--vscode-errorForeground, #ea001e);
+}
+/*
+ * Opaque background behind each edge label so the connector line is hidden
+ * behind the text (rather than showing through the gaps between glyphs).
+ */
+.edge-label__bg {
+  fill: var(--vscode-editor-background, #0f172a);
+}
+.edge-label {
+  fill: var(--vscode-descriptionForeground, #cbd5e1);
+  font:
+    500 11px 'Segoe UI',
+    sans-serif;
+}
+.group-outline {
+  border: 1px dashed var(--vscode-widget-border, rgba(148, 163, 184, 0.4));
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.05);
+  pointer-events: none;
+  position: absolute;
+}
+.group-outline__label {
+  position: absolute;
+  top: -10px;
+  left: 12px;
+  background: var(--vscode-editor-background, #1e293b);
+  color: var(--vscode-descriptionForeground, #94a3b8);
+  padding: 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}

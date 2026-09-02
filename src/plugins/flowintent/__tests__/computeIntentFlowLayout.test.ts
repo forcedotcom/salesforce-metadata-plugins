@@ -1,0 +1,995 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+import type { IntentFlow, IntentFlowNode } from '../types/index.js';
+import { validateIntentFlow } from '../types/index.js';
+import { analyzeFlowBuilderGraph } from '../types/analyzeFlowBuilderGraph.js';
+import { measureEdgeLabel } from '../ui/edgeLabel.js';
+import {
+  CANVAS_PADDING,
+  CARD_MIN_HEIGHT,
+  CARD_WIDTH,
+  COL_WIDTH,
+  EDGE_LABEL_GAP,
+  GROUP_PADDING,
+  LOOP_BRANCH_OFFSET,
+  LOOP_CONNECTOR_CLEARANCE,
+  ROW_GAP,
+  ROW_HEIGHT,
+  computeIntentFlowLayout,
+  measureCardHeight,
+  type LayoutedFlow,
+} from '../ui/layout/computeIntentFlowLayout.js';
+
+/**
+ * Scenario index: linear/Start paths; Decision merges and tails; fault regions;
+ * Loop For Each/After Last/returns; cross-context GoTo routing; groups; dynamic
+ * card measurement; dense-graph safety; deterministic geometry.
+ */
+
+function layoutValid(flow: IntentFlow, nodeHeights?: ReadonlyMap<string, number>): LayoutedFlow {
+  const result = validateIntentFlow(flow);
+  expect(result.errors).toEqual([]);
+  return computeIntentFlowLayout(flow, { nodeHeights });
+}
+
+function byId(layout: LayoutedFlow) {
+  return new Map(layout.nodes.map((node) => [node.id, node]));
+}
+
+function pathPoints(d: string): Array<{ x: number; y: number }> {
+  return [...d.matchAll(/[ML](-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+}
+
+function expectOrthogonal(d: string): void {
+  const points = pathPoints(d);
+  expect(points.length).toBeGreaterThan(1);
+  for (let index = 1; index < points.length; index += 1) {
+    expect(points[index].x === points[index - 1].x || points[index].y === points[index - 1].y).toBe(
+      true
+    );
+  }
+}
+
+function expectPathsClearUnrelatedCards(layout: LayoutedFlow): void {
+  for (const edge of layout.edges.filter((candidate) => candidate.kind !== 'loop-back')) {
+    const points = pathPoints(edge.d);
+    for (const node of layout.nodes.filter(
+      (candidate) => candidate.id !== edge.from && candidate.id !== edge.to
+    )) {
+      const left = node.x - node.width / 2;
+      const right = node.x + node.width / 2;
+      const top = node.y;
+      const bottom = node.y + node.height;
+      for (let index = 1; index < points.length; index += 1) {
+        const a = points[index - 1];
+        const b = points[index];
+        const intersects =
+          a.x === b.x
+            ? a.x > left &&
+              a.x < right &&
+              Math.max(Math.min(a.y, b.y), top) < Math.min(Math.max(a.y, b.y), bottom)
+            : a.y > top &&
+              a.y < bottom &&
+              Math.max(Math.min(a.x, b.x), left) < Math.min(Math.max(a.x, b.x), right);
+        if (intersects) {
+          throw new Error(
+            `Connector ${edge.from}->${edge.to} (${edge.d}) intersects node ${node.id} at ${node.x},${node.y}.`
+          );
+        }
+      }
+    }
+  }
+}
+
+function expectNodesDoNotOverlap(layout: LayoutedFlow): void {
+  for (let leftIndex = 0; leftIndex < layout.nodes.length; leftIndex += 1) {
+    const left = layout.nodes[leftIndex];
+    for (let rightIndex = leftIndex + 1; rightIndex < layout.nodes.length; rightIndex += 1) {
+      const right = layout.nodes[rightIndex];
+      const overlaps =
+        left.x - left.width / 2 < right.x + right.width / 2 &&
+        right.x - right.width / 2 < left.x + left.width / 2 &&
+        left.y < right.y + right.height &&
+        right.y < left.y + left.height;
+      expect(overlaps).toBe(false);
+    }
+  }
+}
+
+function expectNoCollinearSegmentOverlap(leftPath: string, rightPath: string): void {
+  const left = pathPoints(leftPath);
+  const right = pathPoints(rightPath);
+  for (let leftIndex = 1; leftIndex < left.length; leftIndex += 1) {
+    const a = left[leftIndex - 1];
+    const b = left[leftIndex];
+    for (let rightIndex = 1; rightIndex < right.length; rightIndex += 1) {
+      const c = right[rightIndex - 1];
+      const d = right[rightIndex];
+      const overlap =
+        a.x === b.x && c.x === d.x && a.x === c.x
+          ? Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)) <
+            Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y))
+          : a.y === b.y && c.y === d.y && a.y === c.y
+            ? Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) <
+              Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x))
+            : false;
+      expect(overlap).toBe(false);
+    }
+  }
+}
+
+function linearFlow(): IntentFlow {
+  return {
+    flowLabel: 'Linear',
+    nodes: [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'work', label: 'Work', type: 'process' },
+      { id: 'end', label: 'End', type: 'end' },
+    ],
+    edges: [
+      { from: 'start', to: 'work' },
+      { from: 'work', to: 'end' },
+    ],
+  };
+}
+
+function decisionMergeFlow(): IntentFlow {
+  return {
+    flowLabel: 'Decision merge',
+    nodes: [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'decision', label: 'Choose', type: 'decision' },
+      { id: 'short', label: 'Short path', type: 'process' },
+      { id: 'long-a', label: 'Long path A', type: 'process' },
+      { id: 'long-b', label: 'Long path B', type: 'process' },
+      { id: 'end', label: 'Flow Complete', type: 'end' },
+    ],
+    edges: [
+      { from: 'start', to: 'decision' },
+      { from: 'decision', to: 'short', kind: 'branch', label: 'Short' },
+      { from: 'decision', to: 'long-a', kind: 'branch', label: 'Long' },
+      { from: 'short', to: 'end' },
+      { from: 'long-a', to: 'long-b' },
+      { from: 'long-b', to: 'end' },
+    ],
+  };
+}
+
+function loopDecisionDirectMergeFlow(): IntentFlow {
+  return {
+    flowLabel: 'Loop exits directly into Decision merge',
+    nodes: [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'decision', label: 'Has Contacts?', type: 'decision' },
+      { id: 'personalized', label: 'Send Personalized Email', type: 'process' },
+      { id: 'general', label: 'Send General Email', type: 'process' },
+      { id: 'loop', label: 'Loop Through Contacts', type: 'loop' },
+      { id: 'body', label: 'Mark Contact Registered', type: 'process' },
+      { id: 'merge', label: 'Complete', type: 'end' },
+    ],
+    edges: [
+      { from: 'start', to: 'decision' },
+      { from: 'decision', to: 'personalized', kind: 'branch', label: 'Has Contacts' },
+      { from: 'decision', to: 'general', kind: 'branch', label: 'No Contacts' },
+      { from: 'personalized', to: 'loop' },
+      { from: 'general', to: 'merge' },
+      { from: 'loop', to: 'body' },
+      { from: 'loop', to: 'merge', label: 'All Contacts Processed' },
+      { from: 'body', to: 'loop', kind: 'loop-back' },
+    ],
+  };
+}
+
+describe('computeIntentFlowLayout — Flow Builder structure', () => {
+  it('lays out a next path as one centered top-to-bottom sequence', () => {
+    const layout = layoutValid(linearFlow());
+    const nodes = byId(layout);
+    expect(nodes.get('start')!.x).toBeCloseTo(nodes.get('work')!.x);
+    expect(nodes.get('work')!.x).toBeCloseTo(nodes.get('end')!.x);
+    expect(nodes.get('start')!.y).toBeLessThan(nodes.get('work')!.y);
+    expect(nodes.get('work')!.y).toBeLessThan(nodes.get('end')!.y);
+    layout.edges.forEach((edge) => expectOrthogonal(edge.d));
+  });
+
+  it('fans decision outcomes out in payload order and centers the decision above them', () => {
+    const layout = layoutValid(decisionMergeFlow());
+    const nodes = byId(layout);
+    expect(nodes.get('short')!.x).toBeLessThan(nodes.get('long-a')!.x);
+    expect(nodes.get('decision')!.x).toBeCloseTo(
+      (nodes.get('short')!.x + nodes.get('long-a')!.x) / 2
+    );
+    for (const edge of layout.edges.filter((candidate) => candidate.from === 'decision')) {
+      expect(edge.labelX).toBeCloseTo(nodes.get(edge.to)!.x);
+      const points = pathPoints(edge.d);
+      const horizontalSegmentYs = points
+        .slice(1)
+        .flatMap((point, index) =>
+          point.y === points[index].y && point.x !== points[index].x ? [point.y] : []
+        );
+      expect(horizontalSegmentYs).not.toContain(edge.labelY);
+    }
+  });
+
+  it('places a shared continuation below the complete branch region on the decision centerline', () => {
+    const layout = layoutValid(decisionMergeFlow());
+    const nodes = byId(layout);
+    const end = nodes.get('end')!;
+    expect(end.x).toBeCloseTo(nodes.get('decision')!.x);
+    expect(end.y).toBeGreaterThan(nodes.get('short')!.y + nodes.get('short')!.height);
+    expect(end.y).toBeGreaterThan(nodes.get('long-b')!.y + nodes.get('long-b')!.height);
+
+    const incoming = layout.edges.filter((edge) => edge.to === 'end');
+    expect(incoming).toHaveLength(2);
+    expect(new Set(incoming.map((edge) => `${edge.endX},${edge.endY}`)).size).toBe(1);
+    const topTrunks = layout.trunks.filter(
+      (trunk) => trunk.nodeId === 'end' && trunk.face === 'top'
+    );
+    expect(topTrunks).toHaveLength(1);
+  });
+
+  it('keeps independently terminating decision outcomes separate', () => {
+    const layout = layoutValid({
+      flowLabel: 'Terminal outcomes',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Choose', type: 'decision' },
+        { id: 'yes', label: 'Yes end', type: 'end' },
+        { id: 'no', label: 'No end', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'yes', kind: 'branch', label: 'Yes' },
+        { from: 'decision', to: 'no', kind: 'branch', label: 'No' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('yes')!.x).not.toBe(nodes.get('no')!.x);
+    expect(nodes.get('yes')!.y).toBe(nodes.get('no')!.y);
+  });
+
+  it('renders distinct empty outcomes into one shared merge continuation', () => {
+    const layout = layoutValid({
+      flowLabel: 'Empty outcomes',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Choose', type: 'decision' },
+        { id: 'end', label: 'Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'end', kind: 'branch', label: 'Yes' },
+        { from: 'decision', to: 'end', kind: 'branch', label: 'No' },
+      ],
+    });
+    const outcomes = layout.edges.filter((edge) => edge.from === 'decision');
+    expect(outcomes).toHaveLength(2);
+    expect(new Set(outcomes.map((edge) => `${edge.endX},${edge.endY}`)).size).toBe(1);
+    expect(
+      layout.trunks.filter((trunk) => trunk.nodeId === 'end' && trunk.face === 'top')
+    ).toHaveLength(1);
+  });
+
+  it('nests a decision inside an outcome without overlapping its sibling region', () => {
+    const layout = layoutValid({
+      flowLabel: 'Nested decisions',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'outer', label: 'Outer', type: 'decision' },
+        { id: 'inner', label: 'Inner', type: 'decision' },
+        { id: 'right', label: 'Right', type: 'process' },
+        { id: 'inner-a', label: 'Inner A', type: 'process' },
+        { id: 'inner-b', label: 'Inner B', type: 'process' },
+        { id: 'merge', label: 'Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'outer' },
+        { from: 'outer', to: 'inner', kind: 'branch', label: 'Left' },
+        { from: 'outer', to: 'right', kind: 'branch', label: 'Right' },
+        { from: 'inner', to: 'inner-a', kind: 'branch', label: 'A' },
+        { from: 'inner', to: 'inner-b', kind: 'branch', label: 'B' },
+        { from: 'inner-a', to: 'merge' },
+        { from: 'inner-b', to: 'merge' },
+        { from: 'right', to: 'merge' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('inner-a')!.x).toBeLessThan(nodes.get('inner-b')!.x);
+    expect(nodes.get('inner-b')!.x).toBeLessThan(nodes.get('right')!.x);
+    expect(nodes.get('merge')!.x).toBeCloseTo(nodes.get('outer')!.x);
+  });
+
+  it('lays out a process fault path to the right of its normal continuation', () => {
+    const layout = layoutValid({
+      flowLabel: 'Fault path',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+        { id: 'fault', label: 'Fault', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'work' },
+        { from: 'work', to: 'done' },
+        { from: 'work', to: 'fault', kind: 'fault', label: 'Fault' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('fault')!.x).toBeGreaterThan(nodes.get('done')!.x);
+    expect(nodes.get('fault')!.y).toBe(nodes.get('done')!.y);
+    const faultEdge = layout.edges.find((edge) => edge.kind === 'fault')!;
+    expect(faultEdge.labelY).toBeCloseTo(nodes.get('work')!.y + nodes.get('work')!.height / 2);
+    expect(faultEdge.labelX).toBeGreaterThan(nodes.get('work')!.x + CARD_WIDTH / 2);
+  });
+
+  it('reserves complete fault subtrees before a Decision merge and inherits fault styling', () => {
+    const layout = layoutValid({
+      flowLabel: 'Parallel fault regions',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Has Contact?', type: 'decision' },
+        { id: 'personalized', label: 'Send Personalized Email', type: 'process' },
+        { id: 'general', label: 'Send General Email', type: 'process' },
+        { id: 'personalized-fault', label: 'Show Personalized Fault', type: 'process' },
+        { id: 'general-fault', label: 'Show General Fault', type: 'process' },
+        { id: 'personalized-fault-end', label: 'Personalized Fault Complete', type: 'end' },
+        { id: 'general-fault-end', label: 'General Fault Complete', type: 'end' },
+        { id: 'loop', label: 'Loop Through Contacts', type: 'loop' },
+        { id: 'body', label: 'Update Contact', type: 'process' },
+        { id: 'done', label: 'Flow Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'personalized', kind: 'branch', label: 'Has Contact' },
+        { from: 'decision', to: 'general', kind: 'branch', label: 'No Contact' },
+        { from: 'personalized', to: 'loop' },
+        { from: 'personalized', to: 'personalized-fault', kind: 'fault', label: 'Fault' },
+        { from: 'personalized-fault', to: 'personalized-fault-end' },
+        { from: 'general', to: 'loop' },
+        { from: 'general', to: 'general-fault', kind: 'fault', label: 'Fault' },
+        { from: 'general-fault', to: 'general-fault-end' },
+        { from: 'loop', to: 'body', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'body', to: 'loop', kind: 'loop-back', label: 'Next Item' },
+      ],
+    });
+    const nodes = byId(layout);
+    const loop = nodes.get('loop')!;
+    for (const faultEndId of ['personalized-fault-end', 'general-fault-end']) {
+      const faultEnd = nodes.get(faultEndId)!;
+      expect(loop.y).toBeGreaterThan(faultEnd.y + faultEnd.height);
+    }
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+
+    for (const [from, to] of [
+      ['personalized', 'personalized-fault'],
+      ['personalized-fault', 'personalized-fault-end'],
+      ['general', 'general-fault'],
+      ['general-fault', 'general-fault-end'],
+    ]) {
+      expect(layout.edges.find((edge) => edge.from === from && edge.to === to)?.isFaultPath).toBe(
+        true
+      );
+    }
+    expect(
+      layout.edges.find((edge) => edge.from === 'personalized' && edge.to === 'loop')
+    ).toMatchObject({ isFaultPath: false });
+    expect(
+      layout.trunks.filter((trunk) =>
+        [
+          'personalized-fault',
+          'personalized-fault-end',
+          'general-fault',
+          'general-fault-end',
+        ].includes(trunk.nodeId)
+      )
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ isFaultPath: true })]));
+  });
+
+  it('keeps every fault connector styled when independent fault paths share one end', () => {
+    const flow: IntentFlow = {
+      flowLabel: 'Shared fault end',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Choose Path', type: 'decision' },
+        { id: 'left', label: 'Left Work', type: 'process' },
+        { id: 'right', label: 'Right Work', type: 'process' },
+        { id: 'left-fault', label: 'Left Fault Screen', type: 'process' },
+        { id: 'right-fault', label: 'Right Fault Screen', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+        { id: 'fault-end', label: 'Fault End', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'left', kind: 'branch', label: 'Left' },
+        { from: 'decision', to: 'right', kind: 'branch', label: 'Right' },
+        { from: 'left', to: 'done' },
+        { from: 'left', to: 'left-fault', kind: 'fault', label: 'Fault' },
+        { from: 'left-fault', to: 'fault-end' },
+        { from: 'right', to: 'done' },
+        { from: 'right', to: 'right-fault', kind: 'fault', label: 'Fault' },
+        { from: 'right-fault', to: 'fault-end' },
+      ],
+    };
+    const analysis = analyzeFlowBuilderGraph(flow);
+    const sharedEndIndexes = flow.edges
+      .map((edge, index) => ({ edge, index }))
+      .filter(({ edge }) => edge.to === 'fault-end')
+      .map(({ index }) => index);
+    expect(sharedEndIndexes).toHaveLength(2);
+    expect(sharedEndIndexes.every((index) => analysis.faultPathEdgeIndexes.has(index))).toBe(true);
+    expect(
+      sharedEndIndexes.filter((index) => analysis.roleByEdgeIndex.get(index) === 'go-to')
+    ).toHaveLength(1);
+
+    const layout = layoutValid(flow);
+    const sharedEndEdges = layout.edges.filter((edge) => edge.to === 'fault-end');
+    expect(sharedEndEdges).toHaveLength(2);
+    expect(sharedEndEdges.every((edge) => edge.isFaultPath)).toBe(true);
+    expect(sharedEndEdges.filter((edge) => edge.usesOwnTargetArrow)).toHaveLength(1);
+    expect(
+      layout.trunks.find((trunk) => trunk.nodeId === 'fault-end' && trunk.face === 'top')
+    ).toMatchObject({ isFaultPath: true });
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('accumulates faults from one normal path into separate right-side regions', () => {
+    const layout = layoutValid({
+      flowLabel: 'Accumulated fault regions',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'first', label: 'First', type: 'process' },
+        { id: 'second', label: 'Second', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+        { id: 'first-fault', label: 'First Fault', type: 'end' },
+        { id: 'second-fault', label: 'Second Fault', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'first' },
+        { from: 'first', to: 'second' },
+        { from: 'first', to: 'first-fault', kind: 'fault' },
+        { from: 'second', to: 'done' },
+        { from: 'second', to: 'second-fault', kind: 'fault' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('second-fault')!.x).toBeGreaterThan(nodes.get('second')!.x);
+    expect(nodes.get('first-fault')!.x).toBeGreaterThan(nodes.get('second-fault')!.x);
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('measures a nested Decision as part of its enclosing fault region', () => {
+    const layout = layoutValid({
+      flowLabel: 'Decision in fault region',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+        { id: 'fault-choice', label: 'Choose Fault Handler', type: 'decision' },
+        { id: 'fault-a', label: 'Fault A', type: 'process' },
+        { id: 'fault-b', label: 'Fault B', type: 'process' },
+        { id: 'fault-end', label: 'Fault Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'work' },
+        { from: 'work', to: 'done' },
+        { from: 'work', to: 'fault-choice', kind: 'fault' },
+        { from: 'fault-choice', to: 'fault-a', kind: 'branch', label: 'A' },
+        { from: 'fault-choice', to: 'fault-b', kind: 'branch', label: 'B' },
+        { from: 'fault-a', to: 'fault-end' },
+        { from: 'fault-b', to: 'fault-end' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('done')!.x + CARD_WIDTH / 2).toBeLessThan(
+      Math.min(nodes.get('fault-a')!.x, nodes.get('fault-b')!.x) - CARD_WIDTH / 2
+    );
+    for (const edge of layout.edges.filter((candidate) => candidate.from !== 'start')) {
+      expect(edge.isFaultPath).toBe(edge.from !== 'work' || edge.to !== 'done');
+    }
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('pushes a loop After Last path below a fault subtree inside For Each', () => {
+    const layout = layoutValid({
+      flowLabel: 'Fault in loop body',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'fault', label: 'Handle Fault', type: 'process' },
+        { id: 'fault-end', label: 'Fault Complete', type: 'end' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'work', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'work', to: 'loop', kind: 'loop-back' },
+        { from: 'work', to: 'fault', kind: 'fault' },
+        { from: 'fault', to: 'fault-end' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('done')!.y).toBeGreaterThan(
+      nodes.get('fault-end')!.y + nodes.get('fault-end')!.height
+    );
+    expect(
+      layout.edges.find((edge) => edge.from === 'fault' && edge.to === 'fault-end')
+    ).toMatchObject({ isFaultPath: true });
+    expect(layout.edges.find((edge) => edge.kind === 'loop-back')).toMatchObject({
+      isFaultPath: false,
+    });
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('inherits fault context through a nested collection loop', () => {
+    const layout = layoutValid({
+      flowLabel: 'Loop in fault region',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+        { id: 'fault-loop', label: 'Fault Loop', type: 'loop' },
+        { id: 'fault-body', label: 'Fault Body', type: 'process' },
+        { id: 'fault-end', label: 'Fault Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'work' },
+        { from: 'work', to: 'done' },
+        { from: 'work', to: 'fault-loop', kind: 'fault' },
+        { from: 'fault-loop', to: 'fault-body', label: 'For Each' },
+        { from: 'fault-loop', to: 'fault-end', label: 'After Last' },
+        { from: 'fault-body', to: 'fault-loop', kind: 'loop-back' },
+      ],
+    });
+    for (const edge of layout.edges.filter((candidate) => candidate.from.startsWith('fault'))) {
+      expect(edge.isFaultPath).toBe(true);
+    }
+    expect(
+      layout.edges.find((edge) => edge.from === 'work' && edge.to === 'fault-loop')
+    ).toMatchObject({ isFaultPath: true });
+    expect(layout.edges.find((edge) => edge.from === 'work' && edge.to === 'done')).toMatchObject({
+      isFaultPath: false,
+    });
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('keeps After Last on the mainline and the For Each body in a side region', () => {
+    const layout = layoutValid({
+      flowLabel: 'Collection loop',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'body' },
+        { from: 'loop', to: 'done' },
+        { from: 'body', to: 'loop', kind: 'loop-back', label: 'Next Item' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('body')!.x).toBeLessThan(nodes.get('loop')!.x);
+    expect(nodes.get('body')!.x).toBeCloseTo(nodes.get('loop')!.x - LOOP_BRANCH_OFFSET);
+    expect(nodes.get('done')!.x).toBeCloseTo(nodes.get('loop')!.x);
+    expect(nodes.get('done')!.y).toBeGreaterThan(nodes.get('body')!.y + nodes.get('body')!.height);
+    const loopBack = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    expect(loopBack.endY).toBe(nodes.get('loop')!.y + nodes.get('loop')!.height / 2);
+    const loopBackPoints = pathPoints(loopBack.d);
+    expect(Math.min(...loopBackPoints.map((point) => point.y))).toBe(loopBack.endY);
+    expect(Math.min(...loopBackPoints.map((point) => point.x))).toBeCloseTo(
+      nodes.get('body')!.x - CARD_WIDTH / 2 - LOOP_CONNECTOR_CLEARANCE
+    );
+    const afterLast = layout.edges.find((edge) => edge.from === 'loop' && edge.to === 'done')!;
+    expect(layout.edges.find((edge) => edge.from === 'loop' && edge.to === 'body')?.label).toBe(
+      'For Each'
+    );
+    expect(afterLast.label).toBe('After Last');
+    expect(Math.max(...pathPoints(afterLast.d).map((point) => point.x))).toBeGreaterThan(
+      nodes.get('body')!.x + CARD_WIDTH / 2
+    );
+    expectOrthogonal(loopBack.d);
+  });
+
+  it('uses one payload label per loop connector instead of its fallback', () => {
+    const layout = layoutValid({
+      flowLabel: 'Custom loop labels',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'body', label: 'Each Contact' },
+        { from: 'loop', to: 'done', label: 'All Contacts Processed' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+      ],
+    });
+    const nodes = byId(layout);
+    const loopEdges = layout.edges.filter((edge) => edge.from === 'loop');
+    expect(loopEdges.map((edge) => edge.label).sort()).toEqual([
+      'All Contacts Processed',
+      'Each Contact',
+    ]);
+    const forEach = loopEdges.find((edge) => edge.to === 'body')!;
+    const afterLast = loopEdges.find((edge) => edge.to === 'done')!;
+    expect(forEach.labelX).toBeCloseTo(nodes.get('body')!.x);
+    expect(afterLast.labelX).toBeCloseTo(
+      Math.max(...pathPoints(afterLast.d).map((point) => point.x))
+    );
+    const eachHalfWidth = measureEdgeLabel(forEach.label as string).width / 2;
+    const afterHalfWidth = measureEdgeLabel(afterLast.label as string).width / 2;
+    expect(afterLast.labelX - forEach.labelX).toBeGreaterThanOrEqual(
+      eachHalfWidth + EDGE_LABEL_GAP + afterHalfWidth
+    );
+    for (const edge of loopEdges) {
+      const points = pathPoints(edge.d);
+      const horizontalSegmentYs = points
+        .slice(1)
+        .flatMap((point, index) =>
+          point.y === points[index].y && point.x !== points[index].x ? [point.y] : []
+        );
+      expect(horizontalSegmentYs).not.toContain(edge.labelY);
+    }
+  });
+
+  it('measures a branching For Each subtree before routing Loop Back and After Last', () => {
+    const layout = layoutValid({
+      flowLabel: 'Branching loop body',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'choice', label: 'Choose', type: 'decision' },
+        { id: 'left', label: 'Left', type: 'process' },
+        { id: 'right', label: 'Right', type: 'process' },
+        { id: 'tail', label: 'Tail', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'choice', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'choice', to: 'left', kind: 'branch', label: 'Left' },
+        { from: 'choice', to: 'right', kind: 'branch', label: 'Right' },
+        { from: 'left', to: 'tail' },
+        { from: 'right', to: 'tail' },
+        { from: 'tail', to: 'loop', kind: 'loop-back', label: 'Next Item' },
+      ],
+    });
+    const nodes = byId(layout);
+    const bodyNodes = ['choice', 'left', 'right', 'tail'].map((id) => nodes.get(id)!);
+    const bodyLeft = Math.min(...bodyNodes.map((node) => node.x - node.width / 2));
+    const bodyRight = Math.max(...bodyNodes.map((node) => node.x + node.width / 2));
+    const loopBack = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const afterLast = layout.edges.find((edge) => edge.from === 'loop' && edge.to === 'done')!;
+    expect(Math.min(...pathPoints(loopBack.d).map((point) => point.x))).toBeCloseTo(
+      bodyLeft - LOOP_CONNECTOR_CLEARANCE
+    );
+    expect(Math.min(...pathPoints(loopBack.d).map((point) => point.y))).toBe(loopBack.endY);
+    expect(Math.max(...pathPoints(afterLast.d).map((point) => point.x))).toBeCloseTo(
+      Math.max(nodes.get('loop')!.x + CARD_WIDTH / 2, bodyRight) + LOOP_CONNECTOR_CLEARANCE
+    );
+    expect(nodes.get('done')!.y).toBeGreaterThan(nodes.get('tail')!.y);
+  });
+
+  it('reserves distinct measured connector envelopes for nested loops', () => {
+    const layout = layoutValid({
+      flowLabel: 'Nested loops',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'outer', label: 'Outer Loop', type: 'loop' },
+        { id: 'inner', label: 'Inner Loop', type: 'loop' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'outer-tail', label: 'Outer Tail', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'outer' },
+        { from: 'outer', to: 'inner' },
+        { from: 'outer', to: 'done' },
+        { from: 'inner', to: 'work' },
+        { from: 'inner', to: 'outer-tail' },
+        { from: 'work', to: 'inner', kind: 'loop-back' },
+        { from: 'outer-tail', to: 'outer', kind: 'loop-back' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('done')!.x).toBeCloseTo(nodes.get('outer')!.x);
+    expect(nodes.get('outer-tail')!.x).toBeCloseTo(nodes.get('inner')!.x);
+    expect(nodes.get('done')!.y).toBeGreaterThan(nodes.get('outer-tail')!.y);
+    const innerBack = layout.edges.find((edge) => edge.from === 'work')!;
+    const outerBack = layout.edges.find((edge) => edge.from === 'outer-tail')!;
+    expect(Math.min(...pathPoints(outerBack.d).map((point) => point.x))).toBeLessThan(
+      Math.min(...pathPoints(innerBack.d).map((point) => point.x))
+    );
+    for (const edge of [innerBack, outerBack]) {
+      expect(Math.min(...pathPoints(edge.d).map((point) => point.y))).toBe(edge.endY);
+      expectOrthogonal(edge.d);
+    }
+  });
+
+  it('reserves the loop connector envelope when a loop is a Decision outcome', () => {
+    const layout = layoutValid({
+      flowLabel: 'Loop decision outcome',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Choose', type: 'decision' },
+        { id: 'sibling', label: 'Sibling', type: 'process' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'body', label: 'Body', type: 'process' },
+        { id: 'after', label: 'After Last', type: 'process' },
+        { id: 'merge', label: 'Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'sibling', kind: 'branch', label: 'No Loop' },
+        { from: 'decision', to: 'loop', kind: 'branch', label: 'Loop' },
+        { from: 'sibling', to: 'merge' },
+        { from: 'loop', to: 'body' },
+        { from: 'loop', to: 'after' },
+        { from: 'body', to: 'loop', kind: 'loop-back' },
+        { from: 'after', to: 'merge' },
+      ],
+    });
+    const nodes = byId(layout);
+    const siblingRight = nodes.get('sibling')!.x + CARD_WIDTH / 2;
+    const loopBack = layout.edges.find((edge) => edge.kind === 'loop-back')!;
+    const laneX = Math.min(...pathPoints(loopBack.d).map((point) => point.x));
+    expect(laneX - siblingRight).toBeGreaterThanOrEqual(COL_WIDTH - CARD_WIDTH);
+    expect(nodes.get('after')!.x).toBeCloseTo(nodes.get('loop')!.x);
+    expect(nodes.get('merge')!.y).toBeGreaterThan(nodes.get('after')!.y);
+  });
+
+  it('preserves a Loop region when After Last is the enclosing Decision merge', () => {
+    const flow = loopDecisionDirectMergeFlow();
+    const analysis = analyzeFlowBuilderGraph(flow);
+    const afterLastIndex = flow.edges.findIndex(
+      (edge) => edge.from === 'loop' && edge.to === 'merge'
+    );
+    expect(analysis.roleByEdgeIndex.get(afterLastIndex)).toBe('loop-after-last');
+    expect(analysis.mergeTailEdgeIndexes.has(afterLastIndex)).toBe(true);
+
+    const layout = layoutValid(flow);
+    const nodes = byId(layout);
+    const loopBack = layout.edges.find((edge) => edge.kind === 'loop-back');
+    const forEach = layout.edges.find((edge) => edge.from === 'loop' && edge.to === 'body');
+    const afterLast = layout.edges.find((edge) => edge.from === 'loop' && edge.to === 'merge');
+
+    expect(loopBack).toBeDefined();
+    expect(forEach?.label).toBe('For Each');
+    expect(afterLast?.label).toBe('All Contacts Processed');
+    expect(nodes.get('merge')!.y).toBeGreaterThan(nodes.get('body')!.y + nodes.get('body')!.height);
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+    const generalMerge = layout.edges.find(
+      (edge) => edge.from === 'general' && edge.to === 'merge'
+    )!;
+    expectNoCollinearSegmentOverlap(generalMerge.d, afterLast!.d);
+    expect(
+      layout.trunks.filter((trunk) => trunk.nodeId === 'merge' && trunk.face === 'top')
+    ).toHaveLength(1);
+  });
+
+  it('keeps the direct Loop/Decision merge clear with measured dynamic card heights', () => {
+    const layout = layoutValid(
+      loopDecisionDirectMergeFlow(),
+      new Map([
+        ['personalized', 136],
+        ['general', 88],
+        ['loop', 118],
+        ['body', 154],
+        ['merge', 92],
+      ])
+    );
+    const nodes = byId(layout);
+    expect(nodes.get('merge')!.y).toBeGreaterThan(nodes.get('body')!.y + nodes.get('body')!.height);
+    expect(layout.edges.find((edge) => edge.kind === 'loop-back')).toBeDefined();
+    expectNodesDoNotOverlap(layout);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('lays out Start immediate and scheduled paths as an ordered root branch region', () => {
+    const layout = layoutValid({
+      flowLabel: 'Scheduled path',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'immediate', label: 'Immediate', type: 'end' },
+        { id: 'scheduled', label: 'Scheduled', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'immediate' },
+        { from: 'start', to: 'scheduled', kind: 'branch', label: 'One day later' },
+      ],
+    });
+    const nodes = byId(layout);
+    expect(nodes.get('immediate')!.x).toBeLessThan(nodes.get('scheduled')!.x);
+    expect(nodes.get('start')!.x).toBeCloseTo(
+      (nodes.get('immediate')!.x + nodes.get('scheduled')!.x) / 2
+    );
+  });
+
+  it('routes an inferred cross-path GoTo through an unbounded exterior lane', () => {
+    const layout = layoutValid({
+      flowLabel: 'GoTo',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'main', label: 'Main', type: 'process' },
+        { id: 'handler', label: 'Handler', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'work' },
+        { from: 'work', to: 'main' },
+        { from: 'work', to: 'handler', kind: 'fault', label: 'Fault' },
+        { from: 'handler', to: 'main' },
+        { from: 'main', to: 'done' },
+      ],
+    });
+    const goTo = layout.edges.find((edge) => edge.from === 'handler' && edge.to === 'main')!;
+    const points = pathPoints(goTo.d);
+    const minNodeX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const maxNodeX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    expect(points.some((point) => point.x < minNodeX || point.x > maxNodeX)).toBe(true);
+    expect(goTo).toMatchObject({ isFaultPath: true, usesOwnTargetArrow: true });
+    const main = byId(layout).get('main')!;
+    expect(goTo.endY).toBeCloseTo(main.y + main.height / 2);
+    expect(Math.abs(goTo.endX - main.x)).toBeCloseTo(main.width / 2);
+    expect(
+      layout.trunks.find((trunk) => trunk.nodeId === 'main' && trunk.face === 'top')
+    ).toMatchObject({ isFaultPath: false });
+    expect(layout.edges.find((edge) => edge.from === 'main' && edge.to === 'done')).toMatchObject({
+      isFaultPath: false,
+    });
+  });
+
+  it('uses a GoTo when a fault context rejoins a decision merge', () => {
+    const layout = layoutValid({
+      flowLabel: 'Fault rejoins decision',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'decision', label: 'Decision', type: 'decision' },
+        { id: 'work', label: 'Work', type: 'process' },
+        { id: 'other', label: 'Other', type: 'process' },
+        { id: 'normal', label: 'Normal', type: 'process' },
+        { id: 'handler', label: 'Handler', type: 'process' },
+        { id: 'merge', label: 'Complete', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'work', kind: 'branch', label: 'Work' },
+        { from: 'decision', to: 'other', kind: 'branch', label: 'Other' },
+        { from: 'work', to: 'normal' },
+        { from: 'work', to: 'handler', kind: 'fault', label: 'Fault' },
+        { from: 'normal', to: 'merge' },
+        { from: 'handler', to: 'merge' },
+        { from: 'other', to: 'merge' },
+      ],
+    });
+    const goTo = layout.edges.find((edge) => edge.from === 'handler' && edge.to === 'merge')!;
+    const points = pathPoints(goTo.d);
+    const minNodeX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const maxNodeX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    expect(points.some((point) => point.x < minNodeX || point.x > maxNodeX)).toBe(true);
+    expect(layout.edges).toHaveLength(8);
+  });
+
+  it('retains every node and edge with finite geometry for representative valid structures', () => {
+    for (const flow of [linearFlow(), decisionMergeFlow()]) {
+      const layout = layoutValid(flow);
+      expect(layout.nodes).toHaveLength(flow.nodes.length);
+      expect(layout.edges).toHaveLength(flow.edges.length);
+      expect(
+        layout.nodes.every((node) =>
+          [node.x, node.y, node.width, node.height].every(Number.isFinite)
+        )
+      ).toBe(true);
+      expect(
+        layout.edges.every((edge) =>
+          [edge.startX, edge.startY, edge.endX, edge.endY, edge.labelX, edge.labelY].every(
+            Number.isFinite
+          )
+        )
+      ).toBe(true);
+    }
+  });
+
+  it('renders a dense valid decision region without route search or card intersections', () => {
+    const nodes: IntentFlow['nodes'] = [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'decision', label: 'Choose', type: 'decision' },
+      { id: 'end', label: 'Complete', type: 'end' },
+    ];
+    const edges: IntentFlow['edges'] = [{ from: 'start', to: 'decision' }];
+    for (let branch = 0; branch < 5; branch += 1) {
+      let previous = 'decision';
+      for (let step = 0; step <= branch; step += 1) {
+        const id = `branch-${branch}-${step}`;
+        nodes.push({ id, label: `Branch ${branch} step ${step}`, type: 'process' });
+        edges.push({
+          from: previous,
+          to: id,
+          ...(previous === 'decision'
+            ? { kind: 'branch' as const, label: `Outcome ${branch}` }
+            : {}),
+        });
+        previous = id;
+      }
+      edges.push({ from: previous, to: 'end' });
+    }
+    const flow: IntentFlow = { flowLabel: 'Dense valid decision', nodes, edges };
+    const layout = layoutValid(flow);
+    expect(layout.nodes).toHaveLength(nodes.length);
+    expect(layout.edges).toHaveLength(edges.length);
+    expectPathsClearUnrelatedCards(layout);
+  });
+
+  it('is deterministic', () => {
+    const flow = decisionMergeFlow();
+    expect(JSON.stringify(layoutValid(flow))).toBe(JSON.stringify(layoutValid(flow)));
+  });
+
+  it('keeps group bounds decorative and padded around their members', () => {
+    const flow = linearFlow();
+    flow.groups = [{ id: 'group', description: 'Work', memberNodeIds: ['work'] }];
+    const layout = layoutValid(flow);
+    const work = byId(layout).get('work')!;
+    const group = layout.groups[0];
+    expect(group.x).toBe(work.x - work.width / 2 - GROUP_PADDING);
+    expect(group.y).toBe(work.y - GROUP_PADDING);
+  });
+});
+
+describe('computeIntentFlowLayout — card measurement', () => {
+  it('grows with content and never falls below CARD_MIN_HEIGHT', () => {
+    const shortNode: IntentFlowNode = { id: 'short', label: 'Short', type: 'process' };
+    const longNode: IntentFlowNode = {
+      id: 'long',
+      label: 'A much longer title that wraps across multiple lines in the card',
+      type: 'process',
+      intent: 'A long intent '.repeat(30),
+    };
+    expect(measureCardHeight(shortNode)).toBeGreaterThanOrEqual(CARD_MIN_HEIGHT);
+    expect(measureCardHeight(longNode)).toBeGreaterThan(measureCardHeight(shortNode));
+  });
+
+  it('uses measured heights and pushes the following row down by ROW_GAP', () => {
+    const layout = layoutValid(linearFlow(), new Map([['work', 240.2]]));
+    const nodes = byId(layout);
+    expect(nodes.get('work')!.height).toBe(241);
+    expect(nodes.get('end')!.y).toBeGreaterThanOrEqual(
+      nodes.get('work')!.y + nodes.get('work')!.height + ROW_GAP
+    );
+  });
+
+  it('exports positive layout constants', () => {
+    for (const value of [
+      CANVAS_PADDING,
+      CARD_MIN_HEIGHT,
+      CARD_WIDTH,
+      COL_WIDTH,
+      ROW_GAP,
+      ROW_HEIGHT,
+    ]) {
+      expect(value).toBeGreaterThan(0);
+    }
+  });
+});

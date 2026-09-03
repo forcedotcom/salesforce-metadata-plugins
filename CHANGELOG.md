@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.11.0
+
+## Added
+
+- We added the **FlowIntent Visualizer** plugin that renders a Flow Jam IntentFlow payload as an interactive node/edge canvas, with SLDS node icons, group boxes, and squared fault edges.
+
 # 1.10.0
 
 ## Fixed

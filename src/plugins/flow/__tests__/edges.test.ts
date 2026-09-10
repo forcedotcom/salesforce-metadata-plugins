@@ -116,6 +116,79 @@ describe('wireElementEdges', () => {
     expect(fault?.isGoTo).toBeUndefined();
   });
 
+  it('auto-promotes a fault connector to GoTo when its target coincides with the non-fault next', () => {
+    // Real-world fixture: a record lookup whose `<faultConnector>` targets the
+    // same next element as its main `<connector>`. Without auto-promotion the
+    // fault edge doubles back onto the main spine and the "Fault" badge lands
+    // on top of the source card. Flow Builder renders these as a `→ Target`
+    // GoTo chip, so the parser marks them isGoTo to trigger the same render.
+    const nodes: FlowNode[] = [n('R', 'recordLookup'), n('T')];
+    const builder = new EdgeBuilder(new Set(['R', 'T']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'T' },
+            faultConnector: { targetReference: 'T' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({
+      from: 'R',
+      to: 'T',
+      label: 'Fault',
+      isFault: true,
+      isGoTo: true,
+    });
+  });
+
+  it('auto-promotes a fault to GoTo when the target is reachable from another element on the main spine', () => {
+    // Real-world shape: multiple elements' `<faultConnector>`s target a shared
+    // error-handler screen that ALSO sits on the main spine (e.g. a decision's
+    // default outcome routes there). Without auto-promotion, each fault edge
+    // bends back onto the spine and lands on top of the shared handler. Flow
+    // Builder renders these as `→ Target` chips per source instead.
+    const nodes: FlowNode[] = [
+      n('D', 'decision'),
+      n('R', 'recordLookup'),
+      n('E', 'screen'),
+      n('N'),
+    ];
+    const builder = new EdgeBuilder(new Set(['D', 'R', 'E', 'N']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        decisions: [
+          {
+            name: 'D',
+            defaultConnector: { targetReference: 'E' },
+            defaultConnectorLabel: 'Default',
+            rules: [{ name: 'r1', label: 'ok', connector: { targetReference: 'R' } }],
+          },
+        ],
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'N' },
+            faultConnector: { targetReference: 'E' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({
+      from: 'R',
+      to: 'E',
+      label: 'Fault',
+      isFault: true,
+      isGoTo: true,
+    });
+  });
+
   it('preserves <isGoTo>true</isGoTo> on a fault connector', () => {
     // Real fixture: a fault target that also lives structurally elsewhere on
     // the canvas (e.g. a decision's default outcome) is authored as an

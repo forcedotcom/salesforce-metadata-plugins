@@ -1187,6 +1187,25 @@ export function computeLayout(model: FlowModelView): Layout {
       if (!src) continue;
       maxX = Math.max(maxX, src.x + src.w + FAULT_STUB_LEN + FAULT_BADGE_W);
     }
+    // Fault-GoTo edges (fault + isGoTo) render as a dashed stub → "Fault"
+    // badge → dashed stub → "→ Target" chip hanging off the body member's
+    // right edge. Same reasoning as isFaultStub: the geometry lives outside
+    // the node bounds, so widen the bracket to enclose the chip.
+    for (const e of model.edges) {
+      if (!e.isFault || !e.isGoTo) continue;
+      if (!body.has(e.from)) continue;
+      const src = byId.get(e.from);
+      if (!src) continue;
+      // Chip's LEFT edge; add a generous estimate of chip width based on
+      // target label length so the bracket doesn't clip mid-word.
+      const target = model.nodes.find((n) => n.id === e.to);
+      const labelLen = target?.label.length ?? 12;
+      const chipWidth = 24 + labelLen * 6.5; // ~padding + arrow + per-char
+      maxX = Math.max(
+        maxX,
+        src.x + src.w + FAULT_STUB_LEN + FAULT_BADGE_W + FAULT_STUB_LEN + chipWidth
+      );
+    }
     const bx = minX - LOOP_PAD_X;
     // Bracket sits entirely BELOW the loop card. Top rail passes above the
     // body's first row with breathing room (LOOP_PAD_TOP), so the loop card

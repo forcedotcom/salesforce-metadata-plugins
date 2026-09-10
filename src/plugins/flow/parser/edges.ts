@@ -86,8 +86,66 @@ export class EdgeBuilder {
   }
 }
 
+/**
+ * Collect every non-fault target reachable from any element in the flow via its
+ * kind-specific connectors. Used to detect when a `<faultConnector>` points at
+ * a node that already has a structural home on the main spine — Flow Builder
+ * renders that as a GoTo chip instead of a fault line back onto the spine.
+ *
+ * This covers two shapes:
+ *  1. A `<faultConnector>` pointing at the same node as its own element's
+ *     `<connector>` (fault "falls through" to the success path).
+ *  2. Multiple elements sharing an error-handler screen that ALSO sits on the
+ *     main spine (e.g., reached via a decision's default outcome) — the fault
+ *     edges would otherwise all bend back onto the spine and overlap the
+ *     shared handler and each other.
+ */
+function collectAllNonFaultTargets(flow: Record<string, unknown>): Set<string> {
+  const targets = new Set<string>();
+  const add = (t: string | undefined): void => {
+    if (t) {
+      targets.add(t);
+    }
+  };
+  // Start-node outgoing (main + scheduled paths) also creates a structural home.
+  const startEl = flow.start as Record<string, unknown> | undefined;
+  if (startEl) {
+    add(connectorTarget(startEl.connector));
+    for (const p of arr(startEl.scheduledPaths as XmlValue)) {
+      add(connectorTarget((p as Record<string, unknown>).connector));
+    }
+  }
+  add(str(flow.startElementReference));
+  for (const { tag, kind } of ELEMENT_TYPES) {
+    for (const el of arr(flow[tag] as XmlValue)) {
+      if (!el || typeof el !== 'object') {
+        continue;
+      }
+      const record = el as Record<string, unknown>;
+      if (kind === 'decision') {
+        for (const rule of arr(record.rules as XmlValue)) {
+          add(connectorTarget(unwrapRule(rule).connector));
+        }
+        add(connectorTarget(record.defaultConnector));
+      } else if (kind === 'loop') {
+        add(connectorTarget(record.nextValueConnector));
+        add(connectorTarget(record.noMoreValuesConnector));
+      } else if (kind === 'wait') {
+        for (const evt of arr(record.waitEvents as XmlValue)) {
+          add(connectorTarget((evt as Record<string, unknown>).connector));
+        }
+        add(connectorTarget(record.defaultConnector));
+      } else {
+        add(connectorTarget(record.connector));
+      }
+    }
+  }
+  return targets;
+}
+
 /** Second pass: branch-aware connectors per element kind. */
 export function wireElementEdges(flow: Record<string, unknown>, builder: EdgeBuilder): void {
+  const nonFaultTargets = collectAllNonFaultTargets(flow);
   for (const { tag, kind } of ELEMENT_TYPES) {
     for (const el of arr(flow[tag] as XmlValue)) {
       if (!el || typeof el !== 'object') {
@@ -109,10 +167,18 @@ export function wireElementEdges(flow: Record<string, unknown>, builder: EdgeBui
       // may itself carry `<isGoTo>true</isGoTo>` — the target already lives
       // elsewhere on the canvas (e.g., a decision's default outcome), so the
       // fault path renders as a `→ Target` chip on the source rather than
-      // dragging the target into the fault lane.
+      // dragging the target into the fault lane. Flow Builder ALSO renders the
+      // fault as a `→ Target` chip whenever the fault target is reachable via
+      // any non-fault connector in the flow — either the source element's own
+      // success path (fault "falls through"), or a shared error handler that
+      // also sits on the main spine (e.g. reached from a decision's default
+      // outcome). Without auto-promotion the fault edges bend back onto the
+      // spine and stack on top of the shared target. Auto-promote them to GoTo
+      // so each one renders as a chip on its own source card.
       const faultTarget = connectorTarget(record.faultConnector);
       if (faultTarget) {
-        const faultIsGoTo = connectorIsGoTo(record.faultConnector);
+        const faultIsGoTo =
+          connectorIsGoTo(record.faultConnector) || nonFaultTargets.has(faultTarget);
         builder.addEdge(id, faultTarget, {
           label: CONNECTOR_LABELS.fault,
           isFault: true,

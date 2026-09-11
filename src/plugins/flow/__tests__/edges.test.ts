@@ -267,6 +267,49 @@ describe('wireElementEdges', () => {
     expect(fault?.isGoTo).toBeUndefined();
   });
 
+  it('does NOT promote a fault to GoTo when the target is a startless-flow fault-only entry', () => {
+    // Startless autolaunched flow. `R.connector -> Success`, `R.faultConnector
+    // -> ErrorHandler`, `ErrorHandler.connector -> AfterError`. ErrorHandler
+    // has no non-fault incoming edge, so a naive indegree-0 sweep flags it as
+    // a spine root and promotes R.fault → ErrorHandler to GoTo. But
+    // `wireStartEdges` counts the materialized fault edge as incoming and
+    // refuses to seed Start to ErrorHandler — the promotion would orphan
+    // ErrorHandler and AfterError from the canvas. The fault must stay a plain
+    // fault edge so ErrorHandler + AfterError render in the fault lane.
+    const nodes: FlowNode[] = [
+      n('R', 'recordLookup'),
+      n('Success'),
+      n('ErrorHandler'),
+      n('AfterError'),
+    ];
+    const builder = new EdgeBuilder(
+      new Set(['R', 'Success', 'ErrorHandler', 'AfterError']),
+      nodes,
+      FLOW_END
+    );
+    wireElementEdges(
+      {
+        // No <start> block — this is the startless shape.
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'Success' },
+            faultConnector: { targetReference: 'ErrorHandler' },
+          },
+        ],
+        assignments: [
+          { name: 'Success' },
+          { name: 'ErrorHandler', connector: { targetReference: 'AfterError' } },
+          { name: 'AfterError' },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'ErrorHandler', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
   it('preserves <isGoTo>true</isGoTo> on a fault connector', () => {
     // Real fixture: a fault target that also lives structurally elsewhere on
     // the canvas (e.g. a decision's default outcome) is authored as an

@@ -80,6 +80,12 @@ async function parseFixture(name: string): Promise<FlowModelView> {
   return (await parser.parse(`/tmp/${name}`, {} as VersionInfo)) as FlowModelView;
 }
 
+async function parseXml(xml: string): Promise<FlowModelView> {
+  const parser = new FlowParser();
+  parser.setPlatformContext(context(xml));
+  return (await parser.parse('/tmp/inline.flow-meta.xml', {} as VersionInfo)) as FlowModelView;
+}
+
 describe('sizeFor / edgeRank', () => {
   it('picks the right footprint per kind', () => {
     expect(sizeFor({ kind: 'end' })).toEqual({ w: END_SIZE, h: END_SIZE });
@@ -746,6 +752,61 @@ describe('computeLayout — fault-GoTo geometry', () => {
     // R2's right edge crosses at least one empty column before reaching E.
     const spineMax = Math.max(r1.cx, r2.cx);
     expect(e.cx - spineMax).toBeGreaterThan(NODE_W + 100);
+  });
+
+  it('keeps a startless flow’s authored fault target on the canvas (parser fallback root parity with wireStartEdges)', async () => {
+    // Regression: startless autolaunched flow — no <start> block, no
+    // <startElementReference>, no <scheduledPaths>. `R.connector -> Success`,
+    // `R.faultConnector -> ErrorHandler`, `ErrorHandler.connector -> AfterError`.
+    // ErrorHandler has no non-fault incoming edge, so the parser's fault-target
+    // reachability check formerly seeded ErrorHandler as a structural spine
+    // root and auto-promoted `R.fault -> ErrorHandler` to GoTo. But
+    // `wireStartEdges` counts the fault edge as incoming and won't wire Start
+    // to ErrorHandler — the promotion orphaned ErrorHandler and AfterError from
+    // the canvas. Both must render (in the fault lane) end-to-end.
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+  <label>Startless Fault</label>
+  <processType>AutoLaunchedFlow</processType>
+  <recordLookups>
+    <name>R</name>
+    <label>Lookup</label>
+    <locationX>50</locationX>
+    <locationY>0</locationY>
+    <connector><targetReference>Success</targetReference></connector>
+    <faultConnector><targetReference>ErrorHandler</targetReference></faultConnector>
+  </recordLookups>
+  <assignments>
+    <name>Success</name>
+    <label>Success</label>
+    <locationX>50</locationX>
+    <locationY>120</locationY>
+  </assignments>
+  <assignments>
+    <name>ErrorHandler</name>
+    <label>Handle Error</label>
+    <locationX>300</locationX>
+    <locationY>0</locationY>
+    <connector><targetReference>AfterError</targetReference></connector>
+  </assignments>
+  <assignments>
+    <name>AfterError</name>
+    <label>After Error</label>
+    <locationX>300</locationX>
+    <locationY>120</locationY>
+  </assignments>
+</Flow>`;
+    const model = await parseXml(xml);
+    // Parser side: the fault must NOT be promoted — ErrorHandler is a
+    // fault-only entry, not a spine root, so it can't stand in as a GoTo
+    // target.
+    const faultEdge = model.edges.find((e) => e.isFault);
+    expect(faultEdge).toMatchObject({ from: 'R', to: 'ErrorHandler', isFault: true });
+    expect(faultEdge?.isGoTo).toBeUndefined();
+    // Layout side: both fault-lane nodes must land on the canvas.
+    const layout = computeLayout(model);
+    expect(layout.byId.get('ErrorHandler')).toBeDefined();
+    expect(layout.byId.get('AfterError')).toBeDefined();
   });
 });
 

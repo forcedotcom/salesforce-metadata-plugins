@@ -113,6 +113,14 @@ function collectStructuralSpineTargets(
 ): Set<string> {
   // Build a resolved, non-fault, non-GoTo adjacency map: source id → target ids.
   const outgoing = new Map<string, string[]>();
+  // Track every element that is the target of ANY connector (fault included) so
+  // the fallback root selection below matches `wireStartEdges` — which counts
+  // materialized fault edges when deciding indegree-0 entry points. Without
+  // this, a fault-only target looks like a spine root here (its fault-incoming
+  // is invisible in the non-fault adjacency map) and any fault edge landing on
+  // it gets promoted to GoTo; `wireStartEdges` then declines to connect Start
+  // to it, orphaning the target and its downstream subtree.
+  const anyIncoming = new Set<string>();
   const push = (from: string, connector: XmlValue): void => {
     if (!connector || typeof connector !== 'object') {
       return;
@@ -129,6 +137,18 @@ function collectStructuralSpineTargets(
       list.push(target);
     } else {
       outgoing.set(from, [target]);
+    }
+  };
+  const markIncoming = (connector: XmlValue): void => {
+    if (!connector || typeof connector !== 'object') {
+      return;
+    }
+    if (connectorIsGoTo(connector)) {
+      return;
+    }
+    const target = connectorTarget(connector);
+    if (target && knownIds.has(target)) {
+      anyIncoming.add(target);
     }
   };
   // Synthetic Start's outgoing (declared connector, scheduledPaths, or legacy
@@ -183,21 +203,27 @@ function collectStructuralSpineTargets(
       } else {
         push(from, record.connector);
       }
+      // Fault connectors don't feed the spine adjacency (they aren't structural
+      // successors), but they DO count as incoming when picking fallback roots —
+      // `wireStartEdges` sees the materialized fault edge and won't seed Start
+      // to a fault-only target. Mirror that here.
+      markIncoming(record.faultConnector as XmlValue);
     }
   }
   // Seed the BFS. Prefer the authored Start fan-out; when Start declares no
   // outgoing (common in autolaunched flows), mirror `wireStartEdges` and treat
-  // every indegree-0 element as an entry point. If the graph is fully cyclic,
-  // fall back to the first authored element so at least one root anchors the
-  // spine (matches computeLayout's placement behavior).
+  // every indegree-0 element as an entry point. Indegree here MUST include
+  // fault-incoming edges — the runtime graph that `wireStartEdges` sees does,
+  // and disagreement between the two paths caused fault-only targets to be
+  // treated as spine roots here (promoting their fault to GoTo) while
+  // `wireStartEdges` refused to seed Start to them, orphaning the target.
   if (!outgoing.has(startId)) {
-    const hasIncoming = new Set<string>();
     for (const targets of outgoing.values()) {
       for (const t of targets) {
-        hasIncoming.add(t);
+        anyIncoming.add(t);
       }
     }
-    const entries = elementIds.filter((id) => !hasIncoming.has(id));
+    const entries = elementIds.filter((id) => !anyIncoming.has(id));
     const seeds = entries.length > 0 ? entries : elementIds.slice(0, 1);
     if (seeds.length) {
       outgoing.set(startId, seeds);

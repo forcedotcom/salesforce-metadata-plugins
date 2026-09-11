@@ -63,6 +63,22 @@ export const LABEL_DROP = 16; // how far below the fan-out an outcome chip rides
 export const FAULT_STUB_LEN = 48;
 export const FAULT_BADGE_W = 56;
 
+/**
+ * Conservative pixel width of a `GoToChip` given the target label. Matches the
+ * rendered chip's `padding: '2px 8px'` (16px horizontal), the 4px gap between
+ * the arrow glyph and the label, and ~8px for the arrow itself; per-character
+ * width is a comfortable upper bound for the SLDS font stack at 11px (widest
+ * glyphs peak ~7.5px, but headroom keeps the bracket clear on capitals like
+ * "MMMM"). Shared between the layout bounds pass and the canvas router so the
+ * bracket / canvas width and the actual chip rendering stay in step.
+ */
+export const GOTO_CHIP_PAD = 16;
+export const GOTO_CHIP_ARROW = 8 + 4;
+export const GOTO_CHIP_PER_CHAR = 8;
+export function goToChipWidth(label: string): number {
+  return GOTO_CHIP_PAD + GOTO_CHIP_ARROW + Math.max(1, label.length) * GOTO_CHIP_PER_CHAR;
+}
+
 // Right-side lane geometry for fault branches. Widened so the fault subtree
 // clears the rightmost fan-out column below a Loop (After-Last's rightmost
 // outcome sits in maxMainCx; the extra gap keeps the fault End marker from

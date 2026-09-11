@@ -487,6 +487,268 @@ describe('computeLayout — fault lane geometry', () => {
   });
 });
 
+describe('computeLayout — fault-GoTo geometry', () => {
+  it('keeps the auto-promoted fault-GoTo target placed on the spine (not lost from the canvas)', () => {
+    // Parser-to-layout guardrail. R.fault → E; E also has a structural home
+    // (the decision default routes to it). The parser auto-promotes the fault
+    // to GoTo so it renders as a chip. computeLayout must STILL place E and
+    // everything downstream of it — a promotion that erased the target's
+    // placement would be a canvas regression.
+    const nodes: FlowNodeView[] = [
+      {
+        id: 'FLOW_START',
+        kind: 'start',
+        label: 'Start',
+        typeLabel: 'Start',
+        metaTypeLabel: 'Start',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'D',
+        kind: 'decision',
+        label: 'D',
+        typeLabel: 'Decision',
+        metaTypeLabel: 'Decision',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'R',
+        kind: 'recordLookup',
+        label: 'R',
+        typeLabel: 'Get Records',
+        metaTypeLabel: 'Get Records',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'E',
+        kind: 'screen',
+        label: 'E',
+        typeLabel: 'Screen',
+        metaTypeLabel: 'Screen',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'AfterE',
+        kind: 'assignment',
+        label: 'AfterE',
+        typeLabel: 'Assignment',
+        metaTypeLabel: 'Assignment',
+        details: [],
+        autoLabel: false,
+      },
+    ];
+    const edges: FlowEdgeView[] = [
+      { from: 'FLOW_START', to: 'D' },
+      { from: 'D', to: 'R', label: 'ok' },
+      // Auto-promoted fault: R.fault → E where E is also D's default target.
+      { from: 'R', to: 'E', label: 'Fault', isFault: true, isGoTo: true },
+      { from: 'D', to: 'E', label: 'Default', isDefault: true },
+      { from: 'E', to: 'AfterE' },
+    ];
+    const model: FlowModelView = {
+      flowName: 'fg',
+      label: 'fg',
+      start: { filters: [] },
+      nodes,
+      edges,
+      variables: [],
+      formulas: [],
+      constants: [],
+      choices: [],
+      textTemplates: [],
+      stages: [],
+      resources: [],
+      groups: [],
+      hasDesignerCoordinates: false,
+      sourcePath: '',
+      metadata: { nodeCount: nodes.length, edgeCount: edges.length, decisionCount: 1 },
+    };
+    const layout = computeLayout(model);
+    // The promoted fault target AND its downstream subtree must both survive.
+    expect(layout.byId.get('E')).toBeDefined();
+    expect(layout.byId.get('AfterE')).toBeDefined();
+  });
+
+  it('reserves canvas width for a fault-GoTo chip outside any loop bracket', () => {
+    // Global bounds regression: a fault-GoTo chip hangs off the source's right
+    // edge with no target box. When the source sits outside every loop
+    // bracket, `layout.width` must still cover the chip — otherwise
+    // fit-to-view / overflow clipping hides it. Uses an intentionally long
+    // target label to make the chip wider than a plain node.
+    const longLabel = 'A_Very_Long_Error_Handler_Target_Name_That_Makes_The_Chip_Wide';
+    const nodes: FlowNodeView[] = [
+      {
+        id: 'FLOW_START',
+        kind: 'start',
+        label: 'Start',
+        typeLabel: 'Start',
+        metaTypeLabel: 'Start',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'R',
+        kind: 'recordLookup',
+        label: 'R',
+        typeLabel: 'Get Records',
+        metaTypeLabel: 'Get Records',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'T',
+        kind: 'assignment',
+        label: longLabel,
+        typeLabel: 'Assignment',
+        metaTypeLabel: 'Assignment',
+        details: [],
+        autoLabel: false,
+      },
+    ];
+    const edges: FlowEdgeView[] = [
+      { from: 'FLOW_START', to: 'R' },
+      { from: 'R', to: 'T' },
+      // Auto-promoted fault-GoTo — chip hangs off R's right edge.
+      { from: 'R', to: 'T', label: 'Fault', isFault: true, isGoTo: true },
+    ];
+    const model: FlowModelView = {
+      flowName: 'g',
+      label: 'g',
+      start: { filters: [] },
+      nodes,
+      edges,
+      variables: [],
+      formulas: [],
+      constants: [],
+      choices: [],
+      textTemplates: [],
+      stages: [],
+      resources: [],
+      groups: [],
+      hasDesignerCoordinates: false,
+      sourcePath: '',
+      metadata: { nodeCount: nodes.length, edgeCount: edges.length, decisionCount: 0 },
+    };
+    const layout = computeLayout(model);
+    // No loop wraps R, so this only passes if the global bounds pass covers
+    // fault-GoTo chips (not just isFaultStub badges).
+    expect(layout.loops).toEqual([]);
+    const r = layout.byId.get('R')!;
+    // The chip's right edge sits past R.x + R.w + FAULT_STUB_LEN(48) +
+    // FAULT_BADGE_W(56) + FAULT_STUB_LEN(48) + goToChipWidth(longLabel). The
+    // exact right edge depends on shared constants; asserting width covers
+    // "past R" plus enough headroom for the long label chip is enough to
+    // catch a regression to node-bounds-only reservation.
+    const bareRight = r.x + r.w + 48 + 56 + 48;
+    expect(layout.width).toBeGreaterThan(bareRight + longLabel.length * 4);
+  });
+
+  it('routes a shared fault-GoTo error handler to the far-right lane (no collision with spine cards on the same row)', () => {
+    // Real fixture shape (Contact.flow-meta.xml): a decision routes its default
+    // outcome via GoTo to a shared error screen `E`, AND several spine record
+    // ops down the same column all fault-GoTo to `E`. One of those record ops
+    // has a non-GoTo fault edge to `E` — so `E` lands in the fault-reachable
+    // set. The in-decision fault-column path would place `E` one slot right of
+    // its non-GoTo source (`R1`), landing at the SAME row as `R2` — whose
+    // fault-GoTo chip then draws horizontally through E's card. To avoid this
+    // collision, a fault target shared by MULTIPLE main-spine fault-GoTo
+    // sources goes to the far-right lane instead.
+    const nodes: FlowNodeView[] = [
+      {
+        id: 'FLOW_START',
+        kind: 'start',
+        label: 'Start',
+        typeLabel: 'Start',
+        metaTypeLabel: 'Start',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'D',
+        kind: 'decision',
+        label: 'D',
+        typeLabel: 'Decision',
+        metaTypeLabel: 'Decision',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'R1',
+        kind: 'recordLookup',
+        label: 'R1',
+        typeLabel: 'Get',
+        metaTypeLabel: 'Get',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'R2',
+        kind: 'recordLookup',
+        label: 'R2',
+        typeLabel: 'Get',
+        metaTypeLabel: 'Get',
+        details: [],
+        autoLabel: false,
+      },
+      {
+        id: 'E',
+        kind: 'screen',
+        label: 'Display Error Message',
+        typeLabel: 'Screen',
+        metaTypeLabel: 'Screen',
+        details: [],
+        autoLabel: false,
+      },
+    ];
+    const edges: FlowEdgeView[] = [
+      { from: 'FLOW_START', to: 'D' },
+      { from: 'D', to: 'R1', label: 'ok' },
+      // Decision default routes to E via GoTo (chip only).
+      { from: 'D', to: 'E', label: 'Default', isDefault: true, isGoTo: true },
+      { from: 'R1', to: 'R2' },
+      // Non-GoTo fault on R1 seeds E into the fault-reachable set…
+      { from: 'R1', to: 'E', label: 'Fault', isFault: true },
+      // …and R2 fault-GoTo's to the same shared handler.
+      { from: 'R2', to: 'E', label: 'Fault', isFault: true, isGoTo: true },
+    ];
+    const model: FlowModelView = {
+      flowName: 'sh',
+      label: 'sh',
+      start: { filters: [] },
+      nodes,
+      edges,
+      variables: [],
+      formulas: [],
+      constants: [],
+      choices: [],
+      textTemplates: [],
+      stages: [],
+      resources: [],
+      groups: [],
+      hasDesignerCoordinates: false,
+      sourcePath: '',
+      metadata: { nodeCount: nodes.length, edgeCount: edges.length, decisionCount: 1 },
+    };
+    const layout = computeLayout(model);
+    const r1 = layout.byId.get('R1')!;
+    const r2 = layout.byId.get('R2')!;
+    const e = layout.byId.get('E')!;
+    // The shared handler must sit well to the RIGHT of every main-spine column
+    // so every fault-GoTo chip routes rightward across empty canvas. The old
+    // in-decision fault placement anchored E one slot right of R1 — the SAME
+    // column as R2 — so R2's fault-GoTo chip drew horizontally through E's
+    // card. Force E past every spine column instead. Use one full slot
+    // (~NODE_W + COL_GAP = 400) as the minimum clearance so a chip drawn from
+    // R2's right edge crosses at least one empty column before reaching E.
+    const spineMax = Math.max(r1.cx, r2.cx);
+    expect(e.cx - spineMax).toBeGreaterThan(NODE_W + 100);
+  });
+});
+
 describe('computeLayout — empty / degenerate models', () => {
   it('handles a model with a lone Start node', () => {
     const start: FlowNodeView = {

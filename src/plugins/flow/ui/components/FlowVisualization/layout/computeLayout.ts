@@ -31,6 +31,7 @@ import {
   FAULT_BADGE_W,
   FAULT_LANE_GAP,
   FAULT_STUB_LEN,
+  goToChipWidth,
   LAYER_GAP,
   LOOP_PAD_BOTTOM,
   LOOP_PAD_TOP,
@@ -877,6 +878,17 @@ export function computeLayout(model: FlowModelView): Layout {
   //  - OTHER fault sources: the far-right fault lane — each independent fault
   //    subtree gets its own column, ordered so the leftmost lane column
   //    belongs to the LOWER fault source.
+  // A fault target that is ALSO the target of a fault-GoTo chip from any OTHER
+  // main-set source is a shared error handler — placing it one slot right of a
+  // single source (in-decision L-drop) collides with the other sources' chips
+  // when they render on the same row. Force these into the far-right lane so
+  // every source's chip extends rightward past a column that no card occupies.
+  const sharedFaultGoToTargets = new Set<string>();
+  for (const e of model.edges) {
+    if (!e.isFault || !e.isGoTo) continue;
+    if (!mainSet.has(e.from)) continue;
+    sharedFaultGoToTargets.add(e.to);
+  }
   const faultRoots: {
     rootId: string;
     sourceId: string;
@@ -887,11 +899,16 @@ export function computeLayout(model: FlowModelView): Layout {
     if (!e.isFault || e.isGoTo) continue;
     if (mainSet.has(e.to) || bodyFaultPlaced.has(e.to)) continue;
     if (faultRoots.some((r) => r.rootId === e.to)) continue;
+    const sharedWithOtherSources =
+      sharedFaultGoToTargets.has(e.to) &&
+      model.edges.some(
+        (oe) => oe !== e && oe.isFault && oe.isGoTo && oe.to === e.to && oe.from !== e.from
+      );
     faultRoots.push({
       rootId: e.to,
       sourceId: e.from,
       sourceRow: layer.get(e.from) ?? 0,
-      inDecision: inDecisionBranch.has(e.from) && mainSet.has(e.from),
+      inDecision: inDecisionBranch.has(e.from) && mainSet.has(e.from) && !sharedWithOtherSources,
     });
   }
   const faultAssigned = new Set<string>();
@@ -1123,6 +1140,15 @@ export function computeLayout(model: FlowModelView): Layout {
     maxRight = Math.max(maxRight, p.cx + NODE_W / 2);
     maxBottom = Math.max(maxBottom, p.y + p.h);
   }
+  // Precompute the fault-GoTo edges once — they get reused for both global
+  // canvas bounds and per-loop bracket widening below, and finding them by
+  // scanning `model.edges` inside every loop body would be quadratic.
+  const faultGoToEdges: FlowEdgeView[] = [];
+  for (const e of model.edges) {
+    if (e.isFault && e.isGoTo) {
+      faultGoToEdges.push(e);
+    }
+  }
   // Reserve room for collapsed-fault stubs. Their badge hangs off the source's
   // right edge with no target box, so it isn't covered by the node bounds above.
   for (const e of model.edges) {
@@ -1134,6 +1160,22 @@ export function computeLayout(model: FlowModelView): Layout {
       continue;
     }
     maxRight = Math.max(maxRight, from.x + from.w + FAULT_STUB_LEN + FAULT_BADGE_W);
+  }
+  // Fault-GoTo chips (dashed stub → "Fault" badge → dashed stub → `→ Target`
+  // chip) hang off the source's right edge outside the node bounds. This can
+  // happen outside a loop too — the chip must still fit inside the canvas or
+  // initial fit-to-view / overflow will clip it.
+  for (const e of faultGoToEdges) {
+    const from = byId.get(e.from);
+    if (!from) {
+      continue;
+    }
+    const target = byId.get(e.to);
+    const label = target?.node.label ?? '';
+    maxRight = Math.max(
+      maxRight,
+      from.x + from.w + FAULT_STUB_LEN + FAULT_BADGE_W + FAULT_STUB_LEN + goToChipWidth(label)
+    );
   }
 
   // Spine axis for viewport centering: the trunk the flow hangs off. Use root
@@ -1190,20 +1232,20 @@ export function computeLayout(model: FlowModelView): Layout {
     // Fault-GoTo edges (fault + isGoTo) render as a dashed stub → "Fault"
     // badge → dashed stub → "→ Target" chip hanging off the body member's
     // right edge. Same reasoning as isFaultStub: the geometry lives outside
-    // the node bounds, so widen the bracket to enclose the chip.
-    for (const e of model.edges) {
-      if (!e.isFault || !e.isGoTo) continue;
+    // the node bounds, so widen the bracket to enclose the chip. Uses the
+    // shared `goToChipWidth` helper so the reserved space matches the actual
+    // chip render, and the precomputed `faultGoToEdges` / `byId` map so this
+    // stays O(body-fault-goto) rather than scanning every edge and every node
+    // for every loop.
+    for (const e of faultGoToEdges) {
       if (!body.has(e.from)) continue;
       const src = byId.get(e.from);
       if (!src) continue;
-      // Chip's LEFT edge; add a generous estimate of chip width based on
-      // target label length so the bracket doesn't clip mid-word.
-      const target = model.nodes.find((n) => n.id === e.to);
-      const labelLen = target?.label.length ?? 12;
-      const chipWidth = 24 + labelLen * 6.5; // ~padding + arrow + per-char
+      const target = byId.get(e.to);
+      const label = target?.node.label ?? '';
       maxX = Math.max(
         maxX,
-        src.x + src.w + FAULT_STUB_LEN + FAULT_BADGE_W + FAULT_STUB_LEN + chipWidth
+        src.x + src.w + FAULT_STUB_LEN + FAULT_BADGE_W + FAULT_STUB_LEN + goToChipWidth(label)
       );
     }
     const bx = minX - LOOP_PAD_X;

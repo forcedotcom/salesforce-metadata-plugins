@@ -189,6 +189,84 @@ describe('wireElementEdges', () => {
     });
   });
 
+  it('does NOT promote a fault to GoTo when the target is only referenced by a non-fault GoTo connector', () => {
+    // A non-fault connector authored `<isGoTo>true</isGoTo>` doesn't create a
+    // structural placement on the spine — the renderer draws it as a chip and
+    // the target still has to earn its column somewhere else. If we promoted
+    // a fault based on this raw reference, computeLayout would skip placing
+    // the target on the spine AND on the fault lane, and the target plus its
+    // downstream subtree would disappear.
+    const nodes: FlowNode[] = [n('Entry'), n('R', 'recordLookup'), n('T')];
+    const builder = new EdgeBuilder(new Set(['Entry', 'R', 'T']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        assignments: [
+          // Only reference to T is a non-fault GoTo — not a structural home.
+          { name: 'Entry', connector: { targetReference: 'T', isGoTo: 'true' } },
+        ],
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'Entry' },
+            faultConnector: { targetReference: 'T' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'T', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
+  it('does NOT promote a fault to GoTo when the fault target is an unresolved reference', () => {
+    // Authored fault target name doesn't map to any known element. A raw name
+    // match would promote it — but there's no placement to jump to, so the
+    // fault must remain a fault edge (which mints a synthetic End).
+    const nodes: FlowNode[] = [n('R', 'recordLookup')];
+    const builder = new EdgeBuilder(new Set(['R']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        recordLookups: [
+          {
+            name: 'R',
+            faultConnector: { targetReference: 'Ghost' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault?.isFault).toBe(true);
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
+  it('does NOT promote a fault to GoTo when the target lives inside a Start-unreachable cycle', () => {
+    // Start reaches R via its `<start><connector>`. `Isolated` and `Cycle` form
+    // a two-element cycle that Start never lands on — computeLayout will place
+    // R on the spine, but Isolated/Cycle have no structural home there. A
+    // fault edge into `Isolated` therefore must NOT be promoted: the promotion
+    // would turn the fault into a chip AND leave `Isolated` unplaced, so the
+    // target and its downstream subtree would disappear from the canvas.
+    const nodes: FlowNode[] = [n('R', 'recordLookup'), n('Isolated'), n('Cycle')];
+    const builder = new EdgeBuilder(new Set(['R', 'Isolated', 'Cycle']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        start: { connector: { targetReference: 'R' } },
+        recordLookups: [{ name: 'R', faultConnector: { targetReference: 'Isolated' } }],
+        assignments: [
+          // Start-unreachable cycle: Isolated ↔ Cycle.
+          { name: 'Isolated', connector: { targetReference: 'Cycle' } },
+          { name: 'Cycle', connector: { targetReference: 'Isolated' } },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'Isolated', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
   it('preserves <isGoTo>true</isGoTo> on a fault connector', () => {
     // Real fixture: a fault target that also lives structurally elsewhere on
     // the canvas (e.g. a decision's default outcome) is authored as an

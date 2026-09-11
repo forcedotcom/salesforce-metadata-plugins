@@ -43,7 +43,7 @@ export class EdgeBuilder {
   private endSeq = 0;
 
   constructor(
-    private readonly knownIds: Set<string>,
+    readonly knownIds: Set<string>,
     private readonly nodes: FlowNode[],
     private readonly endIdBase: string
   ) {}
@@ -86,8 +86,167 @@ export class EdgeBuilder {
   }
 }
 
+/**
+ * Collect every node id that has a structural home on the main spine — i.e., it
+ * is reachable from Start by following only non-fault, non-GoTo connectors that
+ * resolve to a known element. Used to detect when a `<faultConnector>` points
+ * at such a node so we can promote it to a GoTo chip instead of drawing a fault
+ * line back onto the spine.
+ *
+ * This covers two shapes:
+ *  1. A `<faultConnector>` pointing at the same node as its own element's
+ *     `<connector>` (fault "falls through" to the success path).
+ *  2. Multiple elements sharing an error-handler screen that ALSO sits on the
+ *     main spine (e.g., reached via a decision's default outcome) — the fault
+ *     edges would otherwise all bend back onto the spine and overlap the
+ *     shared handler and each other.
+ *
+ * The reachability restriction matters: raw references (authored `<isGoTo>`
+ * connectors, unresolved target names, or edges from a disconnected subgraph
+ * that never lands on the spine) would falsely promote a fault whose target
+ * has no structural placement, so the target and its downstream subtree would
+ * disappear from the canvas instead of rendering in the fault lane.
+ */
+function collectStructuralSpineTargets(
+  flow: Record<string, unknown>,
+  knownIds: Set<string>
+): Set<string> {
+  // Build a resolved, non-fault, non-GoTo adjacency map: source id → target ids.
+  const outgoing = new Map<string, string[]>();
+  // Track every element that is the target of ANY connector (fault included) so
+  // the fallback root selection below matches `wireStartEdges` — which counts
+  // materialized fault edges when deciding indegree-0 entry points. Without
+  // this, a fault-only target looks like a spine root here (its fault-incoming
+  // is invisible in the non-fault adjacency map) and any fault edge landing on
+  // it gets promoted to GoTo; `wireStartEdges` then declines to connect Start
+  // to it, orphaning the target and its downstream subtree.
+  const anyIncoming = new Set<string>();
+  const push = (from: string, connector: XmlValue): void => {
+    if (!connector || typeof connector !== 'object') {
+      return;
+    }
+    if (connectorIsGoTo(connector)) {
+      return;
+    }
+    const target = connectorTarget(connector);
+    if (!target || !knownIds.has(target)) {
+      return;
+    }
+    const list = outgoing.get(from);
+    if (list) {
+      list.push(target);
+    } else {
+      outgoing.set(from, [target]);
+    }
+  };
+  const markIncoming = (connector: XmlValue): void => {
+    if (!connector || typeof connector !== 'object') {
+      return;
+    }
+    if (connectorIsGoTo(connector)) {
+      return;
+    }
+    const target = connectorTarget(connector);
+    if (target && knownIds.has(target)) {
+      anyIncoming.add(target);
+    }
+  };
+  // Synthetic Start's outgoing (declared connector, scheduledPaths, or legacy
+  // startElementReference) — the entry points to the spine.
+  const startId = '__START__';
+  const startEl = flow.start as Record<string, unknown> | undefined;
+  const declaredStart: string[] = [];
+  if (startEl) {
+    const main = connectorTarget(startEl.connector);
+    if (main && knownIds.has(main)) {
+      declaredStart.push(main);
+    }
+    for (const p of arr(startEl.scheduledPaths as XmlValue)) {
+      const t = connectorTarget((p as Record<string, unknown>).connector);
+      if (t && knownIds.has(t)) {
+        declaredStart.push(t);
+      }
+    }
+  }
+  const legacyStart = str(flow.startElementReference);
+  if (legacyStart && knownIds.has(legacyStart)) {
+    declaredStart.push(legacyStart);
+  }
+  if (declaredStart.length) {
+    outgoing.set(startId, declaredStart);
+  }
+  const elementIds: string[] = [];
+  for (const { tag, kind } of ELEMENT_TYPES) {
+    for (const el of arr(flow[tag] as XmlValue)) {
+      if (!el || typeof el !== 'object') {
+        continue;
+      }
+      const record = el as Record<string, unknown>;
+      const from = str(record.name);
+      if (!from) {
+        continue;
+      }
+      elementIds.push(from);
+      if (kind === 'decision') {
+        for (const rule of arr(record.rules as XmlValue)) {
+          push(from, unwrapRule(rule).connector);
+        }
+        push(from, record.defaultConnector);
+      } else if (kind === 'loop') {
+        push(from, record.nextValueConnector);
+        push(from, record.noMoreValuesConnector);
+      } else if (kind === 'wait') {
+        for (const evt of arr(record.waitEvents as XmlValue)) {
+          push(from, (evt as Record<string, unknown>).connector);
+        }
+        push(from, record.defaultConnector);
+      } else {
+        push(from, record.connector);
+      }
+      // Fault connectors don't feed the spine adjacency (they aren't structural
+      // successors), but they DO count as incoming when picking fallback roots —
+      // `wireStartEdges` sees the materialized fault edge and won't seed Start
+      // to a fault-only target. Mirror that here.
+      markIncoming(record.faultConnector as XmlValue);
+    }
+  }
+  // Seed the BFS. Prefer the authored Start fan-out; when Start declares no
+  // outgoing (common in autolaunched flows), mirror `wireStartEdges` and treat
+  // every indegree-0 element as an entry point. Indegree here MUST include
+  // fault-incoming edges — the runtime graph that `wireStartEdges` sees does,
+  // and disagreement between the two paths caused fault-only targets to be
+  // treated as spine roots here (promoting their fault to GoTo) while
+  // `wireStartEdges` refused to seed Start to them, orphaning the target.
+  if (!outgoing.has(startId)) {
+    for (const targets of outgoing.values()) {
+      for (const t of targets) {
+        anyIncoming.add(t);
+      }
+    }
+    const entries = elementIds.filter((id) => !anyIncoming.has(id));
+    const seeds = entries.length > 0 ? entries : elementIds.slice(0, 1);
+    if (seeds.length) {
+      outgoing.set(startId, seeds);
+    }
+  }
+  const reachable = new Set<string>();
+  const queue: string[] = [startId];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of outgoing.get(cur) ?? []) {
+      if (reachable.has(next)) {
+        continue;
+      }
+      reachable.add(next);
+      queue.push(next);
+    }
+  }
+  return reachable;
+}
+
 /** Second pass: branch-aware connectors per element kind. */
 export function wireElementEdges(flow: Record<string, unknown>, builder: EdgeBuilder): void {
+  const structuralTargets = collectStructuralSpineTargets(flow, builder.knownIds);
   for (const { tag, kind } of ELEMENT_TYPES) {
     for (const el of arr(flow[tag] as XmlValue)) {
       if (!el || typeof el !== 'object') {
@@ -109,10 +268,20 @@ export function wireElementEdges(flow: Record<string, unknown>, builder: EdgeBui
       // may itself carry `<isGoTo>true</isGoTo>` — the target already lives
       // elsewhere on the canvas (e.g., a decision's default outcome), so the
       // fault path renders as a `→ Target` chip on the source rather than
-      // dragging the target into the fault lane.
+      // dragging the target into the fault lane. Flow Builder ALSO renders the
+      // fault as a `→ Target` chip whenever the fault target already sits on
+      // the main spine (Start-reachable via non-fault, non-GoTo connectors) —
+      // either the source element's own success path (fault "falls through"),
+      // or a shared error handler also reached from e.g. a decision's default
+      // outcome. Without auto-promotion those fault edges bend back onto the
+      // spine and stack on top of the shared target. Auto-promote them to GoTo
+      // so each one renders as a chip on its own source card. The reachability
+      // gate matters — promoting on a raw name match would drop targets that
+      // computeLayout never places on the spine.
       const faultTarget = connectorTarget(record.faultConnector);
       if (faultTarget) {
-        const faultIsGoTo = connectorIsGoTo(record.faultConnector);
+        const faultIsGoTo =
+          connectorIsGoTo(record.faultConnector) || structuralTargets.has(faultTarget);
         builder.addEdge(id, faultTarget, {
           label: CONNECTOR_LABELS.fault,
           isFault: true,

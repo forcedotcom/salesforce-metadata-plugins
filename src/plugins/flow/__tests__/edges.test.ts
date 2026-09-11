@@ -116,6 +116,200 @@ describe('wireElementEdges', () => {
     expect(fault?.isGoTo).toBeUndefined();
   });
 
+  it('auto-promotes a fault connector to GoTo when its target coincides with the non-fault next', () => {
+    // Real-world fixture: a record lookup whose `<faultConnector>` targets the
+    // same next element as its main `<connector>`. Without auto-promotion the
+    // fault edge doubles back onto the main spine and the "Fault" badge lands
+    // on top of the source card. Flow Builder renders these as a `→ Target`
+    // GoTo chip, so the parser marks them isGoTo to trigger the same render.
+    const nodes: FlowNode[] = [n('R', 'recordLookup'), n('T')];
+    const builder = new EdgeBuilder(new Set(['R', 'T']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'T' },
+            faultConnector: { targetReference: 'T' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({
+      from: 'R',
+      to: 'T',
+      label: 'Fault',
+      isFault: true,
+      isGoTo: true,
+    });
+  });
+
+  it('auto-promotes a fault to GoTo when the target is reachable from another element on the main spine', () => {
+    // Real-world shape: multiple elements' `<faultConnector>`s target a shared
+    // error-handler screen that ALSO sits on the main spine (e.g. a decision's
+    // default outcome routes there). Without auto-promotion, each fault edge
+    // bends back onto the spine and lands on top of the shared handler. Flow
+    // Builder renders these as `→ Target` chips per source instead.
+    const nodes: FlowNode[] = [
+      n('D', 'decision'),
+      n('R', 'recordLookup'),
+      n('E', 'screen'),
+      n('N'),
+    ];
+    const builder = new EdgeBuilder(new Set(['D', 'R', 'E', 'N']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        decisions: [
+          {
+            name: 'D',
+            defaultConnector: { targetReference: 'E' },
+            defaultConnectorLabel: 'Default',
+            rules: [{ name: 'r1', label: 'ok', connector: { targetReference: 'R' } }],
+          },
+        ],
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'N' },
+            faultConnector: { targetReference: 'E' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({
+      from: 'R',
+      to: 'E',
+      label: 'Fault',
+      isFault: true,
+      isGoTo: true,
+    });
+  });
+
+  it('does NOT promote a fault to GoTo when the target is only referenced by a non-fault GoTo connector', () => {
+    // A non-fault connector authored `<isGoTo>true</isGoTo>` doesn't create a
+    // structural placement on the spine — the renderer draws it as a chip and
+    // the target still has to earn its column somewhere else. If we promoted
+    // a fault based on this raw reference, computeLayout would skip placing
+    // the target on the spine AND on the fault lane, and the target plus its
+    // downstream subtree would disappear.
+    const nodes: FlowNode[] = [n('Entry'), n('R', 'recordLookup'), n('T')];
+    const builder = new EdgeBuilder(new Set(['Entry', 'R', 'T']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        assignments: [
+          // Only reference to T is a non-fault GoTo — not a structural home.
+          { name: 'Entry', connector: { targetReference: 'T', isGoTo: 'true' } },
+        ],
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'Entry' },
+            faultConnector: { targetReference: 'T' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'T', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
+  it('does NOT promote a fault to GoTo when the fault target is an unresolved reference', () => {
+    // Authored fault target name doesn't map to any known element. A raw name
+    // match would promote it — but there's no placement to jump to, so the
+    // fault must remain a fault edge (which mints a synthetic End).
+    const nodes: FlowNode[] = [n('R', 'recordLookup')];
+    const builder = new EdgeBuilder(new Set(['R']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        recordLookups: [
+          {
+            name: 'R',
+            faultConnector: { targetReference: 'Ghost' },
+          },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault?.isFault).toBe(true);
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
+  it('does NOT promote a fault to GoTo when the target lives inside a Start-unreachable cycle', () => {
+    // Start reaches R via its `<start><connector>`. `Isolated` and `Cycle` form
+    // a two-element cycle that Start never lands on — computeLayout will place
+    // R on the spine, but Isolated/Cycle have no structural home there. A
+    // fault edge into `Isolated` therefore must NOT be promoted: the promotion
+    // would turn the fault into a chip AND leave `Isolated` unplaced, so the
+    // target and its downstream subtree would disappear from the canvas.
+    const nodes: FlowNode[] = [n('R', 'recordLookup'), n('Isolated'), n('Cycle')];
+    const builder = new EdgeBuilder(new Set(['R', 'Isolated', 'Cycle']), nodes, FLOW_END);
+    wireElementEdges(
+      {
+        start: { connector: { targetReference: 'R' } },
+        recordLookups: [{ name: 'R', faultConnector: { targetReference: 'Isolated' } }],
+        assignments: [
+          // Start-unreachable cycle: Isolated ↔ Cycle.
+          { name: 'Isolated', connector: { targetReference: 'Cycle' } },
+          { name: 'Cycle', connector: { targetReference: 'Isolated' } },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'Isolated', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
+  it('does NOT promote a fault to GoTo when the target is a startless-flow fault-only entry', () => {
+    // Startless autolaunched flow. `R.connector -> Success`, `R.faultConnector
+    // -> ErrorHandler`, `ErrorHandler.connector -> AfterError`. ErrorHandler
+    // has no non-fault incoming edge, so a naive indegree-0 sweep flags it as
+    // a spine root and promotes R.fault → ErrorHandler to GoTo. But
+    // `wireStartEdges` counts the materialized fault edge as incoming and
+    // refuses to seed Start to ErrorHandler — the promotion would orphan
+    // ErrorHandler and AfterError from the canvas. The fault must stay a plain
+    // fault edge so ErrorHandler + AfterError render in the fault lane.
+    const nodes: FlowNode[] = [
+      n('R', 'recordLookup'),
+      n('Success'),
+      n('ErrorHandler'),
+      n('AfterError'),
+    ];
+    const builder = new EdgeBuilder(
+      new Set(['R', 'Success', 'ErrorHandler', 'AfterError']),
+      nodes,
+      FLOW_END
+    );
+    wireElementEdges(
+      {
+        // No <start> block — this is the startless shape.
+        recordLookups: [
+          {
+            name: 'R',
+            connector: { targetReference: 'Success' },
+            faultConnector: { targetReference: 'ErrorHandler' },
+          },
+        ],
+        assignments: [
+          { name: 'Success' },
+          { name: 'ErrorHandler', connector: { targetReference: 'AfterError' } },
+          { name: 'AfterError' },
+        ],
+      },
+      builder
+    );
+    const fault = builder.edges.find((e) => e.isFault);
+    expect(fault).toMatchObject({ from: 'R', to: 'ErrorHandler', isFault: true });
+    expect(fault?.isGoTo).toBeUndefined();
+  });
+
   it('preserves <isGoTo>true</isGoTo> on a fault connector', () => {
     // Real fixture: a fault target that also lives structurally elsewhere on
     // the canvas (e.g. a decision's default outcome) is authored as an

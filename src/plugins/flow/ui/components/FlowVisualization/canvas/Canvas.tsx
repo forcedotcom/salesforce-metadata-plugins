@@ -718,7 +718,6 @@ export function Canvas({
           const from = layout.byId.get(e.from);
           const targetNode = nodeById.get(e.to);
           if (!from || !targetNode) return null;
-          const targetPlaced = layout.byId.get(e.to);
           if (e.isFault) {
             // Fault path is collapsible — when the "Fault" badge is collapsed,
             // suppress the "→ Target" chip so the badge stands alone (matches
@@ -736,7 +735,7 @@ export function Canvas({
                 x={x}
                 y={y}
                 targetLabel={targetNode.label}
-                onSelect={targetPlaced ? () => onSelect(e.to) : undefined}
+                onSelect={() => onSelect(e.to)}
                 variant="right"
                 fault
               />
@@ -759,7 +758,7 @@ export function Canvas({
                 x={x}
                 y={y}
                 targetLabel={label}
-                onSelect={targetPlaced ? () => onSelect(e.to) : undefined}
+                onSelect={() => onSelect(e.to)}
                 variant="right"
               />
             );
@@ -772,7 +771,7 @@ export function Canvas({
               x={x}
               y={y}
               targetLabel={label}
-              onSelect={targetPlaced ? () => onSelect(e.to) : undefined}
+              onSelect={() => onSelect(e.to)}
             />
           );
         });

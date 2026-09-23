@@ -225,6 +225,21 @@ GITHUB_TOKEN=your_token npm run vs:e2e
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
 
+### Web-adapter E2E (Playwright)
+
+Separate from the VS Code suite. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract via a mock host — no VS Code, no engine. Lives in `platforms/e2e/playwright/`.
+
+```bash
+npm run build           # dist/plugins/<id>/ui must exist first
+npm run test:e2e:web    # playwright, chromium, serves dist/ on :8974
+```
+
+**Rule: every new plugin ships its own spec in the same PR that adds the plugin** — render + payload-guard (render-only if the plugin defines no `validateData`, like flexipage). A plugin with no `platforms/e2e/playwright/specs/<id>.e2e.ts` is an incomplete PR.
+
+CI labels PRs that touch the suite or plugin payload shapes (`.github/labels.mjs`): `fixtures/` → `e2e:fixtures-changed`, payload types / selection graphs / `validateData` entrypoints → `contract:consumer-shapes-changed` (both need CODEOWNER approval; the labeler job goes red, non-blocking); `host/`, `setup/`, `specs/` → `e2e:tests-changed` (label only).
+
+Full contract, selectors, and how to add a spec: **`.claude/skills/web-e2e/SKILL.md`**.
+
 ## Key Dependencies
 
 - **@salesforce/metadata-core-sdk** — peerDependency (contracts, types, XML parser)

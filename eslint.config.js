@@ -226,6 +226,19 @@ export default tseslint.config(
     },
   },
 
+  // Playwright web e2e files (separate tsconfig from the vscode e2e lane)
+  {
+    files: ['platforms/e2e/playwright/**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './platforms/e2e/playwright/tsconfig.json',
+        ecmaVersion: 2022,
+        sourceType: 'module',
+      },
+    },
+  },
+
   // Scripts files (not included in tsconfig.json)
   {
     files: ['scripts/**/*.ts'],

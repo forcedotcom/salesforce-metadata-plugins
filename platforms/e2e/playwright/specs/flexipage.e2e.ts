@@ -1,0 +1,32 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — flexipage render (no payload-guard).
+ *
+ * flexipage defines no `validateData`, so there is no invalid-data path to
+ * assert — this is a render-only spec. The payload is produced the framework
+ * way: the FlexipageVisualizer initializes (registering its UEM transformer),
+ * then its parser runs over a committed .flexipage-meta.xml. The shared UEM
+ * visualizer renders the region tree, so the root is `.uem-visualizer`.
+ */
+import { test, expect } from '@playwright/test';
+import { buildPayload } from '../setup/build-payload';
+import { openPlugin, FRAME_ERROR } from './support';
+
+const PLUGIN = 'flexipage';
+const SUCCESS = '.uem-visualizer [role="treeitem"]';
+
+test('flexipage renders the region tree from a real parse', async ({ page }) => {
+  const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  // The parsed region/component tree draws one treeitem per node...
+  await expect(page.locator(SUCCESS)).toHaveCount(9);
+  // ...including the real page regions parsed from the metadata.
+  await expect(page.locator(SUCCESS, { hasText: 'header' })).not.toHaveCount(0);
+  await expect(page.locator(SUCCESS, { hasText: 'main' })).not.toHaveCount(0);
+  expect(errors.join('\n')).not.toContain(FRAME_ERROR);
+});

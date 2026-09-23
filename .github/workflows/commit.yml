@@ -49,3 +49,19 @@ jobs:
     uses: ./.github/workflows/integrationTest.yml
     secrets: inherit
 
+  # ===========================================================================
+  # Job: Plugin E2E (web-adapter Playwright suite)
+  # ===========================================================================
+  plugin-e2e:
+    name: Plugin E2E
+    uses: ./.github/workflows/pluginE2E.yml
+    secrets: inherit
+
+  # ===========================================================================
+  # Job: Cross Engine E2E (engine seam suite vs this plugins PR)
+  # ===========================================================================
+  cross-engine-e2e:
+    name: Cross Engine E2E
+    uses: ./.github/workflows/crossEngineE2E.yml
+    secrets: inherit
+

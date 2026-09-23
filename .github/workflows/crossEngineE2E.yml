@@ -1,0 +1,86 @@
+# =============================================================================
+# Cross Engine E2E - Reusable Workflow (plugins repo side)
+# =============================================================================
+# On a plugins PR, run the ENGINE repo's web-engine Playwright seam suite against
+# this PR's code, so a plugin change that would break the assembled bundle /
+# round-trip is caught here. The seam bundles plugin UIs, so we build this PR's
+# plugins dist and inject it into the engine checkout before building the web
+# adapter.
+#
+# First-cut coordination: the engine repo is checked out at `main`. Paired,
+# cross-repo-breaking changes (Depends-On) are a follow-up.
+# =============================================================================
+
+name: Cross Engine E2E
+
+on:
+  workflow_call:
+
+jobs:
+  cross-engine-e2e:
+    name: Engine Seam Suite (vs this plugins PR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout plugins repository (this PR)
+        uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+
+      - name: Checkout visualizer repository (main)
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          path: salesforce-metadata-visualizer
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
+        run: npm ci
+
+      - name: Install visualizer dependencies
+        working-directory: salesforce-metadata-visualizer
+        run: npm ci
+
+      - name: Build plugins (this PR)
+        working-directory: salesforce-metadata-plugins
+        run: npm run build
+
+      # Inject this PR's plugins dist into the engine checkout so the web adapter
+      # bundles the plugin code + UIs under test (sidesteps the npm version pin).
+      - name: Inject plugins dist into visualizer
+        run: |
+          set -euo pipefail
+          SRC="salesforce-metadata-plugins/dist"
+          DEST="salesforce-metadata-visualizer/node_modules/@salesforce/metadata-plugins/dist"
+          if [ ! -d "$SRC" ]; then echo "plugins dist not found at $SRC" >&2; exit 1; fi
+          if [ ! -d "$(dirname "$DEST")" ]; then echo "plugins not installed in visualizer" >&2; exit 1; fi
+          rm -rf "$DEST"
+          cp -r "$SRC" "$DEST"
+          echo "Injected plugins dist into visualizer node_modules"
+
+      - name: Build web adapter (+ its deps)
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:core-sdk && npm run build:framework && npm run build:web
+
+      - name: Install Playwright Chromium
+        working-directory: salesforce-metadata-visualizer
+        run: npx playwright install --with-deps chromium
+
+      - name: Run engine seam suite
+        working-directory: salesforce-metadata-visualizer
+        run: npm run test:e2e:web
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-engine-playwright-report
+          path: salesforce-metadata-visualizer/packages/e2e/playwright-report
+          retention-days: 7

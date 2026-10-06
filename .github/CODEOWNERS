@@ -1,1 +1,11 @@
 #GUSINFO:AI Software Construction - India,AI Software Construction - India
+
+# Contract gate: e2e fixtures + plugin payload shapes need owner approval.
+# Keep in sync with the `fail: true` globs in .github/labels.mjs.
+# TODO: replace with real owners.
+
+/platforms/e2e/playwright/fixtures/ @forcedotcom/TODO-contract-owners
+/src/plugins/*/types/ @forcedotcom/TODO-contract-owners
+/src/plugins/*/*SelectionGraph.ts @forcedotcom/TODO-contract-owners
+/src/plugins/*/ui/main.tsx @forcedotcom/TODO-contract-owners
+/src/shared/bootstrap/createPluginApp.tsx @forcedotcom/TODO-contract-owners

@@ -1,0 +1,26 @@
+{
+  "flowLabel": "Support Intake",
+  "flowDescription": "Routes an inbound support request to the right handler.",
+  "nodes": [
+    {
+      "id": "start",
+      "label": "Start here",
+      "type": "start",
+      "intent": "Kick off the intake."
+    },
+    { "id": "decide", "label": "Is it ready?", "type": "decision" },
+    {
+      "id": "act",
+      "label": "Do the thing",
+      "type": "process",
+      "intent": "Perform the work."
+    },
+    { "id": "done", "label": "Done", "type": "end" }
+  ],
+  "edges": [
+    { "from": "start", "to": "decide", "kind": "sequence" },
+    { "from": "decide", "to": "act", "label": "Yes", "kind": "branch" },
+    { "from": "act", "to": "done", "kind": "sequence" }
+  ],
+  "groups": []
+}

@@ -23,6 +23,7 @@
     "test:architecture": "jest src/__tests__/architecture.test.ts",
     "test:unit": "jest --coverage --testPathPattern=__tests__",
     "test:e2e:web": "playwright test --config platforms/e2e/playwright/playwright.config.ts",
+    "test:e2e:web:coverage": "node platforms/e2e/playwright/coverage.mjs",
     "test:flexipage": "jest src/plugins/flexipage",
     "vs:platform": "node scripts/vscode-platform.js",
     "vs:dev": "node scripts/vscode-platform.js dev",

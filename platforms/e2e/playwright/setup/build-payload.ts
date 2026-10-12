@@ -46,8 +46,11 @@ const METADATA_ROOT = path.resolve(fileURLToPath(new URL('../fixtures/metadata',
 const VERSION = { sourceApiVersion: '63.0' };
 
 interface PluginSpec {
-  /** Absolute path to the trigger metadata file. */
-  filePath: string;
+  /**
+   * Default trigger file, relative to `fixtures/metadata/<id>/`. The shared
+   * suites use it; per-variant `@render` tests pass their own.
+   */
+  primary: string;
   /** Root the parser's `findFiles` globs from (only schema needs a real root). */
   workspaceRoot: string;
   /**
@@ -66,15 +69,12 @@ const wire = (parser: { setPlatformContext(ctx: NodeContext): void }, ctx: NodeC
 
 const SPECS: Record<FilePluginId, PluginSpec> = {
   schema: {
-    filePath: path.join(
-      METADATA_ROOT,
-      'schema/objects/SchemaTestA__c/SchemaTestA__c.object-meta.xml'
-    ),
+    primary: 'objects/SchemaTestA__c/SchemaTestA__c.object-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'schema'),
     getParser: async (ctx) => wire(new SchemaParser() as never, ctx),
   },
   flexipage: {
-    filePath: path.join(METADATA_ROOT, 'flexipage/Account_Record_Page.flexipage-meta.xml'),
+    primary: 'Account_Record_Page.flexipage-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'flexipage'),
     // Flexipage parses through a UEM transformer that only registers when the
     // visualizer is initialized — so drive the real visualizer, not a bare parser.
@@ -85,34 +85,41 @@ const SPECS: Record<FilePluginId, PluginSpec> = {
     },
   },
   agent: {
-    filePath: path.join(METADATA_ROOT, 'agent/Support_Bot.agent'),
+    primary: 'Support_Bot.agent',
     workspaceRoot: path.join(METADATA_ROOT, 'agent'),
     getParser: async (ctx) => wire(new AgentParser() as never, ctx),
   },
   flow: {
-    filePath: path.join(METADATA_ROOT, 'flow/Route_Support_Case.flow-meta.xml'),
+    primary: 'Route_Support_Case.flow-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'flow'),
     getParser: async (ctx) => wire(new FlowParser() as never, ctx),
   },
   permissionset: {
-    filePath: path.join(METADATA_ROOT, 'permissionset/Sales_Manager.permissionset-meta.xml'),
+    primary: 'Sales_Manager.permissionset-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'permissionset'),
     getParser: async (ctx) => wire(new PermissionSetParser() as never, ctx),
   },
 };
 
 /**
- * Run a plugin's real parser over its committed fixture and return the
+ * Run a plugin's real parser over a committed fixture and return the
  * `PLUGIN_DATA_RESPONSE.payload` envelope (`context.kind === 'file'`).
+ *
+ * `fixture` is relative to `fixtures/metadata/<id>/`; it defaults to the
+ * plugin's primary fixture.
  */
-export async function buildPayload(pluginId: FilePluginId): Promise<MockResponse> {
+export async function buildPayload(
+  pluginId: FilePluginId,
+  fixture: string = SPECS[pluginId].primary
+): Promise<MockResponse> {
   const spec = SPECS[pluginId];
+  const filePath = path.join(METADATA_ROOT, pluginId, fixture);
   const parser = await spec.getParser(createNodePlatformContext(spec.workspaceRoot));
-  const data = await parser.parse(spec.filePath, VERSION);
+  const data = await parser.parse(filePath, VERSION);
   return {
     data,
-    context: { kind: 'file', filePath: spec.filePath, fileName: path.basename(spec.filePath) },
-    fileId: `${pluginId}:${path.basename(spec.filePath)}`,
+    context: { kind: 'file', filePath, fileName: path.basename(filePath) },
+    fileId: `${pluginId}:${path.basename(filePath)}`,
     // Carry the selectable nodes the way the real host does, so the bundle's
     // vibe-edit select toggle lights up on render (see expectVibeEditToggle in specs/support.ts).
     selectableNodes: parser.getSelectableNodes(data),

@@ -1,0 +1,147 @@
+config:
+  developer_name: "Field_Service_Dispatch"
+  description: "Dispatch agent for field technicians. Has no agent_label, so the developer name is the title."
+  agent_type: "AgentforceEmployeeAgent"
+
+variables:
+  work_order_id: mutable id
+    description: "Work order the technician is on"
+  technician_skill: mutable string
+    description: "Primary skill of the technician"
+  priority: mutable number
+    description: "Work order priority from 1 to 5"
+  parts_available: mutable boolean
+    description: "True when all parts are in the van"
+  scheduled_at: mutable timestamp
+    description: "Scheduled start of the visit"
+  service_notes: mutable list[string]
+    description: "Notes captured during the visit"
+
+start_agent Dispatch_Home:
+  label: "Dispatch Home"
+  description: "Entry point for the technician."
+  reasoning:
+    instructions: ->
+      | Ask for the work order number, then route to the right step.
+    actions:
+      go_schedule: @utils.transition to @subagent.Schedule_Visit
+        description: "Book or change a visit"
+      go_parts: @utils.transition to @subagent.Parts_Check
+        description: "Check parts for the job"
+      go_close: @utils.transition to @subagent.Close_Out
+        description: "Close the work order"
+
+subagent Schedule_Visit:
+  label: "Schedule Visit"
+  description: "Books a visit slot that matches the technician skill."
+  system:
+    instructions: |
+      Offer at most three slots. Prefer the earliest slot for priority 1 and 2 jobs.
+  before_reasoning: ->
+    if @variables.work_order_id is None:
+      transition to @subagent.Close_Out
+  after_reasoning: ->
+    set @variables.service_notes = "Visit scheduled"
+  actions:
+    Find_Slots:
+      label: "Find Slots"
+      description: "Return open slots for the skill and priority"
+      target: "flow://Find_Open_Slots"
+      inputs:
+        skill: string
+          label: "Skill"
+        priority: number
+          label: "Priority"
+      outputs:
+        first_slot: timestamp
+          label: "First Slot"
+        slot_count: number
+          label: "Slot Count"
+    Book_Slot:
+      label: "Book Slot"
+      description: "Reserve the chosen slot on the work order"
+      target: "flow://Book_Service_Slot"
+      inputs:
+        work_order_id: id
+          label: "Work Order Id"
+        slot: timestamp
+          label: "Slot"
+      outputs:
+        confirmed: boolean
+          label: "Confirmed"
+  reasoning:
+    instructions: ->
+      run @actions.Find_Slots
+        with skill = @variables.technician_skill
+        with priority = @variables.priority
+        set @variables.scheduled_at = @outputs.first_slot
+      if @variables.priority <= 2:
+        | Book the earliest slot without asking.
+        run @actions.Book_Slot
+          with work_order_id = @variables.work_order_id
+          with slot = @variables.scheduled_at
+      else:
+        | Offer the slots and wait for the technician to pick one.
+    actions:
+      find: @actions.Find_Slots
+        description: "Find open slots"
+      book: @actions.Book_Slot
+        description: "Book the slot"
+        available when @variables.work_order_id is not None
+      check_parts: @utils.transition to @subagent.Parts_Check
+        description: "Check parts before booking"
+
+subagent Parts_Check:
+  label: "Parts Check"
+  description: "Confirms the van has the parts for the job."
+  actions:
+    Get_Required_Parts:
+      label: "Get Required Parts"
+      description: "List parts needed for the work order"
+      target: "apex://WorkOrderPartsService"
+      inputs:
+        work_order_id: id
+          label: "Work Order Id"
+      outputs:
+        parts_list: list[object]
+          label: "Parts List"
+        all_in_stock: boolean
+          label: "All In Stock"
+  reasoning:
+    instructions: ->
+      run @actions.Get_Required_Parts
+        with work_order_id = @variables.work_order_id
+        set @variables.parts_available = @outputs.all_in_stock
+      if @variables.parts_available == False:
+        | Tell the technician which parts are missing.
+        transition to @subagent.Schedule_Visit
+    actions:
+      parts: @actions.Get_Required_Parts
+        description: "Get the parts list"
+
+subagent Close_Out:
+  label: "Close Out"
+  description: "Writes the visit summary and closes the work order."
+  actions:
+    Summarize_Visit:
+      label: "Summarize Visit"
+      description: "Draft a visit summary from the notes"
+      target: "prompt://Visit_Summary_Template"
+      inputs:
+        notes: list[string]
+          label: "Notes"
+      outputs:
+        summary: string
+          label: "Summary"
+  reasoning:
+    instructions: ->
+      | ## Closing steps
+      | - Confirm the work is complete.
+      | - Review the summary with the technician.
+      | 1. Draft the summary.
+      | 2. Close the order.
+    actions:
+      summarize: @actions.Summarize_Visit
+        description: "Draft the summary"
+      finish: @utils.end_session
+        description: "End the session when the order is closed"

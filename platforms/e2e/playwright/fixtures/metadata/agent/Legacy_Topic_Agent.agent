@@ -1,0 +1,118 @@
+config:
+  agent_label: "HR Helpdesk"
+  developer_name: "HR_Helpdesk"
+  description: "Employee HR helpdesk written with the older topic keyword."
+  agent_type: "AgentforceEmployeeAgent"
+
+system:
+  instructions: |
+    You answer HR questions for Acme employees.
+    Use only approved policy content. Send anything legal or medical to the HR team.
+  messages:
+    welcome: "Hello. Ask me about time off, benefits or payroll."
+    error: "I could not complete that request. Please contact the HR team."
+
+variables:
+  employee_id: mutable string
+    description: "Employee number of the person asking"
+  leave_days_requested: mutable number
+    description: "Number of leave days requested"
+  leave_balance: mutable number
+    description: "Remaining leave balance in days"
+  manager_approval_needed: mutable boolean
+    description: "True when the request needs manager approval"
+  leave_start_date: mutable date
+    description: "First day of the requested leave"
+  leave_type: mutable string
+    description: "Type of leave such as vacation or sick"
+
+start_agent HR_Entry:
+  label: "HR Entry"
+  description: "Finds out what the employee needs."
+  reasoning:
+    instructions: ->
+      | Greet the employee and ask what they need help with.
+    actions:
+      go_leave: @utils.transition to @topic.Leave_Requests
+        description: "Time off and leave"
+      go_benefits: @utils.transition to @topic.Benefits_FAQ
+        description: "Benefits questions"
+
+topic Leave_Requests:
+  label: "Leave Requests"
+  description: "Checks leave balance and files a leave request."
+  actions:
+    Get_Leave_Balance:
+      label: "Get Leave Balance"
+      description: "Read the remaining leave balance"
+      target: "flow://Get_Leave_Balance"
+      inputs:
+        employee_id: string
+          label: "Employee Id"
+        leave_type: string
+          label: "Leave Type"
+      outputs:
+        balance: number
+          label: "Balance"
+    Submit_Leave_Request:
+      label: "Submit Leave Request"
+      description: "File the leave request for approval"
+      target: "flow://Submit_Leave_Request"
+      inputs:
+        employee_id: string
+          label: "Employee Id"
+        start_date: date
+          label: "Start Date"
+        days: number
+          label: "Days"
+      outputs:
+        request_id: id
+          label: "Request Id"
+        needs_approval: boolean
+          label: "Needs Approval"
+  reasoning:
+    instructions: ->
+      run @actions.Get_Leave_Balance
+        with employee_id = @variables.employee_id
+        with leave_type = @variables.leave_type
+        set @variables.leave_balance = @outputs.balance
+      if @variables.leave_days_requested > @variables.leave_balance:
+        | Tell the employee they do not have enough leave.
+        transition to @topic.Benefits_FAQ
+      else:
+        run @actions.Submit_Leave_Request
+          with employee_id = @variables.employee_id
+          with start_date = @variables.leave_start_date
+          with days = @variables.leave_days_requested
+          set @variables.manager_approval_needed = @outputs.needs_approval
+    actions:
+      balance: @actions.Get_Leave_Balance
+        description: "Read the leave balance"
+      submit: @actions.Submit_Leave_Request
+        description: "Submit the request"
+      faq: @utils.transition to @topic.Benefits_FAQ
+        description: "Switch to benefits questions"
+
+topic Benefits_FAQ:
+  label: "Benefits FAQ"
+  description: "Answers benefits questions from the policy library."
+  actions:
+    Search_Policy_Library:
+      label: "Search Policy Library"
+      description: "Search approved HR policy articles"
+      target: "retriever://HR_Policy_Retriever"
+      inputs:
+        query: string
+          label: "Query"
+      outputs:
+        answer: string
+          label: "Answer"
+  reasoning:
+    instructions: ->
+      | Answer using only the policy library.
+      | If you cannot find an answer, say so and offer the HR team.
+    actions:
+      search: @actions.Search_Policy_Library
+        description: "Search the policy library"
+      back_to_leave: @utils.transition to @topic.Leave_Requests
+        description: "Go to leave requests"

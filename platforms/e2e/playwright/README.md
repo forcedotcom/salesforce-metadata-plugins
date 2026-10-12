@@ -117,13 +117,20 @@ time, through a Node platform context. So the tests cover parser → UI together
 The trade-off: a parser change can change a render result without any fixture
 change.
 
-| Plugin        | File(s)                                                              | Contents                                                                  |
-| ------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| agent         | `agent/Support_Bot.agent`                                            | `config`, `start_agent Router`, `subagent Greet`                          |
-| flexipage     | `flexipage/Account_Record_Page.flexipage-meta.xml`                   | Record page with header/main regions (9 tree items)                       |
-| flow          | `flow/Route_Support_Case.flow-meta.xml`                              | Start, 1 decision ("Route by Priority"), 3 record updates, 2 action calls |
-| permissionset | `permissionset/Sales_Manager.permissionset-meta.xml`                 | One each: object, field, user permission, tab, Apex class                 |
-| schema        | `schema/objects/SchemaTestA__c/…`, `schema/objects/SchemaTestB__c/…` | 2 objects, 3 fields, incl. a Lookup from A to B                           |
+Each plugin has one **primary** fixture (the shared suites and the first
+`@render` test use it) plus variant files, each with its own `@render` test.
+`buildPayload(id, file)` takes a file relative to `fixtures/metadata/<id>/`.
+
+| Plugin        | Primary                                         | Variants                                                                                                                                                                                                                                                  |
+| ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| agent         | `Support_Bot.agent`                             | `Employee_Sales_Assistant` (employee agent), `Service_Order_Support` (service agent, linked vars, utils, connected subagent), `Legacy_Topic_Agent` (`topic` keyword), `Field_Service_Dispatch` (no label, before/after reasoning)                         |
+| flexipage     | `Account_Record_Page.flexipage-meta.xml`        | `Sales_Home_Page` (HomePage), `Service_Operations_Dashboard` (AppPage, tabs, accordion), `Opportunity_Dynamic_Record_Page` (dynamic forms), `Sales_Console_Utility_Bar` (UtilityBar), `Partner_Portal_Landing` (CommAppPage)                              |
+| flow          | `Route_Support_Case.flow-meta.xml`              | `Screen_Case_Intake` (screen), `Account_Before_Save_Defaults`, `Opportunity_After_Save_Followup` (scheduled path), `Scheduled_Stale_Lead_Cleanup` (loop), `Order_Shipped_Event_Handler` (platform event), `Autolaunched_Invoice_Followup` (wait, subflow) |
+| permissionset | `Sales_Manager.permissionset-meta.xml`          | `Platform_Admin_Access` (every category), `Service_Console_Agent` (license), `Session_Elevated_Data_Export` (session activation), `API_Integration_User` (one category), `Field_Service_Dispatcher` (object-setting edge cases)                           |
+| schema        | `objects/SchemaTestA__c/…` (+ `SchemaTestB__c`) | Event cluster: `Conference__c`, `Session__c`, `Speaker__c` (self-lookup), `Attendee__c`, `Registration__c` (junction), `Account` (standard). Master-Detail chain: `Project__c` → `Task__c` → `Subtask__c`. `Standalone_Note__c` (isolated)                |
+
+The schema clusters do not link to each other or to `SchemaTestA__c`, so each
+trigger reaches only its own cluster.
 
 The flexipage and schema files are copies of `../test-data/sfdc-proj/`. Keep
 them in sync.
@@ -136,6 +143,10 @@ transformer is registered the way the framework does it.
 | File                         | Content                       | Used for                                                    |
 | ---------------------------- | ----------------------------- | ----------------------------------------------------------- |
 | `flowintent.valid.json`      | 4-node intent flow            | flowintent render. It is payload-only (no file, no parser). |
+| `flowintent.loop-fault.json` | 10 nodes, every node type     | Render: loop-back, fault, group                             |
+| `flowintent.large.json`      | 15 nodes, 18 edges            | Render: multi-way decisions, merges                         |
+| `flowintent.long-text.json`  | Long and markup-like text     | Render: no truncation, text not parsed as HTML              |
+| `flowintent.empty.json`      | `{ "viewState": "empty" }`    | Render: the valid empty state                               |
 | `flowintent.invalid.json`    | `{ "nodes": [] }`             | Guard: "Flow Intent has no nodes"                           |
 | `agent.invalid.json`         | `{ "graph": {} }`             | Guard: "Agent script data is missing pre-built graph"       |
 | `flow.invalid.json`          | `{ "nodes": [] }`             | Guard: "Flow has no elements"                               |
@@ -165,12 +176,14 @@ Seam-only tests also carry `@vscode` or `@web`.
 
 ## Test cases
 
-**277 tests.** Per plugin: agent 50, flexipage 48, flow 49, flowintent 30,
-permissionset 50, schema 50.
+**309 tests.** Per plugin: agent 54, flexipage 54, flow 55, flowintent 34,
+permissionset 55, schema 57.
 
 ### `@render` — the real payload draws the expected UI
 
-Each also checks the bundle found its host bridge.
+Each also checks the bundle found its host bridge. The table lists the
+primary fixture. Each variant fixture has its own test with exact assertions
+(labels, counts, types, edge styles); see the spec files.
 
 | Plugin        | Checks                                                                |
 | ------------- | --------------------------------------------------------------------- |

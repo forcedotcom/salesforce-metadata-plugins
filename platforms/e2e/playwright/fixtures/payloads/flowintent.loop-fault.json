@@ -1,0 +1,108 @@
+{
+  "flowLabel": "Nightly Order Fulfillment",
+  "flowType": "Scheduled",
+  "intentSummary": [
+    "Run every night and load all orders waiting to ship.",
+    "Loop over each order and check warehouse stock.",
+    "Ship in-stock orders and back-order the rest.",
+    "Send a summary once the last order is handled.",
+    "Log any failure and stop."
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "label": "Nightly at 02:00",
+      "type": "start",
+      "intent": "Run on a schedule."
+    },
+    {
+      "id": "get_orders",
+      "label": "Get pending orders",
+      "type": "process",
+      "intent": "Query all Orders with Status equal to Pending Shipment."
+    },
+    {
+      "id": "loop_orders",
+      "label": "Loop over orders",
+      "type": "loop",
+      "intent": "Handle one order at a time."
+    },
+    {
+      "id": "check_stock",
+      "label": "Enough stock?",
+      "type": "decision",
+      "intent": "Compare ordered quantity with warehouse inventory."
+    },
+    {
+      "id": "ship_order",
+      "label": "Create shipment",
+      "type": "process",
+      "intent": "Create a Shipment record and reserve the stock."
+    },
+    {
+      "id": "backorder",
+      "label": "Mark as back-ordered",
+      "type": "process",
+      "intent": "Set the order status to Back-ordered."
+    },
+    {
+      "id": "send_summary",
+      "label": "Email fulfillment summary",
+      "type": "process",
+      "intent": "Tell the warehouse manager how many orders shipped."
+    },
+    {
+      "id": "log_error",
+      "label": "Log failure",
+      "type": "process",
+      "intent": "Write the fault message to the integration log."
+    },
+    { "id": "end_ok", "label": "Fulfillment complete", "type": "end" },
+    { "id": "end_failed", "label": "Stopped after error", "type": "end" }
+  ],
+  "edges": [
+    { "from": "start", "to": "get_orders", "kind": "sequence" },
+    { "from": "get_orders", "to": "loop_orders", "kind": "sequence" },
+    {
+      "from": "get_orders",
+      "to": "log_error",
+      "label": "Fault",
+      "kind": "fault"
+    },
+    {
+      "from": "loop_orders",
+      "to": "check_stock",
+      "label": "For Each",
+      "kind": "branch"
+    },
+    {
+      "from": "loop_orders",
+      "to": "send_summary",
+      "label": "After Last",
+      "kind": "sequence"
+    },
+    {
+      "from": "check_stock",
+      "to": "ship_order",
+      "label": "In stock",
+      "kind": "branch"
+    },
+    {
+      "from": "check_stock",
+      "to": "backorder",
+      "label": "Out of stock",
+      "kind": "branch"
+    },
+    { "from": "ship_order", "to": "loop_orders", "kind": "loop-back" },
+    { "from": "backorder", "to": "loop_orders", "kind": "loop-back" },
+    { "from": "send_summary", "to": "end_ok", "kind": "sequence" },
+    { "from": "log_error", "to": "end_failed", "kind": "sequence" }
+  ],
+  "groups": [
+    {
+      "id": "per_order",
+      "description": "Per-order handling",
+      "memberNodeIds": ["check_stock", "ship_order", "backorder"]
+    }
+  ]
+}

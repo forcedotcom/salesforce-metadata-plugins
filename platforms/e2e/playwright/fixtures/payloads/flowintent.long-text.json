@@ -1,0 +1,67 @@
+{
+  "flowLabel": "Quarterly Enterprise Renewal Review and Contract Amendment Approval Workflow for Strategic Accounts",
+  "flowDescription": "This flow collects renewal data for every strategic account that is up for renewal within the next ninety days, asks the regional sales director to confirm pricing, routes any contract amendment through legal and finance approval, and finally updates the Opportunity and notifies the customer success manager so nobody has to chase the status by hand.",
+  "flowType": "Screen",
+  "nodes": [
+    {
+      "id": "start",
+      "label": "Strategic account enters the ninety day renewal window and needs a review",
+      "type": "start",
+      "intent": "Begin when the renewal date is within ninety days and the account is flagged Strategic. This intent text is deliberately long so the card has to wrap across many lines and the layout has to grow the card height to fit it without overlapping the next card."
+    },
+    {
+      "id": "collect",
+      "label": "Collect current contract value, usage trend, open support cases and executive sponsor details",
+      "type": "process",
+      "intent": "Show a screen that pulls contract value, license usage over the last four quarters, the count of open Severity 1 and Severity 2 cases, and the name of the executive sponsor, so the director can decide with full context."
+    },
+    {
+      "id": "needs_amend",
+      "label": "Does the proposed renewal change any contract terms, pricing tiers or service level commitments?",
+      "type": "decision",
+      "intent": "Any change to terms, tiers or SLAs needs legal review. A straight renewal at the same terms can skip approval entirely."
+    },
+    {
+      "id": "approve",
+      "label": "Route amendment to legal and finance for joint approval",
+      "type": "process",
+      "intent": "Create an approval request with both reviewers. Text with markup <b>bold</b> & \"quotes\" must show as plain text, not as HTML."
+    },
+    {
+      "id": "update",
+      "label": "Update Opportunity & notify customer success <csm@example.com>",
+      "type": "process",
+      "intent": "Set stage to Renewal Confirmed and send the CSM a message."
+    },
+    {
+      "id": "done",
+      "label": "Renewal review finished and recorded for the quarter",
+      "type": "end"
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "collect", "kind": "sequence" },
+    { "from": "collect", "to": "needs_amend", "kind": "sequence" },
+    {
+      "from": "needs_amend",
+      "to": "approve",
+      "label": "Yes, terms or pricing change",
+      "kind": "branch"
+    },
+    {
+      "from": "needs_amend",
+      "to": "update",
+      "label": "No, same terms",
+      "kind": "branch"
+    },
+    { "from": "approve", "to": "update", "kind": "sequence" },
+    { "from": "update", "to": "done", "kind": "sequence" }
+  ],
+  "groups": [
+    {
+      "id": "legal",
+      "description": "Legal and finance approval for any amendment to the existing agreement",
+      "memberNodeIds": ["needs_amend", "approve"]
+    }
+  ]
+}

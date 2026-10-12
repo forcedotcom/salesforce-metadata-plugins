@@ -79,6 +79,206 @@ test(
   }
 );
 
+async function variantPayload(variant: string): Promise<MockResponse> {
+  return {
+    data: await loadPayload(`flowintent.${variant}.json`),
+    context: payloadContext(PLUGIN),
+    fileId: `flowintent:${variant}`,
+  };
+}
+
+test(
+  'flowintent renders every node type, loop-back and fault edges, a group and the header',
+  { tag: '@render' },
+  async ({ page }) => {
+    const errors = await openPlugin(page, PLUGIN, await variantPayload('loop-fault'));
+    const app = page.locator('.flow-intent-app');
+    const card = (type: string) => page.locator(`${SUCCESS}.node-card--${type}`);
+    await expect(page.locator(SUCCESS)).toHaveCount(10);
+    // Kind-specific styling: 1 start, 5 process, 1 decision, 1 loop, 2 end.
+    await expect(card('start')).toHaveCount(1);
+    await expect(card('process')).toHaveCount(5);
+    await expect(card('decision')).toHaveCount(1);
+    await expect(card('loop')).toHaveCount(1);
+    await expect(card('end')).toHaveCount(2);
+    // Each card carries its type for assistive tech, then the label and intent.
+    await expect(card('loop')).toContainText('Loop step: Loop over orders');
+    await expect(card('decision')).toContainText('Decision step: Enough stock?');
+    await expect(card('decision')).toContainText(
+      'Compare ordered quantity with warehouse inventory.'
+    );
+    await expect(card('start')).toContainText('Nightly at 02:00');
+    await expect(card('end').filter({ hasText: 'Stopped after error' })).toHaveCount(1);
+    // Header: title, flow-type badge, and no flowDescription so the summary is the prose.
+    await expect(app.locator('.intent-title')).toHaveText('Nightly Order Fulfillment');
+    await expect(app.locator('.flow-type-badge')).toHaveText('Scheduled');
+    await expect(app.locator('.intent-description')).toContainText(
+      'Run every night and load all orders waiting to ship. Loop over each order'
+    );
+    // Edges: all 11 connections, with their kinds and branch labels.
+    await expect(app.locator('.flow-connection')).toHaveCount(11);
+    await expect(
+      app.locator('.flow-connection', { hasText: 'Connection type: loop back.' })
+    ).toHaveCount(2);
+    await expect(
+      app.locator('.flow-connection', { hasText: 'Connection type: fault.' })
+    ).toHaveCount(1);
+    await expect(
+      app.locator('.flow-connection', { hasText: 'Connection type: branch.' })
+    ).toHaveCount(3);
+    await expect(
+      app.locator('.flow-connection', {
+        hasText: 'Loop over orders connects to Email fulfillment summary via After Last',
+      })
+    ).toHaveCount(1);
+    await expect(app.locator('path.edge-path--loop-back')).toHaveCount(2);
+    await expect(app.locator('path.edge-path--fault').first()).toBeAttached();
+    for (const label of ['For Each', 'After Last', 'In stock', 'Out of stock', 'Fault']) {
+      await expect(app.locator('.edge-label', { hasText: label })).toHaveCount(1);
+    }
+    // The group outline is drawn with its description.
+    await expect(app.locator('.group-outline__label')).toHaveText('Per-order handling');
+    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  }
+);
+
+test(
+  'flowintent renders a large flow with multi-way decisions and merging paths',
+  { tag: '@render' },
+  async ({ page }) => {
+    const errors = await openPlugin(page, PLUGIN, await variantPayload('large'));
+    const app = page.locator('.flow-intent-app');
+    const card = (type: string) => page.locator(`${SUCCESS}.node-card--${type}`);
+    await expect(page.locator(SUCCESS)).toHaveCount(15);
+    await expect(card('start')).toHaveCount(1);
+    await expect(card('decision')).toHaveCount(3);
+    await expect(card('process')).toHaveCount(9);
+    await expect(card('end')).toHaveCount(2);
+    await expect(card('loop')).toHaveCount(0);
+    await expect(app.locator('.intent-title')).toHaveText('Case Escalation Router');
+    await expect(app.locator('.flow-type-badge')).toHaveText('RecordTriggered');
+    await expect(app.locator('.intent-description')).toContainText('Routes a new high-touch Case');
+    // A three-way decision: one connection per outcome, each with its label.
+    for (const [label, target] of [
+      ['Critical', 'VIP account?'],
+      ['High', 'Assign to senior queue'],
+      ['Normal', 'Assign to general queue'],
+    ]) {
+      await expect(
+        app.locator('.flow-connection', {
+          hasText: `Case priority? connects to ${target} via ${label}. Connection type: branch.`,
+        })
+      ).toHaveCount(1);
+    }
+    // Merges: these cards each receive more than one incoming connection.
+    for (const [target, incoming] of [
+      ['Assign to senior queue', 2],
+      ['Update Case', 3],
+      ['Email customer', 2],
+    ] as const) {
+      await expect(
+        app.locator('.flow-connection', { hasText: new RegExp(`connects to ${target}[ .]`) })
+      ).toHaveCount(incoming);
+    }
+    await expect(app.locator('.flow-connection')).toHaveCount(18);
+    await expect(
+      app.locator('.flow-connection', { hasText: 'Connection type: fault.' })
+    ).toHaveCount(1);
+    for (const label of ['Critical', 'High', 'Normal', 'VIP', 'Standard', 'At risk', 'On track']) {
+      await expect(app.locator('.edge-label', { hasText: new RegExp(`^${label}$`) })).toHaveCount(
+        1
+      );
+    }
+    await expect(app.locator('.group-outline__label')).toHaveText('Urgent escalation');
+    // Every card gets its own laid-out position.
+    const lefts = await page
+      .locator(SUCCESS)
+      .evaluateAll((els) =>
+        els.map((el) => `${(el as HTMLElement).style.left}|${(el as HTMLElement).style.top}`)
+      );
+    expect(new Set(lefts).size).toBe(15);
+    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  }
+);
+
+test(
+  'flowintent renders long labels, long descriptions and markup-like text as plain text',
+  { tag: '@render' },
+  async ({ page }) => {
+    const errors = await openPlugin(page, PLUGIN, await variantPayload('long-text'));
+    const app = page.locator('.flow-intent-app');
+    await expect(page.locator(SUCCESS)).toHaveCount(6);
+    await expect(app.locator('.intent-title')).toHaveText(
+      'Quarterly Enterprise Renewal Review and Contract Amendment Approval Workflow for Strategic Accounts'
+    );
+    await expect(app.locator('.flow-type-badge')).toHaveText('Screen');
+    await expect(app.locator('.intent-description')).toContainText(
+      'so nobody has to chase the status by hand.'
+    );
+    // Long text is kept whole, not truncated.
+    await expect(
+      page.locator(SUCCESS, {
+        hasText:
+          'Collect current contract value, usage trend, open support cases and executive sponsor details',
+      })
+    ).toHaveCount(1);
+    await expect(
+      page.locator(SUCCESS, { hasText: 'without overlapping the next card.' })
+    ).toHaveCount(1);
+    // Markup in a payload is escaped: no injected elements, text shown literally.
+    const approve = page.locator(SUCCESS, { hasText: 'Route amendment to legal and finance' });
+    await expect(approve).toContainText('<b>bold</b> & "quotes"');
+    await expect(approve.locator('b')).toHaveCount(0);
+    await expect(
+      page.locator(SUCCESS, {
+        hasText: 'Update Opportunity & notify customer success <csm@example.com>',
+      })
+    ).toHaveCount(1);
+    // Long edge labels and group descriptions render in full.
+    await expect(
+      app.locator('.edge-label', { hasText: 'Yes, terms or pricing change' })
+    ).toHaveCount(1);
+    await expect(app.locator('.edge-label', { hasText: 'No, same terms' })).toHaveCount(1);
+    await expect(app.locator('.group-outline__label')).toHaveText(
+      'Legal and finance approval for any amendment to the existing agreement'
+    );
+    // Cards grow to fit their text: no card is shorter than its content, and none overlap.
+    const boxes = await page.locator(SUCCESS).evaluateAll((els) =>
+      els.map((el) => ({
+        top: (el as HTMLElement).offsetTop,
+        height: (el as HTMLElement).offsetHeight,
+        scroll: el.scrollHeight,
+        client: el.clientHeight,
+      }))
+    );
+    for (const b of boxes) {
+      expect(b.scroll).toBeLessThanOrEqual(b.client + 1);
+    }
+    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  }
+);
+
+test(
+  'flowintent renders the empty state for the empty view-state payload',
+  { tag: '@render' },
+  async ({ page }) => {
+    const errors = await openPlugin(page, PLUGIN, await variantPayload('empty'));
+    const empty = page.locator('main.flow-intent-empty-state');
+    await expect(empty).toBeVisible();
+    await expect(empty).toContainText('Chat to build a flow to see the visualization');
+    await expect(empty.locator('h1')).toHaveText('Flow preview');
+    // The polite live region announces the cleared preview.
+    await expect(page.locator('p[aria-live="polite"]')).toHaveText(
+      'Flow preview cleared. Chat to build a flow to see the visualization.'
+    );
+    // Not the diagram, and not the invalid-data block.
+    await expect(page.locator(SUCCESS)).toHaveCount(0);
+    await expect(page.locator('.intent-canvas')).toHaveCount(0);
+    await expect(page.getByText('Invalid Data')).toHaveCount(0);
+    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  }
+);
+
 test('flowintent rejects a payload with no nodes', { tag: '@guard' }, async ({ page }) => {
   await openPlugin(page, PLUGIN, {
     data: await loadPayload('flowintent.invalid.json'),

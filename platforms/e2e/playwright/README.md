@@ -106,7 +106,7 @@ platforms/e2e/web/mock-host/
 ## Fixtures
 
 Fixtures are baselines. Changing one changes what "correct" means, so PRs that
-touch `fixtures/` get the `e2e:fixtures-changed` label (see
+touch `fixtures/` get the `e2e:tests-changed` label (see
 [../README.md](../README.md#ci)). Call the change out in the PR description.
 
 ### `fixtures/metadata/` — real parser input

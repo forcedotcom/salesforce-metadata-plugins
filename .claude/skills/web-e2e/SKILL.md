@@ -176,10 +176,12 @@ Add the invalid payload under `fixtures/payloads/` so it trips the plugin's
 CI (`.github/workflows/prLabeler.yml`, rules in `.github/labels.mjs`) labels any
 PR that touches the suite or a plugin's payload shape:
 
-- `e2e:fixtures-changed` — `fixtures/`.
-- `contract:consumer-shapes-changed` — `src/plugins/*/types/`, `*SelectionGraph.ts`,
-  `ui/main.tsx` (validateData), `createPluginApp.tsx`, `fixtures/payloads/`.
-- `e2e:tests-changed` — `shared/`, `vscode/mock-host/`, `web/`, `setup/`, `specs/`, `serve.mjs`, `coverage.mjs`, playwright config.
+- `contract:changed` — what the host relies on: `*Visualizer.ts`, `src/index.ts`,
+  `src/plugins/*/types/`, `src/shared/uem/types/`, `*SelectionGraph.ts`,
+  `ui/main.tsx` (validateData), `createPluginApp.tsx`, and our copy of the host
+  contract (`shared/host-contract.ts`, `*/mock-host/host.ts`).
+- `e2e:tests-changed` — baselines: `specs/`, `fixtures/`, `setup/`,
+  `*/mock-host/suite.ts`, `coverage.mjs`, `serve.mjs`, playwright config.
 
 Matched labels also leave one sticky PR comment listing the files. The job
 never fails. A silent baseline edit can mask real

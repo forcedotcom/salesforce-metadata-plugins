@@ -65,11 +65,10 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`):
 
-  | Label                              | Paths                                                                                               |
-  | ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-  | `e2e:fixtures-changed`             | `playwright/fixtures/**`                                                                            |
-  | `contract:consumer-shapes-changed` | plugin `types/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `fixtures/payloads/`   |
-  | `e2e:tests-changed`                | `playwright/specs`, `setup`, config, `serve.mjs`, `coverage.mjs`; `shared/`, `*/mock-host/`, `web/` |
+  | Label               | Paths                                                                                                                                                                                                            |
+  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`; the host contract copy: `shared/host-contract.ts`, `*/mock-host/host.ts` |
+  | `e2e:tests-changed` | `playwright/specs`, `fixtures`, `setup`, config, `serve.mjs`, `coverage.mjs`; `*/mock-host/suite.ts`                                                                                                             |
 
   The job also leaves one sticky comment listing the matched labels and their
   files. It never fails, so it does not block merge.

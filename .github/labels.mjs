@@ -12,36 +12,42 @@
 
 export const labels = [
   {
-    name: 'e2e:fixtures-changed',
-    color: 'd93f0b',
-    description: 'Touches e2e fixtures (committed metadata + static payloads)',
-    paths: ['platforms/e2e/playwright/fixtures/**'],
-  },
-  {
-    name: 'contract:consumer-shapes-changed',
+    // What the host (visualizer repo) relies on from this repo.
+    name: 'contract:changed',
     color: 'b60205',
-    description: 'Touches a plugin payload shape (types, selection graph, validateData, bootstrap)',
+    description: 'Touches the plugin/host contract (ids, payload shapes, selection, bootstrap)',
     paths: [
+      // Plugin identity and routing: id, file patterns, canHandle, getAllVisualizers.
+      'src/plugins/*/*Visualizer.ts',
+      'src/index.ts',
+      // Payload shapes (parser output the UI reads; UEM is flexipage's payload).
       'src/plugins/*/types/**',
+      'src/shared/uem/types/**',
+      // Vibe-edit selection.
       'src/plugins/*/*SelectionGraph.ts',
+      // UI side of the host messages.
       'src/plugins/*/ui/main.tsx',
       'src/shared/bootstrap/createPluginApp.tsx',
-      'platforms/e2e/playwright/fixtures/payloads/**',
+      // Our copy of the host contract, used by the e2e mock hosts.
+      'platforms/e2e/shared/host-contract.ts',
+      'platforms/e2e/vscode/mock-host/host.ts',
+      'platforms/e2e/web/mock-host/host.ts',
     ],
   },
   {
+    // Baselines: editing these can make a broken change pass.
     name: 'e2e:tests-changed',
     color: 'fbca04',
-    description: 'Touches e2e specs or harness',
+    description: 'Touches e2e specs, fixtures or harness',
     paths: [
       'platforms/e2e/playwright/specs/**',
-      'platforms/e2e/shared/**',
-      'platforms/e2e/vscode/mock-host/**',
-      'platforms/e2e/web/**',
+      'platforms/e2e/playwright/fixtures/**',
       'platforms/e2e/playwright/setup/**',
+      'platforms/e2e/vscode/mock-host/suite.ts',
+      'platforms/e2e/web/mock-host/suite.ts',
+      'platforms/e2e/playwright/coverage.mjs',
       'platforms/e2e/playwright/playwright.config.ts',
       'platforms/e2e/playwright/serve.mjs',
-      'platforms/e2e/playwright/coverage.mjs',
     ],
   },
 ];

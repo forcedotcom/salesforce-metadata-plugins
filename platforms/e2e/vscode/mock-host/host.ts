@@ -6,7 +6,7 @@
  **/
 
 /**
- * E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — the VS Code seam.
+ * E2E BASELINE (PRs touching this get the `contract:changed` label) — the VS Code seam.
  *
  * Mirrors visualizer-vscode-ext `vscodeHostApiBootstrap.ts`: the plugin is the
  * top-level page. `__ExtensionHostPostMessage` is defined on the page before

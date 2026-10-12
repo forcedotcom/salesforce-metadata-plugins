@@ -6,7 +6,7 @@
  **/
 
 /**
- * E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — the web-adapter seam.
+ * E2E BASELINE (PRs touching this get the `contract:changed` label) — the web-adapter seam.
  *
  * Mirrors visualizer-web-adapter: the plugin runs in an iframe on a parent
  * page that plays the host.

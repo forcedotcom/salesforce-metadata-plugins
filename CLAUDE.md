@@ -237,7 +237,7 @@ npm run test:e2e:web:coverage  # required-vs-tagged coverage table; exit 1 on ga
 
 **Rule: every new plugin ships its own spec in the same PR that adds the plugin** — tagged `@render`, `@bootstrap`, `@update` (always — the last two come from the shared suites in `specs/suites.ts`), `@guard` (if `ui/main.tsx` defines `validateData`), `@vibe-edit` (if the parser has `getSelectableNodes`). A plugin with no `platforms/e2e/playwright/specs/<id>.e2e.ts`, or a missing required tag, is an incomplete PR. Check with `npm run test:e2e:web:coverage` (no build needed; CI runs it in `pluginE2E.yml`).
 
-CI labels PRs that touch the suite or plugin payload shapes (`.github/labels.mjs`): `fixtures/` → `e2e:fixtures-changed`, payload types / selection graphs / `validateData` entrypoints → `contract:consumer-shapes-changed`; `setup/`, `specs/`, the mock hosts (`platforms/e2e/{shared,vscode/mock-host,web}/`) → `e2e:tests-changed`. Each match also gets a sticky comment; the job never fails.
+CI labels PRs (`.github/labels.mjs`): the plugin/host contract (`*Visualizer.ts`, `src/index.ts`, payload `types/`, UEM types, selection graphs, `validateData` entrypoints, `createPluginApp.tsx`, the mock-host contract copy) → `contract:changed`; e2e baselines (`specs/`, `fixtures/`, `setup/`, seam suites, `coverage.mjs`, config) → `e2e:tests-changed`. Each match also gets a sticky comment; the job never fails.
 
 Full contract, selectors, and how to add a spec: **`.claude/skills/web-e2e/SKILL.md`**.
 

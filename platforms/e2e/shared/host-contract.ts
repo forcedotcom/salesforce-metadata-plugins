@@ -6,7 +6,7 @@
  **/
 
 /**
- * E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — the host contract both seams share.
+ * E2E BASELINE (PRs touching this get the `contract:changed` label) — the host contract both seams share.
  *
  * Every plugin bundle talks to its host through core-sdk
  * (`getPluginData` / `onDataUpdate` / `sendToHost`). The wire shape is the

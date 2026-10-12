@@ -400,6 +400,36 @@ Read `src/index.ts` and verify:
    - Calls `cleanupAfterTest()` in `afterEach`
    - Has test metadata files under `platforms/e2e/test-data/sfdc-proj/force-app/main/default/`
 
+### Step 13b: Web E2E Coverage (Playwright)
+
+Every plugin with a `ui/main.tsx` MUST ship a web e2e spec (see `.claude/skills/web-e2e/SKILL.md`). Tests are tagged; the coverage script derives what each plugin must cover from its source and compares against the tags Playwright collects. It needs no build or browser.
+
+```bash
+npm run test:e2e:web:coverage -- --json
+```
+
+Take the plugin's row from `plugins[]`. Do NOT re-derive the requirements by hand — the script is the source of truth:
+
+| Tag          | Required when                                      | Missing → |
+| ------------ | -------------------------------------------------- | --------- |
+| `@render`    | always                                             | ERROR     |
+| `@bootstrap` | always                                             | ERROR     |
+| `@update`    | always                                             | ERROR     |
+| `@guard`     | `ui/main.tsx` defines `validateData`               | ERROR     |
+| `@vibe-edit` | the plugin's `*Parser.ts` has `getSelectableNodes` | ERROR     |
+
+`n/a` means not required — report as N/A, not a gap. `spec: false` (no `specs/<pluginId>.e2e.ts`) → ERROR: incomplete PR per the repo rule.
+
+Then read `platforms/e2e/playwright/specs/<pluginId>.e2e.ts` and spot-check quality (each miss is a WARNING):
+
+1. **Real parse** — file-based plugins build the render payload with `buildPayload(pluginId)`, not a hand-written JSON. Payload-only plugins (like flowintent) use a committed `fixtures/payloads/<pluginId>.valid.json`.
+2. **Fixtures present** — metadata under `fixtures/metadata/<pluginId>/` and wired in `setup/build-payload.ts` (file-based); `fixtures/payloads/<pluginId>.invalid.json` when `@guard` is required, and it actually trips `validateData`.
+3. **Meaningful render asserts** — asserts on parsed content (counts, labels from the fixture), not just "root is visible".
+4. **Guard asserts both sides** — `expectErrorBlock(...)` with the validator message AND the success selector has count 0.
+5. **Shared suites** — the spec calls `bootstrapSuite` / `liveUpdateSuite` (and `vibeEditSuite` with selectable nodes) from `specs/suites.ts`, with a `crash` case that throws inside the ErrorBoundary.
+6. **Shared helpers** — uses `openPlugin` / `expectErrorBlock` / `expectSent` from `specs/support.ts`; does not re-implement the mock host or selection logic.
+7. **Boot check** — every render test asserts no `BRIDGE_ERROR` in console errors.
+
 ### Step 14: License Header Check
 
 All source files (.ts, .tsx) MUST have the BSD 3-Clause license header at the top.
@@ -511,6 +541,16 @@ For each plugin reviewed, produce a report:
 - [PASS/FAIL] E2E tests exist
 - [PASS/FAIL] Test data files present
 
+### Web E2E Coverage
+
+| spec  | @render | @bootstrap | @update | @guard  | @vibe-edit |
+| ----- | ------- | ---------- | ------- | ------- | ---------- |
+| ✅/❌ | ✅/❌   | ✅/❌      | ✅/❌   | ✅/❌/— | ✅/❌/—    |
+
+- [PASS/FAIL] All required checks covered (from `npm run test:e2e:web:coverage`)
+- [PASS/WARN] Spec quality spot-check (real parse, fixtures, meaningful asserts, shared helpers)
+  - <details of any warnings>
+
 ### License
 
 - [PASS/FAIL] BSD 3-Clause header on all source files
@@ -545,5 +585,5 @@ At the end, provide a **Sign-Off Readiness** summary mapping to the official che
 | 7   | Best Practices                 | PASS/FAIL    | Based on TypeScript quality check   |
 | 8   | Manual Testing                 | MANUAL CHECK | Plugin team responsibility          |
 | 9   | Performance Testing            | MANUAL CHECK | Requires performance team           |
-| 10  | E2E Automation                 | PASS/FAIL    | Based on testing check above        |
+| 10  | E2E Automation                 | PASS/FAIL    | VS Code E2E + web e2e coverage      |
 | 11  | Feature Flag                   | PASS/FAIL    | Based on registration check above   |

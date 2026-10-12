@@ -176,13 +176,11 @@ Add the invalid payload under `fixtures/payloads/` so it trips the plugin's
 CI (`.github/workflows/prLabeler.yml`, rules in `.github/labels.mjs`) labels any
 PR that touches the suite or a plugin's payload shape:
 
-- `e2e:fixtures-changed` — `fixtures/`. Tags the owners for review.
+- `e2e:fixtures-changed` — `fixtures/`.
 - `contract:consumer-shapes-changed` — `src/plugins/*/types/`, `*SelectionGraph.ts`,
   `ui/main.tsx` (validateData), `createPluginApp.tsx`, `fixtures/payloads/`.
-  Tags the owners for review.
-- `e2e:tests-changed` — `shared/`, `vscode/mock-host/`, `web/`, `setup/`, `specs/`, `serve.mjs`, `coverage.mjs`, playwright config. Label only.
+- `e2e:tests-changed` — `shared/`, `vscode/mock-host/`, `web/`, `setup/`, `specs/`, `serve.mjs`, `coverage.mjs`, playwright config.
 
-Red labels also leave a sticky PR comment that tags the owners in
-`.github/labels.mjs` and requests their review. The job never fails; merge waits
-on `main`'s required approval. A silent baseline edit can mask real
+Matched labels also leave one sticky PR comment listing the files. The job
+never fails. A silent baseline edit can mask real
 contract drift, so call it out in the PR description.

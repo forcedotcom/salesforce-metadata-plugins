@@ -7,14 +7,8 @@
  * no longer does). Labels without `paths` are managed manually — they are
  * only defined here so colors/descriptions stay consistent.
  *
- * `notify: true` makes the labeler tag `owners` in a PR comment and request
- * their review. The job never fails; merge waits on the required approval.
- *
  * Consumed by .github/scripts/label-pr.mjs.
  */
-
-// Tagged for review on PRs that touch fixtures or payload shapes.
-const CONTRACT_OWNERS = ['@pallavagarwal08', '@mayankagarwalsf', '@JPhukanSF'];
 
 export const labels = [
   {
@@ -22,8 +16,6 @@ export const labels = [
     color: 'd93f0b',
     description: 'Touches e2e fixtures (committed metadata + static payloads)',
     paths: ['platforms/e2e/playwright/fixtures/**'],
-    notify: true,
-    owners: CONTRACT_OWNERS,
   },
   {
     name: 'contract:consumer-shapes-changed',
@@ -36,8 +28,6 @@ export const labels = [
       'src/shared/bootstrap/createPluginApp.tsx',
       'platforms/e2e/playwright/fixtures/payloads/**',
     ],
-    notify: true,
-    owners: CONTRACT_OWNERS,
   },
   {
     name: 'e2e:tests-changed',

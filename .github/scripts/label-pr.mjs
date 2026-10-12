@@ -12,9 +12,8 @@
  * being applied, so labels.mjs stays the source of truth.
  *
  * When any label matches, a single sticky PR comment lists the matched labels
- * and the files behind them (deleted again once nothing matches). Labels marked
- * `notify: true` also @-mention + request review from their `owners`. The job
- * never fails on a match; branch protection's required approval blocks merge.
+ * and the files behind them (deleted again once nothing matches). The job never
+ * fails on a match.
  *
  * Environment (provided automatically by GitHub Actions):
  *   GITHUB_TOKEN       — token with pull-requests: write
@@ -48,26 +47,6 @@ export function classify(changed, defs = labels) {
     });
 }
 
-/** Owners to request review from: union over matched `notify` labels. */
-export function ownersToTag(matches) {
-  const owners = matches
-    .filter((m) => m.files.length && m.label.notify)
-    .flatMap((m) => m.label.owners ?? []);
-  return [...new Set(owners)];
-}
-
-/** Split `@user` / `@org/team` handles into the requested_reviewers payload. */
-export function reviewerPayload(owners, author) {
-  const reviewers = [];
-  const team_reviewers = [];
-  for (const o of owners) {
-    const handle = o.replace(/^@/, '');
-    if (handle.includes('/')) team_reviewers.push(handle.split('/')[1]);
-    else if (handle !== author) reviewers.push(handle);
-  }
-  return { reviewers, team_reviewers };
-}
-
 /** Sticky comment body for the matched labels, or null when nothing matched. */
 export function renderComment(matches) {
   const hits = matches.filter((m) => m.files.length);
@@ -75,9 +54,6 @@ export function renderComment(matches) {
   const md = [MARKER, '### Contract / e2e change labels', ''];
   for (const { label, files } of hits) {
     md.push(`**\`${label.name}\`** — ${label.description}`);
-    if (label.notify) {
-      md.push(`> Please review: ${label.owners?.join(' ') ?? 'the owners'}.`);
-    }
     for (const f of files) md.push(`- \`${f}\``);
     md.push('');
   }
@@ -97,7 +73,6 @@ async function main() {
   const [owner, repo] = repository.split('/');
   const event = JSON.parse(readFileSync(eventPath, 'utf8'));
   const prNumber = event.pull_request?.number;
-  const author = event.pull_request?.user?.login;
 
   if (!prNumber) {
     console.log('Not a pull_request event — nothing to do.');
@@ -198,23 +173,6 @@ async function main() {
     });
   } else if (existing) {
     await gh(`/repos/${owner}/${repo}/issues/comments/${existing.id}`, { method: 'DELETE' });
-  }
-
-  // Request review from owners of matched `notify` labels.
-  // Best-effort: an unknown handle returns 422 — warn, don't fail the job.
-  const owners = ownersToTag(matches);
-  if (owners.length) {
-    try {
-      await gh(`/repos/${owner}/${repo}/pulls/${prNumber}/requested_reviewers`, {
-        method: 'POST',
-        body: JSON.stringify(reviewerPayload(owners, author)),
-      });
-      console.log(`Requested review from: ${owners.join(', ')}`);
-    } catch (error) {
-      console.warn(
-        `::warning::Could not request review from ${owners.join(', ')}: ${error.message}`
-      );
-    }
   }
 }
 

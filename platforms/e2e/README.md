@@ -65,15 +65,14 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`):
 
-  | Label                              | Paths                                                                                               | Effect                   |
-  | ---------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------ |
-  | `e2e:fixtures-changed`             | `playwright/fixtures/**`                                                                            | Owners tagged for review |
-  | `contract:consumer-shapes-changed` | plugin `types/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `fixtures/payloads/`   | Owners tagged for review |
-  | `e2e:tests-changed`                | `playwright/specs`, `setup`, config, `serve.mjs`, `coverage.mjs`; `shared/`, `*/mock-host/`, `web/` | Label and comment only   |
+  | Label                              | Paths                                                                                               |
+  | ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+  | `e2e:fixtures-changed`             | `playwright/fixtures/**`                                                                            |
+  | `contract:consumer-shapes-changed` | plugin `types/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `fixtures/payloads/`   |
+  | `e2e:tests-changed`                | `playwright/specs`, `setup`, config, `serve.mjs`, `coverage.mjs`; `shared/`, `*/mock-host/`, `web/` |
 
-  For the first two, the job comments on the PR, tags the owners listed in
-  `labels.mjs`, and requests their review. The job never fails. Merge waits on
-  `main`'s required approval, like any PR.
+  The job also leaves one sticky comment listing the matched labels and their
+  files. It never fails, so it does not block merge.
 
 ## Rule for new plugins
 

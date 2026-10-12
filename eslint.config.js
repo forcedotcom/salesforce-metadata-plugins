@@ -13,16 +13,16 @@ import globals from 'globals';
 
 const HEADER_RULE = [
   'error',
-   'block',
-   [
-      '*',
-      ' * Copyright (c) 2026, Salesforce, Inc.',
-      ' * All rights reserved.',
-      ' * Licensed under the BSD 3-Clause license.',
-      ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-      ' *',
-    ],
-]
+  'block',
+  [
+    '*',
+    ' * Copyright (c) 2026, Salesforce, Inc.',
+    ' * All rights reserved.',
+    ' * Licensed under the BSD 3-Clause license.',
+    ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+    ' *',
+  ],
+];
 
 export default tseslint.config(
   // Base configs
@@ -223,6 +223,32 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'off',
       'no-console': 'off',
       'header/header': HEADER_RULE,
+    },
+  },
+
+  // Playwright web e2e files (separate tsconfig from the vscode e2e lane)
+  {
+    files: [
+      'platforms/e2e/playwright/**/*.ts',
+      'platforms/e2e/shared/**/*.ts',
+      'platforms/e2e/vscode/mock-host/**/*.ts',
+      'platforms/e2e/web/**/*.ts',
+    ],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './platforms/e2e/playwright/tsconfig.json',
+        ecmaVersion: 2022,
+        sourceType: 'module',
+      },
+    },
+  },
+
+  // Playwright web e2e Node scripts (serve.mjs, coverage.mjs)
+  {
+    files: ['platforms/e2e/playwright/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node },
     },
   },
 

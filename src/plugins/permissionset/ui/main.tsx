@@ -14,13 +14,13 @@ import type { PermissionSetData } from '../types/PermissionSetData';
 // this the sticky toolbar crowds the list.
 import './styles.css';
 
-runPluginAppWhenReady<PermissionSetData, 'file'>({
+runPluginAppWhenReady<PermissionSetData, 'file' | 'payload'>({
   pluginName: 'PermissionSet',
   rootClass: 'permissionset-app',
-  expectedSourceKind: 'file',
+  expectedSourceKind: ['file', 'payload'],
   render: (data, context) => (
     <PermissionSetPanel
-      fileName={context.fileName}
+      fileName={context.kind === 'file' ? context.fileName : undefined}
       data={toPermissionSetView(data)}
       // undefined when the host feature-gates vibe-edit off — panel skips selection UI.
       selectableNodes={context.selectableNodes}

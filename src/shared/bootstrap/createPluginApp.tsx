@@ -152,8 +152,13 @@ export interface CreatePluginAppOptions<
   pluginName: string;
   /** CSS class applied to the root/error container for scoped styling. */
   rootClass: string;
-  /** Host source contract this bundle supports. Enforced before rendering. */
-  expectedSourceKind: K;
+  /**
+   * Host source contract(s) this bundle supports. Enforced before rendering.
+   * Pass a single kind for plugins that only accept one source, or an array to
+   * accept multiple (e.g. a visualizer that renders either from a parsed file
+   * or from a payload the host has already assembled).
+   */
+  expectedSourceKind: K | readonly K[];
   /** Renders the main visualization. Called only after data is loaded and validated. */
   render: (data: T, context: PluginAppContext<K>) => React.ReactNode;
   /**
@@ -193,6 +198,9 @@ export async function createPluginApp<
   options: CreatePluginAppOptions<T, K>
 ): Promise<void> {
   const { pluginName, rootClass, expectedSourceKind, render, validateData } = options;
+  const expectedSourceKinds: readonly K[] = Array.isArray(expectedSourceKind)
+    ? expectedSourceKind
+    : [expectedSourceKind as K];
   const logPrefix = `[${pluginName} React App]`;
 
   const rootElement = document.getElementById('root');
@@ -274,7 +282,7 @@ export async function createPluginApp<
   const hasExpectedSourceKind = (
     context: PluginDataContext
   ): context is Extract<PluginDataContext, { kind: K }> =>
-    context.kind === expectedSourceKind;
+    (expectedSourceKinds as readonly string[]).includes(context.kind);
 
   const stopAfterSourceMismatch = (): void => {
     sourceContractFailed = true;
@@ -315,10 +323,10 @@ export async function createPluginApp<
         logPrefix,
         rootClass,
         title: 'Error: Unsupported visualization source',
-        consoleMessage: `Expected ${expectedSourceKind} context but received ${incomingContext.kind}`,
+        consoleMessage: `Expected ${expectedSourceKinds.join('|')} context but received ${incomingContext.kind}`,
         errorBuilderMessage: `${pluginName} received an incompatible visualization source`,
         context: {
-          expectedSourceKind,
+          expectedSourceKind: expectedSourceKinds.join('|'),
           actualSourceKind: incomingContext.kind,
         },
         domMessage: `${pluginName} cannot render data from this source.`,

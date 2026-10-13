@@ -11,8 +11,14 @@ import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 runPluginAppWhenReady({
   pluginName: 'FlexiPage',
   rootClass: 'flexipage-app',
-  expectedSourceKind: 'file',
-  render: (data, context) => (
-    <UEMVisualization data={data} context={context} selectableNodes={context.selectableNodes} />
-  ),
+  expectedSourceKind: ['file', 'payload'],
+  render: (data, context) => {
+    const uemContext =
+      context.kind === 'file'
+        ? { filePath: context.filePath, fileName: context.fileName }
+        : {};
+    return (
+      <UEMVisualization data={data} context={uemContext} selectableNodes={context.selectableNodes} />
+    );
+  },
 });

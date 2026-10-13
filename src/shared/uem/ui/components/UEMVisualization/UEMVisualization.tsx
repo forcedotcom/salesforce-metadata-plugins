@@ -23,8 +23,8 @@ import '../PropertyRenderer/PropertyRenderer.css';
 interface VisualizationProps {
   data: UemMetadata;
   context: {
-    filePath: string;
-    fileName: string;
+    filePath?: string;
+    fileName?: string;
   };
   /**
    * Host-forwarded SelectionGraph nodes (vibe-edit). Passed straight through to

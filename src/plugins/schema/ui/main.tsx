@@ -10,30 +10,25 @@ import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { SchemaERDData } from '../types/SchemaERDData';
 
 /**
- * Extract object name from file path
+ * Extract object name from a .object-meta.xml file path.
  * e.g., "Broker__c.object-meta.xml" -> "Broker__c"
  */
 function extractObjectNameFromFilePath(filePath: string): string | undefined {
   if (!filePath) return undefined;
-
-  // Extract filename from path
   const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || '';
-
-  // Match .object-meta.xml files
   const objectMatch = fileName.match(/^(.+)\.object-meta\.xml$/);
-  if (objectMatch) {
-    return objectMatch[1];
-  }
-
-  return undefined;
+  return objectMatch ? objectMatch[1] : undefined;
 }
 
-runPluginAppWhenReady<SchemaERDData, 'file'>({
+runPluginAppWhenReady<SchemaERDData, 'file' | 'payload'>({
   pluginName: 'Schema',
   rootClass: 'schema-app',
-  expectedSourceKind: 'file',
+  expectedSourceKind: ['file', 'payload'],
   render: (data, context) => {
-    const activeObjectName = extractObjectNameFromFilePath(context.filePath);
+    const activeObjectName =
+      context.kind === 'file'
+        ? extractObjectNameFromFilePath(context.filePath)
+        : data.metadata?.objectName;
     return (
       <SchemaVisualization
         data={data}

@@ -10,14 +10,14 @@ import { FlowVisualization } from './components/FlowVisualization/FlowVisualizat
 import type { FlowModel } from '../types/FlowData';
 import './styles.css';
 
-runPluginAppWhenReady<FlowModel, 'file'>({
+runPluginAppWhenReady<FlowModel, 'file' | 'payload'>({
   pluginName: 'Flow',
   rootClass: 'flow-app',
-  expectedSourceKind: 'file',
+  expectedSourceKind: ['file', 'payload'],
   render: (data, context) => (
     <FlowVisualization
       model={data}
-      fileName={context.fileName}
+      fileName={context.kind === 'file' ? context.fileName : undefined}
       pluginName="Salesforce Flow"
       selectableNodes={context.selectableNodes}
     />

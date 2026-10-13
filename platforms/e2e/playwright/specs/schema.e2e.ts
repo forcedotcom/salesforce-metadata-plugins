@@ -58,7 +58,21 @@ const schema: PluginCase = {
 };
 
 test('schema renders the ERD from a real parse', { tag: '@render' }, async ({ page }) => {
-  const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  const payload = await buildPayload(PLUGIN);
+  // Pin the key parser output, so a parser change fails here, before the UI.
+  expect(payload.data).toMatchObject({
+    relationships: [
+      {
+        sourceObject: 'SchemaTestA__c',
+        targetObject: 'SchemaTestB__c',
+        fieldApiName: 'RelatedB__c',
+        type: 'Lookup',
+      },
+    ],
+    metadata: { objectCount: 2, relationshipCount: 1 },
+  });
+  expect(payload.selectableNodes).toHaveLength(7);
+  const errors = await openPlugin(page, PLUGIN, payload);
   // A class box per parsed object, each carrying its real API name...
   await expect(page.locator(SUCCESS)).toHaveCount(2);
   await expect(page.locator(SUCCESS, { hasText: 'SchemaTestA__c' })).toHaveCount(1);

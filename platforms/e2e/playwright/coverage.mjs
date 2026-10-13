@@ -15,7 +15,14 @@
  *  - `@bootstrap` — always (specs/suites.ts bootstrapSuite).
  *  - `@update`    — always (specs/suites.ts liveUpdateSuite).
  *  - `@guard`     — when `ui/main.tsx` defines `validateData`.
- *  - `@vibe-edit` — when a `*Parser.ts` in the plugin implements `getSelectableNodes`.
+ *  - `@vibe-edit` — when a `*Parser.ts` in the plugin defines `getSelectableNodes`.
+ *
+ * "Defines" is read from the TypeScript AST (method, class field or object
+ * property), so formatting, comments and calls don't change the result.
+ *
+ * Plugins without `ui/main.tsx` are skipped and logged as n/a. This is a
+ * guardrail that catches a missing spec or tag; it does not judge how good the
+ * tagged tests are.
  *
  * Tests are collected with `playwright test --list` (no build, no browser, no
  * web server), so this runs in a second. Tags are matched per spec file
@@ -29,6 +36,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../..');
@@ -37,21 +45,39 @@ const CONFIG = path.join(HERE, 'playwright.config.ts');
 
 const CHECKS = ['render', 'bootstrap', 'update', 'guard', 'vibe-edit'];
 
+/** AST node kinds that define a member: methods, class fields, object props. */
+const DEFINITION_KINDS = new Set([
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.PropertyDeclaration,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+]);
+
+/**
+ * Does `file` define a member called `name`? Parsed with the TypeScript AST,
+ * so formatting doesn't matter, and comments, imports and calls
+ * (`x.getSelectableNodes()`, `validateData(data)`) don't count.
+ */
+function definesMember(file, name) {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+  const visit = (node) =>
+    (DEFINITION_KINDS.has(node.kind) && node.name?.getText(source) === name) ||
+    ts.forEachChild(node, visit) === true;
+  return visit(source);
+}
+
 /** Which checks a plugin must cover, read from its source. */
 function requiredChecks(pluginId) {
   const dir = path.join(PLUGINS_ROOT, pluginId);
-  const main = readFileSync(path.join(dir, 'ui/main.tsx'), 'utf8');
   const parsers = readdirSync(dir, { recursive: true }).filter(
     (f) => /Parser\.ts$/.test(f) && !f.includes('__tests__')
   );
-  const selectable = parsers.some((f) =>
-    readFileSync(path.join(dir, f), 'utf8').includes('getSelectableNodes')
-  );
+  const selectable = parsers.some((f) => definesMember(path.join(dir, f), 'getSelectableNodes'));
   return {
     render: true,
     bootstrap: true,
     update: true,
-    guard: main.includes('validateData'),
+    guard: definesMember(path.join(dir, 'ui/main.tsx'), 'validateData'),
     'vibe-edit': selectable,
   };
 }
@@ -88,10 +114,18 @@ function collectTags() {
   return byFile;
 }
 
-const pluginIds = readdirSync(PLUGINS_ROOT, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(path.join(PLUGINS_ROOT, d.name, 'ui/main.tsx')))
+const allPluginIds = readdirSync(PLUGINS_ROOT, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
   .map((d) => d.name)
   .sort();
+const hasUi = (id) => existsSync(path.join(PLUGINS_ROOT, id, 'ui/main.tsx'));
+const pluginIds = allPluginIds.filter(hasUi);
+
+// No UI means nothing to load in a browser, so web e2e does not apply. Logged
+// to stderr so it shows in the job log without breaking --json output.
+for (const id of allPluginIds.filter((id) => !hasUi(id))) {
+  console.warn(`[coverage] ${id}: no ui/main.tsx, web e2e n/a`);
+}
 
 const tagsByFile = collectTags();
 

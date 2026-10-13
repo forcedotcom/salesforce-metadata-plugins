@@ -73,7 +73,18 @@ test(
   'flexipage renders the region tree from a real parse',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+    const payload = await buildPayload(PLUGIN);
+    // Pin the key transformer output, so a parser change fails here, before the UI.
+    expect(payload.data).toMatchObject({
+      name: 'Account_Record_Page',
+      fragment: {
+        type: 'block',
+        attributes: { type: 'RecordPage', sobjectType: 'Account', regions: 3 },
+      },
+      metadata: { sourceType: 'FlexiPage', blockCount: 41 },
+    });
+    expect(payload.selectableNodes).toHaveLength(63);
+    const errors = await openPlugin(page, PLUGIN, payload);
     // The parsed region/component tree draws one treeitem per node...
     await expect(page.locator(SUCCESS)).toHaveCount(9);
     // ...including the real page regions parsed from the metadata.

@@ -65,7 +65,13 @@ const agent: PluginCase = {
 };
 
 test('agent renders the graph from a real parse', { tag: '@render' }, async ({ page }) => {
-  const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  const payload = await buildPayload(PLUGIN);
+  // Pin the key parser output, so a parser change fails here, before the UI.
+  const { graph } = payload.data as { graph: { nodes: unknown[]; edges: unknown[] } };
+  expect(graph.nodes).toHaveLength(3);
+  expect(graph.edges).toHaveLength(2);
+  expect(payload.selectableNodes).toHaveLength(6);
+  const errors = await openPlugin(page, PLUGIN, payload);
   // The parsed agent graph: the bot node plus its two subagent nodes...
   await expect(page.locator(SUCCESS)).toHaveCount(3);
   await expect(page.locator(SUCCESS, { hasText: 'Support Bot' })).toHaveCount(1);

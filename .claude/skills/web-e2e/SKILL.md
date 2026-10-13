@@ -13,17 +13,18 @@ Lives in `platforms/e2e/playwright/` (beside the VS Code `platforms/e2e/vscode`)
 
 ## The rule
 
-**Every new plugin ships its own spec in the same PR that adds the plugin.**
+**Every new plugin with a UI (`ui/main.tsx`) ships its own spec in the same PR
+that adds the plugin.** Plugins without a UI are skipped and logged as n/a.
 
 Each test carries a tag. What a plugin must cover is derived from its source:
 
-| Tag          | Required when                                      | Test                                           |
-| ------------ | -------------------------------------------------- | ---------------------------------------------- |
-| `@render`    | always                                             | real-parse (or payload) render                 |
-| `@bootstrap` | always                                             | `bootstrapSuite` — first load, errors          |
-| `@update`    | always                                             | `liveUpdateSuite` — `PLUGIN_DATA_UPDATE` paths |
-| `@guard`     | `ui/main.tsx` defines `validateData`               | invalid payload → invalid-data block + report  |
-| `@vibe-edit` | the plugin's `*Parser.ts` has `getSelectableNodes` | `vibeEditSuite` — select, panel, `SUBMIT_EDIT` |
+| Tag          | Required when                                          | Test                                           |
+| ------------ | ------------------------------------------------------ | ---------------------------------------------- |
+| `@render`    | always                                                 | real-parse (or payload) render                 |
+| `@bootstrap` | always                                                 | `bootstrapSuite` — first load, errors          |
+| `@update`    | always                                                 | `liveUpdateSuite` — `PLUGIN_DATA_UPDATE` paths |
+| `@guard`     | `ui/main.tsx` defines `validateData`                   | invalid payload → invalid-data block + report  |
+| `@vibe-edit` | the plugin's `*Parser.ts` defines `getSelectableNodes` | `vibeEditSuite` — select, panel, `SUBMIT_EDIT` |
 
 So flexipage has no `@guard` (no `validateData`); flowintent has no
 `@vibe-edit` (payload-only, no selectable nodes).
@@ -34,7 +35,7 @@ A plugin with no spec, or a missing required tag, is an incomplete PR.
 
 ```bash
 npm run build                 # dist/plugins/<id>/ui/index.html must exist first
-npm run test:e2e:web          # playwright, chromium, serves dist/ on :8974
+npm run test:e2e:web          # playwright, chromium, serves dist/ on a free port
 npm run test:e2e:web -- --grep schema
 npm run test:e2e:web -- --grep @vibe-edit
 ```
@@ -50,6 +51,11 @@ npm run test:e2e:web:coverage -- --json  # machine-readable (plugin-review uses 
 and checks each `specs/<id>.e2e.ts` has every required tag. CI runs it first in
 `pluginE2E.yml` and posts the table to the job summary. Put tags in the test
 options (`test(title, { tag: '@render' }, fn)`), not in the title.
+
+"Defines" means a method, class field or object property with that name, read
+from the TypeScript AST. Formatting, comments and calls don't matter. The
+gate catches a missing spec or tag; it doesn't judge how good the tagged tests
+are. That's for review.
 
 `serve.mjs` serves `dist/` over HTTP (Chromium blocks `<script type=module>` on
 `file://`). `playwright.config.ts` starts it as the webServer.
@@ -183,6 +189,6 @@ PR that touches the suite or a plugin's payload shape:
 - `e2e:tests-changed` — baselines: `specs/`, `fixtures/`, `setup/`,
   `*/mock-host/suite.ts`, `coverage.mjs`, `serve.mjs`, playwright config.
 
-Matched labels also leave one sticky PR comment listing the files. The job
-never fails. A silent baseline edit can mask real
+Matched labels also leave one sticky PR comment listing the files. A match
+never fails the job (only a real API error does). A silent baseline edit can mask real
 contract drift, so call it out in the PR description.

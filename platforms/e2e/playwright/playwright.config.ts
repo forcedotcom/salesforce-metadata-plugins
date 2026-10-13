@@ -17,8 +17,12 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = Number(process.env.PORT) || 8974;
-const baseURL = `http://localhost:${PORT}`;
+// Port: serve.mjs binds a free port, or the one you pick with
+// `E2E_SERVE_PORT=9000 npm run test:e2e:web`, and prints it.
+// webServer.wait captures it into E2E_PORT before workers start, so each
+// worker's load of this config sees it. 127.0.0.1, not localhost: the server
+// binds IPv4 loopback only, and localhost can resolve to ::1 first.
+const baseURL = process.env.E2E_PORT ? `http://127.0.0.1:${process.env.E2E_PORT}` : undefined;
 
 export default defineConfig({
   testDir: './specs',
@@ -36,8 +40,12 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'node serve.mjs',
-    url: `${baseURL}/`,
-    reuseExistingServer: !process.env.CI,
+    wait: { stdout: /listening on port (?<e2e_port>\d+)/ },
+    // WARNING: keep this false. Reusing a server already on the port (e.g. a
+    // stale serve.mjs from another worktree) tests THAT checkout's dist/, not
+    // this one: false passes or confusing failures. Each run starts its own
+    // server on its own port, and Playwright stops it when the run ends.
+    reuseExistingServer: false,
     timeout: 30_000,
   },
 });

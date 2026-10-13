@@ -13,7 +13,9 @@
  * returns the `PLUGIN_DATA_RESPONSE` envelope the mock host will replay. The
  * metadata fixtures are committed baselines; the parsers are live production
  * code, so a parser change can shift a render outcome without touching a
- * fixture (a deliberate trade-off for parser→UI integration realism).
+ * fixture (a deliberate trade-off for parser→UI integration realism). Each
+ * plugin's primary `@render` test pins the key fields of this payload, so such
+ * a change fails there on the payload first, not only on the UI.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

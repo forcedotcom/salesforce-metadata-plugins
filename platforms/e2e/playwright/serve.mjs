@@ -14,7 +14,8 @@
  * `platforms/e2e/<seam>/mock-host/`) — so it stays apart from it.
  *
  * Root is the repo's `dist/`; a request for `/plugins/<id>/ui/` resolves to that
- * plugin's built `index.html`. PORT defaults to 8974.
+ * plugin's built `index.html`. With no E2E_SERVE_PORT, the OS picks a free port; the
+ * "listening on port N" line is what playwright.config.ts waits for.
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +23,11 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const DIST_ROOT = path.resolve(fileURLToPath(new URL('../../../dist', import.meta.url)));
-const PORT = Number(process.env.PORT) || 8974;
+// Port: pick your own with `E2E_SERVE_PORT=9000 npm run test:e2e:web`; otherwise 0, so
+// the OS picks a free port. A pinned port that is busy fails the run.
+// A dedicated name: a generic PORT is often set for other dev servers.
+const PORT = Number(process.env.E2E_SERVE_PORT) || 0;
+const HOST = '127.0.0.1';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -39,19 +44,16 @@ const MIME = {
 
 const server = createServer(async (req, res) => {
   try {
-    const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
-    // Readiness probe for Playwright's webServer (dist/ has no root index.html).
-    if (url.pathname === '/' || url.pathname === '/health') {
-      res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
-      return;
-    }
+    const url = new URL(req.url ?? '/', `http://${HOST}`);
     let rel = decodeURIComponent(url.pathname);
     if (rel.endsWith('/')) {
       rel += 'index.html';
     }
-    // Resolve inside DIST_ROOT and reject path traversal.
-    const filePath = path.join(DIST_ROOT, rel);
-    if (!filePath.startsWith(DIST_ROOT)) {
+    // Resolve inside DIST_ROOT and reject path traversal. '.' keeps the leading
+    // '/' from making rel absolute; the path.sep check stops sibling dirs like
+    // dist-other/ that share the "dist" prefix.
+    const filePath = path.resolve(DIST_ROOT, '.' + rel);
+    if (filePath !== DIST_ROOT && !filePath.startsWith(DIST_ROOT + path.sep)) {
       res.writeHead(403).end('Forbidden');
       return;
     }
@@ -65,6 +67,8 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`[e2e serve] dist served at http://localhost:${PORT} (root: ${DIST_ROOT})`);
+// Loopback only: dist/ must not be reachable from the LAN.
+server.listen(PORT, HOST, () => {
+  const { port } = server.address();
+  console.log(`[e2e serve] listening on port ${port} (http://${HOST}:${port}, root: ${DIST_ROOT})`);
 });

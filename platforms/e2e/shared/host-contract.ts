@@ -39,17 +39,22 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Frame, Page } from '@playwright/test';
+// Type-only: binds this copy to core-sdk at compile time, so a contract change
+// fails the e2e typecheck. Nothing from core-sdk loads at runtime here.
+import type {
+  PluginDataContext,
+  PluginDataResponse,
+  WebviewMessageType,
+} from '@salesforce/metadata-core-sdk';
 
-/** Source context discriminated union — mirrors core-sdk `PluginDataContext`. */
-export type MockContext =
-  | { kind: 'file'; filePath: string; fileName: string }
-  | { kind: 'payload'; pluginId: string };
+/** Source context discriminated union — core-sdk `PluginDataContext`. */
+export type MockContext = PluginDataContext;
 
-/** The `PLUGIN_DATA_RESPONSE.payload` envelope — mirrors `PluginDataResponse`. */
-export interface MockResponse {
-  data: unknown;
-  context: MockContext;
-  fileId: string;
+/**
+ * The `PLUGIN_DATA_RESPONSE.payload` envelope — core-sdk `PluginDataResponse`.
+ * `selectableNodes` stays loose so fixtures can pass raw parser output.
+ */
+export interface MockResponse extends Omit<PluginDataResponse, 'selectableNodes'> {
   selectableNodes?: unknown[];
 }
 
@@ -65,12 +70,14 @@ export interface OutboundMessage {
   payload?: unknown;
 }
 
-// Wire message types — must equal core-sdk `WebviewMessageType` string values.
-export const REQUEST_PLUGIN_DATA = 'REQUEST_PLUGIN_DATA';
-export const PLUGIN_DATA_RESPONSE = 'PLUGIN_DATA_RESPONSE';
-export const PLUGIN_DATA_UPDATE = 'PLUGIN_DATA_UPDATE';
-export const PLUGIN_ERROR = 'PLUGIN_ERROR';
-export const SUBMIT_EDIT = 'SUBMIT_EDIT';
+// Wire message types — typed as core-sdk `WebviewMessageType` values, so a
+// rename there fails the typecheck here.
+type Wire = typeof WebviewMessageType;
+export const REQUEST_PLUGIN_DATA: Wire['REQUEST_PLUGIN_DATA'] = 'REQUEST_PLUGIN_DATA';
+export const PLUGIN_DATA_RESPONSE: Wire['PLUGIN_DATA_RESPONSE'] = 'PLUGIN_DATA_RESPONSE';
+export const PLUGIN_DATA_UPDATE: Wire['PLUGIN_DATA_UPDATE'] = 'PLUGIN_DATA_UPDATE';
+export const PLUGIN_ERROR: Wire['PLUGIN_ERROR'] = 'PLUGIN_ERROR';
+export const SUBMIT_EDIT: Wire['SUBMIT_EDIT'] = 'SUBMIT_EDIT';
 
 /** The built UI of one plugin, as served by `serve.mjs`. */
 export function pluginUrl(pluginId: string): string {

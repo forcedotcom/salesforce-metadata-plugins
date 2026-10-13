@@ -8,7 +8,9 @@
 /**
  * E2E BASELINE (PRs touching this get the `contract:changed` label) — the VS Code seam.
  *
- * Mirrors visualizer-vscode-ext `vscodeHostApiBootstrap.ts`: the plugin is the
+ * Mirrors salesforce-metadata-visualizer@466ba44
+ * packages/visualizer-vscode-ext/src/visualization/webview/vscodeHostApiBootstrap.ts
+ * (re-check when that file changes): the plugin is the
  * top-level page. `__ExtensionHostPostMessage` is defined on the page before
  * the bundle runs, replies are posted into the same window, and
  * `__ExtensionHostExpectedRenderId` turns on render correlation. The platform

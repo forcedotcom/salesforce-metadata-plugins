@@ -58,7 +58,17 @@ const permissionset: PluginCase = {
 };
 
 test('permissionset renders the grants from a real parse', { tag: '@render' }, async ({ page }) => {
-  const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  const payload = await buildPayload(PLUGIN);
+  // Pin the key parser output, so a parser change fails here, before the UI.
+  expect(payload.data).toMatchObject({
+    apiName: 'Sales_Manager',
+    label: 'Sales Manager',
+    objectPermissions: [{ object: 'Account', allowRead: true, allowDelete: false }],
+    apexClassAccesses: [{ name: 'AccountService', enabled: true }],
+    metadata: { objectCount: 1, fieldCount: 1, userPermissionCount: 1, apexClassCount: 1 },
+  });
+  expect(payload.selectableNodes).toHaveLength(13);
+  const errors = await openPlugin(page, PLUGIN, payload);
   // The page view is headed by the parsed permission-set name...
   await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(/Sales Manager/);
   // ...and lists every parsed grant, each labelled from the metadata.

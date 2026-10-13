@@ -14,15 +14,17 @@ Shared e2e info (lanes, test data, CI, labels): [../README.md](../README.md).
 
 ```bash
 npm run build                    # dist/plugins/<id>/ui must exist
-npm run test:e2e:web             # all specs, Chromium, serves dist/ on :8974
+npm run test:e2e:web             # all specs, Chromium, serves dist/ on a free port
 npm run test:e2e:web -- --grep @vibe-edit        # one tag
 npm run test:e2e:web -- --grep @web              # one seam's own tests
 npm run test:e2e:web -- specs/flow.e2e.ts        # one plugin
 npm run test:e2e:web:coverage    # required-tag table; exit 1 on a gap (no build needed)
 ```
 
-`serve.mjs` starts on its own (Playwright `webServer`). Locally an already
-running server on :8974 is reused.
+`serve.mjs` starts on its own (Playwright `webServer`) on a free port, and
+stops when the run ends. To pick a port: `E2E_SERVE_PORT=9000 npm run test:e2e:web`.
+A running server is never reused, so a stale one from another worktree can't
+serve the wrong `dist/`.
 
 ## How it works
 
@@ -163,16 +165,20 @@ in the specs from the valid payload. They are not committed files.
 Every test carries a tag in its options: `test(title, { tag: '@render' }, fn)`.
 Seam-only tests also carry `@vscode` or `@web`.
 
-| Tag          | Required when                                  | Comes from        |
-| ------------ | ---------------------------------------------- | ----------------- |
-| `@render`    | always                                         | the plugin spec   |
-| `@bootstrap` | always                                         | `bootstrapSuite`  |
-| `@update`    | always                                         | `liveUpdateSuite` |
-| `@guard`     | `ui/main.tsx` defines `validateData`           | the plugin spec   |
-| `@vibe-edit` | a `*Parser.ts` implements `getSelectableNodes` | `vibeEditSuite`   |
+| Tag          | Required when                               | Comes from        |
+| ------------ | ------------------------------------------- | ----------------- |
+| `@render`    | always                                      | the plugin spec   |
+| `@bootstrap` | always                                      | `bootstrapSuite`  |
+| `@update`    | always                                      | `liveUpdateSuite` |
+| `@guard`     | `ui/main.tsx` defines `validateData`        | the plugin spec   |
+| `@vibe-edit` | a `*Parser.ts` defines `getSelectableNodes` | `vibeEditSuite`   |
 
 `coverage.mjs` reads these rules from the plugin source, lists the tests with
-`playwright test --list`, and fails on any gap. Current: **28/28**.
+`playwright test --list`, and fails on any gap. Current: **28/28**. It reads
+definitions from the TypeScript AST, so formatting, comments and calls don't
+matter. Plugins without
+`ui/main.tsx` are skipped and logged as n/a. It catches a missing spec or tag;
+it doesn't judge test quality.
 
 ## Test cases
 

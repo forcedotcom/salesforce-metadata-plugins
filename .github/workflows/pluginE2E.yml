@@ -13,6 +13,10 @@ name: Plugin E2E
 on:
   workflow_call:
 
+# Checkout and tests only. The report upload uses the Actions runtime token.
+permissions:
+  contents: read
+
 jobs:
   plugin-e2e:
     name: Web Playwright Suite

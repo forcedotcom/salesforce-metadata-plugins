@@ -92,7 +92,16 @@ const flow: PluginCase = {
 };
 
 test('flow renders the canvas from a real parse', { tag: '@render' }, async ({ page }) => {
-  const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  const payload = await buildPayload(PLUGIN);
+  // Pin the key parser output, so a parser change fails here, before the UI.
+  expect(payload.data).toMatchObject({
+    flowName: 'Route_Support_Case',
+    processType: 'AutoLaunchedFlow',
+    nodes: expect.arrayContaining([expect.objectContaining({ id: 'FLOW_START', kind: 'start' })]),
+    metadata: { nodeCount: 8, edgeCount: 9, decisionCount: 1 },
+  });
+  expect(payload.selectableNodes).toHaveLength(31);
+  const errors = await openPlugin(page, PLUGIN, payload);
   // Every parsed flow element gets an addressable node on the canvas...
   await expect(page.locator(SUCCESS)).toHaveCount(7);
   // ...with the real start and decision elements labelled from the metadata.

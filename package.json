@@ -20,6 +20,7 @@
     "clean": "rm -rf dist && node scripts/vscode-platform.js clean",
     "test": "jest --coverage",
     "test:watch": "jest --watch",
+    "test:scripts": "node --test \".github/scripts/__tests__/*.test.mjs\"",
     "test:architecture": "jest src/__tests__/architecture.test.ts",
     "test:unit": "jest --coverage --testPathPattern=__tests__",
     "test:e2e:web": "playwright test --config platforms/e2e/playwright/playwright.config.ts",

@@ -38,7 +38,12 @@ import {
 export const PLUGIN_FRAME = 'plugin';
 export const SIBLING_FRAME = 'sibling';
 
-/** Copy of the web adapter's `WEB_SCROLLBAR_OVERRIDE_CSS` (internal/constants.ts). */
+/**
+ * Copy of the web adapter's `WEB_SCROLLBAR_OVERRIDE_CSS`. Not importable: the
+ * constant is internal and the package only exports ".".
+ * Mirrors @salesforce/metadata-visualizer-web@1.7.0 src/internal/constants.ts
+ * (same rules; comments trimmed). Re-check on a web-adapter bump.
+ */
 export const WEB_SCROLLBAR_OVERRIDE_CSS = `
 /* Web-only platform scrollbar override — appended after the VS Code platform CSS. */
 * {
@@ -110,6 +115,8 @@ export async function openFramedPlugin(
     route.fulfill({ status: 200, contentType: 'text/html', body: html })
   );
   if (options.bridge !== false) {
+    // Mirrors @salesforce/metadata-visualizer-web@1.7.0 `BROWSER_IFRAME_BOOTSTRAP`
+    // (src/internal/constants.ts). Re-check on a web-adapter bump.
     await page.addInitScript((frameName: string) => {
       if (window.parent !== window && window.name === frameName) {
         Object.defineProperty(window, '__ExtensionHostPostMessage', {

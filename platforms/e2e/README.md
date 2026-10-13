@@ -63,7 +63,8 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
   runs the Playwright lane only: coverage gate, lint and typecheck of
   `playwright/`, build, then the suite.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
-  `.github/labels.mjs`):
+  `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
+  checkout, so fork PRs get labels too and no PR code runs with the write token:
 
   | Label               | Paths                                                                                                                                                                                                            |
   | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,11 +72,13 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
   | `e2e:tests-changed` | `playwright/specs`, `fixtures`, `setup`, config, `serve.mjs`, `coverage.mjs`; `*/mock-host/suite.ts`                                                                                                             |
 
   The job also leaves one sticky comment listing the matched labels and their
-  files. It never fails, so it does not block merge.
+  files. A match never fails it, so labels do not block merge. Transient API
+  errors are retried; a real one (e.g. 401/422) fails the job.
 
 ## Rule for new plugins
 
-Every new plugin ships its Playwright spec in the same PR:
-`playwright/specs/<pluginId>.e2e.ts`. `npm run test:e2e:web:coverage` fails if
-it is missing or lacks a required tag. See
+Every new plugin with a UI (`ui/main.tsx`) ships its Playwright spec in the
+same PR: `playwright/specs/<pluginId>.e2e.ts`. `npm run test:e2e:web:coverage`
+fails if it is missing or lacks a required tag. Plugins without a UI are
+skipped and logged as n/a. See
 [playwright/README.md](playwright/README.md#adding-a-plugin).

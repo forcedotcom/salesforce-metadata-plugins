@@ -1,7 +1,7 @@
 # Writing a Payload-Only Plugin
 
 A **payload-only** plugin never reads a file from disk. The host already holds structured data and pushes it in-memory
-to the plugin by id. This guide walks through building one, using a hypothetical **Kanban** board plugin as the
+to the plugin by id. This guide walks through building one, using a hypothetical **Checklist** plugin as the
 example. The reference implementation in this repo is `src/plugins/flowintent/`.
 
 ## When to use a payload-only plugin
@@ -12,34 +12,17 @@ example. The reference implementation in this repo is `src/plugins/flowintent/`.
 | There is no file pattern to match (`*.flow-meta.xml`, etc.) | A file extension identifies the metadata type    |
 | The input is JSON/an object, not XML                        | The input is XML parsed by `SalesforceXMLParser` |
 
-## How a payload reaches your plugin
-
-```
-host calls sf.metadata.viz.showVisualizerData(payload, 'kanban')
-  -> framework: getVisualizerPluginById('kanban')
-  -> visualizeData(raw, 'kanban')
-  -> KanbanParser.parseContent(raw)      // validate + normalize
-  -> KanbanParser.validate(data)         // optional framework hook
-  -> webview loads ui/ and receives data with context.kind === 'payload'
-```
-
-Key differences from file-based plugins:
-
-- Selected **by id**, never by file path.
-- Entry point is `parseContent(raw)`, not `parse(filePath)`.
-- The UI context has `kind: 'payload'`, so there is no `filePath` or `fileName`.
-
 ## Directory layout
 
 The plugin folder name **must match** the plugin id (`MetadataPluginInfo.id`).
 
 ```
-src/plugins/kanban/
-  KanbanVisualizer.ts      # IVisualizationPlugin
-  KanbanParser.ts          # IMetadataParser
+src/plugins/checklist/
+  ChecklistVisualizer.ts      # IVisualizationPlugin
+  ChecklistParser.ts          # IMetadataParser
   types/
-    KanbanBoard.ts         # payload contract + KANBAN_PLUGIN_ID
-    validateKanbanBoard.ts # runtime validator
+    ChecklistData.ts         # payload contract + CHECKLIST_PLUGIN_ID
+    validateChecklistData.ts # runtime validator
     index.ts               # barrel
   ui/
     index.html
@@ -47,8 +30,8 @@ src/plugins/kanban/
     styles.css
     components/
   __tests__/
-    KanbanParser.test.ts
-    KanbanVisualizer.test.ts
+    ChecklistParser.test.ts
+    ChecklistVisualizer.test.ts
 ```
 
 Every source file needs the BSD 3-Clause license header (enforced by architecture tests). Copy it from any existing
@@ -60,34 +43,34 @@ Keep the contract in `types/` and export the plugin id from there so the visuali
 constant.
 
 ```ts
-// types/KanbanBoard.ts
-export const KANBAN_PLUGIN_ID = 'kanban';
+// types/ChecklistData.ts
+export const CHECKLIST_PLUGIN_ID = 'checklist';
 
-export interface KanbanCard {
+export interface ChecklistItem {
   id: string;
   title: string;
   description?: string;
 }
 
-export interface KanbanColumn {
+export interface ChecklistGroup {
   id: string;
   title: string;
-  cards: KanbanCard[];
+  items: ChecklistItem[];
 }
 
-export interface KanbanBoard {
-  boardLabel: string;
-  columns: KanbanColumn[];
+export interface ChecklistData {
+  checklistLabel: string;
+  groups: ChecklistGroup[];
 }
 
 /** Optional: lets the host show a placeholder instead of failing. */
-export interface KanbanEmptyStateData {
+export interface ChecklistEmptyStateData {
   viewState: 'empty';
 }
 
-export type KanbanViewData = KanbanBoard | KanbanEmptyStateData;
+export type ChecklistViewData = ChecklistData | ChecklistEmptyStateData;
 
-export function isKanbanEmptyStateData(v: unknown): v is KanbanEmptyStateData {
+export function isChecklistEmptyStateData(v: unknown): v is ChecklistEmptyStateData {
   return (
     typeof v === 'object' && v !== null && (v as { viewState?: unknown }).viewState === 'empty'
   );
@@ -103,33 +86,37 @@ Implement `IMetadataParser<T>`. The real work is in `parseContent`. `parse(fileP
 interface but should throw, since a file-path call means something was misrouted.
 
 ```ts
-// KanbanParser.ts
+// ChecklistParser.ts
 import {
   IMetadataParser,
   IPlatformContext,
   ILogger,
   ValidationResult,
 } from '@salesforce/metadata-core-sdk';
-import { assertKanbanBoard, isKanbanEmptyStateData, type KanbanViewData } from './types/index.js';
+import {
+  assertChecklistData,
+  isChecklistEmptyStateData,
+  type ChecklistViewData,
+} from './types/index.js';
 
-export class KanbanParser implements IMetadataParser<KanbanViewData> {
+export class ChecklistParser implements IMetadataParser<ChecklistViewData> {
   private logger?: ILogger;
 
   setPlatformContext(context: IPlatformContext): void {
-    this.logger = context.logger.createChild('KanbanParser');
+    this.logger = context.logger.createChild('ChecklistParser');
   }
 
-  async parseContent(raw: unknown): Promise<KanbanViewData> {
-    if (isKanbanEmptyStateData(raw)) return { viewState: 'empty' };
-    const board = assertKanbanBoard(raw); // throws on invalid input
-    return canonicalize(board); // copy only known fields
+  async parseContent(raw: unknown): Promise<ChecklistViewData> {
+    if (isChecklistEmptyStateData(raw)) return { viewState: 'empty' };
+    const checklist = assertChecklistData(raw); // throws on invalid input
+    return canonicalize(checklist); // copy only known fields
   }
 
-  async parse(_filePath: string): Promise<KanbanViewData> {
-    throw new Error('Kanban is payload-only; invoke via the by-id in-memory path');
+  async parse(_filePath: string): Promise<ChecklistViewData> {
+    throw new Error('Checklist is payload-only; invoke via the by-id in-memory path');
   }
 
-  validate(data: KanbanViewData): ValidationResult {
+  validate(data: ChecklistViewData): ValidationResult {
     // Map your validator's errors onto string[] errors/warnings.
     return { valid: true, errors: [], warnings: [] };
   }
@@ -140,8 +127,8 @@ Recommended practices (all done by `FlowIntentParser`):
 
 - **Canonicalize.** Build a fresh object containing only the fields in your contract. This detaches the result from the
   caller's object and strips unknown fields.
-- **Don't leak payload content in errors or telemetry.** Throw a generic message (`'Invalid KanbanBoard payload.'`) and
-  record only codes and counts. Card titles and descriptions may be sensitive.
+- **Don't leak payload content in errors or telemetry.** Throw a generic message (`'Invalid ChecklistData payload.'`) and
+  record only codes and counts. Item titles and descriptions may be sensitive.
 - Use `context.telemetry` spans for parse timing if you want metrics.
 
 ## Step 3: Write the visualizer
@@ -149,13 +136,13 @@ Recommended practices (all done by `FlowIntentParser`):
 The visualizer declares the plugin to the framework. Three fields make it payload-only:
 
 ```ts
-// KanbanVisualizer.ts
-export class KanbanVisualizer implements IVisualizationPlugin<KanbanViewData> {
+// ChecklistVisualizer.ts
+export class ChecklistVisualizer implements IVisualizationPlugin<ChecklistViewData> {
   private readonly pluginMetadata: MetadataPluginInfo = {
-    id: KANBAN_PLUGIN_ID, // must equal the folder name
-    name: 'Kanban Visualizer',
-    displayName: 'Kanban',
-    description: 'Board view of a Kanban payload (pushed in-memory, not read from disk)',
+    id: CHECKLIST_PLUGIN_ID, // must equal the folder name
+    name: 'Checklist Visualizer',
+    displayName: 'Checklist',
+    description: 'View of a Checklist payload (pushed in-memory, not read from disk)',
     author: 'Your Team',
     filePatterns: [], // nothing to match on
     payloadOnly: true, // exempts the plugin from the non-empty filePatterns rule
@@ -163,7 +150,7 @@ export class KanbanVisualizer implements IVisualizationPlugin<KanbanViewData> {
     priority: 10,
   };
 
-  readonly parser = new KanbanParser();
+  readonly parser = new ChecklistParser();
 
   getMetadataPluginInfo() {
     return this.pluginMetadata;
@@ -189,18 +176,18 @@ Use `runPluginAppWhenReady` (required by this repo, never set up a React root ma
 ```tsx
 // ui/main.tsx
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
-import { KanbanBoardView } from './components/KanbanBoardView';
-import { isKanbanEmptyStateData, type KanbanViewData } from '../types';
+import { ChecklistView } from './components/ChecklistView';
+import { isChecklistEmptyStateData, type ChecklistViewData } from '../types';
 import './styles.css';
 
-runPluginAppWhenReady<KanbanViewData, 'payload'>({
-  pluginName: 'Kanban',
-  rootClass: 'kanban-app',
+runPluginAppWhenReady<ChecklistViewData, 'payload'>({
+  pluginName: 'Checklist',
+  rootClass: 'checklist-app',
   expectedSourceKind: 'payload',
-  render: (data) => <KanbanBoardView data={data} />,
+  render: (data) => <ChecklistView data={data} />,
   // Applied to the initial payload and to every live update.
   validateData: (data) =>
-    isKanbanEmptyStateData(data) || data?.columns?.length ? null : 'Kanban board has no columns',
+    isChecklistEmptyStateData(data) || data?.groups?.length ? null : 'Checklist has no groups',
 });
 ```
 
@@ -213,7 +200,7 @@ Notes:
 - `ui/index.html` needs a `#root` element carrying your `rootClass`:
 
 ```html
-<div id="root" class="kanban-app"></div>
+<div id="root" class="checklist-app"></div>
 <script type="module" src="./main.tsx"></script>
 ```
 
@@ -226,27 +213,27 @@ In `src/index.ts`, import the visualizer, add it to the array returned by `getAl
 visualizer, parser, and public payload type:
 
 ```ts
-import { KanbanVisualizer } from './plugins/kanban/KanbanVisualizer.js';
+import { ChecklistVisualizer } from './plugins/checklist/ChecklistVisualizer.js';
 
-export { KanbanVisualizer } from './plugins/kanban/KanbanVisualizer.js';
-export { KanbanParser } from './plugins/kanban/KanbanParser.js';
-export type { KanbanBoard } from './plugins/kanban/types/index.js';
+export { ChecklistVisualizer } from './plugins/checklist/ChecklistVisualizer.js';
+export { ChecklistParser } from './plugins/checklist/ChecklistParser.js';
+export type { ChecklistData } from './plugins/checklist/types/index.js';
 
 // inside getAllVisualizers():
-new KanbanVisualizer(),
+new ChecklistVisualizer(),
 ```
 
-Plugins added to the array are automatically filterable through `pluginSettings['kanban'] === false`.
+Plugins added to the array are automatically filterable through `pluginSettings['checklist'] === false`.
 
 ## Step 6: Test
 
-Place tests in `src/plugins/kanban/__tests__/`. At minimum cover:
+Place tests in `src/plugins/checklist/__tests__/`. At minimum cover:
 
 - **Parser:** valid payload parses; unknown fields are stripped; the result is detached from the input; invalid input
   (duplicate ids, dangling references, wrong types) throws; the empty state passes through; `parse()` throws.
-- **Visualizer:** metadata has `id === 'kanban'`, `payloadOnly === true`, `filePatterns` is empty, and `canHandle()`
+- **Visualizer:** metadata has `id === 'checklist'`, `payloadOnly === true`, `filePatterns` is empty, and `canHandle()`
   returns `false` for any path.
-- **Contract:** a sample payload fixture (e.g. `__tests__/sample/sample.kanban.json`) that must always validate.
+- **Contract:** a sample payload fixture (e.g. `__tests__/sample/sample.checklist.json`) that must always validate.
 - **UI:** render with a valid payload and with the empty state.
 
 Then run:

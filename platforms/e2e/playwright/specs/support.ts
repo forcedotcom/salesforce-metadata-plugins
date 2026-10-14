@@ -20,15 +20,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Frame, type FrameLocator, type Page } from '@playwright/test';
 import {
+  COVERAGE_THRESHOLD,
+  ID_ATTR,
+  SELECTABLE_ATTR,
+  TYPE_ATTR,
+  type SelectableNode,
+} from '@salesforce/metadata-core-sdk';
+import {
   readOutbox,
   type MockContext,
   type MockResponse,
   type OutboundMessage,
-} from '../../shared/host-contract';
-import type { PluginCase } from './suites';
+} from '../../shared/host-contract.js';
+import type { PluginCase } from './suites.js';
 
 // The shared suites run on the primary seam (VS Code, top-level page).
-export { openPlugin, pushDataUpdate, postToPage } from '../../vscode/mock-host/host';
+export { openPlugin, pushDataUpdate, postToPage } from '../../vscode/mock-host/host.js';
 
 /** Where a spec looks: the top page (vscode seam) or the plugin frame (web seam). */
 export type Scope = Page | Frame;
@@ -110,12 +117,12 @@ export async function expectErrorBlock(
 }
 
 /** Messages of one `type` the bundle has sent so far. */
-export async function sentOfType(page: Scope, type: string): Promise<OutboundMessage[]> {
+export async function sentOfType(page: Page, type: string): Promise<OutboundMessage[]> {
   return (await readOutbox(page)).filter((message) => message.type === type);
 }
 
 /** Wait until the bundle has sent at least `count` messages of `type`; return them all. */
-export async function expectSent(page: Scope, type: string, count = 1): Promise<OutboundMessage[]> {
+export async function expectSent(page: Page, type: string, count = 1): Promise<OutboundMessage[]> {
   await expect
     .poll(async () => (await sentOfType(page, type)).length, {
       message: `expected ≥${count} outbound ${type}`,
@@ -140,15 +147,8 @@ export function views(cfg: PluginCase) {
   };
 }
 
-/** A node the host forwarded in `selectableNodes`. */
-export interface SelectableNode {
-  id: string;
-  type: string;
-  apiName: string;
-}
-
 export function nodeOf(response: MockResponse, id: string): SelectableNode {
-  const nodes = (response.selectableNodes ?? []) as SelectableNode[];
+  const nodes = response.selectableNodes ?? [];
   const node = nodes.find((n) => n.id === id);
   if (!node) {
     throw new Error(`no selectable node with id "${id}"`);
@@ -300,7 +300,7 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
         const a = area(r);
         return a === 0 ? 0 : area(inter) / a;
       };
-      const all = Array.from(root.querySelectorAll('[data-mv-selectable]'));
+      const all = Array.from(root.querySelectorAll(`[${args.sel}]`));
       const rects = new Map(all.map((el) => [el, el.getBoundingClientRect()]));
       const picked: { id: string; type: string; rect: R }[] = [];
       for (const el of all) {
@@ -308,7 +308,7 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
           break;
         }
         const r = rects.get(el)!;
-        if (el.querySelector('[data-mv-selectable]') || r.width < 8 || r.height < 8) {
+        if (el.querySelector(`[${args.sel}]`) || r.width < 8 || r.height < 8) {
           continue;
         }
         const box = {
@@ -341,7 +341,7 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
           const o = rects.get(other)!;
           const smallerAtCentre =
             area(o) < area(r) && cx >= o.left && cx <= o.right && cy >= o.top && cy <= o.bottom;
-          return smallerAtCentre || coverage(box, o) >= 0.5;
+          return smallerAtCentre || coverage(box, o) >= args.threshold;
         });
         const underOverlay =
           document.elementFromPoint(cx, cy) === overlay &&
@@ -358,8 +358,8 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
           continue;
         }
         picked.push({
-          id: el.getAttribute('data-mv-id') ?? '',
-          type: el.getAttribute('data-mv-type') ?? '',
+          id: el.getAttribute(args.idAttr) ?? '',
+          type: el.getAttribute(args.typeAttr) ?? '',
           rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
         });
       }
@@ -374,7 +374,14 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
         },
       }));
     },
-    { count, pad: MARQUEE_PAD }
+    {
+      count,
+      pad: MARQUEE_PAD,
+      sel: SELECTABLE_ATTR,
+      idAttr: ID_ATTR,
+      typeAttr: TYPE_ATTR,
+      threshold: COVERAGE_THRESHOLD,
+    }
   );
   expect(targets.length, `need ${count} cleanly selectable elements on screen`).toBe(count);
   return targets;
@@ -383,9 +390,9 @@ export async function pickSelectTargets(page: Scope, count: number): Promise<Sel
 /** Where a target is now (layout can move after a pick); falls back to the picked box. */
 export async function liveBox(page: Scope, target: SelectTarget): Promise<SelectTarget['box']> {
   const box = await page.evaluate(
-    ({ id, type }) => {
-      const el = Array.from(document.querySelectorAll('[data-mv-selectable]')).find(
-        (e) => e.getAttribute('data-mv-id') === id && e.getAttribute('data-mv-type') === type
+    ({ id, type, sel, idAttr, typeAttr }) => {
+      const el = Array.from(document.querySelectorAll(`[${sel}]`)).find(
+        (e) => e.getAttribute(idAttr) === id && e.getAttribute(typeAttr) === type
       );
       if (!el) {
         return null;
@@ -393,7 +400,7 @@ export async function liveBox(page: Scope, target: SelectTarget): Promise<Select
       const r = el.getBoundingClientRect();
       return { x: r.left, y: r.top, width: r.width, height: r.height };
     },
-    { id: target.id, type: target.type }
+    { id: target.id, type: target.type, sel: SELECTABLE_ATTR, idAttr: ID_ATTR, typeAttr: TYPE_ATTR }
   );
   return box ?? target.box;
 }
@@ -426,14 +433,14 @@ export async function marqueeAround(
 
 /** A point on the overlay with no selectable under it (click = clear selection). */
 export async function emptyOverlayPoint(page: Scope): Promise<{ x: number; y: number }> {
-  const point = await page.evaluate(() => {
+  const point = await page.evaluate((sel) => {
     const overlay = document.querySelector('.mv-marquee-overlay');
     const root = overlay?.parentElement;
     if (!overlay || !root) {
       return null;
     }
     const ov = overlay.getBoundingClientRect();
-    const rects = Array.from(root.querySelectorAll('[data-mv-selectable]')).map((el) =>
+    const rects = Array.from(root.querySelectorAll(`[${sel}]`)).map((el) =>
       el.getBoundingClientRect()
     );
     const bottom = Math.min(ov.bottom, window.innerHeight);
@@ -447,15 +454,16 @@ export async function emptyOverlayPoint(page: Scope): Promise<{ x: number; y: nu
       }
     }
     return null;
-  });
+  }, SELECTABLE_ATTR);
   expect(point, 'need an empty spot on the selection overlay').not.toBeNull();
   return point!;
 }
 
 /** The ids currently marked selected (`data-mv-selected`), sorted. */
 export async function selectedIds(page: Scope): Promise<string[]> {
-  const ids = await vibeEdit(page).selected.evaluateAll((els) =>
-    els.map((el) => el.getAttribute('data-mv-id') ?? '')
+  const ids = await vibeEdit(page).selected.evaluateAll(
+    (els, idAttr) => els.map((el) => el.getAttribute(idAttr) ?? ''),
+    ID_ATTR
   );
   return ids.sort();
 }

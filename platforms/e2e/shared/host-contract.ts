@@ -30,7 +30,8 @@
  *    bundle runs (page.addInitScript).
  *  - The host replies with `{ type: 'PLUGIN_DATA_RESPONSE', payload: { data, context, fileId } }`.
  *  - Trust is by `event.source`: at top level any `Window` source; inside an
- *    iframe only `window.parent`.
+ *    iframe only `window.parent`. A `null` source (native bridges) is always
+ *    trusted. No origin check.
  *  - Everything the bundle sends lands in the host window's `__mockHostOutbox`.
  *  - `context.kind` is `'file'` for the five file-based plugins and `'payload'`
  *    for the payload-only plugin (flowintent).
@@ -38,25 +39,21 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { Frame, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 // Type-only: binds this copy to core-sdk at compile time, so a contract change
 // fails the e2e typecheck. Nothing from core-sdk loads at runtime here.
 import type {
   PluginDataContext,
   PluginDataResponse,
+  WebviewMessage,
   WebviewMessageType,
 } from '@salesforce/metadata-core-sdk';
 
 /** Source context discriminated union — core-sdk `PluginDataContext`. */
 export type MockContext = PluginDataContext;
 
-/**
- * The `PLUGIN_DATA_RESPONSE.payload` envelope — core-sdk `PluginDataResponse`.
- * `selectableNodes` stays loose so fixtures can pass raw parser output.
- */
-export interface MockResponse extends Omit<PluginDataResponse, 'selectableNodes'> {
-  selectableNodes?: unknown[];
-}
+/** The `PLUGIN_DATA_RESPONSE.payload` envelope — core-sdk `PluginDataResponse`. */
+export type MockResponse = PluginDataResponse;
 
 /**
  * An envelope a buggy or legacy host might send (missing fields, no `kind`,
@@ -64,11 +61,8 @@ export interface MockResponse extends Omit<PluginDataResponse, 'selectableNodes'
  */
 export type LooseResponse = { [key: string]: unknown } | null;
 
-/** One message the bundle sent to the host. */
-export interface OutboundMessage {
-  type: string;
-  payload?: unknown;
-}
+/** One message the bundle sent to the host — core-sdk `WebviewMessage`. */
+export type OutboundMessage = WebviewMessage;
 
 // Wire message types — typed as core-sdk `WebviewMessageType` values, so a
 // rename there fails the typecheck here.
@@ -84,12 +78,31 @@ export function pluginUrl(pluginId: string): string {
   return `/plugins/${pluginId}/ui/index.html`;
 }
 
-/** Collect browser console errors (all frames) from now on. */
+/**
+ * Browser noise that says nothing about the plugin: Chromium reports a benign
+ * ResizeObserver loop (React Flow under load) as a page error, and may ask for
+ * a favicon the server doesn't have. Kept narrow: any other error still counts.
+ */
+const RESIZE_LOOP =
+  /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/;
+const isNoise = (text: string, url = '') =>
+  RESIZE_LOOP.test(text) ||
+  (text.startsWith('Failed to load resource') && /\/favicon\.ico$/.test(url));
+
+/**
+ * Collect browser console errors (all frames) and uncaught page exceptions
+ * from now on, minus that noise.
+ */
 export function collectConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') {
+    if (message.type() === 'error' && !isNoise(message.text(), message.location().url)) {
       errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (err) => {
+    if (!isNoise(err.message)) {
+      errors.push(`pageerror: ${err.message}`);
     }
   });
   return errors;
@@ -117,10 +130,17 @@ export async function servePlatformStyles(page: Page, body: string): Promise<voi
   );
 }
 
-/** Read the outbox kept in `frame`'s window. */
-export async function readOutbox(frame: Page | Frame): Promise<OutboundMessage[]> {
-  return frame.evaluate(
-    () =>
-      ((window as unknown as Record<string, unknown>).__mockHostOutbox ?? []) as OutboundMessage[]
+/**
+ * Read the outbox kept in the host page's window. Throws if there is none, so
+ * a check against the wrong window (e.g. the plugin frame, whose outbox lives
+ * in the parent) fails instead of reading as "nothing sent".
+ */
+export async function readOutbox(page: Page): Promise<OutboundMessage[]> {
+  const outbox = await page.evaluate(
+    () => (window as unknown as Record<string, unknown>).__mockHostOutbox
   );
+  if (!Array.isArray(outbox)) {
+    throw new Error('no mock host outbox in this window; read it from the host page');
+  }
+  return outbox as OutboundMessage[];
 }

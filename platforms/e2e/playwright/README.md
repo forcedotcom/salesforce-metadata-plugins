@@ -24,7 +24,9 @@ npm run test:e2e:web:coverage    # required-tag table; exit 1 on a gap (no build
 `serve.mjs` starts on its own (Playwright `webServer`) on a free port, and
 stops when the run ends. To pick a port: `E2E_SERVE_PORT=9000 npm run test:e2e:web`.
 A running server is never reused, so a stale one from another worktree can't
-serve the wrong `dist/`.
+serve the wrong `dist/`. It binds to 127.0.0.1, serves GET/HEAD only, and
+refuses paths (and symlinks) that leave `dist/`. A missing `dist/`, a bad
+`E2E_SERVE_PORT` or a busy port exits with one clear line.
 
 ## How it works
 
@@ -84,6 +86,8 @@ playwright/
   playwright.config.ts   # Chromium, webServer = serve.mjs, testMatch **/*.e2e.ts
   serve.mjs              # static server for dist/
   coverage.mjs           # required-tag check per plugin
+  coverage-lib.mjs       # source analysis for the gate (tested in __tests__/)
+  __tests__/             # node:test tests for coverage-lib
   setup/
     build-payload.ts         # runs the real parsers over fixtures/metadata
     node-platform-context.ts # Node fs-backed platform context for the parsers
@@ -91,7 +95,7 @@ playwright/
     metadata/            # committed Salesforce metadata files (parser input)
     payloads/            # committed static JSON payloads
   specs/
-    <pluginId>.e2e.ts    # one per plugin: @render, @guard, and calls the shared suites
+    <pluginId>.e2e.ts    # one per plugin: @render, and calls the shared suites (incl. guardSuite)
     suites.ts            # shared suites: bootstrap, live update, vibe-edit (+ calls the seam suites)
     support.ts           # helpers: error-block asserts, outbox, selection (Page or Frame)
 
@@ -165,25 +169,30 @@ in the specs from the valid payload. They are not committed files.
 Every test carries a tag in its options: `test(title, { tag: '@render' }, fn)`.
 Seam-only tests also carry `@vscode` or `@web`.
 
-| Tag          | Required when                               | Comes from        |
-| ------------ | ------------------------------------------- | ----------------- |
-| `@render`    | always                                      | the plugin spec   |
-| `@bootstrap` | always                                      | `bootstrapSuite`  |
-| `@update`    | always                                      | `liveUpdateSuite` |
-| `@guard`     | `ui/main.tsx` defines `validateData`        | the plugin spec   |
-| `@vibe-edit` | a `*Parser.ts` defines `getSelectableNodes` | `vibeEditSuite`   |
+| Tag          | Required when                              | Comes from        |
+| ------------ | ------------------------------------------ | ----------------- |
+| `@render`    | always                                     | the plugin spec   |
+| `@bootstrap` | always                                     | `bootstrapSuite`  |
+| `@update`    | always                                     | `liveUpdateSuite` |
+| `@guard`     | `ui/main.tsx` passes `validateData`        | `guardSuite`      |
+| `@vibe-edit` | non-UI source defines `getSelectableNodes` | `vibeEditSuite`   |
 
 `coverage.mjs` reads these rules from the plugin source, lists the tests with
 `playwright test --list`, and fails on any gap. Current: **28/28**. It reads
 definitions from the TypeScript AST, so formatting, comments and calls don't
-matter. Plugins without
-`ui/main.tsx` are skipped and logged as n/a. It catches a missing spec or tag;
-it doesn't judge test quality.
+matter. A plugin without `ui/index.html` fails (the build allows it, but none exists today); so does a leftover spec for a gone plugin. It
+catches a missing spec or tag; it doesn't judge test quality. Also:
+
+- No skipped tests: ESLint bans `skip`, `fixme`, `fail`, `only` and early `return;` in specs. A known product bug gets a `TODO` and the test is left out.
+- Every test must assert; `coverage-lib.mjs` checks this.
+- Suite tags only count from `specs/suites.ts`, under the plugin's own describe.
+- A spec with no matching plugin or no tests, or bootstrap options it can't read, fails.
+- A `--list` error, no tests, or an unknown report shape fails with that reason.
 
 ## Test cases
 
-**309 tests.** Per plugin: agent 54, flexipage 54, flow 55, flowintent 34,
-permissionset 55, schema 57.
+**328 tests.** Per plugin: agent 57, flexipage 57, flow 58, flowintent 36,
+permissionset 60, schema 60.
 
 ### `@render` — the real payload draws the expected UI
 
@@ -203,8 +212,8 @@ primary fixture. Each variant fixture has its own test with exact assertions
 ### `@guard` — invalid data is rejected
 
 The invalid payload shows the "Error: Invalid Data" block with the plugin's
-message, and sends a `PLUGIN_ERROR` (category Rendering). Plugins: agent,
-flow, flowintent, permissionset, schema.
+message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
+`guardSuite`. Plugins: agent, flow, flowintent, permissionset, schema.
 
 ### `@bootstrap` — first load (all 6 plugins, vscode seam)
 
@@ -240,25 +249,28 @@ flow, flowintent, permissionset, schema.
 3. Host sends an empty selectable list: no toggle.
 4. Host gate: the toggle follows live updates.
 5. Host gate off mid-selection: the selection UI goes away.
-6. Click: selects one element and opens the edit panel.
-7. Hover: marks the element under the pointer.
-8. Multi-select by clicks; Cmd/Ctrl+Enter sends all of them.
-9. Marquee: a drag replaces the selection; a Shift-drag adds to it.
-10. Deselect: re-click, chip ✕, "Clear selection", or a click on empty space.
-11. Leaving select mode clears the selection.
-12. Blank prompt: Send stays disabled, nothing is sent.
-13. Send: `SUBMIT_EDIT` with the trimmed prompt, then the panel resets.
-14. Enter adds a new line; Cmd/Ctrl+Enter sends it all.
-15. Same-file update: select mode and selection kept. **Not run for flow** (see below).
-16. Another file: select mode resets.
+6. Every stamped `data-mv-id` is a selectable node.
+7. Click: selects one element and opens the edit panel.
+8. Hover: marks the element under the pointer.
+9. Multi-select by clicks; Cmd/Ctrl+Enter sends all of them.
+10. Marquee: a drag replaces the selection; a Shift-drag adds to it.
+11. Deselect: re-click, chip ✕, "Clear selection", or a click on empty space.
+12. Leaving select mode clears the selection.
+13. Blank prompt: Send stays disabled, nothing is sent.
+14. Send: `SUBMIT_EDIT` with the trimmed prompt, then the panel resets.
+15. Enter adds a new line; Cmd/Ctrl+Enter sends it all.
+16. Same-file update: select mode and selection kept. **Not run for flow** (see below).
+17. Another file: select mode resets.
 
 ### `@vscode` — vscode seam only (all 6 plugins)
 
 1. No host bridge: fails fast, logs it; the report has nowhere to go. (`@bootstrap`)
 2. Top level: messages from its own window are taken. (`@bootstrap`)
 3. Render correlation: only the current `renderId` is taken. (`@bootstrap`)
-4. Render correlation: a reply for another render is ignored. (`@bootstrap`)
-5. Host rejects the edit: selection and prompt are kept. (`@vibe-edit`, plugins with vibe-edit)
+4. Render correlation: outbound messages carry the render id (stamped like the real bridge). (`@bootstrap`)
+5. No render correlation: outbound messages are not stamped. (`@bootstrap`)
+6. Render correlation: a reply for another render is ignored. (`@bootstrap`)
+7. Host rejects the edit: selection and prompt are kept. (`@vibe-edit`, plugins with vibe-edit)
 
 ### `@web` — web seam only (all 6 plugins)
 
@@ -274,6 +286,9 @@ flow, flowintent, permissionset, schema.
   every update and loses the selection marks. That is a known product bug, so
   the test is left out for flow (`redrawsOnUpdate: true` in `flow.e2e.ts`).
   Remove that line once it is fixed.
+- **schema, saved zoom/pan after a reload.** The viewport is lost because
+  React Flow reads `defaultViewport` only at mount. The test is commented out
+  in `schema.e2e.ts` with a `TODO(bug)`. Re-enable it once fixed.
 - Other known product bugs have no tests. Examples: the ErrorBoundary never
   resets after a crash on the same file.
 - Plugin-specific interactions (e.g. flow's zoom, schema's filter panel) are
@@ -284,7 +299,7 @@ flow, flowintent, permissionset, schema.
 1. Add `specs/<pluginId>.e2e.ts`. Copy a similar plugin: a file plugin like
    `flow.e2e.ts`, or the payload-only `flowintent.e2e.ts`.
 2. Fill in its `PluginCase` (root class, success selector, valid payload,
-   `relabel`, `invalid`, `crash`). Add a `@render` test, a `@guard` test if it
+   `relabel`, `invalid`, `crash`). Add a `@render` test, call `guardSuite` if it
    has `validateData`, and call `bootstrapSuite`, `liveUpdateSuite`, and
    `vibeEditSuite` if it has selectable nodes. The seam suites come with them.
 3. Add a metadata fixture (and wire it in `setup/build-payload.ts`), or a

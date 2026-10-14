@@ -15,18 +15,15 @@
  * vibe-edit paths.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { buildPayload } from '../setup/build-payload';
-import { PLUGIN_ERROR } from '../../shared/host-contract';
+import { buildPayload } from '../setup/build-payload.js';
+import { clone, loadPayload, openPlugin } from './support.js';
 import {
-  BRIDGE_ERROR,
-  clone,
-  expectErrorBlock,
-  expectSent,
-  fileContext,
-  loadPayload,
-  openPlugin,
-} from './support';
-import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites';
+  bootstrapSuite,
+  guardSuite,
+  liveUpdateSuite,
+  vibeEditSuite,
+  type PluginCase,
+} from './suites.js';
 
 const PLUGIN = 'agent';
 const SUCCESS = '.agent-app .react-flow__node';
@@ -77,8 +74,8 @@ test('agent renders the graph from a real parse', { tag: '@render' }, async ({ p
   await expect(page.locator(SUCCESS, { hasText: 'Support Bot' })).toHaveCount(1);
   await expect(page.locator(SUCCESS, { hasText: 'Main Router' })).toHaveCount(1);
   // ...wired together, so the edges must be drawn too.
-  await expect(page.locator('.agent-app .react-flow__edge')).not.toHaveCount(0);
-  expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  await expect(page.locator('.agent-app .react-flow__edge')).toHaveCount(graph.edges.length);
+  expect(errors).toEqual([]);
 });
 
 const NODE = '.agent-app .react-flow__node';
@@ -188,7 +185,7 @@ test(
     await page.locator('.agent-detail-overlay__back').click();
     await expect(page.locator('.agent-detail-overlay')).toHaveCount(0);
     await expect(page.locator(NODE)).toHaveCount(4);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -281,7 +278,7 @@ test(
     await expect(
       returns.locator('.agent-detail-reasoning-actions .agent-detail-actions-pill')
     ).toHaveText(['Check Return Eligibility', 'Create Return Label', 'done']);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -327,7 +324,7 @@ test(
     await openIf(page, 'leave_days_requested > leave_balance');
     await expect(reasoning.locator('.agent-chip--subagent')).toContainText('Benefits FAQ');
     await expect(reasoning).toContainText('Tell the employee they do not have enough leave.');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -385,29 +382,11 @@ test(
     await expect(closing.locator('.agent-detail-flow__header')).toHaveText('Closing steps');
     await expect(closing.locator('.agent-detail-flow__bullet')).toHaveCount(2);
     await expect(closing.locator('.agent-detail-flow__numbered')).toHaveCount(2);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
-test('agent rejects a payload with no graph nodes', { tag: '@guard' }, async ({ page }) => {
-  const context = fileContext(PLUGIN, '.agent');
-  await openPlugin(page, PLUGIN, {
-    data: await loadPayload('agent.invalid.json'),
-    context,
-    fileId: 'agent:invalid',
-  });
-  await expectErrorBlock(page, ROOT_CLASS, 'Error: Invalid Data', {
-    message: INVALID_MESSAGE,
-    filePath: context.kind === 'file' ? context.filePath : null,
-  });
-  await expect(page.locator(SUCCESS)).toHaveCount(0);
-  const [report] = await expectSent(page, PLUGIN_ERROR);
-  expect(report.payload).toMatchObject({
-    category: 'Rendering',
-    message: 'Agent data structure is invalid',
-  });
-});
-
+guardSuite(agent);
 bootstrapSuite(agent);
 liveUpdateSuite(agent);
 vibeEditSuite(agent, {

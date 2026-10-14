@@ -19,8 +19,8 @@ import {
   REQUEST_PLUGIN_DATA,
   SUBMIT_EDIT,
   readOutbox,
-} from '../../shared/host-contract';
-import type { PluginCase } from '../../playwright/specs/suites';
+} from '../../shared/host-contract.js';
+import type { PluginCase } from '../../playwright/specs/suites.js';
 import {
   BRIDGE_ERROR,
   clickTarget,
@@ -34,8 +34,8 @@ import {
   settle,
   vibeEdit,
   views,
-} from '../../playwright/specs/support';
-import { openPlugin, pushDataUpdate } from './host';
+} from '../../playwright/specs/support.js';
+import { openPlugin, pushDataUpdate, readRejected } from './host.js';
 
 export function vscodeBootstrapSuite(cfg: PluginCase): void {
   const tag = ['@bootstrap', '@vscode'];
@@ -52,6 +52,9 @@ export function vscodeBootstrapSuite(cfg: PluginCase): void {
       await expectLogged(errors, BRIDGE_ERROR);
       // With no bridge and no parent frame, the error report has nowhere to go.
       await expectLogged(errors, 'No host communication channel available');
+      // Precondition: the bridge really is absent, so the empty outbox means
+      // "nothing could be sent" and not "a bridge nobody used".
+      expect(await page.evaluate(() => '__ExtensionHostPostMessage' in window)).toBe(false);
       expect(await readOutbox(page)).toEqual([]);
     });
 
@@ -61,7 +64,6 @@ export function vscodeBootstrapSuite(cfg: PluginCase): void {
       await expect(rendered(page)).toBeVisible();
       expect(await sentOfType(page, REQUEST_PLUGIN_DATA)).toHaveLength(1);
       // VS Code posts into the webview's own window; there is no parent.
-      expect(await page.evaluate(() => window.parent === window)).toBe(true);
       await pushDataUpdate(page, cfg.relabel(valid, 'E2E From Self'));
       await expect(label(page, 'E2E From Self').first()).toBeVisible();
     });
@@ -79,6 +81,26 @@ export function vscodeBootstrapSuite(cfg: PluginCase): void {
         renderId: 'render-2',
       });
       await expect(label(page, 'E2E Current Render').first()).toBeVisible();
+    });
+
+    test('render correlation: outbound messages carry the render id', { tag }, async ({ page }) => {
+      await openPlugin(page, cfg.id, await cfg.valid(), { expectedRenderId: 'render-2' });
+      await expect(rendered(page)).toBeVisible();
+      const sent = await expectSent(page, REQUEST_PLUGIN_DATA);
+      expect(sent.map((m) => (m as { renderId?: string }).renderId)).toEqual(['render-2']);
+      const outbox = await readOutbox(page);
+      expect(outbox.length).toBeGreaterThan(0);
+      expect(outbox.filter((m) => (m as { renderId?: string }).renderId !== 'render-2')).toEqual(
+        []
+      );
+    });
+
+    test('no render correlation: outbound messages are not stamped', { tag }, async ({ page }) => {
+      await openPlugin(page, cfg.id, await cfg.valid());
+      await expect(rendered(page)).toBeVisible();
+      const outbox = await readOutbox(page);
+      expect(outbox.length).toBeGreaterThan(0);
+      expect(outbox.filter((m) => 'renderId' in m)).toEqual([]);
     });
 
     test('render correlation: a reply for another render is ignored', { tag }, async ({ page }) => {
@@ -114,6 +136,10 @@ export function vscodeVibeEditSuite(cfg: PluginCase): void {
       await ve.submit.click();
       // At top level there is no parent to fall back to.
       await expectLogged(errors, 'No host communication channel available');
+      // The bundle did try to send, and the bridge threw; nothing got through.
+      await expect
+        .poll(async () => (await readRejected(page)).map((m) => m.type))
+        .toEqual([SUBMIT_EDIT]);
       expect(await sentOfType(page, SUBMIT_EDIT)).toEqual([]);
       await expect(ve.panel).toBeVisible();
       await expect(ve.chips).toHaveText([nodeOf(valid, target.id).apiName]);

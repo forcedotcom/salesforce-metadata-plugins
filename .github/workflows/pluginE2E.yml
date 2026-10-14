@@ -47,11 +47,14 @@ jobs:
           npx tsc -p platforms/e2e/playwright --noEmit
           npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host platforms/e2e/web
 
-      - name: Build plugins
-        run: npm run build
+      # The suite only serves dist/plugins/<id>/ui and imports the parsers from
+      # src/, so the Vite UI build is enough; the tsc pass is not needed.
+      - name: Build plugin UIs
+        run: npm run build:react-apps
 
+      # Headless runs use the headless shell, so skip the full Chrome download.
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
 
       - name: Run web e2e suite
         run: npm run test:e2e:web

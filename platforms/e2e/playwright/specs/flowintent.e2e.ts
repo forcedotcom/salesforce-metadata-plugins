@@ -16,17 +16,9 @@
  * bootstrap and live-update paths.
  */
 import { test, expect } from '@playwright/test';
-import { PLUGIN_ERROR, type MockResponse } from '../../shared/host-contract';
-import {
-  BRIDGE_ERROR,
-  clone,
-  expectErrorBlock,
-  expectSent,
-  loadPayload,
-  openPlugin,
-  payloadContext,
-} from './support';
-import { bootstrapSuite, liveUpdateSuite, type PluginCase } from './suites';
+import { type MockResponse } from '../../shared/host-contract.js';
+import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
+import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
 // The plugin renders an aria-hidden measurement layer (`.node-card--measurement`)
@@ -75,7 +67,7 @@ test(
     await expect(page.locator(SUCCESS)).toHaveCount(4);
     await expect(page.locator(SUCCESS, { hasText: 'Start here' })).toHaveCount(1);
     await expect(page.locator(SUCCESS, { hasText: 'Done' })).toHaveCount(1);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -138,7 +130,7 @@ test(
     }
     // The group outline is drawn with its description.
     await expect(app.locator('.group-outline__label')).toHaveText('Per-order handling');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -190,14 +182,18 @@ test(
       );
     }
     await expect(app.locator('.group-outline__label')).toHaveText('Urgent escalation');
-    // Every card gets its own laid-out position.
-    const lefts = await page
-      .locator(SUCCESS)
-      .evaluateAll((els) =>
-        els.map((el) => `${(el as HTMLElement).style.left}|${(el as HTMLElement).style.top}`)
-      );
-    expect(new Set(lefts).size).toBe(15);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    // Every card gets its own laid-out position (poll: layout runs after first paint).
+    await expect
+      .poll(async () => {
+        const lefts = await page
+          .locator(SUCCESS)
+          .evaluateAll((els) =>
+            els.map((el) => `${(el as HTMLElement).style.left}|${(el as HTMLElement).style.top}`)
+          );
+        return new Set(lefts).size;
+      })
+      .toBe(15);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -243,18 +239,39 @@ test(
       'Legal and finance approval for any amendment to the existing agreement'
     );
     // Cards grow to fit their text: no card is shorter than its content, and none overlap.
-    const boxes = await page.locator(SUCCESS).evaluateAll((els) =>
-      els.map((el) => ({
-        top: (el as HTMLElement).offsetTop,
-        height: (el as HTMLElement).offsetHeight,
-        scroll: el.scrollHeight,
-        client: el.clientHeight,
-      }))
-    );
-    for (const b of boxes) {
-      expect(b.scroll).toBeLessThanOrEqual(b.client + 1);
-    }
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    await expect(async () => {
+      const boxes = await page.locator(SUCCESS).evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            scroll: el.scrollHeight,
+            client: el.clientHeight,
+          };
+        })
+      );
+      expect(boxes).toHaveLength(6);
+      for (const b of boxes) {
+        expect(b.scroll).toBeLessThanOrEqual(b.client + 1);
+      }
+      // Pairwise: no two cards share any area (1px tolerance for rounding).
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const c = boxes[j];
+          const overlaps =
+            a.left < c.right - 1 &&
+            c.left < a.right - 1 &&
+            a.top < c.bottom - 1 &&
+            c.top < a.bottom - 1;
+          expect(overlaps, `cards ${i} and ${j} overlap`).toBe(false);
+        }
+      }
+    }).toPass();
+    expect(errors).toEqual([]);
   }
 );
 
@@ -275,28 +292,10 @@ test(
     await expect(page.locator(SUCCESS)).toHaveCount(0);
     await expect(page.locator('.intent-canvas')).toHaveCount(0);
     await expect(page.getByText('Invalid Data')).toHaveCount(0);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
-test('flowintent rejects a payload with no nodes', { tag: '@guard' }, async ({ page }) => {
-  await openPlugin(page, PLUGIN, {
-    data: await loadPayload('flowintent.invalid.json'),
-    context: payloadContext(PLUGIN),
-    fileId: 'flowintent:invalid',
-  });
-  // A payload source has no file, so no file line.
-  await expectErrorBlock(page, ROOT_CLASS, 'Error: Invalid Data', {
-    message: INVALID_MESSAGE,
-    filePath: null,
-  });
-  await expect(page.locator(SUCCESS)).toHaveCount(0);
-  const [report] = await expectSent(page, PLUGIN_ERROR);
-  expect(report.payload).toMatchObject({
-    category: 'Rendering',
-    message: 'FlowIntent data structure is invalid',
-  });
-});
-
+guardSuite(flowintent);
 bootstrapSuite(flowintent);
 liveUpdateSuite(flowintent);

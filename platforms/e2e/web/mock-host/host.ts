@@ -32,7 +32,7 @@ import {
   PLUGIN_DATA_UPDATE,
   REQUEST_PLUGIN_DATA,
   type MockResponse,
-} from '../../shared/host-contract';
+} from '../../shared/host-contract.js';
 
 /** Frame names inside the harness page. */
 export const PLUGIN_FRAME = 'plugin';
@@ -112,7 +112,7 @@ export async function openFramedPlugin(
   const harnessPath = `/__harness__/${pluginId}.html`;
   const html = harnessHtml(pluginId, response);
   await page.route(`**${harnessPath}`, (route) =>
-    route.fulfill({ status: 200, contentType: 'text/html', body: html })
+    route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
   );
   if (options.bridge !== false) {
     // Mirrors @salesforce/metadata-visualizer-web@1.7.0 `BROWSER_IFRAME_BOOTSTRAP`

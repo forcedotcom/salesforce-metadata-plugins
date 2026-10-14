@@ -28,7 +28,6 @@ export default defineConfig({
   testDir: './specs',
   testMatch: '**/*.e2e.ts',
   outputDir: './test-results',
-  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // list = live per-test console output; html = browsable report artifact.

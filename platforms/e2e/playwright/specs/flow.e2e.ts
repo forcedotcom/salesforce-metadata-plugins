@@ -14,18 +14,15 @@
  * suites (./suites) cover the bootstrap, live-update, and vibe-edit paths.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { buildPayload } from '../setup/build-payload';
-import { PLUGIN_ERROR } from '../../shared/host-contract';
+import { buildPayload } from '../setup/build-payload.js';
+import { clone, loadPayload, openPlugin } from './support.js';
 import {
-  BRIDGE_ERROR,
-  clone,
-  expectErrorBlock,
-  expectSent,
-  fileContext,
-  loadPayload,
-  openPlugin,
-} from './support';
-import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites';
+  bootstrapSuite,
+  guardSuite,
+  liveUpdateSuite,
+  vibeEditSuite,
+  type PluginCase,
+} from './suites.js';
 
 const PLUGIN = 'flow';
 const SUCCESS = '.flow-app [data-mv-id]';
@@ -51,13 +48,21 @@ async function expectCards(page: Page, cards: Record<string, [label: string, typ
   await expect(page.locator(SUCCESS)).toHaveCount(Object.keys(cards).length);
   for (const [id, [label, type]] of Object.entries(cards)) {
     await expect(card(page, id)).toContainText(label);
-    await expect(card(page, id)).toContainText(type);
+    // The type line only: a type can be a substring of its label ("Loop" in "Loop Stale Leads").
+    await expect(card(page, id).getByText(type, { exact: true })).toHaveCount(1);
   }
 }
 
 /** Select the Start card; the sidebar then lists its trigger configuration. */
 async function expectStartConfig(page: Page, texts: string[]) {
   await card(page, 'FLOW_START').click();
+  // The sidebar is always mounted in a clipped, aria-hidden wrapper; check it is really open.
+  const header = page.getByText('Element Details', { exact: true });
+  await expect(page.locator('.flow-app div[aria-hidden]').filter({ has: header })).toHaveAttribute(
+    'aria-hidden',
+    'false'
+  );
+  await expect(header).toBeInViewport();
   for (const text of texts) {
     await expect(page.locator('.flow-app').getByText(text, { exact: true }).first()).toBeVisible();
   }
@@ -107,7 +112,7 @@ test('flow renders the canvas from a real parse', { tag: '@render' }, async ({ p
   // ...with the real start and decision elements labelled from the metadata.
   await expect(page.locator(SUCCESS, { hasText: 'Route Support Case' })).toHaveCount(1);
   await expect(page.locator(SUCCESS, { hasText: 'Route by Priority' })).toHaveCount(1);
-  expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  expect(errors).toEqual([]);
 });
 
 test(
@@ -133,7 +138,7 @@ test(
     await expect(goToChips(page)).toHaveCount(1);
     await expect(goToChips(page)).toContainText('Missing Subject: Case Details');
     await expectStartConfig(page, ['Screen Flow']);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -162,7 +167,7 @@ test(
       'Entry Conditions',
       'NumberOfEmployees',
     ]);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -191,7 +196,7 @@ test(
       'CreateAndUpdate',
       'Entry Conditions',
     ]);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -216,7 +221,7 @@ test(
     // Get Stale Leads and Delete Stale Leads both fault to the admin email.
     await expect(faultBadges(page)).toHaveCount(2);
     await expectStartConfig(page, ['Scheduled', 'Daily', '2026-01-05', '02:00:00.000Z']);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -237,7 +242,7 @@ test(
     await expect(goToChips(page)).toHaveCount(1);
     await expect(goToChips(page)).toContainText('Update Order Status');
     await expectStartConfig(page, ['Autolaunched Flow', 'PlatformEvent', 'Order_Shipped__e']);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -272,35 +277,21 @@ test(
     await expectStartConfig(page, ['Autolaunched Flow']);
     // No trigger rows: the start note says it runs on launch.
     await expect(page.locator('.flow-app').getByText('Trigger', { exact: true })).toHaveCount(0);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
-test('flow rejects a payload with no elements', { tag: '@guard' }, async ({ page }) => {
-  const context = fileContext(PLUGIN, '.flow-meta.xml');
-  await openPlugin(page, PLUGIN, {
-    data: await loadPayload('flow.invalid.json'),
-    context,
-    fileId: 'flow:invalid',
-  });
-  await expectErrorBlock(page, ROOT_CLASS, 'Error: Invalid Data', {
-    message: INVALID_MESSAGE,
-    filePath: context.kind === 'file' ? context.filePath : null,
-  });
-  await expect(page.locator(SUCCESS)).toHaveCount(0);
-  const [report] = await expectSent(page, PLUGIN_ERROR);
-  expect(report.payload).toMatchObject({
-    category: 'Rendering',
-    message: 'Flow data structure is invalid',
-  });
-});
-
+guardSuite(flow);
 bootstrapSuite(flow);
 liveUpdateSuite(flow);
 vibeEditSuite(flow, {
   idle: 'Select to Edit',
   active: 'Selecting…',
   placeholder: 'Describe the change you want…',
-  // Each update redraws the canvas and drops the selection marks (a bug).
+  // TODO: flow bug. Each same-file update redraws the canvas and drops the
+  // selected-element highlight marks (select mode and the panel survive; the
+  // selected data-mv-id set comes back empty). Once fixed, remove
+  // `redrawsOnUpdate` so the shared 'same-file update: select mode and
+  // selection kept' test runs for flow.
   redrawsOnUpdate: true,
 });

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apexClassAccesses>
+        <apexClass>RetiredService</apexClass>
+        <enabled>false</enabled>
+    </apexClassAccesses>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Empty Grants</label>
+    <userPermissions>
+        <enabled>false</enabled>
+        <name>ViewEventLogFiles</name>
+    </userPermissions>
+</PermissionSet>

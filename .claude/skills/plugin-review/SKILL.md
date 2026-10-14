@@ -410,13 +410,13 @@ npm run test:e2e:web:coverage -- --json
 
 Take the plugin's row from `plugins[]`. Do NOT re-derive the requirements by hand — the script is the source of truth:
 
-| Tag          | Required when                                      | Missing → |
-| ------------ | -------------------------------------------------- | --------- |
-| `@render`    | always                                             | ERROR     |
-| `@bootstrap` | always                                             | ERROR     |
-| `@update`    | always                                             | ERROR     |
-| `@guard`     | `ui/main.tsx` defines `validateData`               | ERROR     |
-| `@vibe-edit` | the plugin's `*Parser.ts` has `getSelectableNodes` | ERROR     |
+| Tag          | Required when                                                  | Missing → |
+| ------------ | -------------------------------------------------------------- | --------- |
+| `@render`    | always                                                         | ERROR     |
+| `@bootstrap` | always                                                         | ERROR     |
+| `@update`    | always                                                         | ERROR     |
+| `@guard`     | `ui/main.tsx` passes `validateData` to `runPluginAppWhenReady` | ERROR     |
+| `@vibe-edit` | the plugin's non-UI source defines `getSelectableNodes`        | ERROR     |
 
 `n/a` means not required — report as N/A, not a gap. `spec: false` (no `specs/<pluginId>.e2e.ts`) → ERROR: incomplete PR per the repo rule.
 

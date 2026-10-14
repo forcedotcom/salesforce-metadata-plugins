@@ -11,21 +11,42 @@
  * Derives what each plugin under `src/plugins/` MUST cover from its source, then
  * compares against the tagged tests Playwright actually collects:
  *
- *  - `@render`    — always (every plugin with a `ui/main.tsx`).
+ *  - `@render`    — always (every plugin with a UI).
  *  - `@bootstrap` — always (specs/suites.ts bootstrapSuite).
  *  - `@update`    — always (specs/suites.ts liveUpdateSuite).
- *  - `@guard`     — when `ui/main.tsx` defines `validateData`.
- *  - `@vibe-edit` — when a `*Parser.ts` in the plugin defines `getSelectableNodes`.
+ *  - `@guard`     — when `ui/main.tsx` passes `validateData` to `runPluginAppWhenReady`
+ *                   (specs/suites.ts guardSuite).
+ *  - `@vibe-edit` — when the plugin's (non-UI) source defines `getSelectableNodes`.
  *
- * "Defines" is read from the TypeScript AST (method, class field or object
- * property), so formatting, comments and calls don't change the result.
+ * "Defines" is read from the TypeScript AST and type checker (coverage-lib.mjs):
+ * a method, getter, class field or object property, an assignment
+ * (`Foo.prototype.x = …`), or a method inherited from a base class anywhere in
+ * the repo or core-sdk. Formatting, comments and calls don't change the result.
+ * The bootstrap options may be a literal, a variable holding one, or spreads of
+ * those. When the call can't be read (none or several, options it can't
+ * resolve, a computed key), the plugin fails instead of guessing.
  *
- * Plugins without `ui/main.tsx` are skipped and logged as n/a. This is a
- * guardrail that catches a missing spec or tag; it does not judge how good the
- * tagged tests are.
+ * Every plugin must have a UI (`ui/index.html`, entry `ui/main.tsx`) and a
+ * spec. `CLAUDE.md` calls `ui/` optional, but no plugin lacks one today, so the
+ * gate fails on one instead of skipping it. If a UI-less plugin is ever
+ * wanted, relax requiredChecks() on purpose. A spec left behind for a plugin
+ * that is gone fails too.
+ *
+ * A plugin has a UI when the build says so (`ui/index.html`, same rule as
+ * scripts/build-react-apps.js); its entry must be `ui/main.tsx`. A plugin with
+ * no UI fails. A spec with no matching plugin fails.
+ *
+ * Only runnable tests count: `skip`, `fixme` and `fail` don't, and neither
+ * does a test that never calls `expect…(…)`. The shared-suite
+ * tags (`@bootstrap`, `@update`, `@guard`, `@vibe-edit`) only count from tests declared
+ * in specs/suites.ts, under the plugin's own `<pluginId> …` describe, so a
+ * copied spec with the wrong `id`, or a look-alike test elsewhere, doesn't pass. This is a guardrail that catches a missing spec
+ * or tag; it does not judge how good the tagged tests are. A runtime
+ * `test.skip()` inside a test body is invisible here; ESLint bans it in specs.
  *
  * Tests are collected with `playwright test --list` (no build, no browser, no
- * web server), so this runs in a second. Tags are matched per spec file
+ * web server), so this runs in a few seconds. A list error, no tests, an unknown
+ * report shape or a spec that lists nothing fails with that reason. Tags are matched per spec file
  * `specs/<pluginId>.e2e.ts`: the shared suites register under the spec that
  * calls them.
  *
@@ -33,105 +54,195 @@
  * the markdown table to `$GITHUB_STEP_SUMMARY` when set (CI job summary).
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { discoverPlugins, isReactApp } from '../../../scripts/script-utils.js';
+import {
+  definesMember,
+  hostSourceFiles,
+  passesValidateData,
+  testAsserts,
+} from './coverage-lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../..');
 const PLUGINS_ROOT = path.join(REPO_ROOT, 'src/plugins');
+const SPECS_DIR = path.join(HERE, 'specs');
 const CONFIG = path.join(HERE, 'playwright.config.ts');
 
 const CHECKS = ['render', 'bootstrap', 'update', 'guard', 'vibe-edit'];
+/** Tags the shared suites own; a plugin spec can't satisfy them on its own. */
+const SUITE_TAGS = new Set(['bootstrap', 'update', 'vibe-edit', 'guard']);
+/** Where those suites live. Only tests declared here count for SUITE_TAGS. */
+const SUITES_FILE = path.join(SPECS_DIR, 'suites.ts');
+/** Annotations that mean a listed test won't run (or is expected to fail). */
+const NOT_RUNNABLE = new Set(['skip', 'fixme', 'fail']);
 
-/** AST node kinds that define a member: methods, class fields, object props. */
-const DEFINITION_KINDS = new Set([
-  ts.SyntaxKind.MethodDeclaration,
-  ts.SyntaxKind.PropertyDeclaration,
-  ts.SyntaxKind.PropertyAssignment,
-  ts.SyntaxKind.ShorthandPropertyAssignment,
-]);
-
-/**
- * Does `file` define a member called `name`? Parsed with the TypeScript AST,
- * so formatting doesn't matter, and comments, imports and calls
- * (`x.getSelectableNodes()`, `validateData(data)`) don't count.
- */
-function definesMember(file, name) {
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
-  const visit = (node) =>
-    (DEFINITION_KINDS.has(node.kind) && node.name?.getText(source) === name) ||
-    ts.forEachChild(node, visit) === true;
-  return visit(source);
-}
-
-/** Which checks a plugin must cover, read from its source. */
+/** Which checks a plugin must cover, read from its source. Throws when unreadable. */
 function requiredChecks(pluginId) {
   const dir = path.join(PLUGINS_ROOT, pluginId);
-  const parsers = readdirSync(dir, { recursive: true }).filter(
-    (f) => /Parser\.ts$/.test(f) && !f.includes('__tests__')
-  );
-  const selectable = parsers.some((f) => definesMember(path.join(dir, f), 'getSelectableNodes'));
+  const main = path.join(dir, 'ui/main.tsx');
+  if (!isReactApp(dir)) {
+    throw new Error('no ui/index.html: every plugin must ship a UI and a web e2e spec');
+  }
+  if (!existsSync(main)) throw new Error('has ui/index.html but no ui/main.tsx entry');
   return {
     render: true,
     bootstrap: true,
     update: true,
-    guard: definesMember(path.join(dir, 'ui/main.tsx'), 'validateData'),
-    'vibe-edit': selectable,
+    guard: passesValidateData(main),
+    'vibe-edit': definesMember(hostSourceFiles(dir), 'getSelectableNodes'),
   };
 }
 
-/** Map of spec file name -> Set of tags (without `@`) across all its tests. */
-function collectTags() {
-  const out = execFileSync(
-    'npx',
-    ['playwright', 'test', '--config', CONFIG, '--list', '--reporter=json'],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-      maxBuffer: 64 * 1024 * 1024,
-    }
-  );
-  const report = JSON.parse(out);
-  const byFile = new Map();
-  const walk = (suite, file) => {
-    const tags = byFile.get(file) ?? new Set();
-    for (const spec of suite.specs ?? []) {
-      for (const tag of spec.tags ?? []) {
-        tags.add(tag.replace(/^@/, ''));
+/**
+ * Every listed test, per top-level spec file: its tags (without `@`), the file
+ * that declares it, the describe titles above it, and whether it will run.
+ */
+function collectTests() {
+  let out;
+  try {
+    out = execFileSync(
+      'npx',
+      ['playwright', 'test', '--config', CONFIG, '--list', '--reporter=json'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+        maxBuffer: 64 * 1024 * 1024,
       }
+    );
+  } catch (err) {
+    // A spec that fails to load exits non-zero, but the JSON still says why.
+    if (!err.stdout) throw err;
+    out = err.stdout;
+  }
+  let report;
+  try {
+    report = JSON.parse(out);
+  } catch {
+    throw new Error('playwright --list did not print a JSON report');
+  }
+  // A load error or a new report shape would otherwise show up as missing
+  // tags on every plugin, which points at the wrong thing.
+  if (report.errors?.length) {
+    throw new Error(
+      `playwright --list reported errors:\n  ${report.errors.map((e) => e.message).join('\n  ')}`
+    );
+  }
+  if (!Array.isArray(report.suites)) {
+    throw new Error('playwright --list: no `suites` list (report shape changed?)');
+  }
+  const byFile = new Map();
+  const walk = (suite, top, titles) => {
+    const tests = byFile.get(top) ?? [];
+    byFile.set(top, tests);
+    for (const spec of suite.specs ?? []) {
+      if (
+        !Array.isArray(spec.tags) ||
+        !Array.isArray(spec.tests) ||
+        !spec.tests.length ||
+        typeof spec.file !== 'string' ||
+        spec.tests.some((t) => typeof t.expectedStatus !== 'string')
+      ) {
+        throw new Error(
+          `playwright --list: unexpected entry for "${spec.title}" (report shape changed?)`
+        );
+      }
+      tests.push({
+        tags: spec.tags.map((tag) => tag.replace(/^@/, '')),
+        // Paths in the report are relative to the config's testDir (specs/).
+        declaredIn: path.resolve(SPECS_DIR, spec.file),
+        title: spec.title,
+        line: spec.line,
+        column: spec.column,
+        titles,
+        runnable: spec.tests.some(
+          (t) =>
+            t.expectedStatus === 'passed' &&
+            !(t.annotations ?? []).some((a) => NOT_RUNNABLE.has(a.type))
+        ),
+      });
     }
-    byFile.set(file, tags);
     for (const child of suite.suites ?? []) {
-      walk(child, file);
+      walk(child, top, [...titles, child.title]);
     }
   };
-  for (const suite of report.suites ?? []) {
-    walk(suite, suite.file);
+  for (const suite of report.suites) {
+    walk(suite, suite.file, []);
+  }
+  if (![...byFile.values()].some((tests) => tests.length)) {
+    throw new Error('playwright --list found no tests');
   }
   return byFile;
 }
 
-const allPluginIds = readdirSync(PLUGINS_ROOT, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => d.name)
-  .sort();
-const hasUi = (id) => existsSync(path.join(PLUGINS_ROOT, id, 'ui/main.tsx'));
-const pluginIds = allPluginIds.filter(hasUi);
-
-// No UI means nothing to load in a browser, so web e2e does not apply. Logged
-// to stderr so it shows in the job log without breaking --json output.
-for (const id of allPluginIds.filter((id) => !hasUi(id))) {
-  console.warn(`[coverage] ${id}: no ui/main.tsx, web e2e n/a`);
+/** Tags a plugin's spec really covers, per the rules in the header. */
+function coveredTags(pluginId, tests) {
+  const covered = new Set();
+  for (const t of tests.filter((t) => t.runnable)) {
+    const fromSuite =
+      t.declaredIn === SUITES_FILE && t.titles.some((title) => title.startsWith(`${pluginId} `));
+    for (const tag of t.tags) {
+      if (!SUITE_TAGS.has(tag) || fromSuite) covered.add(tag);
+    }
+  }
+  return covered;
 }
 
-const tagsByFile = collectTags();
+// Same discovery as the build (follows symlinked plugin dirs). Every plugin is
+// checked; one without a UI fails in requiredChecks().
+const pluginIds = discoverPlugins(PLUGINS_ROOT).sort();
+
+let testsByFile;
+try {
+  testsByFile = collectTests();
+} catch (err) {
+  // Can't tell what is covered: fail with the reason, not a table of fake gaps.
+  console.error(`[coverage] ${err.message}`);
+  process.exit(1);
+}
+const errors = [];
+
+// A test that checks nothing proves nothing: report it, and don't count its tags.
+{
+  const seen = new Set();
+  for (const tests of testsByFile.values()) {
+    for (const t of tests.filter((t) => t.runnable)) {
+      const at = `${t.declaredIn}:${t.line}:${t.column}`;
+      if (seen.has(at)) continue;
+      seen.add(at);
+      const asserts = testAsserts(t.declaredIn, t.line, t.column);
+      if (asserts === true) continue;
+      t.runnable = false;
+      const where = `${path.relative(REPO_ROOT, t.declaredIn)}:${t.line}`;
+      errors.push(
+        asserts === false
+          ? `${where} "${t.title}": the test makes no expect(...) call`
+          : `${where} "${t.title}": no test(...) call found at that position`
+      );
+    }
+  }
+}
+
+// A spec whose plugin is gone tests nothing real.
+for (const file of readdirSync(SPECS_DIR).filter((f) => f.endsWith('.e2e.ts'))) {
+  const id = file.replace(/\.e2e\.ts$/, '');
+  if (!pluginIds.includes(id)) errors.push(`${file}: no plugin named "${id}"`);
+  else if (!testsByFile.get(file)?.length) errors.push(`${file}: playwright lists no tests in it`);
+}
 
 const rows = pluginIds.map((pluginId) => {
-  const required = requiredChecks(pluginId);
-  const tags = tagsByFile.get(`${pluginId}.e2e.ts`) ?? new Set();
+  let required;
+  try {
+    required = requiredChecks(pluginId);
+  } catch (err) {
+    errors.push(`${pluginId}: ${err.message}`);
+    required = Object.fromEntries(CHECKS.map((c) => [c, true]));
+  }
+  const file = `${pluginId}.e2e.ts`;
+  const tags = coveredTags(pluginId, testsByFile.get(file) ?? []);
   const status = Object.fromEntries(
     CHECKS.map((check) => {
       if (!required[check]) {
@@ -140,17 +251,18 @@ const rows = pluginIds.map((pluginId) => {
       return [check, tags.has(check) ? 'covered' : 'missing'];
     })
   );
-  return { pluginId, spec: tagsByFile.has(`${pluginId}.e2e.ts`), ...status };
+  return { pluginId, spec: testsByFile.has(file), ...status };
 });
 
 const gaps = rows.flatMap((row) =>
   CHECKS.filter((check) => row[check] === 'missing').map((check) => `${row.pluginId}: @${check}`)
 );
+// Count only check gaps; `errors` are listed and fail the run separately.
 const required = rows.reduce((n, row) => n + CHECKS.filter((c) => row[c] !== 'n/a').length, 0);
 const covered = required - gaps.length;
 
 if (process.argv.includes('--json')) {
-  console.log(JSON.stringify({ covered, required, gaps, plugins: rows }, null, 2));
+  console.log(JSON.stringify({ covered, required, gaps, errors, plugins: rows }, null, 2));
 } else {
   const icon = { covered: '✅', missing: '❌', 'n/a': '—' };
   const table = [
@@ -165,6 +277,8 @@ if (process.argv.includes('--json')) {
         `| ${row.pluginId} | ${row.spec ? '✅' : '❌'} | ${CHECKS.map((c) => icon[row[c]]).join(' | ')} |`
     ),
     '',
+    ...errors.map((e) => `- ❌ ${e}`),
+    ...(errors.length ? [''] : []),
   ].join('\n');
   console.log(table);
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -172,7 +286,7 @@ if (process.argv.includes('--json')) {
   }
 }
 
-if (gaps.length > 0) {
-  console.error(`Missing web e2e coverage:\n  ${gaps.join('\n  ')}`);
+if (gaps.length > 0 || errors.length > 0) {
+  console.error(`Missing web e2e coverage:\n  ${[...errors, ...gaps].join('\n  ')}`);
   process.exit(1);
 }

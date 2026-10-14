@@ -4,7 +4,9 @@
 # Applies path-based PR labels defined centrally in .github/labels.mjs:
 #   contract:changed, e2e:tests-changed.
 # Matched labels are listed, with their files, in one sticky PR comment.
-# The job never fails on a match.
+# The job never blocks merge (the check is not required) and a match never
+# fails it. A real API error (401, a permission 403, 422, retries used up)
+# shows as a red check with an error annotation.
 #
 # Runs on pull_request_target so fork PRs get labels too. The token can write,
 # so this job must only run trusted code from the base branch: the checkout
@@ -34,6 +36,8 @@ jobs:
       group: pr-labeler-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    # A hung API call must not hold the write token for hours.
+    timeout-minutes: 5
     steps:
       # Base branch only. Do not add `ref:` pointing at the PR head.
       - name: Checkout

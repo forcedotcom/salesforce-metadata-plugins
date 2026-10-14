@@ -14,19 +14,18 @@
  * shared suites (./suites) cover the bootstrap, live-update, and vibe-edit
  * paths.
  */
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { buildPayload } from '../setup/build-payload';
-import { PLUGIN_ERROR } from '../../shared/host-contract';
+import { buildPayload } from '../setup/build-payload.js';
+import { clone, loadPayload, openPlugin } from './support.js';
 import {
-  BRIDGE_ERROR,
-  clone,
-  expectErrorBlock,
-  expectSent,
-  fileContext,
-  loadPayload,
-  openPlugin,
-} from './support';
-import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites';
+  bootstrapSuite,
+  guardSuite,
+  liveUpdateSuite,
+  vibeEditSuite,
+  type PluginCase,
+} from './suites.js';
 
 const PLUGIN = 'permissionset';
 const SUCCESS = '.permissionset-app li[data-mv-id]';
@@ -70,11 +69,11 @@ test('permissionset renders the grants from a real parse', { tag: '@render' }, a
   expect(payload.selectableNodes).toHaveLength(13);
   const errors = await openPlugin(page, PLUGIN, payload);
   // The page view is headed by the parsed permission-set name...
-  await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(/Sales Manager/);
+  await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Sales Manager');
   // ...and lists every parsed grant, each labelled from the metadata.
   await expect(page.locator(SUCCESS)).toHaveCount(6);
   await expect(page.locator(SUCCESS, { hasText: 'AccountService' })).toHaveCount(1);
-  expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+  expect(errors).toEqual([]);
 });
 
 /**
@@ -93,7 +92,17 @@ async function objectGrid(page: Page): Promise<Record<string, string>> {
         name ?? '',
         cells
           .slice(1)
-          .map((c) => (c.textContent?.includes('Not granted') ? '-' : 'Y'))
+          .map((c) => {
+            // Read the state explicitly: an empty or unknown cell must fail, not count as granted.
+            const text = c.textContent?.trim() ?? '';
+            if (text.endsWith('Not granted')) {
+              return '-';
+            }
+            if (text.endsWith('Granted')) {
+              return 'Y';
+            }
+            throw new Error(`object grid cell has no granted state: "${text}"`);
+          })
           .join(''),
       ];
     })
@@ -108,6 +117,20 @@ async function expandObject(page: Page, object: string): Promise<Locator> {
   const body = page.locator(`#${id}`);
   await expect(body).toBeVisible();
   return body;
+}
+
+const FIXTURES = fileURLToPath(new URL('../fixtures/metadata/permissionset/', import.meta.url));
+
+/**
+ * Precondition for "this disabled grant is not drawn": the fixture really
+ * holds it. Delete the entry from the XML and the absence check would still
+ * pass, so this fails first.
+ */
+async function expectInFixture(file: string, names: string[]): Promise<void> {
+  const xml = await readFile(`${FIXTURES}${file}`, 'utf8');
+  for (const name of names) {
+    expect(xml, `${file} must still hold the disabled "${name}"`).toContain(`>${name}<`);
+  }
 }
 
 const chip = (page: Page, title: string, count: number) =>
@@ -246,6 +269,13 @@ test(
     await expect(systemPerms.filter({ hasText: 'API Enabled' })).toContainText('(ApiEnabled)');
     await expect(systemPerms.filter({ hasText: 'Run Flow' })).toContainText('(RunFlow)');
 
+    await expectInFixture('Platform_Admin_Access.permissionset-meta.xml', [
+      'LegacyBatchJob',
+      'RetiredDashboard',
+      'ManageBilling',
+      'BulkApiHardDelete',
+      'standard__Marketing',
+    ]);
     // Disabled grants (enabled=false / visible=false) are left out.
     for (const hidden of [
       'LegacyBatchJob',
@@ -256,7 +286,7 @@ test(
     ]) {
       await expect(page.getByText(hidden)).toHaveCount(0);
     }
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -296,6 +326,7 @@ test(
       'Order_Status_Agent',
       'Service_Concierge',
     ]);
+    await expectInFixture('Service_Console_Agent.permissionset-meta.xml', ['On_Break']);
     // On_Break is enabled=false, so only the two enabled statuses draw.
     await expect(region(page, 'Service Presence Status Access').locator('li')).toHaveText([
       'Available_Chat',
@@ -332,7 +363,7 @@ test(
       'Edit for Priority: Granted'
     );
     await expect(caseBody.locator('[data-mv-id]', { hasText: 'Support' })).toContainText('Visible');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -382,7 +413,7 @@ test(
       /View All Data.*ViewAllData/,
       /View Encrypted Data.*ViewEncryptedData/,
     ]);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -390,11 +421,19 @@ test(
   'permissionset renders a single-category set with no empty sections',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(
-      page,
-      PLUGIN,
-      await buildPayload(PLUGIN, 'API_Integration_User.permissionset-meta.xml')
-    );
+    const payload = await buildPayload(PLUGIN, 'API_Integration_User.permissionset-meta.xml');
+    // Precondition for the "nothing else is drawn" checks below: the parse has
+    // grants in no other category, so their absence is meaningful.
+    expect(payload.data).toMatchObject({
+      objectPermissions: [],
+      fieldPermissions: [],
+      tabSettings: [],
+      apexClassAccesses: [],
+      apexPageAccesses: [],
+      customPermissions: [],
+      applicationVisibilities: [],
+    });
+    const errors = await openPlugin(page, PLUGIN, payload);
     await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'API Integration User'
     );
@@ -412,6 +451,7 @@ test(
     await expect(page.getByText('This permission set has no grants.')).toHaveCount(0);
     await expect(page.getByText('None granted')).toHaveCount(0);
 
+    await expectInFixture('API_Integration_User.permissionset-meta.xml', ['ViewEventLogFiles']);
     // ViewEventLogFiles is enabled=false, so four of the five rows draw.
     const rows = region(page, 'System Permissions').locator('li');
     await expect(rows).toHaveText([
@@ -421,7 +461,7 @@ test(
       /View Setup and Configuration.*ViewSetup/,
     ]);
     await expect(page.getByText('ViewEventLogFiles')).toHaveCount(0);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -437,6 +477,7 @@ test(
     await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'Field Service Dispatcher'
     );
+    await expectInFixture('Field_Service_Dispatcher.permissionset-meta.xml', ['DispatchOptimizer']);
     // Only Object Settings and Assigned Apps; the lone class grant is disabled, so no Apex section.
     await expect(sectionTitles(page)).toHaveText([/^Object Settings\s*5$/, /^Assigned Apps\s*1$/]);
     await expect(page.getByText('DispatchOptimizer')).toHaveCount(0);
@@ -479,29 +520,56 @@ test(
     await expect(console_.getByRole('button', { name: /Tab Settings/ })).toBeVisible();
     await expect(console_).toContainText('Visible');
     await expect(region(page, 'Assigned Apps').locator('li')).toHaveText(['Field_Service']);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
-test('permissionset rejects a payload with no apiName', { tag: '@guard' }, async ({ page }) => {
-  const context = fileContext(PLUGIN, '.permissionset-meta.xml');
-  await openPlugin(page, PLUGIN, {
-    data: await loadPayload('permissionset.invalid.json'),
-    context,
-    fileId: 'permissionset:invalid',
-  });
-  await expectErrorBlock(page, ROOT_CLASS, 'Error: Invalid Data', {
-    message: INVALID_MESSAGE,
-    filePath: context.kind === 'file' ? context.filePath : null,
-  });
-  await expect(page.locator(SUCCESS)).toHaveCount(0);
-  const [report] = await expectSent(page, PLUGIN_ERROR);
-  expect(report.payload).toMatchObject({
-    category: 'Rendering',
-    message: 'PermissionSet data structure is invalid',
-  });
-});
+test(
+  'permissionset with only disabled grants says it has no grants',
+  { tag: '@render' },
+  async ({ page }) => {
+    const payload = await buildPayload(PLUGIN, 'Empty_Grants.permissionset-meta.xml');
+    // Precondition: the file does carry a grant (disabled; the parser already
+    // drops the disabled Apex class). Without this, an empty fixture would
+    // pass the same way.
+    expect(payload.data).toMatchObject({
+      userPermissions: [{ name: 'ViewEventLogFiles', enabled: false }],
+      apexClassAccesses: [],
+      objectPermissions: [],
+    });
+    await expectInFixture('Empty_Grants.permissionset-meta.xml', ['RetiredService']);
+    const errors = await openPlugin(page, PLUGIN, payload);
+    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Empty Grants');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'This permission set has no grants.' })
+    ).toBeVisible();
+    // Nothing to jump to and no section boxes; the disabled grants stay hidden.
+    await expect(page.getByText('Showing all 0 sections')).toBeAttached();
+    await expect(page.locator('nav button')).toHaveCount(0);
+    await expect(page.getByRole('region')).toHaveCount(0);
+    await expect(page.getByText('None granted')).toHaveCount(0);
+    await expect(page.getByText('ViewEventLogFiles')).toHaveCount(0);
+    await expect(page.getByText('RetiredService')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  }
+);
 
+test(
+  'permissionset search with no hits says no permissions match, not "no grants"',
+  { tag: '@render' },
+  async ({ page }) => {
+    const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+    await expect(page.locator(SUCCESS)).toHaveCount(6);
+    await page.getByPlaceholder('Search by keyword or permission…').fill('zzz-no-such-grant');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'No permissions match “zzz-no-such-grant”.' })
+    ).toBeVisible();
+    await expect(page.getByText('This permission set has no grants.')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  }
+);
+
+guardSuite(permissionset);
 bootstrapSuite(permissionset);
 liveUpdateSuite(permissionset);
 vibeEditSuite(permissionset, {

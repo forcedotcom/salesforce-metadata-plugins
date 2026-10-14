@@ -26,6 +26,7 @@
  * those too, so each plugin gets them under its own spec.
  */
 import { test, expect, type Page } from '@playwright/test';
+import type { EditRequest } from '@salesforce/metadata-core-sdk';
 import {
   PLUGIN_DATA_RESPONSE,
   PLUGIN_DATA_UPDATE,
@@ -33,9 +34,9 @@ import {
   REQUEST_PLUGIN_DATA,
   SUBMIT_EDIT,
   type MockResponse,
-} from '../../shared/host-contract';
-import { vscodeBootstrapSuite, vscodeVibeEditSuite } from '../../vscode/mock-host/suite';
-import { webBootstrapSuite, webVibeEditSuite } from '../../web/mock-host/suite';
+} from '../../shared/host-contract.js';
+import { vscodeBootstrapSuite, vscodeVibeEditSuite } from '../../vscode/mock-host/suite.js';
+import { webBootstrapSuite, webVibeEditSuite } from '../../web/mock-host/suite.js';
 import {
   asOtherFile,
   BRIDGE_ERROR,
@@ -61,7 +62,7 @@ import {
   settle,
   vibeEdit,
   views,
-} from './support';
+} from './support.js';
 
 /** What a plugin spec hands the shared suites. */
 export interface PluginCase {
@@ -92,18 +93,63 @@ export interface VibeEditCase {
   idle: string;
   active: string;
   placeholder: string;
-  /** The plugin redraws its canvas on each update, so the same-file selection test is left out. */
+  /** The plugin redraws its canvas on each update, so the same-file selection test is not declared for it (see its spec for the TODO). */
   redrawsOnUpdate?: boolean;
 }
 
-/** The `SUBMIT_EDIT` payload the hook sends. */
-export interface EditRequest {
-  prompt: string;
-  attachments: { elementType: string; apiName: string; fileName?: string }[];
+/**
+ * The file name the hook attaches (core-sdk `nodeToSpatialContext`): the node's
+ * own file when it carries a path, else the response's file; none for a payload source.
+ */
+function fileNameOf(response: MockResponse, node: { filePath?: string }): string | undefined {
+  const own = node.filePath?.split('/').pop();
+  return own ?? (response.context.kind === 'file' ? response.context.fileName : undefined);
+}
+
+/**
+ * `{ fileName }` for an attachment, or `{}` when there is none (payload source).
+ * `objectContaining({ fileName: undefined })` needs the key present, and the
+ * sent message has no such key.
+ */
+function fileNameField(response: MockResponse, node: { filePath?: string }): { fileName?: string } {
+  const fileName = fileNameOf(response, node);
+  return fileName === undefined ? {} : { fileName };
 }
 
 function filePathOf(response: MockResponse): string | null {
   return response.context.kind === 'file' ? response.context.filePath : null;
+}
+
+/**
+ * The `validateData` guard: data that fails it shows "Invalid Data" with the
+ * validator's message and sends a Rendering report. Needs `cfg.invalid`.
+ */
+export function guardSuite(cfg: PluginCase): void {
+  const invalid = cfg.invalid;
+  if (!invalid) {
+    throw new Error(`${cfg.id}: guardSuite needs PluginCase.invalid`);
+  }
+  const tag = '@guard';
+  test.describe(`${cfg.id} guard`, () => {
+    test('data that fails validateData: "Invalid Data" and a report', { tag }, async ({ page }) => {
+      const valid = await cfg.valid();
+      await openPlugin(page, cfg.id, {
+        ...valid,
+        data: await invalid.data(),
+        fileId: `${cfg.id}:invalid`,
+      });
+      await expectErrorBlock(page, cfg.rootClass, 'Error: Invalid Data', {
+        message: invalid.message,
+        filePath: filePathOf(valid),
+      });
+      await expect(page.locator(cfg.success)).toHaveCount(0);
+      const [report] = await expectSent(page, PLUGIN_ERROR);
+      expect(report.payload).toMatchObject({
+        category: 'Rendering',
+        message: `${cfg.name} data structure is invalid`,
+      });
+    });
+  });
 }
 
 /** Contexts of the wrong source kind for this plugin. */
@@ -593,6 +639,16 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
       await expect(ve.selected).toHaveCount(0);
     });
 
+    test('every stamped data-mv-id is a selectable node', { tag }, async ({ page }) => {
+      const { valid } = await openSelecting(page);
+      const selectable = new Set((valid.selectableNodes as { id: string }[]).map((n) => n.id));
+      const stamped = await page
+        .locator('[data-mv-id]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-mv-id') ?? ''));
+      expect(stamped.length).toBeGreaterThan(0);
+      expect(stamped.filter((id) => !selectable.has(id))).toEqual([]);
+    });
+
     test('click: selects one element and opens the panel', { tag }, async ({ page }) => {
       const { valid } = await openSelecting(page);
       const [target] = await pickSelectTargets(page, 1);
@@ -638,7 +694,7 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
           expect.objectContaining({
             elementType: node.type,
             apiName: node.apiName,
-            fileName: expect.any(String),
+            ...fileNameField(valid, node),
           }),
         ],
       });
@@ -680,8 +736,21 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
       const [edit] = await expectSent(page, SUBMIT_EDIT);
       const request = edit.payload as EditRequest;
       expect(request.prompt).toBe('Change both');
-      expect(request.attachments.map((a) => a.apiName).sort()).toEqual(
-        targets.map((t) => nodeOf(valid, t.id).apiName).sort()
+      const byName = (a: { apiName: string }, b: { apiName: string }) =>
+        a.apiName.localeCompare(b.apiName);
+      expect(
+        request.attachments
+          .map((a) => ({ elementType: a.elementType, apiName: a.apiName, fileName: a.fileName }))
+          .sort(byName)
+      ).toEqual(
+        targets
+          .map((t) => nodeOf(valid, t.id))
+          .map((n) => ({
+            elementType: n.type,
+            apiName: n.apiName,
+            fileName: fileNameOf(valid, n),
+          }))
+          .sort(byName)
       );
       await expect(ve.panel).toHaveCount(0);
     });
@@ -770,6 +839,8 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
       await expect(ve.selected).toHaveCount(0);
     });
 
+    // Not declared for a plugin that redraws on update, so it never shows as
+    // runnable or skipped. The flow spec has the TODO.
     if (!vibe.redrawsOnUpdate) {
       test('same-file update: select mode and selection kept', { tag }, async ({ page }) => {
         const { valid } = await openSelecting(page);

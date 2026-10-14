@@ -38,8 +38,10 @@ platforms/e2e/
 
 The Playwright lane does **not** read this folder. It has its own committed
 fixtures (`playwright/fixtures/metadata/`). The flexipage and schema fixtures
-there are byte-for-byte copies of the files above. If you change one, change
-the other, or say in the PR why they differ.
+has six files that are byte-for-byte copies of files above (the flexipage, the
+two schema objects and their three fields). The other fixtures there exist only
+for the Playwright lane. If you change a copied file, change the other, or say
+in the PR why they differ.
 
 The project has no flow, agent or permission set files yet. The Playwright lane
 has fixtures for those; the VS Code lane has no specs for them yet.
@@ -66,19 +68,23 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
   checkout, so fork PRs get labels too and no PR code runs with the write token:
 
-  | Label               | Paths                                                                                                                                                                                                            |
-  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`; the host contract copy: `shared/host-contract.ts`, `*/mock-host/host.ts` |
-  | `e2e:tests-changed` | `playwright/specs`, `fixtures`, `setup`, config, `serve.mjs`, `coverage.mjs`; `*/mock-host/suite.ts`                                                                                                             |
+  | Label               | Paths                                                                                                                                                                                                                                                                               |
+  | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`, `package.json`; the host contract copy: `shared/**`, `*/mock-host/host*.ts` |
+  | `e2e:tests-changed` | `playwright/specs`, `fixtures`, `setup`, config, tsconfig, `serve.mjs`, `coverage.mjs`, `coverage-lib.mjs`, `playwright/__tests__`; `*/mock-host/**`, `shared/**`; `eslint.config.js`; the CI workflows and the labeler                                                             |
 
   The job also leaves one sticky comment listing the matched labels and their
-  files. A match never fails it, so labels do not block merge. Transient API
-  errors are retried; a real one (e.g. 401/422) fails the job.
+  files. A match never fails it, and the check does not block merge. Transient API
+  errors are retried (a comment POST only on rate limits, since a repeat would
+  post twice); a real one (e.g. 401/422) shows as a red check with an error
+  annotation. Over GitHub's
+  3000-file list cap it warns and only adds labels.
 
 ## Rule for new plugins
 
-Every new plugin with a UI (`ui/main.tsx`) ships its Playwright spec in the
+Every plugin has a UI (`ui/main.tsx`) and ships its Playwright spec in the
 same PR: `playwright/specs/<pluginId>.e2e.ts`. `npm run test:e2e:web:coverage`
-fails if it is missing or lacks a required tag. Plugins without a UI are
-skipped and logged as n/a. See
+fails if it is missing or lacks a required tag. The build allows a plugin
+without a UI, but none exists today, so the gate fails on one instead of
+skipping it. A spec left behind for a plugin that is gone fails too. See
 [playwright/README.md](playwright/README.md#adding-a-plugin).

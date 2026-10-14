@@ -19,30 +19,26 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SchemaParser } from '../../../../src/plugins/schema/SchemaParser';
-import { FlexipageVisualizer } from '../../../../src/plugins/flexipage/FlexipageVisualizer';
-import { AgentParser } from '../../../../src/plugins/agent/AgentParser';
-import { FlowParser } from '../../../../src/plugins/flow/FlowParser';
-import { PermissionSetParser } from '../../../../src/plugins/permissionset/PermissionSetParser';
-import { createNodePlatformContext } from './node-platform-context';
-import type { MockResponse } from '../../shared/host-contract';
+import { SchemaParser } from '../../../../src/plugins/schema/SchemaParser.js';
+import { FlexipageVisualizer } from '../../../../src/plugins/flexipage/FlexipageVisualizer.js';
+import { AgentParser } from '../../../../src/plugins/agent/AgentParser.js';
+import { FlowParser } from '../../../../src/plugins/flow/FlowParser.js';
+import { PermissionSetParser } from '../../../../src/plugins/permissionset/PermissionSetParser.js';
+import type { IMetadataParser } from '@salesforce/metadata-core-sdk';
+import { createNodePlatformContext } from './node-platform-context.js';
+import type { MockResponse } from '../../shared/host-contract.js';
 
 /** Plugins whose render payload is produced by parsing a committed file. */
 export type FilePluginId = 'schema' | 'flexipage' | 'agent' | 'flow' | 'permissionset';
 
 type NodeContext = ReturnType<typeof createNodePlatformContext>;
 
-/** Minimal shape common to every plugin parser. */
-interface Parser {
-  parse(filePath: string, versionInfo: unknown): Promise<unknown>;
-  /**
-   * The nodes the vibe-edit selection layer can target. Every file-based
-   * parser implements it; the real host forwards the result on the
-   * `PLUGIN_DATA_RESPONSE`, and the UI shows its select toggle only when the
-   * array is non-empty (`isVibeEditAvailable`).
-   */
-  getSelectableNodes(data: unknown): unknown[];
-}
+/**
+ * Every plugin parser, as the framework sees it. The real host forwards
+ * `getSelectableNodes` on the `PLUGIN_DATA_RESPONSE`, and the UI shows its
+ * select toggle only when the array is non-empty (`isVibeEditAvailable`).
+ */
+type Parser = IMetadataParser<unknown>;
 
 const METADATA_ROOT = path.resolve(fileURLToPath(new URL('../fixtures/metadata', import.meta.url)));
 const VERSION = { sourceApiVersion: '63.0' };
@@ -64,16 +60,16 @@ interface PluginSpec {
 }
 
 /** Attach a platform context to a bare parser and hand it back. */
-const wire = (parser: { setPlatformContext(ctx: NodeContext): void }, ctx: NodeContext): Parser => {
-  parser.setPlatformContext(ctx);
-  return parser as unknown as Parser;
+const wire = (parser: Parser, ctx: NodeContext): Parser => {
+  parser.setPlatformContext?.(ctx);
+  return parser;
 };
 
 const SPECS: Record<FilePluginId, PluginSpec> = {
   schema: {
     primary: 'objects/SchemaTestA__c/SchemaTestA__c.object-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'schema'),
-    getParser: async (ctx) => wire(new SchemaParser() as never, ctx),
+    getParser: async (ctx) => wire(new SchemaParser(), ctx),
   },
   flexipage: {
     primary: 'Account_Record_Page.flexipage-meta.xml',
@@ -83,23 +79,23 @@ const SPECS: Record<FilePluginId, PluginSpec> = {
     getParser: async (ctx) => {
       const visualizer = new FlexipageVisualizer();
       await visualizer.initialize(ctx);
-      return visualizer.parser as unknown as Parser;
+      return visualizer.parser;
     },
   },
   agent: {
     primary: 'Support_Bot.agent',
     workspaceRoot: path.join(METADATA_ROOT, 'agent'),
-    getParser: async (ctx) => wire(new AgentParser() as never, ctx),
+    getParser: async (ctx) => wire(new AgentParser(), ctx),
   },
   flow: {
     primary: 'Route_Support_Case.flow-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'flow'),
-    getParser: async (ctx) => wire(new FlowParser() as never, ctx),
+    getParser: async (ctx) => wire(new FlowParser(), ctx),
   },
   permissionset: {
     primary: 'Sales_Manager.permissionset-meta.xml',
     workspaceRoot: path.join(METADATA_ROOT, 'permissionset'),
-    getParser: async (ctx) => wire(new PermissionSetParser() as never, ctx),
+    getParser: async (ctx) => wire(new PermissionSetParser(), ctx),
   },
 };
 
@@ -124,6 +120,6 @@ export async function buildPayload(
     fileId: `${pluginId}:${path.basename(filePath)}`,
     // Carry the selectable nodes the way the real host does, so the bundle's
     // vibe-edit select toggle lights up on render (see expectVibeEditToggle in specs/support.ts).
-    selectableNodes: parser.getSelectableNodes(data),
+    selectableNodes: parser.getSelectableNodes?.(data) ?? [],
   };
 }

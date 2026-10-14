@@ -15,8 +15,9 @@
  * Called from the shared suites, so each plugin runs these under its own spec.
  */
 import { test, expect } from '@playwright/test';
-import { PLUGIN_ERROR, REQUEST_PLUGIN_DATA, SUBMIT_EDIT } from '../../shared/host-contract';
-import type { EditRequest, PluginCase } from '../../playwright/specs/suites';
+import { PLUGIN_ERROR, REQUEST_PLUGIN_DATA, SUBMIT_EDIT } from '../../shared/host-contract.js';
+import type { EditRequest } from '@salesforce/metadata-core-sdk';
+import type { PluginCase } from '../../playwright/specs/suites.js';
 import {
   BRIDGE_ERROR,
   clickTarget,
@@ -30,8 +31,8 @@ import {
   settle,
   vibeEdit,
   views,
-} from '../../playwright/specs/support';
-import { openFramedPlugin, pushFramedUpdate } from './host';
+} from '../../playwright/specs/support.js';
+import { openFramedPlugin, pushFramedUpdate } from './host.js';
 
 export function webBootstrapSuite(cfg: PluginCase): void {
   const tag = ['@bootstrap', '@web'];

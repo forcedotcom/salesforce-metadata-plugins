@@ -16,9 +16,9 @@
  * (./suites) cover the bootstrap, live-update, and vibe-edit paths.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { buildPayload } from '../setup/build-payload';
-import { BRIDGE_ERROR, clone, openPlugin } from './support';
-import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites';
+import { buildPayload } from '../setup/build-payload.js';
+import { clone, openPlugin } from './support.js';
+import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flexipage';
 const SUCCESS = '.uem-visualizer [role="treeitem"]';
@@ -35,9 +35,23 @@ async function expandAll(page: Page): Promise<void> {
   const collapsed = page.locator(
     `${SUCCESS}[aria-expanded="false"] > .node-content > .expand-button`
   );
-  while ((await collapsed.count()) > 0) {
+  // Each click must open one row; the cap stops a row that never expands from looping forever.
+  for (let i = 0; i < 100; i++) {
+    const before = await collapsed.count();
+    if (before === 0) {
+      return;
+    }
+    const row = await collapsed
+      .first()
+      .locator('xpath=ancestor::*[@role="treeitem"][1]')
+      .elementHandle();
     await collapsed.first().click();
+    // Progress is that row opening (the collapsed count can stay equal as children appear).
+    await expect
+      .poll(() => row?.getAttribute('aria-expanded'), { message: 'a click should expand its row' })
+      .toBe('true');
   }
+  throw new Error('expandAll: rows still collapsed after 100 clicks');
 }
 
 /** Open a fixture through the real parser; fails the test on a bridge error. */
@@ -88,9 +102,9 @@ test(
     // The parsed region/component tree draws one treeitem per node...
     await expect(page.locator(SUCCESS)).toHaveCount(9);
     // ...including the real page regions parsed from the metadata.
-    await expect(page.locator(SUCCESS, { hasText: 'header' })).not.toHaveCount(0);
-    await expect(page.locator(SUCCESS, { hasText: 'main' })).not.toHaveCount(0);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    await expect(item(page, 'header', 'region')).toHaveCount(1);
+    await expect(item(page, 'main', 'region')).toHaveCount(1);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -120,7 +134,7 @@ test(
     ]) {
       await expect(item(page, name, 'block')).toHaveAttribute('aria-level', '3');
     }
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -141,7 +155,7 @@ test(
     await expect(details).toContainText('entityNames');
     // Collapsed list value: a count of the valueListItems.
     await expect(details).toContainText('4 items');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -175,7 +189,7 @@ test(
     await expect(item(page, 'c/escalationPlaybook', 'block')).toHaveAttribute('aria-level', '7');
     // Facet regions are embedded under their component, never shown at the top.
     await expect(item(page, 'Facet-a1f0c3d2-6b1e-4c1a-9d52-1e0c7a7b9001', 'region')).toHaveCount(0);
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -215,7 +229,7 @@ test(
     await item(page, 'field', 'field').first().click();
     await expect(page.locator('.details-panel')).toContainText('Record.Name');
     await expect(page.locator('.details-panel')).toContainText('required');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -245,7 +259,7 @@ test(
     await item(page, 'c/quickQuoteBuilder', 'block').click();
     await expect(page.locator('.details-panel')).toContainText('panelWidth');
     await expect(page.locator('.details-panel')).toContainText('Standard');
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 
@@ -275,7 +289,7 @@ test(
       'aria-level',
       '3'
     );
-    expect(errors.join('\n')).not.toContain(BRIDGE_ERROR);
+    expect(errors).toEqual([]);
   }
 );
 

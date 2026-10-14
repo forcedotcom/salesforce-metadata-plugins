@@ -17,7 +17,7 @@
 import { readFile as fsReadFile, stat, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { glob } from 'glob';
-import type { IPlatformContext } from '@salesforce/metadata-core-sdk';
+import { NoOpTelemetry, type IPlatformContext } from '@salesforce/metadata-core-sdk';
 
 const ok = <T>(data: T) => ({ success: true as const, data });
 const fail = (message: string) => ({ success: false as const, error: { message } });
@@ -35,26 +35,6 @@ const noopLogger = (() => {
     createChild: () => logger,
   };
   return logger;
-})();
-
-const noopSpan = {
-  setAttribute: () => {},
-  setAttributes: () => {},
-  addEvent: () => {},
-  recordException: () => {},
-  setStatus: () => {},
-  end: () => {},
-};
-
-const noopTelemetry = (() => {
-  const telemetry: Record<string, unknown> = {
-    sendEvent: () => {},
-    sendException: () => {},
-    startSpan: () => noopSpan,
-    withSpan: async (_name: string, fn: (span: typeof noopSpan) => unknown) => fn(noopSpan),
-    createChild: () => telemetry,
-  };
-  return telemetry;
 })();
 
 /**
@@ -99,6 +79,8 @@ export function createNodePlatformContext(workspaceRoot: string): IPlatformConte
     findFiles: async (pattern: string, maxResults?: number) => {
       try {
         const matches = await glob(pattern, { cwd: workspaceRoot, absolute: true, nodir: true });
+        // glob returns filesystem order; sort so payload order is the same everywhere.
+        matches.sort();
         return ok(typeof maxResults === 'number' ? matches.slice(0, maxResults) : matches);
       } catch (e) {
         return fail(e instanceof Error ? e.message : String(e));
@@ -119,7 +101,7 @@ export function createNodePlatformContext(workspaceRoot: string): IPlatformConte
 
   return {
     logger: noopLogger,
-    telemetry: noopTelemetry,
+    telemetry: new NoOpTelemetry(),
     fileSystem,
   } as unknown as IPlatformContext;
 }

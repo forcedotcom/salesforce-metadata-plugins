@@ -13,18 +13,19 @@ Lives in `platforms/e2e/playwright/` (beside the VS Code `platforms/e2e/vscode`)
 
 ## The rule
 
-**Every new plugin with a UI (`ui/main.tsx`) ships its own spec in the same PR
-that adds the plugin.** Plugins without a UI are skipped and logged as n/a.
+**Every plugin has a UI (`ui/main.tsx`) and ships its own spec in the same PR
+that adds the plugin.** A plugin without a UI fails the gate. The build allows
+UI-less plugins, but none exists today.
 
 Each test carries a tag. What a plugin must cover is derived from its source:
 
-| Tag          | Required when                                          | Test                                           |
-| ------------ | ------------------------------------------------------ | ---------------------------------------------- |
-| `@render`    | always                                                 | real-parse (or payload) render                 |
-| `@bootstrap` | always                                                 | `bootstrapSuite` — first load, errors          |
-| `@update`    | always                                                 | `liveUpdateSuite` — `PLUGIN_DATA_UPDATE` paths |
-| `@guard`     | `ui/main.tsx` defines `validateData`                   | invalid payload → invalid-data block + report  |
-| `@vibe-edit` | the plugin's `*Parser.ts` defines `getSelectableNodes` | `vibeEditSuite` — select, panel, `SUBMIT_EDIT` |
+| Tag          | Required when                                           | Test                                            |
+| ------------ | ------------------------------------------------------- | ----------------------------------------------- |
+| `@render`    | always                                                  | real-parse (or payload) render                  |
+| `@bootstrap` | always                                                  | `bootstrapSuite` — first load, errors           |
+| `@update`    | always                                                  | `liveUpdateSuite` — `PLUGIN_DATA_UPDATE` paths  |
+| `@guard`     | `ui/main.tsx` passes `validateData` to the bootstrap    | `guardSuite` — invalid payload → block + report |
+| `@vibe-edit` | the plugin's non-UI source defines `getSelectableNodes` | `vibeEditSuite` — select, panel, `SUBMIT_EDIT`  |
 
 So flexipage has no `@guard` (no `validateData`); flowintent has no
 `@vibe-edit` (payload-only, no selectable nodes).
@@ -52,6 +53,26 @@ and checks each `specs/<id>.e2e.ts` has every required tag. CI runs it first in
 `pluginE2E.yml` and posts the table to the job summary. Put tags in the test
 options (`test(title, { tag: '@render' }, fn)`), not in the title.
 
+What counts:
+
+- Every plugin must have a UI: `ui/index.html` (same rule as the build) and the
+  entry `ui/main.tsx`. One without fails the gate.
+- No skipped tests. ESLint bans `test.skip/fixme/fail/only` and an early
+  `return;` in specs. A known product bug gets a `TODO` comment in the spec
+  and the test is left out (or commented out). It is never declared skipped.
+- Every counted test must assert (`expect`, a helper that asserts, or a
+  `toPass`/poll). The check lives in `coverage-lib.mjs` and is unit-tested in
+  `playwright/__tests__/`.
+- `@bootstrap`, `@update`, `@guard` and `@vibe-edit` only count from tests declared in
+  `specs/suites.ts`, under the plugin's own `<id> …` describe. A copied spec
+  with the wrong `id`, or a look-alike test elsewhere, fails.
+- A spec with no matching plugin, or one that lists no tests, fails.
+- If there isn't exactly one `runPluginAppWhenReady` call with plain
+  object-literal options (no spread, no computed keys), the gate fails instead
+  of guessing about `validateData`. Quoted keys count.
+- If `playwright --list` errors, finds no tests or prints an unknown report
+  shape, the gate fails with that reason, not with fake gaps.
+
 "Defines" means a method, class field or object property with that name, read
 from the TypeScript AST. Formatting, comments and calls don't matter. The
 gate catches a missing spec or tag; it doesn't judge how good the tagged tests
@@ -66,6 +87,8 @@ are. That's for review.
 platforms/e2e/playwright/
 ├── serve.mjs                 # static server for dist/ (infra)
 ├── coverage.mjs              # required-vs-tagged coverage check (infra)
+├── coverage-lib.mjs          # source analysis for the gate (infra, unit-tested)
+├── __tests__/                # node:test tests for coverage-lib (infra)
 ├── playwright.config.ts      # testDir specs/, chromium, webServer (infra)
 ├── setup/
 │   ├── node-platform-context.ts   # baseline — Node IPlatformContext for parsers
@@ -96,7 +119,10 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
   Must exist BEFORE the bundle loads → injected via `page.addInitScript`.
 - Host replies with a `message` event: `{ type: 'PLUGIN_DATA_RESPONSE', payload: { data, context, fileId } }`.
 - Trust is by `event.source`: top level accepts any `Window`; in an iframe
-  only `window.parent`. No origin check.
+  only `window.parent`. A `null` source (native bridges) is always trusted. No origin check.
+- With `__ExtensionHostExpectedRenderId` set (VS Code), the real bridge stamps
+  that `renderId` on outbound messages. That is host code: the outbox keeps
+  what the bundle itself sent.
 - `context.kind`: `'file'` for the five file plugins, `'payload'` for flowintent.
 - Everything the bundle sends (`REQUEST_PLUGIN_DATA`, `PLUGIN_ERROR`,
   `SUBMIT_EDIT`) lands in the host window's `__mockHostOutbox`; read it with
@@ -162,9 +188,9 @@ Copy an existing `specs/<id>.e2e.ts`. Tag every test.
 
 - `@render`: `openPlugin(page, id, await buildPayload(id))`, then assert the
   success selector + parsed content + no `BRIDGE_ERROR` in console errors.
-- `@guard`: `loadPayload('<id>.invalid.json')` with `fileContext`/`payloadContext`,
-  then `expectErrorBlock(...)` with the validator message, success selector
-  count 0, and the `PLUGIN_ERROR` report.
+- `@guard`: call `guardSuite(case)` (in `specs/suites.ts`) with the `invalid`
+  payload, its context and the validator message. It checks the invalid-data
+  block, success selector count 0, and the `PLUGIN_ERROR` report.
 - Fill a `PluginCase` (`id`, `name`, `rootClass`, `kind`, `success`, `valid`,
   `relabel` + `labelAt`, `invalid`, `crash`) and call `bootstrapSuite(case)`,
   `liveUpdateSuite(case)`, and — with selectable nodes — `vibeEditSuite(case,
@@ -183,12 +209,19 @@ CI (`.github/workflows/prLabeler.yml`, rules in `.github/labels.mjs`) labels any
 PR that touches the suite or a plugin's payload shape:
 
 - `contract:changed` — what the host relies on: `*Visualizer.ts`, `src/index.ts`,
-  `src/plugins/*/types/`, `src/shared/uem/types/`, `*SelectionGraph.ts`,
+  `src/plugins/*/types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`,
+  `*SelectionGraph.ts`,
   `ui/main.tsx` (validateData), `createPluginApp.tsx`, and our copy of the host
   contract (`shared/host-contract.ts`, `*/mock-host/host.ts`).
 - `e2e:tests-changed` — baselines: `specs/`, `fixtures/`, `setup/`,
-  `*/mock-host/suite.ts`, `coverage.mjs`, `serve.mjs`, playwright config.
+  `*/mock-host/**`, `shared/**`, `coverage.mjs`, `coverage-lib.mjs`,
+  `playwright/__tests__/`, `eslint.config.js`, the CI workflows, the labeler,
+  `serve.mjs`, playwright config and
+  tsconfig, `pluginE2E.yml`.
 
 Matched labels also leave one sticky PR comment listing the files. A match
-never fails the job (only a real API error does). A silent baseline edit can mask real
+never fails the job and never blocks merge. A real API error (401, 422, retries used up) shows as a red check with an error annotation. The comment and job summary
+are cut to fit GitHub's size limits ("…and N more"). GitHub lists at most 3000
+changed files; past that the job warns, adds labels but removes none, and still
+rewrites or creates the sticky comment, with a note that the file list is cut short. Each API call times out after 30 s; the job after 5 min. A silent baseline edit can mask real
 contract drift, so call it out in the PR description.

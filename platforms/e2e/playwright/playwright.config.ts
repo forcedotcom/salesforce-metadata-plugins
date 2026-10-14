@@ -27,6 +27,8 @@ const baseURL = process.env.E2E_PORT ? `http://127.0.0.1:${process.env.E2E_PORT}
 export default defineConfig({
   testDir: './specs',
   testMatch: '**/*.e2e.ts',
+  // Points the real web adapter at THIS checkout's parsers and UIs (needs a build).
+  globalSetup: './link-adapter.mjs',
   outputDir: './test-results',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

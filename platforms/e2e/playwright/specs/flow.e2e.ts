@@ -13,7 +13,10 @@
  * empty `nodes` array must surface the invalid-data error block. The shared
  * suites (./suites) cover the bootstrap, live-update, and vibe-edit paths.
  */
+import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+import { readOutbox } from '../../shared/host-contract.js';
+import { engineResponse, METADATA_ROOT, openAdapterPlugin } from '../helpers/host.js';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, loadPayload, openPlugin } from './support.js';
 import {
@@ -294,4 +297,13 @@ vibeEditSuite(flow, {
   // `redrawsOnUpdate` so the shared 'same-file update: select mode and
   // selection kept' test runs for flow.
   redrawsOnUpdate: true,
+});
+
+test('flow renders through the real web adapter (smoke)', { tag: '@render' }, async ({ page }) => {
+  const filePath = path.join(METADATA_ROOT, 'flow', 'Route_Support_Case.flow-meta.xml');
+  const response = await engineResponse(filePath, 'flow:smoke');
+  const { frame, errors } = await openAdapterPlugin(page, PLUGIN, response);
+  await expect(frame.locator(SUCCESS).first()).toBeVisible();
+  expect(errors).toEqual([]);
+  expect((await readOutbox(page)).map((m) => m.type)).toEqual(['REQUEST_PLUGIN_DATA']);
 });

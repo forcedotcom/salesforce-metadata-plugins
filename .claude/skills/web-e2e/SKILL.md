@@ -6,8 +6,10 @@ description: Add or maintain the web-adapter Playwright e2e suite under platform
 # Web-adapter E2E (Playwright)
 
 Per-plugin render, payload-guard, bootstrap, live-update, and vibe-edit tests that load each
-plugin's **built** UI in a browser and drive it through the real browser postMessage contract. No VS Code,
-no engine — the mock host stands in for the extension host.
+plugin's **built** UI in a browser and drive it through the real browser postMessage contract. The host is the
+**real web adapter** (`@salesforce/metadata-visualizer-web`): its engine parses the fixtures and builds the iframe
+bundle. No VS Code. A small mock seam covers what the adapter cannot produce. The VS Code lane (real window,
+local on request, xvfb in CI) is a separate lane; see `platforms/e2e/README.md`.
 
 Lives in `platforms/e2e/playwright/` (beside the VS Code `platforms/e2e/vscode`).
 
@@ -50,7 +52,7 @@ npm run test:e2e:web:coverage -- --json  # machine-readable (plugin-review uses 
 
 `coverage.mjs` lists tests with `playwright test --list` (no build, no browser)
 and checks each `specs/<id>.e2e.ts` has every required tag. CI runs it first in
-`pluginE2E.yml` and posts the table to the job summary. Put tags in the test
+`webE2E.yml` and posts the table to the job summary. Put tags in the test
 options (`test(title, { tag: '@render' }, fn)`), not in the title.
 
 What counts:
@@ -90,9 +92,13 @@ platforms/e2e/playwright/
 ├── coverage-lib.mjs          # source analysis for the gate (infra, unit-tested)
 ├── __tests__/                # node:test tests for coverage-lib (infra)
 ├── playwright.config.ts      # testDir specs/, chromium, webServer (infra)
+├── link-adapter.mjs          # baseline — globalSetup: symlink plugins pkg + overlay dist/plugins/*/ui into the adapter
+├── helpers/
+│   ├── host.ts               # baseline — engine, bundle cache, openAdapterPlugin, FramedSender
+│   ├── parent.html           # baseline — host page framing the adapter bundle
+│   └── node-file-system.ts   # baseline — read-only Node IFileSystem
 ├── setup/
-│   ├── node-platform-context.ts   # baseline — Node IPlatformContext for parsers
-│   └── build-payload.ts           # baseline — real-parse render payload builder
+│   └── build-payload.ts           # baseline — engine-parsed render payload builder
 ├── fixtures/
 │   ├── metadata/<id>/...      # baseline — real input file per file-based plugin
 │   └── payloads/*.json        # baseline — flowintent.valid + <id>.invalid
@@ -101,69 +107,61 @@ platforms/e2e/playwright/
     ├── suites.ts              # baseline — bootstrap / live-update / vibe-edit suites
     └── <id>.e2e.ts            # baseline — one per plugin
 
-platforms/e2e/                 # mock hosts live beside their platform, not in playwright/
+platforms/e2e/                 # the mock seam and shared contract live beside their platform, not in playwright/
 ├── shared/host-contract.ts    # baseline — wire types, constants, platform CSS, outbox
-├── vscode/mock-host/
-│   ├── host.ts                # baseline — VS Code seam: plugin as the top page (primary)
-│   └── suite.ts               # baseline — vscode-only tests (renderId, no bridge, ...)
-└── web/mock-host/
-    ├── host.ts                # baseline — web seam: plugin in an iframe, parent is host
-    └── suite.ts               # baseline — web-only tests (smoke, parent trust, ...)
+└── vscode/mock-host/
+    ├── host.ts                # baseline — mock seam: plugin as the top page
+    └── suite.ts               # baseline — the mock-only tests (no bridge, silent host, renderId, self message)
 ```
 
-## The contract (mock hosts)
+## The contract (hosts)
 
 Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
 
 - Bundle calls `window.__ExtensionHostPostMessage({ type: 'REQUEST_PLUGIN_DATA' })`.
-  Must exist BEFORE the bundle loads → injected via `page.addInitScript`.
+  On the adapter the bundle's own bootstrap defines it (posts to `window.parent`).
+  On the mock seam it is injected via `page.addInitScript`.
 - Host replies with a `message` event: `{ type: 'PLUGIN_DATA_RESPONSE', payload: { data, context, fileId } }`.
 - Trust is by `event.source`: top level accepts any `Window`; in an iframe
   only `window.parent`. A `null` source (native bridges) is always trusted. No origin check.
-- With `__ExtensionHostExpectedRenderId` set (VS Code), the real bridge stamps
-  that `renderId` on outbound messages. That is host code: the outbox keeps
-  what the bundle itself sent.
 - `context.kind`: `'file'` for the five file plugins, `'payload'` for flowintent.
 - Everything the bundle sends (`REQUEST_PLUGIN_DATA`, `PLUGIN_ERROR`,
   `SUBMIT_EDIT`) lands in the host window's `__mockHostOutbox`; read it with
   `sentOfType` / `expectSent`.
-- Both seams serve core-sdk's design-system sheet at
-  `@dist/design-system/platform.css`. Without it every `--mv-*` token is unset
-  and layout (the edit panel's docking) is wrong. The web seam appends the
-  web adapter's scrollbar override.
+- The adapter inlines the platform CSS and the web scrollbar override in the
+  bundle. Nothing in the tests copies them. The mock seam serves core-sdk's
+  design-system sheet at `@dist/design-system/platform.css`.
 
-### Seams: shared tests run once
+### Hosts
 
-Both real hosts load the same bundle; only core-sdk branches on the seam. So:
-
-- **Shared suites run once, on the vscode seam** (`platforms/e2e/vscode/mock-host/host.ts`,
-  re-exported by `specs/support.ts` as `openPlugin` / `pushDataUpdate` /
-  `postToPage`). Options: `mode` (`reply` / `silent` / `absent`),
-  `expectedRenderId` / `replyRenderId`, `preReplyUpdates`, `rejectTypes`.
-- **Seam-only tests** live in `platforms/e2e/<seam>/mock-host/suite.ts`, tagged `@vscode` or
-  `@web`. The shared suites call them, so every plugin gets them for free.
-  - vscode: no bridge fails fast; own-window messages taken; renderId x2;
-    a throwing bridge keeps the edit.
-  - web (`openFramedPlugin`, `pushFramedUpdate`): iframe smoke (boot, render,
-    update); only the parent is trusted; no bridge falls back to the parent;
-    scrollbar override; select and Send reach the parent.
-- The web plugin frame fills the viewport at (0, 0), so the selection helpers
-  take a `Frame` and use page mouse coordinates as-is.
-- Do not add a shared test to a seam suite. Add it there only if it can only
-  pass on that seam.
+- **Adapter (default).** `specs/support.ts` `openPlugin` returns `{ frame, errors }`
+  for the plugin iframe. Options: `preReplyUpdates`, `rejectTypes` (the parent's
+  `postMessage` throws on those types). `pushDataUpdate` / `postToPage` talk to
+  the bundle; `postToAdapter(page, msgs, 'parent' | 'sibling' | 'self')` picks the sender.
+  The frame fills the viewport at (0, 0), so selection helpers use page mouse
+  coordinates as-is.
+- **Mock seam.** `platforms/e2e/vscode/mock-host/`. Used by `mockSeamSuite`
+  (tag `@mock`) and by flowintent, because the adapter cannot enable payload-only
+  plugins (`ADAPTER_UNSERVED` in `support.ts`; a guard fails when the adapter starts
+  serving it). The frame is the page's main frame.
+- Do not add a shared test to the mock suite. Add it there only if the real
+  adapter cannot produce the case.
+- `link-adapter.mjs` must run after `npm ci` or `npm run build` (the Playwright
+  `globalSetup` does it). It refuses to replace anything that is not the registry
+  copy of `@salesforce/metadata-plugins`. It edits `node_modules` in place (a symlink
+  back to the repo root), so run the suite locally only when you need to; `npm ci`
+  afterwards restores the release versions.
 
 ## Render payload = real parse
 
-`buildPayload(id)` runs the plugin's **real parser** over the committed metadata
-fixture through a Node platform context and returns the response envelope.
+`buildPayload(id, fixture?)` asks the adapter engine (`getParsedMetadata`, the
+production parse path with this checkout's parsers) to parse the committed metadata
+fixture, and returns the response envelope (including `selectableNodes`).
 
-- Most plugins: `new <Id>Parser()` + `setPlatformContext(ctx)`.
-- flexipage: its UEM transformer only registers when the **visualizer** inits, so
-  build via `new FlexipageVisualizer(); await v.initialize(ctx); v.parser`.
-- flowintent: no parser, no file — static `fixtures/payloads/flowintent.valid.json`.
+- flowintent: no parser, no file. Static `fixtures/payloads/flowintent.valid.json`.
 
 The metadata file is a committed baseline; the parser is live code. A parser change
-can move a render outcome without touching a fixture — deliberate, for parser→UI realism.
+can move a render outcome without touching a fixture. That is deliberate, for parser→UI realism.
 
 ## Selectors (verified against the built bundles)
 
@@ -201,7 +199,7 @@ Then run `npm run test:e2e:web:coverage` — it must be green.
 
 Add the invalid payload under `fixtures/payloads/` so it trips the plugin's
 `validateData`. For a file-based plugin also add its metadata under
-`fixtures/metadata/<id>/` and wire it into `setup/build-payload.ts`.
+`fixtures/metadata/<id>/` and add its `PRIMARY` entry in `setup/build-payload.ts`.
 
 ## Baselines — PR labels
 
@@ -213,7 +211,7 @@ PR that touches the suite or a plugin's payload shape:
   `*SelectionGraph.ts`,
   `ui/main.tsx` entrypoints, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`.
   Only consumer-facing code; nothing under `platforms/e2e`.
-- `e2e:tests-changed` — e2e test code: `specs/`, `setup/`,
+- `e2e:tests-changed` — e2e test code: `specs/`, `setup/`, `helpers/`, `link-adapter.mjs`,
   `*/mock-host/**`, `shared/**`, `playwright/__tests__/`, the VS Code lane
   `specs/` and `utils/`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts.
 

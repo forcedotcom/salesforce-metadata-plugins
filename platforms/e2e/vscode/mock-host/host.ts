@@ -18,7 +18,10 @@
  * is recorded (the VS Code engine rejects messages without it). The platform
  * stylesheet is core-sdk's VS Code design system.
  *
- * This is the primary seam: the shared suites run here.
+ * This is the legacy seam. The real web adapter hosts every plugin it serves
+ * (`playwright/helpers/host.ts`); this one covers what the adapter cannot
+ * produce (no bridge, a silent host, a wrong `renderId`) and the payload-only
+ * flowintent plugin, which the adapter does not serve.
  */
 import type { Page } from '@playwright/test';
 import {
@@ -50,8 +53,6 @@ export interface MockHostOptions {
   replyRenderId?: string;
   /** Updates posted just BEFORE the reply — lands in the bootstrap's pre-render buffer. */
   preReplyUpdates?: (MockResponse | LooseResponse)[];
-  /** Outbound message types the bridge throws on (a broken host channel). */
-  rejectTypes?: string[];
 }
 
 /**
@@ -73,9 +74,7 @@ async function installMockHost(
       const { response, options, types } = args;
       const w = window as unknown as Record<string, unknown>;
       const outbox: unknown[] = [];
-      const rejected: unknown[] = [];
       w.__mockHostOutbox = outbox;
-      w.__mockHostRejected = rejected;
       const expected = options.expectedRenderId;
       if (expected !== undefined) {
         // Read-only, like the real bootstrap: the bundle can't rewrite it.
@@ -101,10 +100,6 @@ async function installMockHost(
             expected !== undefined && copy !== null && typeof copy === 'object'
               ? { ...(copy as object), renderId: expected }
               : copy;
-          if (msg && options.rejectTypes?.includes(msg.type ?? '')) {
-            rejected.push(snapshot);
-            throw new Error(`mock host rejected ${msg.type}`);
-          }
           outbox.push(snapshot);
           if (msg && msg.type === types.request && options.mode !== 'silent') {
             for (const update of options.preReplyUpdates ?? []) {
@@ -133,7 +128,7 @@ async function installMockHost(
  * Install the host with `response`, open the plugin's built UI as the top
  * page, and return the browser console errors seen from now on.
  */
-export async function openPlugin(
+export async function openMockPlugin(
   page: Page,
   pluginId: string,
   response: MockResponse | LooseResponse,
@@ -146,28 +141,17 @@ export async function openPlugin(
   return errors;
 }
 
-/**
- * The messages the bridge threw on (`rejectTypes`). They never reach the
- * outbox, so this is the proof the bundle actually tried to send them.
- */
-export async function readRejected(page: Page): Promise<{ type?: string }[]> {
-  return page.evaluate(
-    () =>
-      (window as unknown as { __mockHostRejected?: { type?: string }[] }).__mockHostRejected ?? []
-  );
-}
-
 /** Push a live `PLUGIN_DATA_UPDATE`, the way the host would. */
-export async function pushDataUpdate(
+export async function pushMockUpdate(
   page: Page,
   response: MockResponse | LooseResponse,
   options: { renderId?: string } = {}
 ): Promise<void> {
-  await postToPage(page, { type: PLUGIN_DATA_UPDATE, payload: response, ...options });
+  await postToMock(page, { type: PLUGIN_DATA_UPDATE, payload: response, ...options });
 }
 
 /** Post raw messages to the page, all in one task (junk, late replies, bursts). */
-export async function postToPage(page: Page, ...messages: unknown[]): Promise<void> {
+export async function postToMock(page: Page, ...messages: unknown[]): Promise<void> {
   await page.evaluate((list) => {
     for (const msg of list) {
       window.postMessage(msg, '*');

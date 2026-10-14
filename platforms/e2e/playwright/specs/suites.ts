@@ -21,11 +21,14 @@
  *  - vibeEditSuite (`@vibe-edit`) — select toggle and host gate, click and
  *    marquee selection, the edit panel, and the `SUBMIT_EDIT` hand-off.
  *
- * They run once, on the VS Code seam (the plugin as the top page). What only
- * one seam does lives in `platforms/e2e/<seam>/mock-host/suite.ts`; the suites above call
- * those too, so each plugin gets them under its own spec.
+ * They run on the real web adapter (the plugin in an iframe of `helpers/parent.html`),
+ * through `openPlugin` in `./support`. flowintent, which the adapter does not
+ * serve, runs on the mock host instead. What the adapter cannot produce (no bridge,
+ * silent host, `renderId`, top-level self message) lives in
+ * `platforms/e2e/vscode/mock-host/suite.ts`; the suites above call it too, so each
+ * plugin gets those cases under its own spec.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Frame, type Page } from '@playwright/test';
 import type { EditRequest } from '@salesforce/metadata-core-sdk';
 import {
   PLUGIN_DATA_RESPONSE,
@@ -35,8 +38,8 @@ import {
   SUBMIT_EDIT,
   type MockResponse,
 } from '../../shared/host-contract.js';
-import { vscodeBootstrapSuite, vscodeVibeEditSuite } from '../../vscode/mock-host/suite.js';
-import { webBootstrapSuite, webVibeEditSuite } from '../../web/mock-host/suite.js';
+import { postToAdapter, readAdapterRejected } from '../helpers/host.js';
+import { mockSeamSuite } from '../../vscode/mock-host/suite.js';
 import {
   asOtherFile,
   BRIDGE_ERROR,
@@ -60,6 +63,7 @@ import {
   selectedIds,
   sentOfType,
   settle,
+  usesAdapter,
   vibeEdit,
   views,
 } from './support.js';
@@ -133,16 +137,16 @@ export function guardSuite(cfg: PluginCase): void {
   test.describe(`${cfg.id} guard`, () => {
     test('data that fails validateData: "Invalid Data" and a report', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, {
+      const { frame } = await openPlugin(page, cfg.id, {
         ...valid,
         data: await invalid.data(),
         fileId: `${cfg.id}:invalid`,
       });
-      await expectErrorBlock(page, cfg.rootClass, 'Error: Invalid Data', {
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: Invalid Data', {
         message: invalid.message,
         filePath: filePathOf(valid),
       });
-      await expect(page.locator(cfg.success)).toHaveCount(0);
+      await expect(frame.locator(cfg.success)).toHaveCount(0);
       const [report] = await expectSent(page, PLUGIN_ERROR);
       expect(report.payload).toMatchObject({
         category: 'Rendering',
@@ -170,27 +174,27 @@ function wrongSources(cfg: PluginCase): [string, Record<string, unknown>][] {
 
 export function bootstrapSuite(cfg: PluginCase): void {
   const tag = '@bootstrap';
-  const { rendered, errorBlock } = views(cfg);
+  const { rendered, errorBlock, label } = views(cfg);
 
   test.describe(`${cfg.id} bootstrap`, () => {
     test('clean boot: one data request, nothing reported', { tag }, async ({ page }) => {
-      const errors = await openPlugin(page, cfg.id, await cfg.valid());
-      await expect(rendered(page)).toBeVisible();
-      await settle(page);
+      const { frame, errors } = await openPlugin(page, cfg.id, await cfg.valid());
+      await expect(rendered(frame)).toBeVisible();
+      await settle(frame);
       expect(await sentOfType(page, REQUEST_PLUGIN_DATA)).toHaveLength(1);
       expect(await sentOfType(page, PLUGIN_ERROR)).toEqual([]);
-      await expect(errorBlock(page)).toHaveCount(0);
+      await expect(errorBlock(frame)).toHaveCount(0);
       expect(errors).toEqual([]);
     });
 
     test('response with no data: "No data provided"', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, { ...valid, data: null });
-      await expectErrorBlock(page, cfg.rootClass, 'Error: No data provided', {
+      const { frame } = await openPlugin(page, cfg.id, { ...valid, data: null });
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: No data provided', {
         message: `${cfg.name} data is missing or invalid.`,
         filePath: filePathOf(valid),
       });
-      await expect(page.locator(cfg.success)).toHaveCount(0);
+      await expect(frame.locator(cfg.success)).toHaveCount(0);
       const [report] = await expectSent(page, PLUGIN_ERROR);
       expect(report.payload).toMatchObject({
         category: 'Rendering',
@@ -204,12 +208,15 @@ export function bootstrapSuite(cfg: PluginCase): void {
       { tag },
       async ({ page }) => {
         const valid = await cfg.valid();
-        await openPlugin(page, cfg.id, { data: valid.data, fileId: valid.fileId });
-        await expectErrorBlock(page, cfg.rootClass, 'Error: No data provided', {
+        const { frame } = await openPlugin(page, cfg.id, {
+          data: valid.data,
+          fileId: valid.fileId,
+        });
+        await expectErrorBlock(frame, cfg.rootClass, 'Error: No data provided', {
           message: `${cfg.name} data is missing or invalid.`,
           filePath: null,
         });
-        await expect(page.locator(cfg.success)).toHaveCount(0);
+        await expect(frame.locator(cfg.success)).toHaveCount(0);
         const [report] = await expectSent(page, PLUGIN_ERROR);
         expect(report.payload).toMatchObject({
           category: 'Rendering',
@@ -219,8 +226,8 @@ export function bootstrapSuite(cfg: PluginCase): void {
     );
 
     test('null response: "Failed to load data"', { tag }, async ({ page }) => {
-      await openPlugin(page, cfg.id, null);
-      await expectErrorBlock(page, cfg.rootClass, 'Error: Failed to load data', {
+      const { frame } = await openPlugin(page, cfg.id, null);
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: Failed to load data', {
         message: `Could not receive ${cfg.name} data from the extension host.`,
         filePath: null,
       });
@@ -235,8 +242,8 @@ export function bootstrapSuite(cfg: PluginCase): void {
     for (const [kind, context] of wrongSources(cfg)) {
       test(`"${kind}" source: rejected, later updates ignored`, { tag }, async ({ page }) => {
         const valid = await cfg.valid();
-        const errors = await openPlugin(page, cfg.id, { ...valid, context });
-        await expectErrorBlock(page, cfg.rootClass, 'Error: Unsupported visualization source', {
+        const { frame, errors } = await openPlugin(page, cfg.id, { ...valid, context });
+        await expectErrorBlock(frame, cfg.rootClass, 'Error: Unsupported visualization source', {
           message: `${cfg.name} cannot render data from this source.`,
           filePath: null,
         });
@@ -249,9 +256,9 @@ export function bootstrapSuite(cfg: PluginCase): void {
         await expectLogged(errors, `Expected ${cfg.kind} context but received ${kind}`);
         // The bootstrap unsubscribes on a source mismatch: even a valid update stays dropped.
         await pushDataUpdate(page, valid);
-        await settle(page);
-        await expect(page.locator(cfg.success)).toHaveCount(0);
-        await expect(errorBlock(page).locator('h2')).toHaveText(
+        await settle(frame);
+        await expect(frame.locator(cfg.success)).toHaveCount(0);
+        await expect(errorBlock(frame).locator('h2')).toHaveText(
           'Error: Unsupported visualization source'
         );
       });
@@ -261,20 +268,23 @@ export function bootstrapSuite(cfg: PluginCase): void {
       test('legacy context with no kind: read as a file', { tag }, async ({ page }) => {
         const valid = await cfg.valid();
         const { filePath, fileName } = valid.context as { filePath: string; fileName: string };
-        await openPlugin(page, cfg.id, { ...valid, context: { filePath, fileName } });
-        await expect(rendered(page)).toBeVisible();
-        await expect(errorBlock(page)).toHaveCount(0);
-        await settle(page);
+        const { frame } = await openPlugin(page, cfg.id, {
+          ...valid,
+          context: { filePath, fileName },
+        });
+        await expect(rendered(frame)).toBeVisible();
+        await expect(errorBlock(frame)).toHaveCount(0);
+        await settle(frame);
         expect(await sentOfType(page, PLUGIN_ERROR)).toEqual([]);
       });
     } else {
       test('legacy file context with no kind: a source mismatch', { tag }, async ({ page }) => {
         const valid = await cfg.valid();
-        await openPlugin(page, cfg.id, {
+        const { frame } = await openPlugin(page, cfg.id, {
           ...valid,
           context: { filePath: '/workspace/legacy.json', fileName: 'legacy.json' },
         });
-        await expectErrorBlock(page, cfg.rootClass, 'Error: Unsupported visualization source', {
+        await expectErrorBlock(frame, cfg.rootClass, 'Error: Unsupported visualization source', {
           filePath: null,
         });
         const [report] = await expectSent(page, PLUGIN_ERROR);
@@ -284,41 +294,12 @@ export function bootstrapSuite(cfg: PluginCase): void {
       });
     }
 
-    test('silent host: times out, then a pushed update recovers', { tag }, async ({ page }) => {
-      const valid = await cfg.valid();
-      // Fake timers so the 5 s getPluginData timeout can be skipped, not waited.
-      await page.clock.install();
-      const errors = await openPlugin(page, cfg.id, valid, { mode: 'silent' });
-      await expectSent(page, REQUEST_PLUGIN_DATA);
-      await settle(page);
-      await expect(page.locator(cfg.success)).toHaveCount(0);
-      await expect(errorBlock(page)).toHaveCount(0);
-      await page.clock.fastForward(5_000);
-      await expectErrorBlock(page, cfg.rootClass, 'Error: Failed to load data', {
-        message: `Could not receive ${cfg.name} data from the extension host.`,
-        filePath: null,
-      });
-      await expectLogged(errors, 'Timeout waiting for plugin data');
-      const [report] = await expectSent(page, PLUGIN_ERROR);
-      expect(report.payload).toMatchObject({
-        context: { reason: 'Failed to receive plugin data from host' },
-      });
-      // A reply after the timeout finds no listener: still the error.
-      await postToPage(page, { type: PLUGIN_DATA_RESPONSE, payload: valid });
-      await settle(page);
-      await expect(page.locator(cfg.success)).toHaveCount(0);
-      // The update subscription stays up after a failed load, so the host can still deliver.
-      await pushDataUpdate(page, valid);
-      await expect(rendered(page)).toBeVisible();
-      await expect(errorBlock(page)).toHaveCount(0);
-    });
-
     if (cfg.crash) {
       const crash = cfg.crash;
       test('render crash: caught, shown, reported', { tag }, async ({ page }) => {
-        await openPlugin(page, cfg.id, crash(await cfg.valid()));
-        await expect(page.getByText(CRASH_TEXT)).toBeVisible();
-        await expect(page.locator(cfg.success)).toHaveCount(0);
+        const { frame } = await openPlugin(page, cfg.id, crash(await cfg.valid()));
+        await expect(frame.getByText(CRASH_TEXT)).toBeVisible();
+        await expect(frame.locator(cfg.success)).toHaveCount(0);
         await expect
           .poll(async () => (await sentOfType(page, PLUGIN_ERROR)).map((m) => m.payload))
           .toContainEqual(
@@ -332,42 +313,73 @@ export function bootstrapSuite(cfg: PluginCase): void {
       if (cfg.kind === 'file') {
         test('render crash: opening another file recovers', { tag }, async ({ page }) => {
           const valid = await cfg.valid();
-          await openPlugin(page, cfg.id, crash(valid));
-          await expect(page.getByText(CRASH_TEXT)).toBeVisible();
+          const { frame } = await openPlugin(page, cfg.id, crash(valid));
+          await expect(frame.getByText(CRASH_TEXT)).toBeVisible();
           await pushDataUpdate(page, asOtherFile(valid));
-          await expect(rendered(page)).toBeVisible();
-          await expect(page.getByText(CRASH_TEXT)).toHaveCount(0);
+          await expect(rendered(frame)).toBeVisible();
+          await expect(frame.getByText(CRASH_TEXT)).toHaveCount(0);
         });
       }
     }
 
-    test('platform stylesheet: linked and applied', { tag }, async ({ page }) => {
-      await openPlugin(page, cfg.id, await cfg.valid());
-      await expect(rendered(page)).toBeVisible();
-      // The host serves its theme here; the design tokens must resolve from it.
-      await expect(page.locator('link[data-platform-styles]')).toHaveAttribute(
-        'href',
-        /@dist\/design-system\/platform\.css$/
-      );
-      const token = await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue('--mv-spacing-md').trim()
-      );
-      expect(token).not.toBe('');
+    test('platform stylesheet: applied', { tag }, async ({ page }) => {
+      const { frame } = await openPlugin(page, cfg.id, await cfg.valid());
+      await expect(rendered(frame)).toBeVisible();
+      if (usesAdapter(cfg.id)) {
+        // The adapter inlines the theme: tokens from the VS Code design system,
+        // then its web-only scrollbar override on top.
+        await expect(frame.locator('style[data-source="platform-css"]')).toHaveCount(1);
+        const styles = await frame.evaluate(() => ({
+          token: getComputedStyle(document.documentElement)
+            .getPropertyValue('--mv-spacing-md')
+            .trim(),
+          scrollbar: getComputedStyle(document.body).scrollbarWidth,
+        }));
+        expect(styles.token).not.toBe('');
+        expect(styles.scrollbar).toBe('thin');
+      } else {
+        // The mock host serves its theme at the linked URL; the tokens must resolve from it.
+        await expect(frame.locator('link[data-platform-styles]')).toHaveAttribute(
+          'href',
+          /@dist\/design-system\/platform\.css$/
+        );
+        const token = await frame.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue('--mv-spacing-md').trim()
+        );
+        expect(token).not.toBe('');
+      }
     });
+
+    if (usesAdapter(cfg.id)) {
+      test('only the parent window is trusted', { tag }, async ({ page }) => {
+        const valid = await cfg.valid();
+        const { frame } = await openPlugin(page, cfg.id, valid);
+        await expect(rendered(frame)).toBeVisible();
+        const update = (text: string) => [
+          { type: PLUGIN_DATA_UPDATE, payload: cfg.relabel(valid, text) },
+        ];
+        await postToAdapter(page, update('E2E From Sibling'), 'sibling');
+        await postToAdapter(page, update('E2E From Self'), 'self');
+        await settle(frame);
+        await expect(label(frame, 'E2E From')).toHaveCount(0);
+        await postToAdapter(page, update('E2E From Parent'), 'parent');
+        await expect(label(frame, 'E2E From Parent').first()).toBeVisible();
+      });
+    }
 
     test('failed first load: a later valid update recovers', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, { ...valid, data: null });
-      await expectErrorBlock(page, cfg.rootClass, 'Error: No data provided');
+      const { frame } = await openPlugin(page, cfg.id, { ...valid, data: null });
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: No data provided');
       await pushDataUpdate(page, valid);
-      await expect(rendered(page)).toBeVisible();
-      await expect(errorBlock(page)).toHaveCount(0);
+      await expect(rendered(frame)).toBeVisible();
+      await expect(errorBlock(frame)).toHaveCount(0);
     });
 
     test('uncaught errors and rejections are reported as Runtime', { tag }, async ({ page }) => {
-      await openPlugin(page, cfg.id, await cfg.valid());
-      await expect(rendered(page)).toBeVisible();
-      await page.evaluate(() => {
+      const { frame } = await openPlugin(page, cfg.id, await cfg.valid());
+      await expect(rendered(frame)).toBeVisible();
+      await frame.evaluate(() => {
         setTimeout(() => {
           throw new Error('e2e uncaught');
         });
@@ -387,12 +399,11 @@ export function bootstrapSuite(cfg: PluginCase): void {
           ])
         );
       // Reporting is all it does: the rendered view is untouched.
-      await expect(rendered(page)).toBeVisible();
+      await expect(rendered(frame)).toBeVisible();
     });
   });
 
-  vscodeBootstrapSuite(cfg);
-  webBootstrapSuite(cfg);
+  mockSeamSuite(cfg);
 }
 
 // ---------------------------------------------------------------------------
@@ -406,16 +417,16 @@ export function liveUpdateSuite(cfg: PluginCase): void {
   test.describe(`${cfg.id} live update`, () => {
     test('same source: re-renders in place', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid);
-      await expect(rendered(page)).toBeVisible();
-      await markMountedTree(page);
+      const { frame } = await openPlugin(page, cfg.id, valid);
+      await expect(rendered(frame)).toBeVisible();
+      await markMountedTree(frame);
       // A new fileId alone is a new generation, not a new source.
       await pushDataUpdate(page, {
         ...cfg.relabel(valid, 'E2E Updated'),
         fileId: `${valid.fileId}:v2`,
       });
-      await expect(label(page, 'E2E Updated').first()).toBeVisible();
-      await expect(mountedMarker(page)).toHaveCount(1);
+      await expect(label(frame, 'E2E Updated').first()).toBeVisible();
+      await expect(mountedMarker(frame)).toHaveCount(1);
       expect(await sentOfType(page, REQUEST_PLUGIN_DATA)).toHaveLength(1);
       expect(await sentOfType(page, PLUGIN_ERROR)).toEqual([]);
     });
@@ -423,12 +434,12 @@ export function liveUpdateSuite(cfg: PluginCase): void {
     if (cfg.kind === 'file') {
       test('another file: remounts', { tag }, async ({ page }) => {
         const valid = await cfg.valid();
-        await openPlugin(page, cfg.id, valid);
-        await expect(rendered(page)).toBeVisible();
-        await markMountedTree(page);
+        const { frame } = await openPlugin(page, cfg.id, valid);
+        await expect(rendered(frame)).toBeVisible();
+        await markMountedTree(frame);
         await pushDataUpdate(page, asOtherFile(cfg.relabel(valid, 'E2E Other File')));
-        await expect(label(page, 'E2E Other File').first()).toBeVisible();
-        await expect(mountedMarker(page)).toHaveCount(0);
+        await expect(label(frame, 'E2E Other File').first()).toBeVisible();
+        await expect(mountedMarker(frame)).toHaveCount(0);
       });
     }
 
@@ -436,14 +447,14 @@ export function liveUpdateSuite(cfg: PluginCase): void {
       const invalid = cfg.invalid;
       test('invalid update: "Invalid Updated Data", then recovers', { tag }, async ({ page }) => {
         const valid = await cfg.valid();
-        await openPlugin(page, cfg.id, valid);
-        await expect(rendered(page)).toBeVisible();
+        const { frame } = await openPlugin(page, cfg.id, valid);
+        await expect(rendered(frame)).toBeVisible();
         await pushDataUpdate(page, { ...valid, data: await invalid.data() });
-        await expectErrorBlock(page, cfg.rootClass, 'Error: Invalid Updated Data', {
+        await expectErrorBlock(frame, cfg.rootClass, 'Error: Invalid Updated Data', {
           message: invalid.message,
           filePath: filePathOf(valid),
         });
-        await expect(page.locator(cfg.success)).toHaveCount(0);
+        await expect(frame.locator(cfg.success)).toHaveCount(0);
         const [report] = await expectSent(page, PLUGIN_ERROR);
         expect(report.payload).toMatchObject({
           category: 'Rendering',
@@ -451,8 +462,8 @@ export function liveUpdateSuite(cfg: PluginCase): void {
           context: { sourceKind: cfg.kind, reason: invalid.message },
         });
         await pushDataUpdate(page, cfg.relabel(valid, 'E2E Recovered'));
-        await expect(label(page, 'E2E Recovered').first()).toBeVisible();
-        await expect(errorBlock(page)).toHaveCount(0);
+        await expect(label(frame, 'E2E Recovered').first()).toBeVisible();
+        await expect(errorBlock(frame)).toHaveCount(0);
       });
     }
 
@@ -460,11 +471,11 @@ export function liveUpdateSuite(cfg: PluginCase): void {
       const crash = cfg.crash;
       test('crashing update: caught, shown, reported', { tag }, async ({ page }) => {
         const valid = await cfg.valid();
-        await openPlugin(page, cfg.id, valid);
-        await expect(rendered(page)).toBeVisible();
+        const { frame } = await openPlugin(page, cfg.id, valid);
+        await expect(rendered(frame)).toBeVisible();
         await pushDataUpdate(page, crash(valid));
-        await expect(page.getByText(CRASH_TEXT)).toBeVisible();
-        await expect(page.locator(cfg.success)).toHaveCount(0);
+        await expect(frame.getByText(CRASH_TEXT)).toBeVisible();
+        await expect(frame.locator(cfg.success)).toHaveCount(0);
         await expect
           .poll(async () => (await sentOfType(page, PLUGIN_ERROR)).map((m) => m.payload))
           .toContainEqual(
@@ -478,11 +489,11 @@ export function liveUpdateSuite(cfg: PluginCase): void {
 
     test('wrong-source update: rejected, later updates ignored', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid);
-      await expect(rendered(page)).toBeVisible();
+      const { frame } = await openPlugin(page, cfg.id, valid);
+      await expect(rendered(frame)).toBeVisible();
       const [[kind, context]] = wrongSources(cfg);
       await pushDataUpdate(page, { ...valid, context } as unknown as MockResponse);
-      await expectErrorBlock(page, cfg.rootClass, 'Error: Unsupported visualization source', {
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: Unsupported visualization source', {
         filePath: null,
       });
       const [report] = await expectSent(page, PLUGIN_ERROR);
@@ -490,61 +501,61 @@ export function liveUpdateSuite(cfg: PluginCase): void {
         context: { expectedSourceKind: cfg.kind, actualSourceKind: kind },
       });
       await pushDataUpdate(page, valid);
-      await settle(page);
-      await expect(page.locator(cfg.success)).toHaveCount(0);
+      await settle(frame);
+      await expect(frame.locator(cfg.success)).toHaveCount(0);
     });
 
     test('empty update: "No updated data provided", then recovers', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid);
-      await expect(rendered(page)).toBeVisible();
+      const { frame } = await openPlugin(page, cfg.id, valid);
+      await expect(rendered(frame)).toBeVisible();
       await pushDataUpdate(page, { ...valid, data: null });
-      await expectErrorBlock(page, cfg.rootClass, 'Error: No updated data provided', {
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: No updated data provided', {
         message: `${cfg.name} data is missing or invalid.`,
         filePath: filePathOf(valid),
       });
       // A null envelope has no context at all, so no file line either.
       await pushDataUpdate(page, null);
-      await expectErrorBlock(page, cfg.rootClass, 'Error: No updated data provided', {
+      await expectErrorBlock(frame, cfg.rootClass, 'Error: No updated data provided', {
         filePath: null,
       });
       await expectSent(page, PLUGIN_ERROR, 2);
       await pushDataUpdate(page, valid);
-      await expect(rendered(page)).toBeVisible();
-      await expect(errorBlock(page)).toHaveCount(0);
+      await expect(rendered(frame)).toBeVisible();
+      await expect(errorBlock(frame)).toHaveCount(0);
     });
 
     test('updates sent before the reply: replayed, latest wins', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid, {
+      const { frame } = await openPlugin(page, cfg.id, valid, {
         preReplyUpdates: [
           cfg.relabel(valid, 'E2E Buffered One'),
           cfg.relabel(valid, 'E2E Buffered Two'),
         ],
       });
-      await expect(label(page, 'E2E Buffered Two').first()).toBeVisible();
-      await expect(label(page, 'E2E Buffered One')).toHaveCount(0);
+      await expect(label(frame, 'E2E Buffered Two').first()).toBeVisible();
+      await expect(label(frame, 'E2E Buffered One')).toHaveCount(0);
     });
 
     test('a burst of updates: settles on the last one', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid);
-      await expect(rendered(page)).toBeVisible();
+      const { frame } = await openPlugin(page, cfg.id, valid);
+      await expect(rendered(frame)).toBeVisible();
       const burst = ['E2E Burst 1', 'E2E Burst 2', 'E2E Burst 3'].map((text, i) => ({
         type: PLUGIN_DATA_UPDATE,
         payload: { ...cfg.relabel(valid, text), fileId: `${valid.fileId}:burst${i}` },
       }));
       // One evaluate, so all three are queued before any is handled.
       await postToPage(page, ...burst);
-      await expect(label(page, 'E2E Burst 3').first()).toBeVisible();
-      await expect(label(page, 'E2E Burst 1')).toHaveCount(0);
-      await expect(label(page, 'E2E Burst 2')).toHaveCount(0);
+      await expect(label(frame, 'E2E Burst 3').first()).toBeVisible();
+      await expect(label(frame, 'E2E Burst 1')).toHaveCount(0);
+      await expect(label(frame, 'E2E Burst 2')).toHaveCount(0);
     });
 
     test('late responses and unrelated messages: ignored', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, valid);
-      await expect(rendered(page)).toBeVisible();
+      const { frame } = await openPlugin(page, cfg.id, valid);
+      await expect(rendered(frame)).toBeVisible();
       const noise = cfg.relabel(valid, 'E2E Noise');
       for (const message of [
         { type: PLUGIN_DATA_RESPONSE, payload: noise }, // the initial request is already answered
@@ -555,9 +566,9 @@ export function liveUpdateSuite(cfg: PluginCase): void {
       ]) {
         await postToPage(page, message);
       }
-      await settle(page);
-      await expect(label(page, 'E2E Noise')).toHaveCount(0);
-      await expect(errorBlock(page)).toHaveCount(0);
+      await settle(frame);
+      await expect(label(frame, 'E2E Noise')).toHaveCount(0);
+      await expect(errorBlock(frame)).toHaveCount(0);
       expect(await sentOfType(page, PLUGIN_ERROR)).toEqual([]);
     });
   });
@@ -575,12 +586,12 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
   async function openSelecting(
     page: Page,
     options: Parameters<typeof openPlugin>[3] = {}
-  ): Promise<{ valid: MockResponse; errors: string[] }> {
+  ): Promise<{ valid: MockResponse; frame: Frame; errors: string[] }> {
     const valid = await cfg.valid();
-    const errors = await openPlugin(page, cfg.id, valid, options);
-    await expect(rendered(page)).toBeVisible();
-    await enterSelectMode(page);
-    return { valid, errors };
+    const { frame, errors } = await openPlugin(page, cfg.id, valid, options);
+    await expect(rendered(frame)).toBeVisible();
+    await enterSelectMode(frame);
+    return { valid, frame, errors };
   }
 
   test.describe(`${cfg.id} vibe-edit`, () => {
@@ -588,9 +599,9 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
       const payload = await cfg.valid();
       // Guard the premise: the real parse produced selectable nodes.
       expect((payload.selectableNodes ?? []).length).toBeGreaterThan(0);
-      const errors = await openPlugin(page, cfg.id, payload);
-      await expectVibeEditToggle(page);
-      const { toggle, overlay } = vibeEdit(page);
+      const { frame, errors } = await openPlugin(page, cfg.id, payload);
+      await expectVibeEditToggle(frame);
+      const { toggle, overlay } = vibeEdit(frame);
       await expect(toggle).toHaveText(vibe.idle);
       await expect(overlay).toHaveCount(0);
       await toggle.click();
@@ -601,23 +612,23 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
 
     test('no selectable nodes from the host: no toggle', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, { ...valid, selectableNodes: undefined });
-      await expect(rendered(page)).toBeVisible();
-      await expect(vibeEdit(page).toggle).toHaveCount(0);
+      const { frame } = await openPlugin(page, cfg.id, { ...valid, selectableNodes: undefined });
+      await expect(rendered(frame)).toBeVisible();
+      await expect(vibeEdit(frame).toggle).toHaveCount(0);
     });
 
     test('empty selectable nodes from the host: no toggle', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, { ...valid, selectableNodes: [] });
-      await expect(rendered(page)).toBeVisible();
-      await expect(vibeEdit(page).toggle).toHaveCount(0);
+      const { frame } = await openPlugin(page, cfg.id, { ...valid, selectableNodes: [] });
+      await expect(rendered(frame)).toBeVisible();
+      await expect(vibeEdit(frame).toggle).toHaveCount(0);
     });
 
     test('host gate: the toggle follows live updates', { tag }, async ({ page }) => {
       const valid = await cfg.valid();
-      await openPlugin(page, cfg.id, { ...valid, selectableNodes: [] });
-      await expect(rendered(page)).toBeVisible();
-      const { toggle } = vibeEdit(page);
+      const { frame } = await openPlugin(page, cfg.id, { ...valid, selectableNodes: [] });
+      await expect(rendered(frame)).toBeVisible();
+      const { toggle } = vibeEdit(frame);
       await expect(toggle).toHaveCount(0);
       await pushDataUpdate(page, valid);
       await expect(toggle).toBeVisible();
@@ -626,23 +637,23 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('host gate off mid-selection: selection UI goes away', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      await clickTarget(page, target);
-      const ve = vibeEdit(page);
+      const { valid, frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      await clickTarget(frame, target);
+      const ve = vibeEdit(frame);
       await expect(ve.panel).toBeVisible();
       await pushDataUpdate(page, { ...valid, selectableNodes: [] });
       await expect(ve.toggle).toHaveCount(0);
       await expect(ve.overlay).toHaveCount(0);
       await expect(ve.panel).toHaveCount(0);
-      await expect(page.locator('[data-mv-selectable]')).toHaveCount(0);
+      await expect(frame.locator('[data-mv-selectable]')).toHaveCount(0);
       await expect(ve.selected).toHaveCount(0);
     });
 
     test('every stamped data-mv-id is a selectable node', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
+      const { valid, frame } = await openSelecting(page);
       const selectable = new Set((valid.selectableNodes as { id: string }[]).map((n) => n.id));
-      const stamped = await page
+      const stamped = await frame
         .locator('[data-mv-id]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-mv-id') ?? ''));
       expect(stamped.length).toBeGreaterThan(0);
@@ -650,39 +661,39 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('click: selects one element and opens the panel', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      const ve = vibeEdit(page);
+      const { valid, frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      const ve = vibeEdit(frame);
       await expect(ve.panel).toHaveCount(0);
-      await clickTarget(page, target);
+      await clickTarget(frame, target);
       await expect(ve.panel).toBeVisible();
       await expect(ve.title).toHaveText('Edit Element (1 Selected)');
       await expect(ve.chips).toHaveText([nodeOf(valid, target.id).apiName]);
-      await expect.poll(() => selectedIds(page)).toEqual([target.id]);
+      await expect.poll(() => selectedIds(frame)).toEqual([target.id]);
       await expect(ve.input).toBeFocused();
       await expect(ve.input).toHaveAttribute('placeholder', vibe.placeholder);
       await expect(ve.hint).toHaveText('⌘/Ctrl + Enter to send');
     });
 
     test('blank prompt: Send stays disabled, nothing is sent', { tag }, async ({ page }) => {
-      await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      await clickTarget(page, target);
-      const ve = vibeEdit(page);
+      const { frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      await clickTarget(frame, target);
+      const ve = vibeEdit(frame);
       await expect(ve.submit).toBeDisabled();
       await ve.input.fill('   \n  ');
       await expect(ve.submit).toBeDisabled();
       await ve.input.press('ControlOrMeta+Enter');
-      await settle(page);
+      await settle(frame);
       expect(await sentOfType(page, SUBMIT_EDIT)).toEqual([]);
       await expect(ve.panel).toBeVisible();
     });
 
     test('Send: SUBMIT_EDIT with the trimmed prompt, then resets', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      await clickTarget(page, target);
-      const ve = vibeEdit(page);
+      const { valid, frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      await clickTarget(frame, target);
+      const ve = vibeEdit(frame);
       await ve.input.fill('  Rename this element  ');
       await expect(ve.submit).toBeEnabled();
       await ve.submit.click();
@@ -707,14 +718,14 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('Enter adds a line; Cmd/Ctrl+Enter sends it all', { tag }, async ({ page }) => {
-      await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      await clickTarget(page, target);
-      const ve = vibeEdit(page);
+      const { frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      await clickTarget(frame, target);
+      const ve = vibeEdit(frame);
       await ve.input.pressSequentially('Line one');
       await ve.input.press('Enter');
       await ve.input.pressSequentially('Line two');
-      await settle(page);
+      await settle(frame);
       expect(await sentOfType(page, SUBMIT_EDIT)).toEqual([]);
       await expect(ve.input).toHaveValue('Line one\nLine two');
       await ve.input.press('ControlOrMeta+Enter');
@@ -723,14 +734,14 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('multi-select by clicks; Cmd/Ctrl+Enter sends all', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
-      const targets = await pickSelectTargets(page, 2);
+      const { valid, frame } = await openSelecting(page);
+      const targets = await pickSelectTargets(frame, 2);
       for (const target of targets) {
-        await clickTarget(page, target);
+        await clickTarget(frame, target);
       }
-      const ve = vibeEdit(page);
+      const ve = vibeEdit(frame);
       await expect(ve.title).toHaveText('Edit Element (2 Selected)');
-      await expect.poll(() => selectedIds(page)).toEqual(targets.map((t) => t.id).sort());
+      await expect.poll(() => selectedIds(frame)).toEqual(targets.map((t) => t.id).sort());
       await ve.input.fill('Change both');
       await ve.input.press('ControlOrMeta+Enter');
       const [edit] = await expectSent(page, SUBMIT_EDIT);
@@ -756,17 +767,17 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('deselect: re-click, chip ✕, Clear selection, empty click', { tag }, async ({ page }) => {
-      const { valid } = await openSelecting(page);
-      const [a, b] = await pickSelectTargets(page, 2);
-      const ve = vibeEdit(page);
-      await clickTarget(page, a);
-      await clickTarget(page, b);
+      const { valid, frame } = await openSelecting(page);
+      const [a, b] = await pickSelectTargets(frame, 2);
+      const ve = vibeEdit(frame);
+      await clickTarget(frame, a);
+      await clickTarget(frame, b);
       await expect(ve.title).toHaveText('Edit Element (2 Selected)');
 
       // Clicking a selected element again deselects it.
-      await clickTarget(page, a);
+      await clickTarget(frame, a);
       await expect(ve.title).toHaveText('Edit Element (1 Selected)');
-      await expect.poll(() => selectedIds(page)).toEqual([b.id]);
+      await expect.poll(() => selectedIds(frame)).toEqual([b.id]);
 
       // The chip's ✕ drops it; with nothing left the panel closes.
       const bName = nodeOf(valid, b.id).apiName;
@@ -775,21 +786,21 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
       await expect(ve.selected).toHaveCount(0);
 
       // Clear selection empties it but stays in select mode.
-      await clickTarget(page, a);
-      await clickTarget(page, b);
+      await clickTarget(frame, a);
+      await clickTarget(frame, b);
       await expect(ve.title).toHaveText('Edit Element (2 Selected)');
       await ve.clear.click();
       await expect(ve.panel).toHaveCount(0);
       await expect(ve.active).toHaveCount(1);
 
       // A click on empty space clears too — unless a modifier is held.
-      await clickTarget(page, a);
+      await clickTarget(frame, a);
       await expect(ve.title).toHaveText('Edit Element (1 Selected)');
-      const empty = await emptyOverlayPoint(page);
+      const empty = await emptyOverlayPoint(frame);
       await page.keyboard.down('Shift');
       await page.mouse.click(empty.x, empty.y);
       await page.keyboard.up('Shift');
-      await settle(page);
+      await settle(frame);
       await expect(ve.title).toHaveText('Edit Element (1 Selected)');
       await page.mouse.click(empty.x, empty.y);
       await expect(ve.panel).toHaveCount(0);
@@ -797,44 +808,44 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     });
 
     test('marquee: drag replaces, Shift-drag adds', { tag }, async ({ page }) => {
-      await openSelecting(page);
-      const [a, b] = await pickSelectTargets(page, 2);
-      await marqueeAround(page, a);
-      await expect.poll(() => selectedIds(page)).toEqual([a.id]);
-      await marqueeAround(page, b);
-      await expect.poll(() => selectedIds(page)).toEqual([b.id]);
-      await marqueeAround(page, a, { additive: true });
-      await expect.poll(() => selectedIds(page)).toEqual([a.id, b.id].sort());
-      await expect(vibeEdit(page).title).toHaveText('Edit Element (2 Selected)');
+      const { frame } = await openSelecting(page);
+      const [a, b] = await pickSelectTargets(frame, 2);
+      await marqueeAround(frame, a);
+      await expect.poll(() => selectedIds(frame)).toEqual([a.id]);
+      await marqueeAround(frame, b);
+      await expect.poll(() => selectedIds(frame)).toEqual([b.id]);
+      await marqueeAround(frame, a, { additive: true });
+      await expect.poll(() => selectedIds(frame)).toEqual([a.id, b.id].sort());
+      await expect(vibeEdit(frame).title).toHaveText('Edit Element (2 Selected)');
     });
 
     test('hover: marks the element under the pointer', { tag }, async ({ page }) => {
-      await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      const hovered = page.locator('[data-mv-hover]');
-      const { x, y, width, height } = await liveBox(page, target);
+      const { frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      const hovered = frame.locator('[data-mv-hover]');
+      const { x, y, width, height } = await liveBox(frame, target);
       await page.mouse.move(x + width / 2, y + height / 2);
       await expect(hovered).toHaveAttribute('data-mv-id', target.id);
-      const empty = await emptyOverlayPoint(page);
+      const empty = await emptyOverlayPoint(frame);
       await page.mouse.move(empty.x, empty.y);
       await expect(hovered).toHaveCount(0);
     });
 
     test('leaving select mode clears the selection', { tag }, async ({ page }) => {
-      await openSelecting(page);
-      const [target] = await pickSelectTargets(page, 1);
-      await clickTarget(page, target);
-      const ve = vibeEdit(page);
+      const { frame } = await openSelecting(page);
+      const [target] = await pickSelectTargets(frame, 1);
+      await clickTarget(frame, target);
+      const ve = vibeEdit(frame);
       await expect(ve.panel).toBeVisible();
       await ve.toggle.click();
       await expect(ve.active).toHaveCount(0);
       await expect(ve.panel).toHaveCount(0);
       await expect(ve.overlay).toHaveCount(0);
       // Selectable tagging is a select-mode thing only.
-      await expect(page.locator('[data-mv-selectable]')).toHaveCount(0);
+      await expect(frame.locator('[data-mv-selectable]')).toHaveCount(0);
       await ve.toggle.click();
       await expect(ve.active).toHaveCount(1);
-      await settle(page);
+      await settle(frame);
       await expect(ve.panel).toHaveCount(0);
       await expect(ve.selected).toHaveCount(0);
     });
@@ -843,27 +854,27 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     // runnable or skipped. The flow spec has the TODO.
     if (!vibe.redrawsOnUpdate) {
       test('same-file update: select mode and selection kept', { tag }, async ({ page }) => {
-        const { valid } = await openSelecting(page);
-        const [target] = await pickSelectTargets(page, 1);
-        await clickTarget(page, target);
-        const ve = vibeEdit(page);
+        const { valid, frame } = await openSelecting(page);
+        const [target] = await pickSelectTargets(frame, 1);
+        await clickTarget(frame, target);
+        const ve = vibeEdit(frame);
         await expect(ve.title).toHaveText('Edit Element (1 Selected)');
         await pushDataUpdate(page, cfg.relabel(valid, 'E2E While Selecting'));
-        await expect(label(page, 'E2E While Selecting').first()).toBeVisible();
+        await expect(label(frame, 'E2E While Selecting').first()).toBeVisible();
         await expect(ve.active).toHaveCount(1);
         await expect(ve.title).toHaveText('Edit Element (1 Selected)');
         // The hook re-applies marks in an effect after the commit; let it run.
-        await settle(page);
-        expect(await selectedIds(page)).toEqual([target.id]);
+        await settle(frame);
+        expect(await selectedIds(frame)).toEqual([target.id]);
       });
     }
 
     if (cfg.kind === 'file') {
       test('another file: select mode resets', { tag }, async ({ page }) => {
-        const { valid } = await openSelecting(page);
-        const [target] = await pickSelectTargets(page, 1);
-        await clickTarget(page, target);
-        const ve = vibeEdit(page);
+        const { valid, frame } = await openSelecting(page);
+        const [target] = await pickSelectTargets(frame, 1);
+        await clickTarget(frame, target);
+        const ve = vibeEdit(frame);
         await expect(ve.panel).toBeVisible();
         await pushDataUpdate(page, asOtherFile(valid));
         await expect(ve.toggle).toBeVisible();
@@ -874,6 +885,28 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
     }
   });
 
-  vscodeVibeEditSuite(cfg);
-  webVibeEditSuite(cfg);
+  if (usesAdapter(cfg.id)) {
+    test.describe(`${cfg.id} vibe-edit host`, () => {
+      test('host rejects the edit: selection and prompt kept', { tag }, async ({ page }) => {
+        const { valid, frame } = await openSelecting(page, { rejectTypes: [SUBMIT_EDIT] });
+        const [target] = await pickSelectTargets(frame, 1);
+        await clickTarget(frame, target);
+        const ve = vibeEdit(frame);
+        await ve.input.fill('Will not go through');
+        await ve.submit.click();
+        // The parent's channel threw on the bundle's send: the bundle did try to
+        // send, and the host never received it. How many times it tries (bridge,
+        // then the parent fallback) is core-sdk's business, so don't pin a count.
+        await expect
+          .poll(async () => (await readAdapterRejected(page)).map((m) => m.type))
+          .toContain(SUBMIT_EDIT);
+        expect(await sentOfType(page, SUBMIT_EDIT)).toEqual([]);
+        await expect(ve.panel).toBeVisible();
+        await expect(ve.chips).toHaveText([nodeOf(valid, target.id).apiName]);
+        await expect(ve.input).toHaveValue('Will not go through');
+        await expect(ve.hint).toHaveText('⌘/Ctrl + Enter to send');
+        await expect(ve.active).toHaveCount(1);
+      });
+    });
+  }
 }

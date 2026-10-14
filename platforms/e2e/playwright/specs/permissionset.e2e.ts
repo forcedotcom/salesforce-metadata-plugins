@@ -16,7 +16,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Frame, type Locator } from '@playwright/test';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, loadPayload, openPlugin } from './support.js';
 import {
@@ -67,12 +67,12 @@ test('permissionset renders the grants from a real parse', { tag: '@render' }, a
     metadata: { objectCount: 1, fieldCount: 1, userPermissionCount: 1, apexClassCount: 1 },
   });
   expect(payload.selectableNodes).toHaveLength(13);
-  const errors = await openPlugin(page, PLUGIN, payload);
+  const { frame, errors } = await openPlugin(page, PLUGIN, payload);
   // The page view is headed by the parsed permission-set name...
-  await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Sales Manager');
+  await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Sales Manager');
   // ...and lists every parsed grant, each labelled from the metadata.
-  await expect(page.locator(SUCCESS)).toHaveCount(6);
-  await expect(page.locator(SUCCESS, { hasText: 'AccountService' })).toHaveCount(1);
+  await expect(frame.locator(SUCCESS)).toHaveCount(6);
+  await expect(frame.locator(SUCCESS, { hasText: 'AccountService' })).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -83,8 +83,8 @@ test('permissionset renders the grants from a real parse', { tag: '@render' }, a
  */
 
 /** CRUD ticks per object row, `Create Read Edit Delete ViewAll ModifyAll ViewAllFields` as `Y`/`-`. */
-async function objectGrid(page: Page): Promise<Record<string, string>> {
-  const rows = await page.locator('tr[data-mv-id]').evaluateAll((trs) =>
+async function objectGrid(frame: Frame): Promise<Record<string, string>> {
+  const rows = await frame.locator('tr[data-mv-id]').evaluateAll((trs) =>
     trs.map((tr) => {
       const cells = [...tr.querySelectorAll(':scope > td')];
       const name = cells[0].querySelector('[aria-hidden="true"]')?.nextElementSibling?.textContent;
@@ -111,10 +111,10 @@ async function objectGrid(page: Page): Promise<Record<string, string>> {
 }
 
 /** Expand an object row and return its nested field / tab / record-type body. */
-async function expandObject(page: Page, object: string): Promise<Locator> {
+async function expandObject(frame: Frame, object: string): Promise<Locator> {
   const id = `object-nested-objectPermissions-${object}`;
-  await page.locator(`button[aria-controls="${id}"]`).click();
-  const body = page.locator(`#${id}`);
+  await frame.locator(`button[aria-controls="${id}"]`).click();
+  const body = frame.locator(`#${id}`);
   await expect(body).toBeVisible();
   return body;
 }
@@ -133,32 +133,32 @@ async function expectInFixture(file: string, names: string[]): Promise<void> {
   }
 }
 
-const chip = (page: Page, title: string, count: number) =>
-  page.getByRole('button', { name: `Go to ${title}, ${count} ${count === 1 ? 'item' : 'items'}` });
+const chip = (frame: Frame, title: string, count: number) =>
+  frame.getByRole('button', { name: `Go to ${title}, ${count} ${count === 1 ? 'item' : 'items'}` });
 
-const region = (page: Page, title: string) =>
-  page.getByRole('region', { name: new RegExp(`^${title}`) });
+const region = (frame: Frame, title: string) =>
+  frame.getByRole('region', { name: new RegExp(`^${title}`) });
 
-const sectionTitles = (page: Page) => page.locator('main h3');
+const sectionTitles = (frame: Frame) => frame.locator('main h3');
 
 test(
   'permissionset renders a large admin set across every grant category',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(
+    const { frame, errors } = await openPlugin(
       page,
       PLUGIN,
       await buildPayload(PLUGIN, 'Platform_Admin_Access.permissionset-meta.xml')
     );
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'Platform Admin Access'
     );
     await expect(
-      page.getByText('Full administrative access for the platform operations team.')
+      frame.getByText('Full administrative access for the platform operations team.')
     ).toBeVisible();
     // No license and no session activation: neither is drawn.
-    await expect(page.getByText('License:')).toHaveCount(0);
-    await expect(page.getByText('Session activated')).toHaveCount(0);
+    await expect(frame.getByText('License:')).toHaveCount(0);
+    await expect(frame.getByText('Session activated')).toHaveCount(0);
 
     // Every populated category gets a "Contains" chip and a section, in the fixed security order.
     for (const [title, count] of [
@@ -173,9 +173,9 @@ test(
       ['System Permissions', 12],
       ['Assigned Apps', 4],
     ] as const) {
-      await expect(chip(page, title, count)).toBeVisible();
+      await expect(chip(frame, title, count)).toBeVisible();
     }
-    await expect(sectionTitles(page)).toHaveText([
+    await expect(sectionTitles(frame)).toHaveText([
       /^Object Settings\s*12$/,
       /^Apex Class Access\s*4$/,
       /^Visualforce Page Access\s*2$/,
@@ -189,7 +189,7 @@ test(
     ]);
 
     // Object permissions: a spread of CRUD / view-all / modify-all combinations.
-    const grid = await objectGrid(page);
+    const grid = await objectGrid(frame);
     expect(Object.keys(grid)).toHaveLength(12);
     expect(grid).toMatchObject({
       Account: 'YYYYYYY',
@@ -203,7 +203,7 @@ test(
     });
 
     // Nested field-level security, tab visibility and record types, read-only vs editable.
-    const account = await expandObject(page, 'Account');
+    const account = await expandObject(frame, 'Account');
     await expect(account.getByRole('button', { name: /Field Permissions/ })).toContainText('4');
     await expect(
       account.locator('[data-mv-id]', { hasText: 'Read for AnnualRevenue:' })
@@ -213,55 +213,55 @@ test(
     );
     await expect(account.locator('[data-mv-id]', { hasText: 'Partner' })).toContainText('Visible');
     await expect(account.getByRole('button', { name: /Tab Settings/ })).toBeVisible();
-    const lead = await expandObject(page, 'Lead');
+    const lead = await expandObject(frame, 'Lead');
     await expect(lead).toContainText('None');
-    const contact = await expandObject(page, 'Contact');
+    const contact = await expandObject(frame, 'Contact');
     await expect(contact).toContainText('Available');
-    const caseBody = await expandObject(page, 'Case');
+    const caseBody = await expandObject(frame, 'Case');
     await expect(caseBody.locator('[data-mv-id]', { hasText: 'Problem' })).toContainText('Hidden');
 
     // Flat lists: enabled grants only, sorted by API name.
-    await expect(region(page, 'Apex Class Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Apex Class Access').locator('li')).toHaveText([
       'AccountService',
       'InvoiceController',
       'OpportunityTriggerHandler',
       'ProjectScheduler',
     ]);
-    await expect(region(page, 'Visualforce Page Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Visualforce Page Access').locator('li')).toHaveText([
       'AccountView',
       'InvoicePDF',
     ]);
-    await expect(region(page, 'Flow Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Flow Access').locator('li')).toHaveText([
       'Invoice_Approval',
       'Nightly_Cleanup',
       'Onboarding_Wizard',
     ]);
-    await expect(region(page, 'Custom Permissions').locator('li')).toHaveText([
+    await expect(region(frame, 'Custom Permissions').locator('li')).toHaveText([
       'ApproveDeals',
       'BypassValidation',
       'ExportAuditTrail',
     ]);
-    await expect(region(page, 'Custom Metadata Types').locator('li')).toHaveText([
+    await expect(region(frame, 'Custom Metadata Types').locator('li')).toHaveText([
       'Feature_Flags__mdt',
       'Routing_Rule__mdt',
       'Tax_Rate__mdt',
     ]);
-    await expect(region(page, 'Custom Setting Definitions').locator('li')).toHaveText([
+    await expect(region(frame, 'Custom Setting Definitions').locator('li')).toHaveText([
       'Integration_Config__c',
       'Org_Settings__c',
     ]);
-    await expect(region(page, 'External Data Sources').locator('li')).toHaveText([
+    await expect(region(frame, 'External Data Sources').locator('li')).toHaveText([
       'Data_Warehouse',
       'ERP_Gateway',
     ]);
-    await expect(region(page, 'Assigned Apps').locator('li')).toHaveText([
+    await expect(region(frame, 'Assigned Apps').locator('li')).toHaveText([
       'Billing_Console',
       'standard__Platform',
       'standard__Sales',
       'standard__Service',
     ]);
     // System permissions lead with the friendly label, API name trailing.
-    const systemPerms = region(page, 'System Permissions').locator('li');
+    const systemPerms = region(frame, 'System Permissions').locator('li');
     await expect(systemPerms).toHaveCount(12);
     await expect(systemPerms.filter({ hasText: 'Modify All Data' })).toContainText(
       '(ModifyAllData)'
@@ -284,7 +284,7 @@ test(
       'BulkApiHardDelete',
       'standard__Marketing',
     ]) {
-      await expect(page.getByText(hidden)).toHaveCount(0);
+      await expect(frame.getByText(hidden)).toHaveCount(0);
     }
     expect(errors).toEqual([]);
   }
@@ -294,20 +294,20 @@ test(
   'permissionset renders a licensed service set with agent, presence and routing grants',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(
+    const { frame, errors } = await openPlugin(
       page,
       PLUGIN,
       await buildPayload(PLUGIN, 'Service_Console_Agent.permissionset-meta.xml')
     );
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'Service Console Agent'
     );
     // License is shown; hasActivationRequired=false means no session chip.
-    await expect(page.getByText(/^License:\s*Salesforce$/)).toBeVisible();
-    await expect(page.getByText('Session activated')).toHaveCount(0);
-    await expect(page.getByText('Service Cloud agent toolkit')).toBeVisible();
+    await expect(frame.getByText(/^License:\s*Salesforce$/)).toBeVisible();
+    await expect(frame.getByText('Session activated')).toHaveCount(0);
+    await expect(frame.getByText('Service Cloud agent toolkit')).toBeVisible();
 
-    await expect(sectionTitles(page)).toHaveText([
+    await expect(sectionTitles(frame)).toHaveText([
       /^Object Settings\s*4$/,
       /^Flow Access\s*1$/,
       /^Agent Access\s*2$/,
@@ -319,43 +319,43 @@ test(
       /^System Permissions\s*4$/,
       /^Assigned Apps\s*2$/,
     ]);
-    await expect(chip(page, 'Agent Access', 2)).toBeVisible();
-    await expect(chip(page, 'Email Routing Address Access', 2)).toBeVisible();
+    await expect(chip(frame, 'Agent Access', 2)).toBeVisible();
+    await expect(chip(frame, 'Email Routing Address Access', 2)).toBeVisible();
 
-    await expect(region(page, 'Agent Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Agent Access').locator('li')).toHaveText([
       'Order_Status_Agent',
       'Service_Concierge',
     ]);
     await expectInFixture('Service_Console_Agent.permissionset-meta.xml', ['On_Break']);
     // On_Break is enabled=false, so only the two enabled statuses draw.
-    await expect(region(page, 'Service Presence Status Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Service Presence Status Access').locator('li')).toHaveText([
       'Available_Chat',
       'Available_Phone',
     ]);
-    await expect(page.getByText('On_Break')).toHaveCount(0);
-    await expect(region(page, 'Email Routing Address Access').locator('li')).toHaveText([
+    await expect(frame.getByText('On_Break')).toHaveCount(0);
+    await expect(region(frame, 'Email Routing Address Access').locator('li')).toHaveText([
       'Billing_Inbox',
       'Support_Inbox',
     ]);
-    await expect(region(page, 'External Credential Principal Access').locator('li')).toHaveText([
+    await expect(region(frame, 'External Credential Principal Access').locator('li')).toHaveText([
       'Telephony_Credential/Agent_Principal',
       'Zendesk_Legacy/Integration_Principal',
     ]);
-    await expect(region(page, 'Generative Computing Summary Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Generative Computing Summary Access').locator('li')).toHaveText([
       'Case_Summary_Config',
     ]);
-    await expect(region(page, 'Assigned Apps').locator('li')).toHaveText([
+    await expect(region(frame, 'Assigned Apps').locator('li')).toHaveText([
       'standard__LightningService',
       'standard__Service',
     ]);
 
-    expect(await objectGrid(page)).toEqual({
+    expect(await objectGrid(frame)).toEqual({
       Case: 'YYY----',
       Contact: '-YY----',
       Entitlement: '-Y-----',
       Knowledge__kav: '-Y-----',
     });
-    const caseBody = await expandObject(page, 'Case');
+    const caseBody = await expandObject(frame, 'Case');
     await expect(caseBody.locator('[data-mv-id]', { hasText: 'Read for Origin:' })).toContainText(
       'Edit for Origin: Not granted'
     );
@@ -371,44 +371,50 @@ test(
   'permissionset renders a session-activated set with its license and activation chip',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(
+    const { frame, errors } = await openPlugin(
       page,
       PLUGIN,
       await buildPayload(PLUGIN, 'Session_Elevated_Data_Export.permissionset-meta.xml')
     );
     // The label (not the file name) heads the page.
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'Session Elevated Data Export'
     );
-    await expect(page.getByText(/^License:\s*Salesforce$/)).toBeVisible();
-    await expect(page.getByText('Session activated')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'More about session activation' })).toBeVisible();
-    await expect(page.getByText('Temporary elevated access for compliance exports.')).toBeVisible();
+    await expect(frame.getByText(/^License:\s*Salesforce$/)).toBeVisible();
+    await expect(frame.getByText('Session activated')).toBeVisible();
+    await expect(
+      frame.getByRole('button', { name: 'More about session activation' })
+    ).toBeVisible();
+    await expect(
+      frame.getByText('Temporary elevated access for compliance exports.')
+    ).toBeVisible();
 
-    await expect(sectionTitles(page)).toHaveText([
+    await expect(sectionTitles(frame)).toHaveText([
       /^Object Settings\s*3$/,
       /^Apex Class Access\s*1$/,
       /^Flow Access\s*1$/,
       /^Custom Permissions\s*1$/,
       /^System Permissions\s*3$/,
     ]);
-    expect(await objectGrid(page)).toEqual({
+    expect(await objectGrid(frame)).toEqual({
       Account: '-Y--Y-Y',
       Audit_Log__c: '-Y--Y-Y',
       Contact: '-Y--Y-Y',
     });
-    const account = await expandObject(page, 'Account');
+    const account = await expandObject(frame, 'Account');
     await expect(
       account.locator('[data-mv-id]', { hasText: 'Read for AnnualRevenue:' })
     ).toContainText('Edit for AnnualRevenue: Not granted');
-    await expect(region(page, 'Apex Class Access').locator('li')).toHaveText([
+    await expect(region(frame, 'Apex Class Access').locator('li')).toHaveText([
       'ComplianceExporter',
     ]);
-    await expect(region(page, 'Flow Access').locator('li')).toHaveText(['Session_Activation_Flow']);
-    await expect(region(page, 'Custom Permissions').locator('li')).toHaveText([
+    await expect(region(frame, 'Flow Access').locator('li')).toHaveText([
+      'Session_Activation_Flow',
+    ]);
+    await expect(region(frame, 'Custom Permissions').locator('li')).toHaveText([
       'RunComplianceExport',
     ]);
-    await expect(region(page, 'System Permissions').locator('li')).toHaveText([
+    await expect(region(frame, 'System Permissions').locator('li')).toHaveText([
       /Export Reports.*ExportReport/,
       /View All Data.*ViewAllData/,
       /View Encrypted Data.*ViewEncryptedData/,
@@ -433,34 +439,34 @@ test(
       customPermissions: [],
       applicationVisibilities: [],
     });
-    const errors = await openPlugin(page, PLUGIN, payload);
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
+    const { frame, errors } = await openPlugin(page, PLUGIN, payload);
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'API Integration User'
     );
     // No description, license or activation: none of those are drawn.
-    await expect(page.getByText('License:')).toHaveCount(0);
-    await expect(page.getByText('Session activated')).toHaveCount(0);
+    await expect(frame.getByText('License:')).toHaveCount(0);
+    await expect(frame.getByText('Session activated')).toHaveCount(0);
 
     // Only System Permissions exists: one chip, one section, no empty-state boxes.
-    await expect(chip(page, 'System Permissions', 4)).toBeVisible();
-    await expect(page.locator('nav button')).toHaveCount(1);
-    await expect(sectionTitles(page)).toHaveText([/^System Permissions\s*4$/]);
-    await expect(page.getByText('Showing all 1 sections')).toBeAttached();
-    await expect(page.getByRole('region')).toHaveCount(1);
-    await expect(page.locator('tr[data-mv-id]')).toHaveCount(0);
-    await expect(page.getByText('This permission set has no grants.')).toHaveCount(0);
-    await expect(page.getByText('None granted')).toHaveCount(0);
+    await expect(chip(frame, 'System Permissions', 4)).toBeVisible();
+    await expect(frame.locator('nav button')).toHaveCount(1);
+    await expect(sectionTitles(frame)).toHaveText([/^System Permissions\s*4$/]);
+    await expect(frame.getByText('Showing all 1 sections')).toBeAttached();
+    await expect(frame.getByRole('region')).toHaveCount(1);
+    await expect(frame.locator('tr[data-mv-id]')).toHaveCount(0);
+    await expect(frame.getByText('This permission set has no grants.')).toHaveCount(0);
+    await expect(frame.getByText('None granted')).toHaveCount(0);
 
     await expectInFixture('API_Integration_User.permissionset-meta.xml', ['ViewEventLogFiles']);
     // ViewEventLogFiles is enabled=false, so four of the five rows draw.
-    const rows = region(page, 'System Permissions').locator('li');
+    const rows = region(frame, 'System Permissions').locator('li');
     await expect(rows).toHaveText([
       /API Enabled.*ApiEnabled/,
       /API User Only.*ApiUserOnly/,
       /Password Never Expires.*PasswordNeverExpires/,
       /View Setup and Configuration.*ViewSetup/,
     ]);
-    await expect(page.getByText('ViewEventLogFiles')).toHaveCount(0);
+    await expect(frame.getByText('ViewEventLogFiles')).toHaveCount(0);
     expect(errors).toEqual([]);
   }
 );
@@ -469,22 +475,22 @@ test(
   'permissionset renders object-setting edge cases: synthetic rows, none tabs, hidden record types',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(
+    const { frame, errors } = await openPlugin(
       page,
       PLUGIN,
       await buildPayload(PLUGIN, 'Field_Service_Dispatcher.permissionset-meta.xml')
     );
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText(
       'Field Service Dispatcher'
     );
     await expectInFixture('Field_Service_Dispatcher.permissionset-meta.xml', ['DispatchOptimizer']);
     // Only Object Settings and Assigned Apps; the lone class grant is disabled, so no Apex section.
-    await expect(sectionTitles(page)).toHaveText([/^Object Settings\s*5$/, /^Assigned Apps\s*1$/]);
-    await expect(page.getByText('DispatchOptimizer')).toHaveCount(0);
+    await expect(sectionTitles(frame)).toHaveText([/^Object Settings\s*5$/, /^Assigned Apps\s*1$/]);
+    await expect(frame.getByText('DispatchOptimizer')).toHaveCount(0);
 
     // Real rows first (sorted), then synthetic rows for objects only referenced by a
     // field (Location) or a non-object tab (Dispatch_Console), drawn with no grants.
-    const grid = await objectGrid(page);
+    const grid = await objectGrid(frame);
     expect(Object.keys(grid)).toEqual([
       'Asset',
       'ServiceAppointment',
@@ -500,9 +506,9 @@ test(
       Dispatch_Console: '-------',
     });
 
-    const asset = await expandObject(page, 'Asset');
+    const asset = await expandObject(frame, 'Asset');
     await expect(asset).toContainText('None');
-    const workOrder = await expandObject(page, 'WorkOrder');
+    const workOrder = await expandObject(frame, 'WorkOrder');
     await expect(workOrder.locator('[data-mv-id]', { hasText: 'Read for Cost__c:' })).toContainText(
       'Edit for Cost__c: Not granted'
     );
@@ -511,15 +517,15 @@ test(
     );
     await expect(workOrder.locator('[data-mv-id]', { hasText: 'Repair' })).toContainText('Visible');
     await expect(workOrder.locator('[data-mv-id]', { hasText: 'Install' })).toContainText('Hidden');
-    const location = await expandObject(page, 'Location');
+    const location = await expandObject(frame, 'Location');
     await expect(location.locator('[data-mv-id]', { hasText: 'Read for Latitude:' })).toBeVisible();
     await expect(location.locator('[data-mv-id]', { hasText: 'Warehouse' })).toContainText(
       'Visible'
     );
-    const console_ = await expandObject(page, 'Dispatch_Console');
+    const console_ = await expandObject(frame, 'Dispatch_Console');
     await expect(console_.getByRole('button', { name: /Tab Settings/ })).toBeVisible();
     await expect(console_).toContainText('Visible');
-    await expect(region(page, 'Assigned Apps').locator('li')).toHaveText(['Field_Service']);
+    await expect(region(frame, 'Assigned Apps').locator('li')).toHaveText(['Field_Service']);
     expect(errors).toEqual([]);
   }
 );
@@ -538,18 +544,18 @@ test(
       objectPermissions: [],
     });
     await expectInFixture('Empty_Grants.permissionset-meta.xml', ['RetiredService']);
-    const errors = await openPlugin(page, PLUGIN, payload);
-    await expect(page.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Empty Grants');
+    const { frame, errors } = await openPlugin(page, PLUGIN, payload);
+    await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Empty Grants');
     await expect(
-      page.getByRole('status').filter({ hasText: 'This permission set has no grants.' })
+      frame.getByRole('status').filter({ hasText: 'This permission set has no grants.' })
     ).toBeVisible();
     // Nothing to jump to and no section boxes; the disabled grants stay hidden.
-    await expect(page.getByText('Showing all 0 sections')).toBeAttached();
-    await expect(page.locator('nav button')).toHaveCount(0);
-    await expect(page.getByRole('region')).toHaveCount(0);
-    await expect(page.getByText('None granted')).toHaveCount(0);
-    await expect(page.getByText('ViewEventLogFiles')).toHaveCount(0);
-    await expect(page.getByText('RetiredService')).toHaveCount(0);
+    await expect(frame.getByText('Showing all 0 sections')).toBeAttached();
+    await expect(frame.locator('nav button')).toHaveCount(0);
+    await expect(frame.getByRole('region')).toHaveCount(0);
+    await expect(frame.getByText('None granted')).toHaveCount(0);
+    await expect(frame.getByText('ViewEventLogFiles')).toHaveCount(0);
+    await expect(frame.getByText('RetiredService')).toHaveCount(0);
     expect(errors).toEqual([]);
   }
 );
@@ -558,13 +564,13 @@ test(
   'permissionset search with no hits says no permissions match, not "no grants"',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
-    await expect(page.locator(SUCCESS)).toHaveCount(6);
-    await page.getByPlaceholder('Search by keyword or permission…').fill('zzz-no-such-grant');
+    const { frame, errors } = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+    await expect(frame.locator(SUCCESS)).toHaveCount(6);
+    await frame.getByPlaceholder('Search by keyword or permission…').fill('zzz-no-such-grant');
     await expect(
-      page.getByRole('status').filter({ hasText: 'No permissions match “zzz-no-such-grant”.' })
+      frame.getByRole('status').filter({ hasText: 'No permissions match “zzz-no-such-grant”.' })
     ).toBeVisible();
-    await expect(page.getByText('This permission set has no grants.')).toHaveCount(0);
+    await expect(frame.getByText('This permission set has no grants.')).toHaveCount(0);
     expect(errors).toEqual([]);
   }
 );

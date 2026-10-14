@@ -150,13 +150,21 @@ const CASES = {
     'platforms/e2e/playwright/setup/build-payload.ts',
     'platforms/e2e/playwright/setupx/a.ts',
   ],
+  'platforms/e2e/playwright/helpers/**': [
+    'platforms/e2e/playwright/helpers/host.ts',
+    'platforms/e2e/playwright/helpersx/a.ts',
+  ],
+  'platforms/e2e/playwright/link-adapter.mjs': [
+    'platforms/e2e/playwright/link-adapter.mjs',
+    'platforms/e2e/playwright/link-adapter.mjs.bak',
+  ],
   'platforms/e2e/playwright/__tests__/**': [
     'platforms/e2e/playwright/__tests__/coverage-lib.test.mjs',
     'platforms/e2e/playwright/__tests__x/a.mjs',
   ],
   'platforms/e2e/*/mock-host/**': [
-    'platforms/e2e/web/mock-host/suite.ts',
-    'platforms/e2e/web/other/suite.ts',
+    'platforms/e2e/vscode/mock-host/suite.ts',
+    'platforms/e2e/vscode/other/suite.ts',
   ],
   'platforms/e2e/vscode/specs/**': [
     'platforms/e2e/vscode/specs/flow.test.ts',

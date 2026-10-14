@@ -69,13 +69,21 @@
         .then((config) => {
           // A broken host channel: the bundle's postMessage to its parent throws.
           if (config.rejectTypes && config.rejectTypes.length) {
-            const real = window.postMessage.bind(window);
-            window.postMessage = (message, ...rest) => {
+            // Forwarding through the real postMessage would make this window the
+            // event source; re-dispatch as the bundle frame so the listener below
+            // still hears it. Only the bundle posts to this window in that mode.
+            window.postMessage = (message) => {
               if (message && config.rejectTypes.includes(message.type)) {
                 window.__mockHostRejected.push(JSON.parse(JSON.stringify(message)));
                 throw new Error('mock host rejected ' + message.type);
               }
-              return real(message, ...rest);
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: message,
+                  origin: location.origin,
+                  source: frame.contentWindow,
+                })
+              );
             };
           }
 

@@ -18,10 +18,5 @@
       ]
     }
   },
-  "include": [
-    "**/*.ts",
-    "../shared/**/*.ts",
-    "../vscode/mock-host/**/*.ts",
-    "../web/**/*.ts"
-  ]
+  "include": ["**/*.ts", "../shared/**/*.ts", "../vscode/mock-host/**/*.ts"]
 }

@@ -11,9 +11,11 @@
  *
  * Each plugin builds a self-booting UI to `dist/plugins/<id>/ui/index.html`.
  * `serve.mjs` serves `dist/` over HTTP (Chromium blocks ES modules over
- * file://), specs load a plugin's `index.html`, and a mock host from
- * `platforms/e2e/<seam>/mock-host/` feeds it data over the postMessage contract. The shared
- * suites run on the vscode seam; each seam adds its own few tests. Run: `npm run test:e2e:web` (after a build).
+ * file://). The globalSetup (`link-adapter.mjs`) wires the real web adapter to this
+ * checkout; specs load the adapter's bundle for a plugin into a thin parent page
+ * (`helpers/`) that feeds it data over the postMessage contract. A small mock seam
+ * (`platforms/e2e/vscode/mock-host/`) covers what the adapter cannot produce.
+ * Run: `npm run test:e2e:web` (after a build).
  */
 import { defineConfig, devices } from '@playwright/test';
 

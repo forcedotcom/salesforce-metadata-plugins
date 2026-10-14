@@ -51,6 +51,9 @@ export const labels = [
     paths: [
       'platforms/e2e/playwright/specs/**',
       'platforms/e2e/playwright/setup/**',
+      // The real-adapter host: parent page, engine wiring, adapter link script.
+      'platforms/e2e/playwright/helpers/**',
+      'platforms/e2e/playwright/link-adapter.mjs',
       // Unit tests for the coverage gate.
       'platforms/e2e/playwright/__tests__/**',
       // Mock-host suites and the shared host helpers.

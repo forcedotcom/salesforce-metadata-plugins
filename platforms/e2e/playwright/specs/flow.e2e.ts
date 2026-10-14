@@ -13,10 +13,7 @@
  * empty `nodes` array must surface the invalid-data error block. The shared
  * suites (./suites) cover the bootstrap, live-update, and vibe-edit paths.
  */
-import path from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
-import { readOutbox } from '../../shared/host-contract.js';
-import { engineResponse, METADATA_ROOT, openAdapterPlugin } from '../helpers/host.js';
+import { test, expect, type Frame, type Page } from '@playwright/test';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, loadPayload, openPlugin } from './support.js';
 import {
@@ -33,41 +30,41 @@ const ROOT_CLASS = 'flow-app';
 const INVALID_MESSAGE = 'Flow has no elements';
 
 /** One `.flow-meta.xml` variant: file, element cards (id -> label + type) and start-node text. */
-const card = (page: Page, id: string) => page.locator(`${SUCCESS}[data-mv-id="${id}"]`);
+const card = (frame: Frame, id: string) => frame.locator(`${SUCCESS}[data-mv-id="${id}"]`);
 // Branch labels ("Enterprise", "Run Immediately", ...) are drawn as SVG text on the connectors.
-const edgeLabel = (page: Page, text: string) =>
-  page.locator('.flow-app svg text').filter({ hasText: new RegExp(`^${text}$`) });
-const faultBadges = (page: Page) => page.getByRole('button', { name: /^Fault/ });
+const edgeLabel = (frame: Frame, text: string) =>
+  frame.locator('.flow-app svg text').filter({ hasText: new RegExp(`^${text}$`) });
+const faultBadges = (frame: Frame) => frame.getByRole('button', { name: /^Fault/ });
 // GoTo chips are the "→ Target" pills drawn in place of a connector line.
-const goToChips = (page: Page) =>
-  page.locator('.flow-app div:has(> span[aria-hidden="true"])').filter({ hasText: '→' });
+const goToChips = (frame: Frame) =>
+  frame.locator('.flow-app div:has(> span[aria-hidden="true"])').filter({ hasText: '→' });
 
-async function openVariant(page: Page, file: string): Promise<string[]> {
+async function openVariant(page: Page, file: string): Promise<{ frame: Frame; errors: string[] }> {
   return openPlugin(page, PLUGIN, await buildPayload(PLUGIN, file));
 }
 
-async function expectCards(page: Page, cards: Record<string, [label: string, type: string]>) {
+async function expectCards(frame: Frame, cards: Record<string, [label: string, type: string]>) {
   // Every parsed element gets a card, and nothing else is on the canvas.
-  await expect(page.locator(SUCCESS)).toHaveCount(Object.keys(cards).length);
+  await expect(frame.locator(SUCCESS)).toHaveCount(Object.keys(cards).length);
   for (const [id, [label, type]] of Object.entries(cards)) {
-    await expect(card(page, id)).toContainText(label);
+    await expect(card(frame, id)).toContainText(label);
     // The type line only: a type can be a substring of its label ("Loop" in "Loop Stale Leads").
-    await expect(card(page, id).getByText(type, { exact: true })).toHaveCount(1);
+    await expect(card(frame, id).getByText(type, { exact: true })).toHaveCount(1);
   }
 }
 
 /** Select the Start card; the sidebar then lists its trigger configuration. */
-async function expectStartConfig(page: Page, texts: string[]) {
-  await card(page, 'FLOW_START').click();
+async function expectStartConfig(frame: Frame, texts: string[]) {
+  await card(frame, 'FLOW_START').click();
   // The sidebar is always mounted in a clipped, aria-hidden wrapper; check it is really open.
-  const header = page.getByText('Element Details', { exact: true });
-  await expect(page.locator('.flow-app div[aria-hidden]').filter({ has: header })).toHaveAttribute(
+  const header = frame.getByText('Element Details', { exact: true });
+  await expect(frame.locator('.flow-app div[aria-hidden]').filter({ has: header })).toHaveAttribute(
     'aria-hidden',
     'false'
   );
   await expect(header).toBeInViewport();
   for (const text of texts) {
-    await expect(page.locator('.flow-app').getByText(text, { exact: true }).first()).toBeVisible();
+    await expect(frame.locator('.flow-app').getByText(text, { exact: true }).first()).toBeVisible();
   }
 }
 
@@ -109,12 +106,12 @@ test('flow renders the canvas from a real parse', { tag: '@render' }, async ({ p
     metadata: { nodeCount: 8, edgeCount: 9, decisionCount: 1 },
   });
   expect(payload.selectableNodes).toHaveLength(31);
-  const errors = await openPlugin(page, PLUGIN, payload);
+  const { frame, errors } = await openPlugin(page, PLUGIN, payload);
   // Every parsed flow element gets an addressable node on the canvas...
-  await expect(page.locator(SUCCESS)).toHaveCount(7);
+  await expect(frame.locator(SUCCESS)).toHaveCount(7);
   // ...with the real start and decision elements labelled from the metadata.
-  await expect(page.locator(SUCCESS, { hasText: 'Route Support Case' })).toHaveCount(1);
-  await expect(page.locator(SUCCESS, { hasText: 'Route by Priority' })).toHaveCount(1);
+  await expect(frame.locator(SUCCESS, { hasText: 'Route Support Case' })).toHaveCount(1);
+  await expect(frame.locator(SUCCESS, { hasText: 'Route by Priority' })).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -122,8 +119,8 @@ test(
   'flow renders a screen flow: screens, decision with GoTo, get/create records, fault path',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Screen_Case_Intake.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(page, 'Screen_Case_Intake.flow-meta.xml');
+    await expectCards(frame, {
       FLOW_START: ['Screen Case Intake', 'Start'],
       Case_Details: ['Case Details', 'Screen'],
       Set_Case_Defaults: ['Set Case Defaults', 'Assignment'],
@@ -136,11 +133,11 @@ test(
       Show_Error: ['Show Error', 'Screen'],
     });
     // Create Case and Get Open Cases both route faults to the Show Error screen.
-    await expect(faultBadges(page)).toHaveCount(2);
+    await expect(faultBadges(frame)).toHaveCount(2);
     // The "Missing Subject" outcome jumps back to the first screen as a GoTo chip.
-    await expect(goToChips(page)).toHaveCount(1);
-    await expect(goToChips(page)).toContainText('Missing Subject: Case Details');
-    await expectStartConfig(page, ['Screen Flow']);
+    await expect(goToChips(frame)).toHaveCount(1);
+    await expect(goToChips(frame)).toContainText('Missing Subject: Case Details');
+    await expectStartConfig(frame, ['Screen Flow']);
     expect(errors).toEqual([]);
   }
 );
@@ -149,8 +146,8 @@ test(
   'flow renders a before-save record-triggered flow with entry conditions',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Account_Before_Save_Defaults.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(page, 'Account_Before_Save_Defaults.flow-meta.xml');
+    await expectCards(frame, {
       FLOW_START: ['Account Before Save Defaults', 'Start'],
       Segment_By_Employees: ['Segment by Employees', 'Decision'],
       Set_Enterprise_Rating: ['Set Enterprise Rating', 'Assignment'],
@@ -159,10 +156,10 @@ test(
     });
     // Two named outcomes plus the renamed default outcome.
     for (const outcome of ['Enterprise', 'Mid Market', 'Small Business']) {
-      await expect(edgeLabel(page, outcome)).toHaveCount(1);
+      await expect(edgeLabel(frame, outcome)).toHaveCount(1);
     }
-    await expect(faultBadges(page)).toHaveCount(0);
-    await expectStartConfig(page, [
+    await expect(faultBadges(frame)).toHaveCount(0);
+    await expectStartConfig(frame, [
       'Autolaunched Flow',
       'RecordBeforeSave',
       'Account',
@@ -178,8 +175,11 @@ test(
   'flow renders an after-save record-triggered flow with a scheduled path and faults',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Opportunity_After_Save_Followup.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(
+      page,
+      'Opportunity_After_Save_Followup.flow-meta.xml'
+    );
+    await expectCards(frame, {
       FLOW_START: ['Opportunity After Save Followup', 'Start'],
       Is_Closed_Won: ['Is Closed Won', 'Decision'],
       Notify_Account_Owner: ['Notify Account Owner', 'Action'],
@@ -189,10 +189,10 @@ test(
     });
     // Start fans out into the immediate path and the scheduled path.
     for (const path of ['Run Immediately', 'Follow Up After Close']) {
-      await expect(edgeLabel(page, path)).toHaveCount(1);
+      await expect(edgeLabel(frame, path)).toHaveCount(1);
     }
-    await expect(faultBadges(page)).toHaveCount(2);
-    await expectStartConfig(page, [
+    await expect(faultBadges(frame)).toHaveCount(2);
+    await expectStartConfig(frame, [
       'Autolaunched Flow',
       'RecordAfterSave',
       'Opportunity',
@@ -207,8 +207,8 @@ test(
   'flow renders a scheduled-triggered flow with a loop, sort and delete',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Scheduled_Stale_Lead_Cleanup.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(page, 'Scheduled_Stale_Lead_Cleanup.flow-meta.xml');
+    await expectCards(frame, {
       FLOW_START: ['Scheduled Stale Lead Cleanup', 'Start'],
       Get_Stale_Leads: ['Get Stale Leads', 'Get Records'],
       Sort_Oldest_First: ['Sort Oldest First', 'Collection'],
@@ -219,11 +219,11 @@ test(
       Email_Admin_On_Failure: ['Email Admin on Failure', 'Action'],
     });
     // Loop bracket chips for the body and the exit path.
-    await expect(page.getByText('For Each', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('After Last', { exact: true })).toHaveCount(1);
+    await expect(frame.getByText('For Each', { exact: true })).toHaveCount(1);
+    await expect(frame.getByText('After Last', { exact: true })).toHaveCount(1);
     // Get Stale Leads and Delete Stale Leads both fault to the admin email.
-    await expect(faultBadges(page)).toHaveCount(2);
-    await expectStartConfig(page, ['Scheduled', 'Daily', '2026-01-05', '02:00:00.000Z']);
+    await expect(faultBadges(frame)).toHaveCount(2);
+    await expectStartConfig(frame, ['Scheduled', 'Daily', '2026-01-05', '02:00:00.000Z']);
     expect(errors).toEqual([]);
   }
 );
@@ -232,8 +232,8 @@ test(
   'flow renders a platform-event-triggered flow and a fault that falls through as a GoTo',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Order_Shipped_Event_Handler.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(page, 'Order_Shipped_Event_Handler.flow-meta.xml');
+    await expectCards(frame, {
       FLOW_START: ['Order Shipped Event Handler', 'Start'],
       Get_Order: ['Get Order', 'Get Records'],
       Order_Found: ['Order Found', 'Decision'],
@@ -241,10 +241,10 @@ test(
       Update_Order_Status: ['Update Order Status', 'Update Records'],
     });
     // The email's fault target is also its success target, so it draws as a GoTo chip.
-    await expect(faultBadges(page)).toHaveCount(1);
-    await expect(goToChips(page)).toHaveCount(1);
-    await expect(goToChips(page)).toContainText('Update Order Status');
-    await expectStartConfig(page, ['Autolaunched Flow', 'PlatformEvent', 'Order_Shipped__e']);
+    await expect(faultBadges(frame)).toHaveCount(1);
+    await expect(goToChips(frame)).toHaveCount(1);
+    await expect(goToChips(frame)).toContainText('Update Order Status');
+    await expectStartConfig(frame, ['Autolaunched Flow', 'PlatformEvent', 'Order_Shipped__e']);
     expect(errors).toEqual([]);
   }
 );
@@ -253,8 +253,11 @@ test(
   'flow renders an autolaunched flow with wait, subflow, custom error, rollback and GoTo',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openVariant(page, 'Autolaunched_Invoice_Followup.flow-meta.xml');
-    await expectCards(page, {
+    const { frame, errors } = await openVariant(
+      page,
+      'Autolaunched_Invoice_Followup.flow-meta.xml'
+    );
+    await expectCards(frame, {
       FLOW_START: ['Autolaunched Invoice Followup', 'Start'],
       Update_Invoice_Status: ['Update Invoice Status', 'Update Records'],
       Roll_Back_Changes: ['Roll Back Changes', 'Roll Back'],
@@ -271,15 +274,15 @@ test(
       'Limit Reached',
       'Send Another Reminder',
     ]) {
-      await expect(edgeLabel(page, label)).toHaveCount(1);
+      await expect(edgeLabel(frame, label)).toHaveCount(1);
     }
     // Update Invoice Status faults to the rollback; the reminder loops back to the wait via GoTo.
-    await expect(faultBadges(page)).toHaveCount(1);
-    await expect(goToChips(page)).toHaveCount(1);
-    await expect(goToChips(page)).toContainText('Wait for Payment');
-    await expectStartConfig(page, ['Autolaunched Flow']);
+    await expect(faultBadges(frame)).toHaveCount(1);
+    await expect(goToChips(frame)).toHaveCount(1);
+    await expect(goToChips(frame)).toContainText('Wait for Payment');
+    await expectStartConfig(frame, ['Autolaunched Flow']);
     // No trigger rows: the start note says it runs on launch.
-    await expect(page.locator('.flow-app').getByText('Trigger', { exact: true })).toHaveCount(0);
+    await expect(frame.locator('.flow-app').getByText('Trigger', { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   }
 );
@@ -297,13 +300,4 @@ vibeEditSuite(flow, {
   // `redrawsOnUpdate` so the shared 'same-file update: select mode and
   // selection kept' test runs for flow.
   redrawsOnUpdate: true,
-});
-
-test('flow renders through the real web adapter (smoke)', { tag: '@render' }, async ({ page }) => {
-  const filePath = path.join(METADATA_ROOT, 'flow', 'Route_Support_Case.flow-meta.xml');
-  const response = await engineResponse(filePath, 'flow:smoke');
-  const { frame, errors } = await openAdapterPlugin(page, PLUGIN, response);
-  await expect(frame.locator(SUCCESS).first()).toBeVisible();
-  expect(errors).toEqual([]);
-  expect((await readOutbox(page)).map((m) => m.type)).toEqual(['REQUEST_PLUGIN_DATA']);
 });

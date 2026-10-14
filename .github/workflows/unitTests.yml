@@ -40,6 +40,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Needs no build: fail fast on the cheap checks before the slow ones.
+      - name: Run CI script tests
+        run: npm run test:scripts
+
       - name: Build plugins
         run: npm run build
 

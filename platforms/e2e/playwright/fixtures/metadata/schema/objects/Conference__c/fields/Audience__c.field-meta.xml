@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Audience__c</fullName>
+    <label>Audience</label>
+    <visibleLines>4</visibleLines>
+    <type>MultiselectPicklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Developers</fullName>
+                <default>false</default>
+                <label>Developers</label>
+            </value>
+            <value>
+                <fullName>Admins</fullName>
+                <default>false</default>
+                <label>Admins</label>
+            </value>
+            <value>
+                <fullName>Architects</fullName>
+                <default>false</default>
+                <label>Architects</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

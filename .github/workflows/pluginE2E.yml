@@ -1,0 +1,68 @@
+# =============================================================================
+# Plugin E2E - Reusable Workflow
+# =============================================================================
+# Runs the web-adapter Playwright suite: builds every plugin's UI, serves dist/
+# over HTTP, loads each built bundle in Chromium, and drives it through the mock
+# host (per-plugin render, payload-guard, bootstrap, live update, vibe-edit).
+# Engine-independent — the mock host
+# stands in for the extension host, so this runs identically in either repo.
+# =============================================================================
+
+name: Plugin E2E
+
+on:
+  workflow_call:
+
+# Checkout and tests only. The report upload uses the Actions runtime token.
+permissions:
+  contents: read
+
+jobs:
+  plugin-e2e:
+    name: Web Playwright Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout plugins repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Fast gate: no build or browser needed. Fails on any missing
+      # required tag (see coverage.mjs); table goes to the job summary.
+      - name: Check web e2e coverage
+        run: npm run test:e2e:web:coverage
+
+      # Playwright runs specs without type-checking, and root lint/typecheck
+      # only cover src/. Check the e2e dir here.
+      - name: Lint and typecheck web e2e
+        run: |
+          npx tsc -p platforms/e2e/playwright --noEmit
+          npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host platforms/e2e/web
+
+      # The suite only serves dist/plugins/<id>/ui and imports the parsers from
+      # src/, so the Vite UI build is enough; the tsc pass is not needed.
+      - name: Build plugin UIs
+        run: npm run build:react-apps
+
+      # Headless runs use the headless shell, so skip the full Chrome download.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Run web e2e suite
+        run: npm run test:e2e:web
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: platforms/e2e/playwright/playwright-report
+          retention-days: 7

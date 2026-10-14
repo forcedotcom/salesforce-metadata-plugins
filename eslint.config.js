@@ -13,16 +13,16 @@ import globals from 'globals';
 
 const HEADER_RULE = [
   'error',
-   'block',
-   [
-      '*',
-      ' * Copyright (c) 2026, Salesforce, Inc.',
-      ' * All rights reserved.',
-      ' * Licensed under the BSD 3-Clause license.',
-      ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
-      ' *',
-    ],
-]
+  'block',
+  [
+    '*',
+    ' * Copyright (c) 2026, Salesforce, Inc.',
+    ' * All rights reserved.',
+    ' * Licensed under the BSD 3-Clause license.',
+    ' * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause',
+    ' *',
+  ],
+];
 
 export default tseslint.config(
   // Base configs
@@ -223,6 +223,86 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'off',
       'no-console': 'off',
       'header/header': HEADER_RULE,
+    },
+  },
+
+  // Playwright web e2e files (separate tsconfig from the vscode e2e lane)
+  {
+    files: [
+      'platforms/e2e/playwright/**/*.ts',
+      'platforms/e2e/shared/**/*.ts',
+      'platforms/e2e/vscode/mock-host/**/*.ts',
+      'platforms/e2e/web/**/*.ts',
+    ],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: './platforms/e2e/playwright/tsconfig.json',
+        ecmaVersion: 2022,
+        sourceType: 'module',
+      },
+    },
+    rules: {
+      // The coverage gate counts tagged tests from `playwright --list`, which
+      // can't see a skip inside a test body. No test may be skipped, marked
+      // fixme/fail, or narrowed with `only`: fix or delete it. The selectors
+      // match the member name on any object, so `testInfo.skip()`,
+      // `test.info().skip()`, `t.skip`, `test['skip']` and `const { skip } = test`
+      // are all caught, not just a literal `test.skip`.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[property.name=/^(skip|fixme|fail|only)$/]',
+          message: 'skip/fixme/fail/only hide missing e2e coverage. Fix or delete the test.',
+        },
+        {
+          selector: 'MemberExpression[computed=true][property.value=/^(skip|fixme|fail|only)$/]',
+          message: 'skip/fixme/fail/only hide missing e2e coverage. Fix or delete the test.',
+        },
+        {
+          selector: 'ObjectPattern > Property[key.name=/^(skip|fixme|fail|only)$/]',
+          message: 'Do not pull skip/fixme/fail/only out of an object: they hide missing coverage.',
+        },
+        {
+          // Repo convention (CLAUDE.md): relative imports carry the `.js` extension.
+          // tsc and the loaders accept it either way, so nothing else enforces it.
+          selector:
+            'ImportDeclaration[source.value=/^\\.{1,2}\\/(?!.*\\.(js|json|css|mjs)$)/], ExportNamedDeclaration[source.value=/^\\.{1,2}\\/(?!.*\\.(js|json|css|mjs)$)/], ExportAllDeclaration[source.value=/^\\.{1,2}\\/(?!.*\\.(js|json|css|mjs)$)/]',
+          message: 'Relative imports need the .js extension (e.g. ./support.js).',
+        },
+        {
+          // `return;` as the test body's own statement (or inside an `if` in it)
+          // quits the test green without checking anything.
+          selector:
+            "CallExpression[callee.name='test'] > ArrowFunctionExpression > BlockStatement > ReturnStatement[argument=null]",
+          message:
+            'A test must not return early: it would pass without asserting. Fix or delete it.',
+        },
+        {
+          selector:
+            "CallExpression[callee.name='test'] > ArrowFunctionExpression > BlockStatement > IfStatement ReturnStatement[argument=null]",
+          message:
+            'A test must not return early: it would pass without asserting. Fix or delete it.',
+        },
+      ],
+    },
+  },
+
+  // Playwright web e2e Node scripts (serve.mjs, coverage.mjs)
+  {
+    files: ['platforms/e2e/playwright/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+  },
+
+  // CI scripts (.github/scripts, labels.mjs): Node ESM
+  {
+    files: ['.github/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: { ...globals.node },
     },
   },
 

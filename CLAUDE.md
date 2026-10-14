@@ -33,7 +33,7 @@ Each plugin implements `IVisualizationPlugin` from `@salesforce/metadata-core-sd
 - **Visualizer class** — `getMetadataPluginInfo()`, `canHandle()`, `parser`, optional `initialize()`/`dispose()`
 - **Parser class** — implements `IMetadataParser<T>`, parses XML to typed metadata
 - **types/** — TypeScript interfaces for the parsed metadata
-- **ui/** — Optional React components for rendering (built by Vite)
+- **ui/** — React components for rendering (built by Vite). The build treats `ui/` as optional (`isReactApp` skips a plugin without `ui/index.html`), but that is not the case today: every plugin has one, and the web e2e coverage gate fails on a plugin without one
 
 Plugin ID (in `MetadataPluginInfo.id`) must match the folder name under `src/plugins/`.
 
@@ -170,6 +170,7 @@ Plugins using `runPluginAppWhenReady` get automatic real-time updates without an
 ```bash
 npm run build          # TypeScript compile + Vite React UI builds (two-phase)
 npm test               # Jest tests with coverage
+npm run test:scripts   # node:test unit tests for .github/scripts (PR labeler)
 npm run typecheck      # TypeScript type check (--noEmit)
 npm run lint           # ESLint on src/
 npm run format:check   # Prettier format check
@@ -224,6 +225,24 @@ GITHUB_TOKEN=your_token npm run vs:e2e
 ```
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
+
+### Web-adapter E2E (Playwright)
+
+Separate from the VS Code suite. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract via a mock host — no VS Code, no engine. Lives in `platforms/e2e/playwright/`.
+
+```bash
+npm run build           # dist/plugins/<id>/ui must exist first
+npm run test:e2e:web    # playwright, chromium, serves dist/ on a free port
+npm run test:e2e:web:coverage  # required-vs-tagged coverage table; exit 1 on gap
+```
+
+**Rule: every plugin has a UI (`ui/main.tsx`) and ships its own spec in the same PR that adds the plugin** — tagged `@render`, `@bootstrap`, `@update` (always — the last two come from the shared suites in `specs/suites.ts`), `@guard` (if `ui/main.tsx` passes `validateData` to `runPluginAppWhenReady`), `@vibe-edit` (if the plugin's non-UI source defines `getSelectableNodes`). Definitions are read from the TypeScript AST, so formatting, comments and calls don't matter. A plugin without `ui/index.html` (and a `ui/main.tsx` entry) fails the gate: the build allows UI-less plugins, but none exists today, so we don't skip them silently. Only runnable tests count (`skip`/`fixme`/`fail` don't; ESLint bans them in specs). Suite tags count only from tests declared in `specs/suites.ts` under the plugin's own describe. A spec with no matching plugin or no tests fails, and so does a `--list` error or unknown report shape. A plugin with no `platforms/e2e/playwright/specs/<id>.e2e.ts`, or a missing required tag, is an incomplete PR. The gate catches a missing spec or tag; it doesn't judge test quality. Check with `npm run test:e2e:web:coverage` (no build needed; CI runs it in `pluginE2E.yml`).
+
+CI labels PRs (`.github/labels.mjs`). `contract:changed` = would a consumer of this repo break if this changed: `*Visualizer.ts`, `src/index.ts`, `*Parser.ts`, payload `types/`, UEM types and transformer, `uemTreeUtils.ts`, `*SelectionGraph.ts`, plugin `ui/main.tsx` entrypoints, `createPluginApp.tsx`. `e2e:tests-changed` = e2e test code (not fixtures, not config): `specs/`, `setup/`, `playwright/__tests__/`, mock-host and shared host code, the VS Code lane `specs/` and `utils/`, and `.github/labels.mjs` (so a label cannot be dropped unnoticed). Each match also gets a sticky comment (cut to fit GitHub size limits; over the 3000-file API cap it only adds labels). A match never fails the job and the check never blocks merge. Label create/add calls are retried on transient errors; a real API error (e.g. 401/422) shows as a red check with an error annotation.
+
+E2E test rules: no skipped tests (`skip`/`fixme`/`fail`/`only` are banned by ESLint). A known product bug gets a `TODO` comment in the spec, with the test left out or commented out; do not declare it as skipped. Imports in `platforms/e2e` use `.js` extensions (lint-enforced). The `@guard` test comes from the shared `guardSuite` in `specs/suites.ts`.
+
+Full contract, selectors, and how to add a spec: **`.claude/skills/web-e2e/SKILL.md`**.
 
 ## Key Dependencies
 
@@ -286,7 +305,7 @@ All above except core-sdk are devDependencies (bundled into dist at build time).
 ### CI Dependencies
 
 - `@salesforce/metadata-core-sdk` is installed from npm in CI — no cross-repo checkout needed for lint, typecheck, or unit tests
-- The visualizer repo is only checked out for integration tests (`integrationTest.yml`) which build the full VSIX
+- The visualizer repo is only checked out for integration tests (`integrationTest.yml`) which build the full VSIX. That job packs this checkout (`npm pack`) and installs it over the registry copy of `@salesforce/metadata-plugins` in the visualizer, so the VSIX contains this PR's plugins
 
 ### Key Workflows
 

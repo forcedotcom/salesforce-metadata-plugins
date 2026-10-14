@@ -1,0 +1,202 @@
+{
+  "flowLabel": "Case Escalation Router",
+  "flowDescription": "Routes a new high-touch Case by priority and account tier, then updates the Case and notifies the customer.",
+  "flowType": "RecordTriggered",
+  "nodes": [
+    {
+      "id": "start",
+      "label": "Case created",
+      "type": "start",
+      "intent": "Fire when a Case is inserted."
+    },
+    {
+      "id": "get_account",
+      "label": "Get Account details",
+      "type": "process",
+      "intent": "Look up the Account tier and owner."
+    },
+    {
+      "id": "d_priority",
+      "label": "Case priority?",
+      "type": "decision",
+      "intent": "Split on the Priority field."
+    },
+    {
+      "id": "d_vip",
+      "label": "VIP account?",
+      "type": "decision",
+      "intent": "Check whether the Account tier is Platinum."
+    },
+    {
+      "id": "page_oncall",
+      "label": "Page on-call engineer",
+      "type": "process",
+      "intent": "Send an urgent page."
+    },
+    {
+      "id": "notify_mgr",
+      "label": "Notify support manager",
+      "type": "process",
+      "intent": "Post to the manager's channel."
+    },
+    {
+      "id": "assign_senior",
+      "label": "Assign to senior queue",
+      "type": "process",
+      "intent": "Set owner to the senior support queue."
+    },
+    {
+      "id": "assign_queue",
+      "label": "Assign to general queue",
+      "type": "process",
+      "intent": "Set owner to the general queue."
+    },
+    {
+      "id": "update_case",
+      "label": "Update Case",
+      "type": "process",
+      "intent": "Save owner, status and escalation flag."
+    },
+    {
+      "id": "d_sla",
+      "label": "SLA at risk?",
+      "type": "decision",
+      "intent": "Compare the SLA clock with the target."
+    },
+    {
+      "id": "flag_sla",
+      "label": "Flag SLA risk",
+      "type": "process",
+      "intent": "Set the SLA Risk checkbox."
+    },
+    {
+      "id": "send_email",
+      "label": "Email customer",
+      "type": "process",
+      "intent": "Confirm receipt and expected response time."
+    },
+    {
+      "id": "log_failure",
+      "label": "Log lookup failure",
+      "type": "process",
+      "intent": "Record the failed lookup for review."
+    },
+    {
+      "id": "end_done",
+      "label": "Case routed",
+      "type": "end"
+    },
+    {
+      "id": "end_failed",
+      "label": "Routing failed",
+      "type": "end"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "get_account",
+      "kind": "sequence"
+    },
+    {
+      "from": "get_account",
+      "to": "d_priority",
+      "kind": "sequence"
+    },
+    {
+      "from": "d_priority",
+      "to": "d_vip",
+      "label": "Critical",
+      "kind": "branch"
+    },
+    {
+      "from": "d_priority",
+      "to": "assign_senior",
+      "label": "High",
+      "kind": "branch"
+    },
+    {
+      "from": "d_priority",
+      "to": "assign_queue",
+      "label": "Normal",
+      "kind": "branch"
+    },
+    {
+      "from": "d_vip",
+      "to": "page_oncall",
+      "label": "VIP",
+      "kind": "branch"
+    },
+    {
+      "from": "d_vip",
+      "to": "assign_senior",
+      "label": "Standard",
+      "kind": "branch"
+    },
+    {
+      "from": "page_oncall",
+      "to": "notify_mgr",
+      "kind": "sequence"
+    },
+    {
+      "from": "notify_mgr",
+      "to": "update_case",
+      "kind": "sequence"
+    },
+    {
+      "from": "assign_senior",
+      "to": "update_case",
+      "kind": "sequence"
+    },
+    {
+      "from": "assign_queue",
+      "to": "update_case",
+      "kind": "sequence"
+    },
+    {
+      "from": "update_case",
+      "to": "d_sla",
+      "kind": "sequence"
+    },
+    {
+      "from": "get_account",
+      "to": "log_failure",
+      "label": "Fault",
+      "kind": "fault"
+    },
+    {
+      "from": "d_sla",
+      "to": "flag_sla",
+      "label": "At risk",
+      "kind": "branch"
+    },
+    {
+      "from": "d_sla",
+      "to": "send_email",
+      "label": "On track",
+      "kind": "branch"
+    },
+    {
+      "from": "flag_sla",
+      "to": "send_email",
+      "kind": "sequence"
+    },
+    {
+      "from": "send_email",
+      "to": "end_done",
+      "kind": "sequence"
+    },
+    {
+      "from": "log_failure",
+      "to": "end_failed",
+      "kind": "sequence"
+    }
+  ],
+  "groups": [
+    {
+      "id": "escalation",
+      "description": "Urgent escalation",
+      "memberNodeIds": ["d_vip", "page_oncall", "notify_mgr"]
+    }
+  ]
+}

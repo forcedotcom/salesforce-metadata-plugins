@@ -1,0 +1,154 @@
+config:
+  agent_label: "Sales Copilot"
+  developer_name: "Sales_Copilot"
+  description: "Internal assistant that helps sales reps manage accounts, opportunities and pipeline."
+  agent_type: "AgentforceEmployeeAgent"
+
+system:
+  instructions: |
+    You are Sales Copilot, an internal assistant for Acme sales representatives.
+    Be concise and use the rep's own CRM data. Never invent numbers.
+    Always confirm before you change a record.
+  messages:
+    welcome: "Hi! I can look up accounts, review your pipeline, or update an opportunity. What do you need?"
+    error: "Sorry, something went wrong while reading your CRM data. Please try again."
+
+variables:
+  account_name: mutable string
+    description: "Name of the account the rep is working on"
+  account_id: mutable id
+    description: "Salesforce Id of the active account"
+  deal_amount: mutable number
+    description: "Amount of the active opportunity"
+  stage_name: mutable string
+    description: "Current stage of the active opportunity"
+  is_at_risk: mutable boolean
+    description: "True when the deal is flagged as at risk"
+  close_date: mutable date
+    description: "Expected close date of the active opportunity"
+  open_opportunities: mutable list[object]
+    description: "Open opportunities for the active account"
+
+start_agent Sales_Router:
+  label: "Sales Router"
+  description: "Routes the rep to the right sales workflow."
+  reasoning:
+    instructions: ->
+      | Greet the rep and work out what they want to do.
+        Use account lookup for questions about a customer.
+        Use pipeline review for questions about open deals.
+      if @variables.account_id is None:
+        | Ask which account the rep is working on first.
+      | Never guess an account name.
+    actions:
+      go_accounts: @utils.transition to @subagent.Account_Lookup
+        description: "Look up account details"
+      go_pipeline: @utils.transition to @subagent.Pipeline_Review
+        description: "Review open opportunities"
+
+subagent Account_Lookup:
+  label: "Account Lookup"
+  description: "Finds an account and summarizes its key facts."
+  system:
+    instructions: |
+      Only answer using data returned by the lookup actions.
+  actions:
+    Find_Account:
+      label: "Find Account"
+      description: "Search accounts by name"
+      target: "flow://Find_Account_By_Name"
+      inputs:
+        search_term: string
+          label: "Search Term"
+          description: "Full or partial account name"
+      outputs:
+        account_id: id
+          label: "Account Id"
+        account_name: string
+          label: "Account Name"
+        annual_revenue: currency
+          label: "Annual Revenue"
+    Summarize_Account:
+      label: "Summarize Account"
+      description: "Draft a summary of the account"
+      target: "prompt://Account_Summary_Template"
+      inputs:
+        account_id: id
+          label: "Account Id"
+      outputs:
+        summary: string
+          label: "Summary"
+  reasoning:
+    instructions: ->
+      | Find the account the rep asked about.
+      run @actions.Find_Account
+        with search_term = ...
+        set @variables.account_id = @outputs.account_id
+        set @variables.account_name = @outputs.account_name
+      if @variables.account_id is not None:
+        run @actions.Summarize_Account
+          with account_id = @variables.account_id
+        | Share the summary with the rep.
+      else:
+        | Tell the rep no account was found.
+      if @variables.is_at_risk == True:
+        transition to @subagent.Pipeline_Review
+    actions:
+      find_account: @actions.Find_Account
+        description: "Look up an account"
+      summarize: @actions.Summarize_Account
+        description: "Summarize the account"
+      to_pipeline: @utils.transition to @subagent.Pipeline_Review
+        description: "Review this account's pipeline"
+
+subagent Pipeline_Review:
+  label: "Pipeline Review"
+  description: "Reviews open opportunities and updates their stage."
+  before_reasoning: ->
+    if @variables.account_id is None:
+      transition to @subagent.Account_Lookup
+  actions:
+    Get_Open_Opportunities:
+      label: "Get Open Opportunities"
+      description: "Return open opportunities for an account"
+      target: "apex://OpportunityService"
+      inputs:
+        account_id: id
+          label: "Account Id"
+      outputs:
+        opportunities: list[object]
+          label: "Opportunities"
+        total_amount: number
+          label: "Total Amount"
+    Update_Stage:
+      label: "Update Stage"
+      description: "Move an opportunity to a new stage"
+      target: "flow://Update_Opportunity_Stage"
+      inputs:
+        opportunity_id: id
+          label: "Opportunity Id"
+        new_stage: string
+          label: "New Stage"
+        close_date: date
+          label: "Close Date"
+      outputs:
+        success: boolean
+          label: "Success"
+  reasoning:
+    instructions: ->
+      | ## Review steps
+      run @actions.Get_Open_Opportunities
+        with account_id = @variables.account_id
+        set @variables.open_opportunities = @outputs.opportunities
+        set @variables.deal_amount = @outputs.total_amount
+      if @variables.deal_amount > 100000:
+        set @variables.is_at_risk = True
+        | Flag large deals for manager review.
+      | Ask the rep before changing any stage.
+    actions:
+      get_opps: @actions.Get_Open_Opportunities
+        description: "List open deals"
+      update_stage: @actions.Update_Stage
+        description: "Change the stage"
+      back_to_accounts: @utils.transition to @subagent.Account_Lookup
+        description: "Go back to account lookup"

@@ -11,7 +11,9 @@
 #   1. Install dependencies for both repos
 #   2. Build core-sdk (visualizer workspace package)
 #   3. Build plugins (depends on core-sdk)
-#   4. Build full visualizer extension and package VSIX
+#   4. Pack this checkout and install it into the visualizer, replacing the
+#      registry copy of @salesforce/metadata-plugins that `npm ci` fetched
+#   5. Build full visualizer extension and package VSIX
 # =============================================================================
 
 name: Integration Test
@@ -67,6 +69,32 @@ jobs:
       - name: Build plugins
         working-directory: salesforce-metadata-plugins
         run: npm run build
+
+      # -----------------------------------------------------------------------
+      # Use this PR's plugins in the VSIX. The visualizer's `npm ci` installed
+      # @salesforce/metadata-plugins from the registry; without this step the
+      # VSIX would be built from the released plugins, not from this checkout.
+      #
+      # Only the package files are replaced. This package's own runtime
+      # `dependencies` are not installed: they stay at what the visualizer's
+      # lockfile pinned. A PR that bumps or adds one is not exercised here.
+      # -----------------------------------------------------------------------
+      - name: Pack plugins from this checkout
+        working-directory: salesforce-metadata-plugins
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+
+      - name: Install packed plugins into the visualizer
+        run: |
+          set -euo pipefail
+          target=salesforce-metadata-visualizer/node_modules/@salesforce/metadata-plugins
+          tarball=$(ls "$RUNNER_TEMP"/salesforce-metadata-plugins-*.tgz)
+          test -d "$target" || { echo "::error::$target is missing: visualizer install layout changed"; exit 1; }
+          rm -rf "$target"
+          mkdir -p "$target"
+          tar -xzf "$tarball" -C "$target" --strip-components=1
+          # The package the visualizer resolves must be exactly what was just built here.
+          diff -r salesforce-metadata-plugins/dist "$target/dist"
+          echo "Installed $(jq -r '.name + "@" + .version' "$target/package.json") from this checkout"
 
       # -----------------------------------------------------------------------
       # Build full extension and package VSIX

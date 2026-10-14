@@ -1,0 +1,194 @@
+config:
+  agent_label: "Order Support Agent"
+  developer_name: "Order_Support_Agent"
+  description: "Customer-facing service agent that tracks orders, handles returns and escalates to a human."
+  agent_type: "AgentforceServiceAgent"
+  default_agent_user: "order.support@acme.example.com"
+
+system:
+  instructions: |
+    You are the Acme customer service agent.
+    Be polite, short and clear. Verify the customer's identity before sharing order details.
+    Never promise a refund. Hand off to billing for payment disputes.
+  messages:
+    welcome: "Welcome to Acme support. How can I help with your order today?"
+    error: "I hit a problem on my side. I am sorry. Let me try that again or connect you to a person."
+
+variables:
+  EndUserId: linked string
+    source: @MessagingSession.MessagingEndUserId
+    description: "Messaging end user id"
+  RoutableId: linked string
+    source: @MessagingSession.Id
+    description: "Messaging session id"
+  ContactId: linked string
+    source: @MessagingEndUser.ContactId
+    description: "Contact for the current customer"
+  customer_verified: mutable boolean
+    description: "Set once the customer passed identity verification"
+  order_number: mutable string
+    description: "Order the customer is asking about"
+  order_status: mutable string
+    description: "Latest status of the order"
+  order_total: mutable number
+    description: "Order total in the order currency"
+  return_reason: mutable string
+    description: "Reason the customer gave for the return"
+  failed_attempts: mutable number
+    description: "Count of failed verification attempts"
+
+start_agent Customer_Entry:
+  label: "Customer Entry"
+  description: "Greets the customer and routes the request."
+  reasoning:
+    instructions: ->
+      | Greet the customer.
+        Decide whether they need order tracking, a return, or a billing specialist.
+      if @variables.customer_verified == False:
+        | Ask for the email on the order before anything else.
+    actions:
+      go_tracking: @utils.transition to @subagent.Order_Tracking
+        description: "Track an existing order"
+      go_returns: @utils.transition to @subagent.Returns_And_Refunds
+        description: "Start a return"
+      go_billing: @connected_subagent.Billing_Agent
+        description: "Payment disputes and invoices"
+      go_human: @utils.escalate
+        description: "Connect the customer to a human agent"
+
+subagent Order_Tracking:
+  label: "Order Tracking"
+  description: "Looks up order status and delivery estimates."
+  actions:
+    Verify_Customer:
+      label: "Verify Customer"
+      description: "Check the email against the contact on file"
+      target: "flow://Verify_Customer_Identity"
+      inputs:
+        email: string
+          label: "Email"
+        contact_id: id
+          label: "Contact Id"
+      outputs:
+        is_verified: boolean
+          label: "Is Verified"
+    Get_Order_Status:
+      label: "Get Order Status"
+      description: "Fetch status, total and tracking info"
+      target: "apex://OrderStatusService"
+      inputs:
+        order_number: string
+          label: "Order Number"
+      outputs:
+        status: string
+          label: "Status"
+        total: currency
+          label: "Total"
+        estimated_delivery: date
+          label: "Estimated Delivery"
+    Search_Shipping_FAQ:
+      label: "Search Shipping FAQ"
+      description: "Answer shipping questions from the knowledge base"
+      target: "retriever://Shipping_FAQ_Retriever"
+      inputs:
+        query: string
+          label: "Query"
+      outputs:
+        answer: string
+          label: "Answer"
+  reasoning:
+    instructions: ->
+      if @variables.customer_verified == False:
+        run @actions.Verify_Customer
+          with email = ...
+          with contact_id = @variables.ContactId
+          set @variables.customer_verified = @outputs.is_verified
+      if @variables.customer_verified == True:
+        run @actions.Get_Order_Status
+          with order_number = @variables.order_number
+          set @variables.order_status = @outputs.status
+          set @variables.order_total = @outputs.total
+        | Tell the customer the status and estimated delivery.
+      else:
+        set @variables.failed_attempts = @variables.failed_attempts + 1
+        | Explain that you could not verify the email.
+      if @variables.failed_attempts >= 3:
+        transition to @subagent.Escalation
+    actions:
+      verify: @actions.Verify_Customer
+        description: "Verify the customer"
+      status: @actions.Get_Order_Status
+        description: "Get order status"
+      faq: @actions.Search_Shipping_FAQ
+        description: "Answer shipping questions"
+      remember_order: @utils.setVariables
+        description: "Remember the order number the customer gave"
+        with order_number = ...
+      to_returns: @utils.transition to @subagent.Returns_And_Refunds
+        description: "Start a return"
+      billing_help: @connected_subagent.Billing_Agent
+        description: "Hand billing questions to the billing agent"
+
+subagent Returns_And_Refunds:
+  label: "Returns and Refunds"
+  description: "Starts a return for an eligible order."
+  actions:
+    Check_Return_Eligibility:
+      label: "Check Return Eligibility"
+      description: "Check the return window and item condition"
+      target: "flow://Check_Return_Eligibility"
+      inputs:
+        order_number: string
+          label: "Order Number"
+      outputs:
+        eligible: boolean
+          label: "Eligible"
+        window_closes_on: date
+          label: "Window Closes On"
+    Create_Return_Label:
+      label: "Create Return Label"
+      description: "Create a prepaid return shipping label"
+      target: "apex://ReturnLabelService"
+      inputs:
+        order_number: string
+          label: "Order Number"
+        reason: string
+          label: "Reason"
+      outputs:
+        label_url: string
+          label: "Label URL"
+  reasoning:
+    instructions: ->
+      | ## Return flow
+      | Ask why the customer wants to return the item.
+      run @actions.Check_Return_Eligibility
+        with order_number = @variables.order_number
+      if @variables.customer_verified == True:
+        run @actions.Create_Return_Label
+          with order_number = @variables.order_number
+          with reason = @variables.return_reason
+        | Send the label link to the customer.
+      else:
+        transition to @subagent.Order_Tracking
+    actions:
+      check: @actions.Check_Return_Eligibility
+        description: "Check eligibility"
+      label: @actions.Create_Return_Label
+        description: "Create the label"
+      done: @utils.end_session
+        description: "End the conversation when the customer is finished"
+
+subagent Escalation:
+  label: "Escalation"
+  description: "Hands the conversation to a human agent."
+  reasoning:
+    instructions: ->
+      | Apologize and tell the customer a person will take over.
+    actions:
+      handoff: @utils.escalate
+        description: "Escalate to a human"
+
+connected_subagent Billing_Agent:
+  target: "agent://Billing_Support_Agent"
+  label: "Billing Agent"
+  description: "Handles invoices, payment disputes and refunds."

@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "baseUrl": "../../..",
+    "paths": {
+      "@shared/*": ["src/shared/*"],
+      "@shared/bootstrap/createPluginApp": [
+        "src/shared/bootstrap/createPluginApp"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "../shared/**/*.ts",
+    "../vscode/mock-host/**/*.ts",
+    "../web/**/*.ts"
+  ]
+}

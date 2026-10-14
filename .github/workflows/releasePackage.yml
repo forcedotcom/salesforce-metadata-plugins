@@ -9,7 +9,8 @@
 #   2. validate     — Verify version bump and CHANGELOG entry
 #   3. build-and-test — Build and run unit tests
 #   4. integration-test — Build full VSIX to confirm compatibility
-#   5. tag-and-release — Create git tag and GitHub Release
+#   4b. web-e2e      — Web-adapter Playwright suite (real adapter, headless)
+#   5. tag-and-release — Create git tag and GitHub Release (needs 4 and 4b)
 #   6. npm-publish   — Publish to npm (gated by NPM_PUBLISHING_ENABLED)
 #   7. notify-upstream — Notify visualizer repo of new release
 # =============================================================================
@@ -180,16 +181,25 @@ jobs:
           echo "VSIX built successfully — plugins are compatible"
 
   # ===========================================================================
+  # Phase 4b: Web E2E (same suite as the PR check; must pass before publishing)
+  # ===========================================================================
+  web-e2e:
+    name: Web E2E
+    needs: [build-and-test]
+    uses: ./.github/workflows/webE2E.yml
+
+  # ===========================================================================
   # Phase 5: Tag and Release
   # ===========================================================================
   tag-and-release:
     name: Tag and Release
-    needs: [detect, validate, integration-test]
+    needs: [detect, validate, integration-test, web-e2e]
     if: >
       always() &&
       inputs.dry-run != true &&
       needs.validate.result == 'success' &&
-      needs.integration-test.result == 'success'
+      needs.integration-test.result == 'success' &&
+      needs.web-e2e.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

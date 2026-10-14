@@ -6,7 +6,7 @@
 #   - Code Quality (lint, typecheck)
 #   - Unit Tests
 #   - Integration Test (VSIX build to ensure plugins don't break extension)
-#   - Plugin E2E (web-adapter Playwright suite)
+#   - Web E2E (web-adapter Playwright suite)
 #
 # Each workflow appears as a separate check, making it easy to identify
 # which part of the pipeline failed.
@@ -51,9 +51,9 @@ jobs:
     secrets: inherit
 
   # ===========================================================================
-  # Job: Plugin E2E (web-adapter Playwright suite)
+  # Job: Web E2E (web-adapter Playwright suite)
   # ===========================================================================
-  plugin-e2e:
-    name: Plugin E2E
-    uses: ./.github/workflows/pluginE2E.yml
+  web-e2e:
+    name: Web E2E
+    uses: ./.github/workflows/webE2E.yml
     # No secrets: the suite needs none.

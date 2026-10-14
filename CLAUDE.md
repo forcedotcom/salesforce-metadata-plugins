@@ -228,7 +228,7 @@ Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-
 
 ### Web-adapter E2E (Playwright)
 
-Separate from the VS Code suite. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract, hosted by the **real web adapter** (`@salesforce/metadata-visualizer-web`, a devDependency). Its engine parses fixtures and builds the iframe bundle; `link-adapter.mjs` (Playwright `globalSetup`, or `npm run test:e2e:web:setup`) points it at THIS checkout's parsers and UI builds. A small mock seam covers what the adapter cannot produce (no bridge, silent host, `renderId` correlation, top-level self messages) plus flowintent, which the adapter does not serve. No VS Code. Lives in `platforms/e2e/playwright/`.
+Separate from the VS Code suite. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract, hosted by the **real web adapter** (`@salesforce/metadata-visualizer-web`, a devDependency). Its engine parses fixtures and builds the iframe bundle; `link-adapter.mjs` (Playwright `globalSetup`) points it at THIS checkout's parsers and UI builds. A small mock seam covers what the adapter cannot produce (no bridge, silent host, `renderId` correlation, top-level self messages) plus flowintent, which the adapter does not serve. No VS Code. Lives in `platforms/e2e/playwright/`.
 
 ```bash
 npm run build           # dist/plugins/<id>/ui must exist first
@@ -310,4 +310,4 @@ All above except core-sdk are devDependencies (bundled into dist at build time).
 ### Key Workflows
 
 - `prepareRelease.yml` — Creates release branch from `main` (supports both `workflow_dispatch` and `repository_dispatch` triggers)
-- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, tag, GitHub Release, npm publish
+- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, web e2e, tag, GitHub Release, npm publish

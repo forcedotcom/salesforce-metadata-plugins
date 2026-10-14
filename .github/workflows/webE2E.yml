@@ -1,14 +1,14 @@
 # =============================================================================
-# Plugin E2E - Reusable Workflow
+# Web E2E - Reusable Workflow
 # =============================================================================
-# Runs the web-adapter Playwright suite: builds every plugin's UI, serves dist/
-# over HTTP, loads each built bundle in Chromium, and drives it through the mock
-# host (per-plugin render, payload-guard, bootstrap, live update, vibe-edit).
-# Engine-independent — the mock host
-# stands in for the extension host, so this runs identically in either repo.
+# Runs the web-adapter Playwright suite: builds the plugins, wires the real
+# @salesforce/metadata-visualizer-web adapter (a devDependency) to this checkout,
+# serves dist/ over HTTP, loads each adapter bundle in Chromium, and drives it
+# through a thin parent page (per-plugin render, payload-guard, bootstrap,
+# live update, vibe-edit). No VS Code and no visualizer checkout.
 # =============================================================================
 
-name: Plugin E2E
+name: Web E2E
 
 on:
   workflow_call:
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  plugin-e2e:
+  web-e2e:
     name: Web Playwright Suite
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -45,12 +45,13 @@ jobs:
       - name: Lint and typecheck web e2e
         run: |
           npx tsc -p platforms/e2e/playwright --noEmit
-          npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host platforms/e2e/web
+          npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host
 
-      # The suite only serves dist/plugins/<id>/ui and imports the parsers from
-      # src/, so the Vite UI build is enough; the tsc pass is not needed.
-      - name: Build plugin UIs
-        run: npm run build:react-apps
+      # Full build: the adapter's framework loads this checkout's parsers from
+      # dist/index.js, and serves its UIs from dist/plugins/<id>/ui. The suite's
+      # globalSetup (link-adapter.mjs) links both to the adapter.
+      - name: Build plugins
+        run: npm run build
 
       # Headless runs use the headless shell, so skip the full Chrome download.
       - name: Install Playwright Chromium

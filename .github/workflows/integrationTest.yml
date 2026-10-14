@@ -74,6 +74,10 @@ jobs:
       # Use this PR's plugins in the VSIX. The visualizer's `npm ci` installed
       # @salesforce/metadata-plugins from the registry; without this step the
       # VSIX would be built from the released plugins, not from this checkout.
+      #
+      # Only the package files are replaced. This package's own runtime
+      # `dependencies` are not installed: they stay at what the visualizer's
+      # lockfile pinned. A PR that bumps or adds one is not exercised here.
       # -----------------------------------------------------------------------
       - name: Pack plugins from this checkout
         working-directory: salesforce-metadata-plugins

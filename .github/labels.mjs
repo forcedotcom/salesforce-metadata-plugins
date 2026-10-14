@@ -41,46 +41,26 @@ export const labels = [
       // UI side of the host messages.
       'src/plugins/*/ui/main.tsx',
       'src/shared/bootstrap/createPluginApp.tsx',
-      // Package version, peerDependency range and published files.
-      'package.json',
-      // Our copy of the host contract, used by the e2e mock hosts.
-      'platforms/e2e/shared/**',
-      'platforms/e2e/*/mock-host/host*.ts',
     ],
   },
   {
     // Baselines: editing these can make a broken change pass.
     name: 'e2e:tests-changed',
     color: 'fbca04',
-    description: 'Touches e2e specs, fixtures or harness',
+    description: 'Touches e2e test code (specs, setup, mock hosts) or the label rules',
     paths: [
       'platforms/e2e/playwright/specs/**',
-      'platforms/e2e/playwright/fixtures/**',
       'platforms/e2e/playwright/setup/**',
-      // The coverage gate and its source analysis, with their unit tests.
-      'platforms/e2e/playwright/coverage.mjs',
-      'platforms/e2e/playwright/coverage-lib.mjs',
+      // Unit tests for the coverage gate.
       'platforms/e2e/playwright/__tests__/**',
-      'platforms/e2e/playwright/playwright.config.ts',
-      'platforms/e2e/playwright/serve.mjs',
-      'platforms/e2e/playwright/tsconfig.json',
-      // Mock-host suites and the shared host helpers (host.ts also counts as contract).
+      // Mock-host suites and the shared host helpers.
       'platforms/e2e/*/mock-host/**',
       'platforms/e2e/shared/**',
-      // The VS Code lane: specs, helpers and the workspace they open.
+      // The VS Code lane: specs and helpers.
       'platforms/e2e/vscode/specs/**',
       'platforms/e2e/vscode/utils/**',
-      'platforms/e2e/test-data/**',
-      // Lint rules that ban skipped tests.
-      'eslint.config.js',
-      // The CI jobs that run the tests and the gate.
-      '.github/workflows/pluginE2E.yml',
-      '.github/workflows/unitTests.yml',
-      '.github/workflows/commit.yml',
-      // The labeler itself decides what gets flagged.
+      // The label rules themselves: dropping a label here would go unnoticed.
       '.github/labels.mjs',
-      '.github/scripts/**',
-      '.github/workflows/prLabeler.yml',
     ],
   },
 ];

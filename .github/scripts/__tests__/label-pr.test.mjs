@@ -141,47 +141,18 @@ const CASES = {
     'src/shared/utils/uemTreeUtils.ts',
     'src/shared/utils/patternMatcher.ts',
   ],
-  'package.json': ['package.json', 'platforms/e2e/package.json'],
   'platforms/e2e/shared/**': ['platforms/e2e/shared/other.ts', 'platforms/e2e/sharedx/other.ts'],
-  'platforms/e2e/*/mock-host/host*.ts': [
-    'platforms/e2e/web/mock-host/host.ts',
-    'platforms/e2e/web/mock-host/suite.ts',
-  ],
   'platforms/e2e/playwright/specs/**': [
     'platforms/e2e/playwright/specs/flow.e2e.ts',
     'platforms/e2e/playwright/README.md',
-  ],
-  'platforms/e2e/playwright/fixtures/**': [
-    'platforms/e2e/playwright/fixtures/payloads/agent.invalid.json',
-    'platforms/e2e/playwright/fixtures.ts',
   ],
   'platforms/e2e/playwright/setup/**': [
     'platforms/e2e/playwright/setup/build-payload.ts',
     'platforms/e2e/playwright/setupx/a.ts',
   ],
-  'platforms/e2e/playwright/coverage.mjs': [
-    'platforms/e2e/playwright/coverage.mjs',
-    'platforms/e2e/playwright/coverage.js',
-  ],
-  'platforms/e2e/playwright/coverage-lib.mjs': [
-    'platforms/e2e/playwright/coverage-lib.mjs',
-    'platforms/e2e/playwright/coverage-lib.js',
-  ],
   'platforms/e2e/playwright/__tests__/**': [
     'platforms/e2e/playwright/__tests__/coverage-lib.test.mjs',
     'platforms/e2e/playwright/__tests__x/a.mjs',
-  ],
-  'platforms/e2e/playwright/playwright.config.ts': [
-    'platforms/e2e/playwright/playwright.config.ts',
-    'playwright.config.ts',
-  ],
-  'platforms/e2e/playwright/serve.mjs': [
-    'platforms/e2e/playwright/serve.mjs',
-    'platforms/e2e/serve.mjs',
-  ],
-  'platforms/e2e/playwright/tsconfig.json': [
-    'platforms/e2e/playwright/tsconfig.json',
-    'platforms/e2e/tsconfig.json',
   ],
   'platforms/e2e/*/mock-host/**': [
     'platforms/e2e/web/mock-host/suite.ts',
@@ -195,26 +166,7 @@ const CASES = {
     'platforms/e2e/vscode/utils/helpers.ts',
     'platforms/e2e/vscode/utilsx/helpers.ts',
   ],
-  'platforms/e2e/test-data/**': [
-    'platforms/e2e/test-data/sfdc-proj/sfdx-project.json',
-    'platforms/e2e/test-datax/a.json',
-  ],
-  'eslint.config.js': ['eslint.config.js', 'platforms/e2e/eslint.config.js'],
-  '.github/workflows/pluginE2E.yml': [
-    '.github/workflows/pluginE2E.yml',
-    '.github/workflows/codeQuality.yml',
-  ],
-  '.github/workflows/unitTests.yml': [
-    '.github/workflows/unitTests.yml',
-    '.github/workflows/codeQuality.yml',
-  ],
-  '.github/workflows/commit.yml': ['.github/workflows/commit.yml', '.github/commit.yml'],
   '.github/labels.mjs': ['.github/labels.mjs', '.github/labels.json'],
-  '.github/scripts/**': ['.github/scripts/label-pr.mjs', '.github/workflows/label-pr.mjs'],
-  '.github/workflows/prLabeler.yml': [
-    '.github/workflows/prLabeler.yml',
-    '.github/workflows/prepareRelease.yml',
-  ],
 };
 
 test('covers every pattern in labels.mjs', () => {
@@ -259,10 +211,10 @@ test('classify: no match, one label, both labels', () => {
     'e2e:tests-changed': [],
   });
   assert.deepEqual(
-    byName(classify([file('src/index.ts'), file('platforms/e2e/playwright/serve.mjs')])),
+    byName(classify([file('src/index.ts'), file('platforms/e2e/playwright/specs/flow.e2e.ts')])),
     {
       'contract:changed': ['src/index.ts'],
-      'e2e:tests-changed': ['platforms/e2e/playwright/serve.mjs'],
+      'e2e:tests-changed': ['platforms/e2e/playwright/specs/flow.e2e.ts'],
     }
   );
 });

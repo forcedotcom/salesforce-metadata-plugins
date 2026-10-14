@@ -68,10 +68,10 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
   checkout, so fork PRs get labels too and no PR code runs with the write token:
 
-  | Label               | Paths                                                                                                                                                                                                                                                                               |
-  | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`, `package.json`; the host contract copy: `shared/**`, `*/mock-host/host*.ts` |
-  | `e2e:tests-changed` | `playwright/specs`, `fixtures`, `setup`, config, tsconfig, `serve.mjs`, `coverage.mjs`, `coverage-lib.mjs`, `playwright/__tests__`; `*/mock-host/**`, `shared/**`; `eslint.config.js`; the CI workflows and the labeler                                                             |
+  | Label               | Paths                                                                                                                                                                                                  |
+  | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts` |
+  | `e2e:tests-changed` | `playwright/specs`, `setup`, `playwright/__tests__`; `*/mock-host/**`, `shared/**`; `vscode/specs`, `vscode/utils`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts                 |
 
   The job also leaves one sticky comment listing the matched labels and their
   files. A match never fails it, and the check does not block merge. Transient API

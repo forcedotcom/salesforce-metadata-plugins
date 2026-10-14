@@ -211,13 +211,11 @@ PR that touches the suite or a plugin's payload shape:
 - `contract:changed` — what the host relies on: `*Visualizer.ts`, `src/index.ts`,
   `src/plugins/*/types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`,
   `*SelectionGraph.ts`,
-  `ui/main.tsx` (validateData), `createPluginApp.tsx`, and our copy of the host
-  contract (`shared/host-contract.ts`, `*/mock-host/host.ts`).
-- `e2e:tests-changed` — baselines: `specs/`, `fixtures/`, `setup/`,
-  `*/mock-host/**`, `shared/**`, `coverage.mjs`, `coverage-lib.mjs`,
-  `playwright/__tests__/`, `eslint.config.js`, the CI workflows, the labeler,
-  `serve.mjs`, playwright config and
-  tsconfig, `pluginE2E.yml`.
+  `ui/main.tsx` entrypoints, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`.
+  Only consumer-facing code; nothing under `platforms/e2e`.
+- `e2e:tests-changed` — e2e test code: `specs/`, `setup/`,
+  `*/mock-host/**`, `shared/**`, `playwright/__tests__/`, the VS Code lane
+  `specs/` and `utils/`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts.
 
 Matched labels also leave one sticky PR comment listing the files. A match
 never fails the job and never blocks merge. A real API error (401, 422, retries used up) shows as a red check with an error annotation. The comment and job summary

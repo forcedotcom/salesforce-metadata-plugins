@@ -49,7 +49,7 @@ has fixtures for those; the VS Code lane has no specs for them yet.
 ```bash
 # Playwright (web) lane
 npm run build
-npm run test:e2e:web
+E2E_LINK_ADAPTER=1 npm run test:e2e:web   # CI-only unless opted in (mutates node_modules)
 npm run test:e2e:web:coverage   # required-tag check, no build needed
 
 # VS Code lane

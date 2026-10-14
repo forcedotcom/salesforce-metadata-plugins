@@ -195,7 +195,17 @@ export function linkAdapter() {
   return { adapterDir, linked, plugins };
 }
 
-/** Playwright `globalSetup`. */
+/**
+ * Playwright `globalSetup`. CI only by default (GitHub Actions sets `CI`): it
+ * mutates `node_modules` (see the header). Set `E2E_LINK_ADAPTER=1` to opt in
+ * locally, and run `npm ci` afterwards.
+ */
 export default function globalSetup() {
+  if (!process.env.CI && process.env.E2E_LINK_ADAPTER !== '1') {
+    fail(
+      'refusing to mutate node_modules outside CI. Set E2E_LINK_ADAPTER=1 to run locally ' +
+        '(then `npm ci` to restore the release packages).'
+    );
+  }
   linkAdapter();
 }

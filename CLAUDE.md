@@ -232,7 +232,7 @@ Separate from the VS Code suite. Loads each plugin's **built** UI in a browser a
 
 ```bash
 npm run build           # dist/plugins/<id>/ui must exist first
-npm run test:e2e:web    # playwright, chromium, serves dist/ on a free port
+E2E_LINK_ADAPTER=1 npm run test:e2e:web  # CI-only by default (mutates node_modules); `npm ci` after
 npm run test:e2e:web:coverage  # required-vs-tagged coverage table; exit 1 on gap
 ```
 

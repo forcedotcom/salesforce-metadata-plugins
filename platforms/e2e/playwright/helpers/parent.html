@@ -72,6 +72,11 @@
             // Forwarding through the real postMessage would make this window the
             // event source; re-dispatch as the bundle frame so the listener below
             // still hears it. Only the bundle posts to this window in that mode.
+            // CAUTION: this replaces postMessage for the whole parent window, so
+            // ANY caller (e.g. the sibling frame) is seen as the bundle and the
+            // listener's source check no longer filters it. Fine while rejectTypes
+            // is only used by tests where nothing else posts here; a test that mixes
+            // rejectTypes with other senders needs a narrower hook.
             window.postMessage = (message) => {
               if (message && config.rejectTypes.includes(message.type)) {
                 window.__mockHostRejected.push(JSON.parse(JSON.stringify(message)));

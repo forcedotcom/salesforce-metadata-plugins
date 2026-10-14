@@ -38,7 +38,7 @@ A plugin with no spec, or a missing required tag, is an incomplete PR.
 
 ```bash
 npm run build                 # dist/plugins/<id>/ui/index.html must exist first
-npm run test:e2e:web          # playwright, chromium, serves dist/ on a free port
+E2E_LINK_ADAPTER=1 npm run test:e2e:web   # outside CI only with the opt-in; `npm ci` after
 npm run test:e2e:web -- --grep schema
 npm run test:e2e:web -- --grep @vibe-edit
 ```
@@ -149,8 +149,8 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
 - `link-adapter.mjs` must run after `npm ci` or `npm run build` (the Playwright
   `globalSetup` does it). It refuses to replace anything that is not the registry
   copy of `@salesforce/metadata-plugins`. It edits `node_modules` in place (a symlink
-  back to the repo root), so run the suite locally only when you need to; `npm ci`
-  afterwards restores the release versions.
+  back to the repo root), so outside CI the globalSetup refuses to run unless
+  `E2E_LINK_ADAPTER=1` is set; `npm ci` afterwards restores the release versions.
 
 ## Render payload = real parse
 

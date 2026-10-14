@@ -182,6 +182,8 @@ jobs:
 
   # ===========================================================================
   # Phase 4b: Web E2E (same suite as the PR check; must pass before publishing)
+  # Runs on dry-run too: only tag-and-release / npm-publish skip on dry-run.
+  # Do not add a dry-run `if:` here.
   # ===========================================================================
   web-e2e:
     name: Web E2E

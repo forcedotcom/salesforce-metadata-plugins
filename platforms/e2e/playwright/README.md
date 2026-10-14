@@ -14,7 +14,9 @@ Shared e2e info (lanes, test data, CI, labels): [../README.md](../README.md).
 
 ```bash
 npm run build                    # dist/plugins/<id>/ui must exist
-# link-adapter.mjs (Playwright globalSetup) wires the adapter to this checkout
+# link-adapter.mjs (Playwright globalSetup) wires the adapter to this checkout.
+# It mutates node_modules, so it runs only in CI unless you opt in:
+#   export E2E_LINK_ADAPTER=1   (then `npm ci` afterwards to restore node_modules)
 npm run test:e2e:web             # all specs, Chromium, serves dist/ on a free port
 npm run test:e2e:web -- --grep @vibe-edit        # one tag
 npm run test:e2e:web -- --grep @mock             # the mock seam's own tests

@@ -327,8 +327,9 @@ export function bootstrapSuite(cfg: PluginCase): void {
       await expect(rendered(frame)).toBeVisible();
       if (usesAdapter(cfg.id)) {
         // The adapter inlines the theme: tokens from the VS Code design system,
-        // then its web-only scrollbar override on top.
-        await expect(frame.locator('style[data-source="platform-css"]')).toHaveCount(1);
+        // then its web-only scrollbar override on top. Assert what the styles do,
+        // not how the adapter marks its <style> tag (that is adapter-internal).
+        await expect(frame.locator('link[data-platform-styles]')).toHaveCount(0);
         const styles = await frame.evaluate(() => ({
           token: getComputedStyle(document.documentElement)
             .getPropertyValue('--mv-spacing-md')
@@ -888,18 +889,23 @@ export function vibeEditSuite(cfg: PluginCase, vibe: VibeEditCase): void {
   if (usesAdapter(cfg.id)) {
     test.describe(`${cfg.id} vibe-edit host`, () => {
       test('host rejects the edit: selection and prompt kept', { tag }, async ({ page }) => {
-        const { valid, frame } = await openSelecting(page, { rejectTypes: [SUBMIT_EDIT] });
+        const { valid, frame, errors } = await openSelecting(page, {
+          rejectTypes: [SUBMIT_EDIT],
+        });
         const [target] = await pickSelectTargets(frame, 1);
         await clickTarget(frame, target);
         const ve = vibeEdit(frame);
         await ve.input.fill('Will not go through');
         await ve.submit.click();
         // The parent's channel threw on the bundle's send: the bundle did try to
-        // send, and the host never received it. How many times it tries (bridge,
-        // then the parent fallback) is core-sdk's business, so don't pin a count.
-        await expect
-          .poll(async () => (await readAdapterRejected(page)).map((m) => m.type))
-          .toContain(SUBMIT_EDIT);
+        // send, and the host never received it. core-sdk's sendToHost tries the
+        // bridge, then the window.parent fallback; both reach the parent, so it is
+        // one or two tries, and nothing else is sent through the broken channel.
+        await expectLogged(errors, 'No host communication channel available');
+        const rejected = (await readAdapterRejected(page)).map((m) => m.type);
+        expect(rejected.length).toBeGreaterThanOrEqual(1);
+        expect(rejected.length).toBeLessThanOrEqual(2);
+        expect(rejected.filter((type) => type !== SUBMIT_EDIT)).toEqual([]);
         expect(await sentOfType(page, SUBMIT_EDIT)).toEqual([]);
         await expect(ve.panel).toBeVisible();
         await expect(ve.chips).toHaveText([nodeOf(valid, target.id).apiName]);

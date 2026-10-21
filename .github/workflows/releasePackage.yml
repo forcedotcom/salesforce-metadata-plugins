@@ -63,8 +63,9 @@ jobs:
       - name: Extract version from branch
         if: github.event_name != 'workflow_dispatch'
         id: extract
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
-          BRANCH="${{ github.event.pull_request.head.ref }}"
           VERSION=$(echo "$BRANCH" | sed 's|^release/v||;s|^hotfix/v||')
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
@@ -94,8 +95,9 @@ jobs:
           token: ${{ secrets.IDEE_GH_TOKEN }}
 
       - name: Verify version is bumped
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
-          VERSION="${{ needs.detect.outputs.version }}"
           LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
           LATEST_VERSION="${LATEST_TAG#v}"
           echo "Current version: $VERSION"
@@ -106,8 +108,9 @@ jobs:
           fi
 
       - name: Verify CHANGELOG entry
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
-          VERSION="${{ needs.detect.outputs.version }}"
           if ! grep -q "$VERSION" CHANGELOG.md; then
             echo "::error::CHANGELOG.md does not contain an entry for version $VERSION"
             exit 1
@@ -250,7 +253,7 @@ jobs:
 
       - name: Create and push tag
         run: |
-          TAG_NAME="v${{ needs.detect.outputs.version }}"
+          TAG_NAME="v${DETECT_VERSION}"
           if git ls-remote --tags origin | grep -q "refs/tags/$TAG_NAME$"; then
             echo "::error::Tag $TAG_NAME already exists"
             exit 1
@@ -259,15 +262,17 @@ jobs:
           git push origin $TAG_NAME
         env:
           HUSKY: 0
+          DETECT_VERSION: ${{ needs.detect.outputs.version }}
 
       - name: Create GitHub Release
         run: |
-          TAG_NAME="v${{ needs.detect.outputs.version }}"
+          TAG_NAME="v${DETECT_VERSION}"
           gh release create $TAG_NAME \
             --title "Release $TAG_NAME" \
             --notes-file CHANGELOG.md
         env:
           GITHUB_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+          DETECT_VERSION: ${{ needs.detect.outputs.version }}
 
   # ===========================================================================
   # Phase 6: npm Publish (uses salesforcecli reusable workflow)
@@ -313,8 +318,9 @@ jobs:
 
       - name: Determine if major release
         id: check-major
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
-          VERSION="${{ needs.detect.outputs.version }}"
           MAJOR=$(echo "$VERSION" | cut -d. -f1)
           PREV_TAG=$(git ls-remote --tags origin "refs/tags/v*" | awk '{print $2}' | sed 's|refs/tags/v||' | sort -V | tail -2 | head -1)
           PREV_MAJOR=$(echo "$PREV_TAG" | cut -d. -f1)
@@ -325,15 +331,18 @@ jobs:
           fi
 
       - name: Notify visualizer repo
+        env:
+          TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
           curl -X POST \
-            -H "Authorization: token ${{ secrets.IDEE_GH_TOKEN }}" \
+            -H "Authorization: token ${TOKEN}" \
             -H "Accept: application/vnd.github.v3+json" \
             https://api.github.com/repos/forcedotcom/salesforce-metadata-visualizer/dispatches \
             -d '{
               "event_type": "plugins-released",
               "client_payload": {
-                "version": "${{ needs.detect.outputs.version }}",
+                "version": "'"${VERSION}"'",
                 "is_major": ${{ steps.check-major.outputs.is_major }}
               }
             }'

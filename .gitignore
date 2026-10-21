@@ -8,6 +8,7 @@ coverage/
 .env
 preview-output.html
 .cursorrules
+.agents/
 
 # Generated artifacts for development and testing
 platforms/e2e/vscode/specs-compiled

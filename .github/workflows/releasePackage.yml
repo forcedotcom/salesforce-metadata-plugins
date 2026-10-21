@@ -9,11 +9,15 @@
 #   2. validate     — Verify version bump and CHANGELOG entry
 #   3. build-and-test — Build and run unit tests
 #   3b. resolve-visualizer — Pin one visualizer SHA (main HEAD, or the
-#                      visualizer-ref input) for the two jobs below
+#                      visualizer-ref input) for integration-test, web-e2e
+#                      and vscode-e2e
 #   4. integration-test — Build the full VSIX with these plugins (pack +
 #                      overlay) to confirm compatibility
 #   4b. web-e2e      — Web Playwright suite: these plugins on the visualizer's
 #                      web host (same SHA as 4)
+#   4b. vscode-e2e   — VS Code Playwright suite (real VS Code; VSIX built with
+#                      these plugins from the same visualizer SHA as 4)
+#       4b jobs both gate the release
 #   5. tag-and-release — Create git tag and GitHub Release (needs 4 and 4b)
 #   6. npm-publish   — Publish to npm (gated by NPM_PUBLISHING_ENABLED)
 #   7. notify-upstream — Notify visualizer repo of new release
@@ -33,7 +37,7 @@ on:
         default: false
         type: boolean
       visualizer-ref:
-        description: 'Visualizer ref (branch, tag or SHA) for the integration test and web E2E host. Empty = main HEAD. Pin it only when visualizer main is broken or the release needs a host change that is not on main yet.'
+        description: 'Visualizer ref (branch, tag or SHA) for the integration test, web E2E and VS Code E2E host. Empty = main HEAD. Pin it only when visualizer main is broken or the release needs a host change that is not on main yet.'
         required: false
         default: ''
         type: string
@@ -138,7 +142,7 @@ jobs:
   # ===========================================================================
   # Phase 3b: Resolve the visualizer revision
   # ===========================================================================
-  # Integration test and web E2E must run against the SAME visualizer commit,
+  # Integration test, web E2E and VS Code E2E must run against the SAME visualizer commit,
   # so resolve it once. Empty input = main HEAD. A 40-char SHA passes through;
   # a branch or tag resolves to its commit SHA.
   # ===========================================================================
@@ -191,11 +195,13 @@ jobs:
     secrets: inherit
 
   # ===========================================================================
-  # Phase 4b: Web E2E (same suite as the PR check; must pass before publishing)
-  # Runs on dry-run too: only tag-and-release / npm-publish skip on dry-run.
-  # Do not add a dry-run `if:` here, and no skip input: the gate stays on. The
-  # escape hatch is the `visualizer-ref` input (pin the host to a known-good ref).
+  # Phase 4b: E2E (web host + real VS Code; same suites as the PR check)
   # ===========================================================================
+  # Both gate the release. Unlike commit.yml, VS Code e2e is blocking here.
+  # Both run on dry-run too: only tag-and-release / npm-publish skip on dry-run.
+  # Do not add a dry-run `if:` here, and no skip input: the gate stays on. The
+  # escape hatch for both lanes is the `visualizer-ref` input (pin the host to a
+  # known-good ref).
   web-e2e:
     name: Web E2E
     needs: [build-and-test, resolve-visualizer]
@@ -207,18 +213,31 @@ jobs:
       ref-is-default: ${{ inputs.visualizer-ref == '' }}
     secrets: inherit
 
+  vscode-e2e:
+    name: VS Code E2E
+    needs: [build-and-test, resolve-visualizer]
+    uses: ./.github/workflows/vscodeE2E.yml
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+    with:
+      blocking: true
+      # Same SHA as integration-test and web-e2e; not a pin when the input is empty.
+      visualizer-ref: ${{ needs.resolve-visualizer.outputs.sha }}
+      ref-is-default: ${{ inputs.visualizer-ref == '' }}
+
   # ===========================================================================
   # Phase 5: Tag and Release
   # ===========================================================================
   tag-and-release:
     name: Tag and Release
-    needs: [detect, validate, integration-test, web-e2e]
+    needs: [detect, validate, integration-test, web-e2e, vscode-e2e]
     if: >
       always() &&
       inputs.dry-run != true &&
       needs.validate.result == 'success' &&
       needs.integration-test.result == 'success' &&
-      needs.web-e2e.result == 'success'
+      needs.web-e2e.result == 'success' &&
+      needs.vscode-e2e.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -283,7 +302,7 @@ jobs:
   notify-upstream:
     name: Notify Upstream
     needs: [detect, tag-and-release]
-    if: false  # Temporarily disabled — triggers updates on visualizer repo main
+    if: false # Temporarily disabled — triggers updates on visualizer repo main
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

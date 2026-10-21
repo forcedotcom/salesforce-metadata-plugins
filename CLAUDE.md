@@ -170,7 +170,7 @@ Plugins using `runPluginAppWhenReady` get automatic real-time updates without an
 ```bash
 npm run build          # TypeScript compile + Vite React UI builds (two-phase)
 npm test               # Jest tests with coverage
-npm run test:scripts   # node:test unit tests for .github/scripts (PR labeler)
+npm run test:scripts   # node:test unit tests for .github/scripts (PR labeler); needs Node >= 22.6 locally (uses --experimental-strip-types), CI uses the latest Node 22
 npm run typecheck      # TypeScript type check (--noEmit)
 npm run lint           # ESLint on src/
 npm run format:check   # Prettier format check
@@ -200,11 +200,11 @@ Two lanes, both Playwright. See [E2E_TESTING.md](./E2E_TESTING.md) for the VS Co
 - `E2E_VSIX` (path to the `.vsix`) is required. Without it the run stops with a clear error.
 - Generated files (VS Code download, test-results, report, temp profile) go to a work dir under `os.tmpdir()` (`setup/workdir.ts`, override `E2E_WORK_DIR`), never into the repo. `setup/cleanup-reporter.ts` deletes it on exit, locally and in CI; `E2E_KEEP_ARTIFACTS=1` keeps it (CI sets it to upload the report). VS Code is re-downloaded every run.
 - CI builds the VSIX itself: `vscodeE2E.yml` checks out the visualizer (`main` HEAD, or the `visualizer-ref` input; same as the web lane, SHA in the job summary, `ref-is-default` keeps the "pinned" warning off), installs this PR's packed plugins over the registry copy (same recipe as `integrationTest.yml`) and builds the VSIX. `releasePackage.yml` passes it the SHA from `resolve-visualizer`, the same as the integration test and web e2e.
-- `render.e2e.ts` is table-driven over `platforms/e2e/shared/cases/` (one entry per plugin, shared with the web lane). It runs the web lane's component assertions (`shared/assertions/`, the same helpers the web specs call) on `pluginFrame(window)`, and checks that no error block shows. The real host builds the payload, so a payload-contract change fails here. It also covers the command-palette path and schema from a `.field-meta.xml`. The host bridge and CSP are not tested here (visualizer repo).
+- `render.e2e.ts` is table-driven over `platforms/e2e/shared/cases/` (one entry per file plugin, shared with the web lane; payload-only plugins are in `PAYLOAD_CASES`). It runs the web lane's component assertions (`shared/assertions/`, the same helpers the web specs call) on `pluginFrame(window)`, and checks that no error block shows. The real host builds the payload, so a payload-contract change fails here. It also covers the command-palette path and schema from a `.field-meta.xml`. The host bridge and CSP are not tested here (visualizer repo).
 - Payload-only flowintent is pushed by `payload-caller/`, a test-only extension loaded with `--extensionDevelopmentPath` (the hidden `showVisualizerData` command only takes an installed caller). Its payload goes through the real parser, so `payloads/flowintent.valid.json` must pass the IntentFlow contract.
 - `update.e2e.ts`: new data reaches an open view (flow: file changed on disk; flowintent: `updateVisualizerData`, in place).
 - Every folder under `src/plugins` must be in `RENDER_CASES` or `PAYLOAD_CASES`, or `render.e2e.ts` fails. A new plugin adds its VS Code entry in the same PR.
-- VS Code (`stable`) and the core extension (latest) are not pinned. The versions are logged, and written to the CI step summary.
+- VS Code (`stable`) and the core extension (latest) are deliberately not pinned. The versions are logged, and written to the CI step summary. The lane is blocking on PRs and in the release gate, so an upstream break can fail PRs and block a release, with no in-band override (re-run later or edit the workflow).
 - Webview console errors and page errors fail the test. A failed test keeps a trace and a screenshot.
 
 **CI vs local display:**
@@ -214,7 +214,7 @@ Two lanes, both Playwright. See [E2E_TESTING.md](./E2E_TESTING.md) for the VS Co
 - It never starts from `npm test`, `npm run test:e2e:web`, a git hook or the default Playwright config. It has its own config and script (`--project=vscode`).
 - Each run uses a temp profile and extensions folder. VS Code is closed at the end, also after a failure.
 
-**CI status:** `commit.yml` runs it as `vscode-e2e`, non-blocking for now (`vscodeE2E.yml` input `blocking: false`). Make it blocking after 1-2 weeks of stable runs. `releasePackage.yml` runs it blocking, together with the web e2e, before it tags a release.
+**CI status:** `commit.yml` runs it as `vscode-e2e`, blocking on PRs like the web e2e (`blocking: true` is passed to `vscodeE2E.yml`, which maps it to `continue-on-error`). The job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`): they get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout fails. Fork PRs therefore get no VS Code E2E check, so it cannot be required for them. `releasePackage.yml` also runs it blocking, together with the web e2e, before it tags a release.
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
 

@@ -92,9 +92,10 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
   in the job summary.
 - `commit.yml` also runs the **VS Code E2E** job (`vscodeE2E.yml`). It builds a
   VSIX from the visualizer (`main` HEAD, or the `visualizer-ref` input) with this
-  PR's plugins, then runs the Electron suite under `xvfb-run`. Non-blocking for now: a failure
-  shows red but does not fail the workflow. `releasePackage.yml` runs both e2e
-  jobs and blocks the release if either fails.
+  PR's plugins, then runs the Electron suite under `xvfb-run`. Skipped on fork PRs
+  (no secrets). Blocking, like Web E2E: a failure
+  fails the workflow. `releasePackage.yml` runs both e2e jobs and blocks the
+  release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
   checkout, so fork PRs get labels too and no PR code runs with the write token:
@@ -114,7 +115,10 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
 ## Rule for new plugins
 
 Every plugin has a UI (`ui/main.tsx`) and ships its Playwright spec in the
-same PR: `playwright/specs/<pluginId>.e2e.ts`. `npm run test:e2e:web:coverage`
+same PR: `playwright/specs/<pluginId>.e2e.ts`. It also adds its VS Code lane
+entry in the same PR: `RENDER_CASES` (`electron/support/cases.ts`) for a file
+plugin, `PAYLOAD_CASES` (`electron/support/payload.ts`) for a payload-only one.
+See [E2E_TESTING.md](../../E2E_TESTING.md#add-a-plugin). `npm run test:e2e:web:coverage`
 fails if it is missing or lacks a required tag. The build allows a plugin
 without a UI, but none exists today, so the gate fails on one instead of
 skipping it. A spec left behind for a plugin that is gone fails too. See

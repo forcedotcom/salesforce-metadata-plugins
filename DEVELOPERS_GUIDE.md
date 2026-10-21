@@ -140,6 +140,8 @@ npm run test:object
 npm run test:permissionset
 ```
 
+**Script tests:** `npm run test:scripts` runs the `node:test` tests for `.github/scripts` and the VS Code lane setup. It needs Node >= 22.6 locally, because it uses `node --experimental-strip-types`. CI uses the latest Node 22.
+
 **Coverage reports:**
 
 - Terminal: Summary after test run

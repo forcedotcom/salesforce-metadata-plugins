@@ -61,12 +61,14 @@ runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the report
 
 ## Local vs CI
 
-|              | Local                                  | CI (`vscodeE2E.yml`)                        |
-| ------------ | -------------------------------------- | ------------------------------------------- |
-| Display      | A real VS Code window opens and closes | `xvfb-run -a`: a virtual display, no window |
-| Command      | `npm run test:e2e:vscode`              | `xvfb-run -a npm run test:e2e:vscode`       |
-| Retries      | 0                                      | 1                                           |
-| Blocks merge | n/a                                    | No for now (`commit.yml`). Yes for releases |
+|          | Local                                  | CI (`vscodeE2E.yml`)                        |
+| -------- | -------------------------------------- | ------------------------------------------- |
+| Display  | A real VS Code window opens and closes | `xvfb-run -a`: a virtual display, no window |
+| Command  | `npm run test:e2e:vscode`              | `xvfb-run -a npm run test:e2e:vscode`       |
+| Retries  | 0                                      | 1                                           |
+| Blocking | n/a                                    | Yes: PRs (`commit.yml`) and releases        |
+
+The `vscode-e2e` job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`). Fork PRs get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout (needed to build the VSIX) fails. They get no VS Code E2E check, so it cannot be required for them. It still runs for in-repo branches and in `releasePackage.yml`.
 
 The lane never starts from `npm test`, `npm run test:e2e:web`, a git hook or the
 default Playwright config. It has its own config and its own script, and the
@@ -98,8 +100,8 @@ local run: the tests use the keyboard.
 | `render.e2e.ts` | Every folder under `src/plugins` is in `RENDER_CASES` (`support/cases.ts`) or `PAYLOAD_CASES` (`support/payload.ts`): a new plugin without a VS Code test fails here                                                                                                                                                 |
 | `update.e2e.ts` | New data reaches an open view. flow: the fixture changes on disk, the view shows the change (the host reloads the webview). flowintent: the caller runs `updateVisualizerData`, the plugin re-renders in place (same React tree)                                                                                     |
 
-The table is `platforms/e2e/shared/cases/` (one entry per plugin, shared with
-the web lane). The component assertions are `platforms/e2e/shared/assertions/`:
+The table is `platforms/e2e/shared/cases/` (one entry per file plugin, shared with
+the web lane; payload-only plugins are in `PAYLOAD_CASES`). The component assertions are `platforms/e2e/shared/assertions/`:
 the web specs call them on the adapter's iframe, this lane calls them on
 `pluginFrame(window)`. They take a Frame or Locator root and never load a payload
 or open a file; that host setup stays in each lane.
@@ -130,14 +132,22 @@ from the extension's page still fail the test.
 
 ## Versions
 
-VS Code (`stable`) and `salesforce.salesforcedx-vscode-core` (latest) are not
-pinned, so a new release can turn a run red. Each run logs the versions
-(`[vscode-e2e] VS Code ...`) and, in CI, writes them to the job's step summary.
+VS Code (`stable`) and `salesforce.salesforcedx-vscode-core` (marketplace
+latest) are deliberately not pinned, so a new release can turn a run red. Each
+run logs the versions (`[vscode-e2e] VS Code ...`) and, in CI, writes them to
+the job's step summary.
+
+This lane is blocking in `commit.yml` (PRs, like Web E2E) and in
+`releasePackage.yml` (release gate). Because VS Code stable and the core
+extension are unpinned, an upstream break fails PRs too, not only releases.
+There is no in-band override: `visualizer-ref` does not help, and no workflow
+input pins either version. To unblock, re-run later or edit the workflow.
 
 ## Add a plugin
 
 Add `shared/cases/<id>.ts` and `shared/assertions/<id>.ts`, add them to
-`RENDER_CASES` and `EXPECT_RENDERED` in `electron/support/cases.ts`. The render
+`RENDER_CASES` and `EXPECT_RENDERED` in `electron/support/cases.ts`, and add the
+id to the `RenderCase` `id` union in `shared/cases/types.ts`. The render
 spec picks it up.
 
 A payload-only plugin (no file pattern) goes in `PAYLOAD_CASES`

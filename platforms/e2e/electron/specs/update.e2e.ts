@@ -51,13 +51,18 @@ test('flow: shows the change when the file changes on disk @update', async ({ vs
   writeFileSync(file, original);
   await openVisualization(vscode.window, flowCase);
   const frame = pluginFrame(vscode.window);
+  // The count the fixture renders, taken once the original view is up. The edit
+  // changes a label, not the graph, so the count must not change.
+  await expect(frame.locator(flowCase.success, { hasText: 'Route by Priority' })).toHaveCount(1);
+  const nodeCount = await frame.locator(flowCase.success).count();
+  expect(nodeCount, 'the original flow renders nodes').toBeGreaterThan(0);
   try {
     // Written outside the editor (git checkout, a script, an agent): VS Code
     // reloads the clean editor, and the visualizer refreshes the open view.
     writeFileSync(file, changed);
     await expect(frame.locator(flowCase.success, { hasText: UPDATED })).toHaveCount(1);
     await expect(frame.locator(flowCase.success, { hasText: 'Route by Priority' })).toHaveCount(0);
-    await expect(frame.locator(flowCase.success)).toHaveCount(7);
+    await expect(frame.locator(flowCase.success)).toHaveCount(nodeCount);
     // Restore here and wait for the view to settle, so the refresh it causes
     // lands inside this test's error gate, not the next test's.
     writeFileSync(file, original);

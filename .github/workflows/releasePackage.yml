@@ -197,7 +197,7 @@ jobs:
   # ===========================================================================
   # Phase 4b: E2E (web host + real VS Code; same suites as the PR check)
   # ===========================================================================
-  # Both gate the release. Unlike commit.yml, VS Code e2e is blocking here.
+  # Both gate the release. VS Code e2e blocks here; it is non-blocking in commit.yml for now.
   # Both run on dry-run too: only tag-and-release / npm-publish skip on dry-run.
   # Do not add a dry-run `if:` here, and no skip input: the gate stays on. The
   # escape hatch for both lanes is the `visualizer-ref` input (pin the host to a

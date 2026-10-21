@@ -36,9 +36,6 @@ export default tseslint.config(
       'node_modules/**',
       'coverage/**',
       '.vscode-test/**',
-      'platforms/e2e/electron/.vscode-test/**', // downloaded VS Code
-      'platforms/e2e/electron/playwright-report/**', // generated report
-      'platforms/e2e/electron/test-results/**',
       '**/webview/**',
       '**/ui/**', // Ignore React UI directories (compiled by Vite)
       'src/__mocks__/**',

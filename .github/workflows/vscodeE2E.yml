@@ -24,9 +24,9 @@
 # display), so nothing shows. Locally `npm run test:e2e:vscode` shows the window.
 #
 # Blocking: `blocking: false` (the workflow_call default) lets the job fail
-# without failing the workflow. commit.yml and the release pipeline both pass
-# `blocking: true`, so the lane is blocking on PRs and releases. Manual dispatch
-# runs are blocking by default.
+# without failing the workflow. commit.yml passes `blocking: false` (non-blocking
+# on PRs for now, a bake period); releasePackage.yml passes `blocking: true`
+# (the release gate). Manual dispatch runs are blocking by default.
 # (`continue-on-error` is not allowed on a job that
 # calls a reusable workflow, so it lives here, driven by the input.)
 # =============================================================================
@@ -136,6 +136,14 @@ jobs:
         working-directory: salesforce-metadata-plugins
         run: npm ci
 
+      # Type-check and lint the e2e code now, before the slow VSIX build
+      # (root lint/typecheck cover src/ only).
+      - name: Lint and typecheck VS Code e2e
+        working-directory: salesforce-metadata-plugins
+        run: |
+          npx tsc -p platforms/e2e/electron --noEmit
+          npx eslint platforms/e2e/electron platforms/e2e/shared
+
       - name: Install visualizer dependencies
         working-directory: salesforce-metadata-visualizer
         run: npm ci
@@ -197,15 +205,6 @@ jobs:
           echo "path=$GITHUB_WORKSPACE/${files[0]}" >> "$GITHUB_OUTPUT"
 
       # -----------------------------------------------------------------------
-      # Type-check and lint the e2e code (root lint/typecheck cover src/ only)
-      # -----------------------------------------------------------------------
-      - name: Lint and typecheck VS Code e2e
-        working-directory: salesforce-metadata-plugins
-        run: |
-          npx tsc -p platforms/e2e/electron --noEmit
-          npx eslint platforms/e2e/electron platforms/e2e/shared
-
-      # -----------------------------------------------------------------------
       # Run under a virtual display
       # -----------------------------------------------------------------------
       # Xvfb plus the libraries the VS Code binary links against.
@@ -226,7 +225,7 @@ jobs:
 
       # Report and traces (trace.zip per failed test) for debugging.
       - name: Upload Playwright report and traces
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: vscode-e2e-report

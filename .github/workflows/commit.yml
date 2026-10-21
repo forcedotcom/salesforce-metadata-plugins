@@ -8,7 +8,7 @@
 #   - Integration Test (VSIX build to ensure plugins don't break extension)
 #   - Web E2E (Playwright suite: this PR's plugins on the visualizer's web host,
 #     visualizer main HEAD)
-#   - VS Code E2E (Electron Playwright suite; blocking, like Web E2E)
+#   - VS Code E2E (Electron Playwright suite; non-blocking for now)
 #
 # Each workflow appears as a separate check, making it easy to identify
 # which part of the pipeline failed.
@@ -64,10 +64,12 @@ jobs:
   # ===========================================================================
   # Job: VS Code E2E (Electron Playwright suite, real VS Code under xvfb)
   # ===========================================================================
-  # BLOCKING, like Web E2E: a failure fails the workflow. The `blocking` input
-  # of vscodeE2E.yml sets continue-on-error there (a job that calls a reusable
-  # workflow cannot set it here), and `blocking: true` below turns it off. The
-  # release pipeline is blocking too.
+  # NON-BLOCKING for now (bake period: it uses unpinned VS Code stable and the
+  # latest core extension). A red job does not fail the workflow. The `blocking`
+  # input of vscodeE2E.yml sets continue-on-error there (a job that calls a
+  # reusable workflow cannot set it here). Make it blocking after 1-2 weeks of
+  # stable runs by passing `blocking: true`. The release pipeline already is
+  # blocking.
   vscode-e2e:
     name: VS Code E2E
     uses: ./.github/workflows/vscodeE2E.yml
@@ -76,4 +78,4 @@ jobs:
     secrets:
       IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
     with:
-      blocking: true
+      blocking: false

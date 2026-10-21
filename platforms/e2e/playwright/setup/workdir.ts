@@ -54,7 +54,7 @@ export const outputDir = (): string => path.join(workDir(), 'test-results');
 export const reportDir = (): string => path.join(workDir(), 'playwright-report');
 
 export function keepArtifacts(): boolean {
-  return Boolean(process.env[KEEP_ENV]);
+  return ['1', 'true'].includes((process.env[KEEP_ENV] ?? '').toLowerCase());
 }
 
 /**

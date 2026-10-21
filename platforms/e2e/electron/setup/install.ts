@@ -133,8 +133,12 @@ export async function prepareVSCode(): Promise<VSCodeState> {
       '--list-extensions',
       '--show-versions',
     ]);
+    // `--show-versions` prints `<id>@<version>`, one per line: match the id exactly.
+    const installedIds = installed
+      .split(/\r?\n/)
+      .map((line) => line.trim().split('@')[0]?.toLowerCase());
     for (const id of [CORE_EXTENSION_ID, VISUALIZER_EXTENSION_ID]) {
-      if (!installed.toLowerCase().includes(id)) {
+      if (!installedIds.includes(id)) {
         throw new Error(`${id} is not installed after setup. Installed:\n${installed}`);
       }
     }

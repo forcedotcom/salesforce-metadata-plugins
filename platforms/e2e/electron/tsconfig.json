@@ -11,6 +11,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["**/*.ts", "../shared/**/*.ts"],
-  "exclude": [".vscode-test", "test-results", "playwright-report"]
+  "include": ["**/*.ts", "../shared/**/*.ts"]
 }

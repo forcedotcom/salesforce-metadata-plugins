@@ -13,8 +13,9 @@
  * and macOS refuses a socket path over 103 bytes (`listen EINVAL`; the macOS temp dir is already ~50).
  * `setup/socket-path.ts` checks the longest path before anything is created.
  *
- * One work dir: `<os.tmpdir()>/mpe2e-<hash>` (or
- * `E2E_WORK_DIR`). It holds the VS Code download, the per-run temp profile and
+ * One work dir per run: `<os.tmpdir()>/mpe2e-<random>` (or
+ * `E2E_WORK_DIR`, which must be outside the repo). The default is unique per
+ * run, so two runs of one checkout never delete each other's VS Code. It holds the VS Code download, the per-run temp profile and
  * workspace, Playwright's `test-results/` and the HTML `playwright-report/`.
  * `setup/cleanup-reporter.ts` removes it when the run ends, the same locally
  * and in CI. `E2E_KEEP_ARTIFACTS=1` keeps it. The cost: VS Code is downloaded
@@ -27,7 +28,7 @@
  * that already has the marker, so a pre-existing dir with other files is never
  * adopted and wiped.
  */
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -40,6 +41,12 @@ export const KEEP_ENV = 'E2E_KEEP_ARTIFACTS';
 
 const MARKER = '.metadata-plugins-e2e-electron';
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../..', import.meta.url)));
+/**
+ * The default work dir's random id. Playwright loads the config in the main
+ * process and again in each worker, so the first caller picks the id and
+ * exports it, and every later process (workers inherit the env) reads it back.
+ */
+const RUN_ID_ENV = 'E2E_RUN_ID';
 
 /** The work dir, as an absolute path. Does not create it. */
 export function workDir(): string {
@@ -47,8 +54,12 @@ export function workDir(): string {
   if (override) {
     return path.resolve(override);
   }
-  const hash = createHash('sha256').update(REPO_ROOT).digest('hex').slice(0, 8);
-  return path.join(tmpdir(), `mpe2e-${hash}`);
+  let runId = process.env[RUN_ID_ENV];
+  if (!runId) {
+    runId = randomBytes(4).toString('hex');
+    process.env[RUN_ID_ENV] = runId;
+  }
+  return path.join(tmpdir(), `mpe2e-${runId}`);
 }
 
 /** Playwright's `outputDir` (traces and screenshots of failed tests). */
@@ -61,7 +72,7 @@ export const reportDir = (): string => path.join(workDir(), 'playwright-report')
 export const vscodeDownloadDir = (): string => path.join(workDir(), 'vscode-test');
 
 export function keepArtifacts(): boolean {
-  return Boolean(process.env[KEEP_ENV]);
+  return ['1', 'true'].includes((process.env[KEEP_ENV] ?? '').toLowerCase());
 }
 
 /**
@@ -70,6 +81,12 @@ export function keepArtifacts(): boolean {
  */
 export function prepareWorkDir(): string {
   const dir = workDir();
+  if (isInside(real(REPO_ROOT), real(dir))) {
+    throw new Error(
+      `[vscode-e2e] ${dir} is inside the repo. Nothing this lane generates may go there: ` +
+        `point ${WORK_DIR_ENV} at a directory outside ${REPO_ROOT}.`
+    );
+  }
   const marker = path.join(dir, MARKER);
   if (existsSync(dir) && !existsSync(marker) && readdirSync(dir).length > 0) {
     throw new Error(

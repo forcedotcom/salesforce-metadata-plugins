@@ -176,15 +176,21 @@ async function launchVSCode(): Promise<VSCode> {
     env: cleanEnv(),
     timeout: 60_000,
   });
-  const window = await app.firstWindow();
-  const errors = collectErrors(window);
-  await app.evaluate(({ BrowserWindow }) => {
-    // Wide enough that the editor title buttons are not folded into "...".
-    BrowserWindow.getAllWindows()[0]?.setSize(1500, 950);
-  });
-  await window.locator('.monaco-workbench').waitFor();
-  await window.bringToFront();
-  return { app, window, workspaceDir: state.workspaceDir, errors };
+  try {
+    const window = await app.firstWindow();
+    const errors = collectErrors(window);
+    await app.evaluate(({ BrowserWindow }) => {
+      // Wide enough that the editor title buttons are not folded into "...".
+      BrowserWindow.getAllWindows()[0]?.setSize(1500, 950);
+    });
+    await window.locator('.monaco-workbench').waitFor();
+    await window.bringToFront();
+    return { app, window, workspaceDir: state.workspaceDir, errors };
+  } catch (error) {
+    // The worker fixture's try/finally has not started yet: close VS Code here.
+    await app.close().catch(() => undefined);
+    throw error;
+  }
 }
 
 export const test = base.extend<{ cleanSlate: void }, { vscode: VSCode }>({
@@ -193,8 +199,8 @@ export const test = base.extend<{ cleanSlate: void }, { vscode: VSCode }>({
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       const vscode = await launchVSCode();
-      await vscode.app.context().tracing.start({ screenshots: true, snapshots: true });
       try {
+        await vscode.app.context().tracing.start({ screenshots: true, snapshots: true });
         await use(vscode);
       } finally {
         // Close VS Code even when a test failed, so no window is left behind.

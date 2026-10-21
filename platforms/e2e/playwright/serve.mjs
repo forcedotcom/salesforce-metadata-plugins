@@ -11,7 +11,7 @@
  * Chromium refuses to load `<script type="module">` over `file://` (CORS), so
  * the Playwright e2e suite serves `dist/` over HTTP instead. This is plain test
  * infrastructure — not part of the host contract (that lives in
- * `platforms/e2e/<seam>/mock-host/`) — so it stays apart from it.
+ * `platforms/e2e/vscode/mock-host/`) — so it stays apart from it.
  *
  * Root is the repo's `dist/`; a request for `/plugins/<id>/ui/` resolves to that
  * plugin's built `index.html`. With no E2E_SERVE_PORT, the OS picks a free port; the

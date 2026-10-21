@@ -8,8 +8,13 @@
 #   1. detect       — Extract version from branch name or package.json
 #   2. validate     — Verify version bump and CHANGELOG entry
 #   3. build-and-test — Build and run unit tests
-#   4. integration-test — Build full VSIX to confirm compatibility
-#   5. tag-and-release — Create git tag and GitHub Release
+#   3b. resolve-visualizer — Pin one visualizer SHA (main HEAD, or the
+#                      visualizer-ref input) for the two jobs below
+#   4. integration-test — Build the full VSIX with these plugins (pack +
+#                      overlay) to confirm compatibility
+#   4b. web-e2e      — Web Playwright suite: these plugins on the visualizer's
+#                      web host (same SHA as 4)
+#   5. tag-and-release — Create git tag and GitHub Release (needs 4 and 4b)
 #   6. npm-publish   — Publish to npm (gated by NPM_PUBLISHING_ENABLED)
 #   7. notify-upstream — Notify visualizer repo of new release
 # =============================================================================
@@ -27,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      visualizer-ref:
+        description: 'Visualizer ref (branch, tag or SHA) for the integration test and web E2E host. Empty = main HEAD. Pin it only when visualizer main is broken or the release needs a host change that is not on main yet.'
+        required: false
+        default: ''
+        type: string
 
 # =============================================================================
 # Jobs
@@ -126,70 +136,89 @@ jobs:
         run: npm test
 
   # ===========================================================================
+  # Phase 3b: Resolve the visualizer revision
+  # ===========================================================================
+  # Integration test and web E2E must run against the SAME visualizer commit,
+  # so resolve it once. Empty input = main HEAD. A 40-char SHA passes through;
+  # a branch or tag resolves to its commit SHA.
+  # ===========================================================================
+  resolve-visualizer:
+    name: Resolve visualizer SHA
+    needs: [detect]
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve visualizer ref to a SHA
+        id: resolve
+        env:
+          TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
+          REF: ${{ inputs.visualizer-ref }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${TOKEN}@github.com/forcedotcom/salesforce-metadata-visualizer.git"
+          sha=""
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+            sha="$REF"
+          elif [ -z "$REF" ]; then
+            sha=$(git ls-remote "$url" HEAD | awk 'NR==1{print $1}')
+          else
+            # Exact refs only (a bare name could also match "other/<name>").
+            # For an annotated tag the peeled line (^{}) is the commit.
+            for pattern in "refs/heads/$REF" "refs/tags/$REF^{}" "refs/tags/$REF"; do
+              sha=$(git ls-remote "$url" "$pattern" | awk 'NR==1{print $1}')
+              [ -n "$sha" ] && break
+            done
+          fi
+          test -n "$sha" || { echo "::error::cannot resolve visualizer ref '${REF:-HEAD}'"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Visualizer: \`$sha\` (${REF:-main HEAD})" >> "$GITHUB_STEP_SUMMARY"
+          echo "Visualizer $sha (${REF:-main HEAD})"
+
+  # ===========================================================================
   # Phase 4: Integration Test
+  # ===========================================================================
+  # Same workflow as the PR check: packs this checkout and installs it over the
+  # visualizer's registry copy of @salesforce/metadata-plugins, so the VSIX is
+  # built from the release candidate. Keep the job id: other jobs `needs` it.
   # ===========================================================================
   integration-test:
     name: Integration Test
-    needs: [build-and-test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout plugins
-        uses: actions/checkout@v4
-        with:
-          path: salesforce-metadata-plugins
+    needs: [build-and-test, resolve-visualizer]
+    uses: ./.github/workflows/integrationTest.yml
+    with:
+      visualizer-ref: ${{ needs.resolve-visualizer.outputs.sha }}
+    secrets: inherit
 
-      - name: Checkout visualizer
-        uses: actions/checkout@v4
-        with:
-          repository: forcedotcom/salesforce-metadata-visualizer
-          path: salesforce-metadata-visualizer
-          token: ${{ secrets.IDEE_GH_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install plugins dependencies
-        working-directory: salesforce-metadata-plugins
-        run: npm ci
-
-      - name: Install visualizer dependencies
-        working-directory: salesforce-metadata-visualizer
-        run: npm ci
-
-      - name: Build core-sdk
-        working-directory: salesforce-metadata-visualizer
-        run: npm run build:core-sdk
-
-      - name: Build plugins
-        working-directory: salesforce-metadata-plugins
-        run: npm run build
-
-      - name: Build full extension
-        working-directory: salesforce-metadata-visualizer
-        run: |
-          npm run build:framework
-          npm run build:visualizer
-          npm run package:visualizer
-
-      - name: Verify VSIX was created
-        run: |
-          ls salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix
-          echo "VSIX built successfully — plugins are compatible"
+  # ===========================================================================
+  # Phase 4b: Web E2E (same suite as the PR check; must pass before publishing)
+  # Runs on dry-run too: only tag-and-release / npm-publish skip on dry-run.
+  # Do not add a dry-run `if:` here, and no skip input: the gate stays on. The
+  # escape hatch is the `visualizer-ref` input (pin the host to a known-good ref).
+  # ===========================================================================
+  web-e2e:
+    name: Web E2E
+    needs: [build-and-test, resolve-visualizer]
+    uses: ./.github/workflows/webE2E.yml
+    with:
+      # Same SHA as integration-test. The input is empty on the merged-PR
+      # trigger (main HEAD): then the SHA is not a pin, so no "pinned" warning.
+      visualizer-ref: ${{ needs.resolve-visualizer.outputs.sha }}
+      ref-is-default: ${{ inputs.visualizer-ref == '' }}
+    secrets: inherit
 
   # ===========================================================================
   # Phase 5: Tag and Release
   # ===========================================================================
   tag-and-release:
     name: Tag and Release
-    needs: [detect, validate, integration-test]
+    needs: [detect, validate, integration-test, web-e2e]
     if: >
       always() &&
       inputs.dry-run != true &&
       needs.validate.result == 'success' &&
-      needs.integration-test.result == 'success'
+      needs.integration-test.result == 'success' &&
+      needs.web-e2e.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -6,23 +6,19 @@
  **/
 
 /**
- * E2E BASELINE (PRs touching this get the `contract:changed` label) — the host contract both seams share.
+ * E2E BASELINE (PRs touching this get the `contract:changed` label) — the host contract the e2e hosts share.
  *
  * Every plugin bundle talks to its host through core-sdk
  * (`getPluginData` / `onDataUpdate` / `sendToHost`). The wire shape is the
- * same on every host; only how the bridge is wired differs. Each seam's
- * environment lives in its own folder:
+ * same on every host; only how the bridge is wired differs. The hosts:
  *
- *  - `vscode/mock-host/` — the plugin is the top-level page, like a VS Code webview.
- *    The bridge is defined on the page; replies are posted into the same
- *    window; render correlation (`renderId`) is on offer.
- *  - `web/mock-host/` — the plugin runs in an iframe, like the web adapter. The bridge
- *    relays to `window.parent`; the parent window is the host.
- *
- * Both hosts load the same bundle, and only core-sdk branches on the seam
- * (`sendToHost`'s parent fallback, the trust check, `renderId`). So the
- * shared suites run once, on the vscode seam. Each host folder adds a small
- * `mock-host/suite.ts` for what only that seam does.
+ *  - `playwright/helpers/` — the REAL web adapter (the visualizer repo's web adapter, loaded from `E2E_HOST_DIR`).
+ *    Its engine builds the bundle (bootstrap, CSS, inlined assets) and parses the
+ *    fixtures; a thin parent page answers from the real payload. Every shared
+ *    suite runs here.
+ *  - `vscode/mock-host/` — a hand-made seam: the plugin is the top-level page
+ *    with no bridge, a silent host, or a wrong `renderId`. Only the cases the
+ *    real adapter cannot produce, plus flowintent (the adapter does not serve it).
  *
  * Contract (verified against core-sdk HostCommunicationUtils):
  *  - The bundle calls `window.__ExtensionHostPostMessage({ type: 'REQUEST_PLUGIN_DATA' })`

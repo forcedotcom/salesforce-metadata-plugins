@@ -232,7 +232,6 @@ export default tseslint.config(
       'platforms/e2e/playwright/**/*.ts',
       'platforms/e2e/shared/**/*.ts',
       'platforms/e2e/vscode/mock-host/**/*.ts',
-      'platforms/e2e/web/**/*.ts',
     ],
     languageOptions: {
       parser: tseslint.parser,

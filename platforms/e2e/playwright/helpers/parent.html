@@ -1,0 +1,139 @@
+<!doctype html>
+<!--
+  Copyright (c) 2026, Salesforce, Inc.
+  All rights reserved.
+  Licensed under the BSD 3-Clause license.
+  For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+
+  E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — the iframe host for the REAL web adapter's bundle.
+
+  The parent side of the browser postMessage contract, modelled on the
+  visualizer repo's e2e parent page. The adapter's bundle is loaded from
+  /__mv__/bundle/<id>; it asks its parent for data (REQUEST_PLUGIN_DATA) and
+  this page answers from /__mv__/config. Test hooks:
+    __mockHostOutbox   every message the bundle posted here (read by readOutbox)
+    __mockHostRejected messages dropped on purpose (config.rejectTypes)
+    __mvPost(message)  post a host message to the bundle, as the host would
+  A hidden sibling frame stands in for an untrusted window.
+
+  config = { pluginId, response, preReplyUpdates, rejectTypes }.
+  TEST-ONLY: no auth, no real data.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MV e2e host</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      iframe#plugin {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      iframe#sibling {
+        position: fixed;
+        width: 0;
+        height: 0;
+        border: 0;
+        visibility: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Mirrors the real web host (Codey Studio DataModelView.tsx). Same-origin +
+      allow-scripts is not a security boundary: it only blocks popups, forms and
+      top-navigation. The opaque-origin / srcdoc embed is covered upstream in the
+      visualizer repo (packages/e2e/playwright/specs/bundle-roundtrip.e2e.ts,
+      ?embed=srcdoc).
+    -->
+    <iframe
+      id="plugin"
+      name="plugin"
+      title="plugin"
+      sandbox="allow-scripts allow-same-origin"
+    ></iframe>
+    <iframe
+      id="sibling"
+      name="sibling"
+      title="sibling"
+      srcdoc="<!doctype html><title>sibling</title>"
+    ></iframe>
+    <script>
+      const REQUEST = 'REQUEST_PLUGIN_DATA';
+      const RESPONSE = 'PLUGIN_DATA_RESPONSE';
+      const UPDATE = 'PLUGIN_DATA_UPDATE';
+      const frame = document.getElementById('plugin');
+
+      window.__mockHostOutbox = [];
+      window.__mockHostRejected = [];
+      const send = (message) => frame.contentWindow.postMessage(message, location.origin);
+      window.__mvPost = send;
+
+      fetch('/__mv__/config')
+        .then((r) => r.json())
+        .then((config) => {
+          // A broken host channel: the bundle's postMessage to its parent throws.
+          if (config.rejectTypes && config.rejectTypes.length) {
+            // Forwarding through the real postMessage would make this window the
+            // event source; re-dispatch as the bundle frame so the listener below
+            // still hears it. Only the bundle posts to this window in that mode.
+            // CAUTION: this replaces postMessage on the PARENT window, so it
+            // only intercepts messages posted TO this window and treats every
+            // such caller as the bundle frame. It is only right while the bundle
+            // is the sole sender here. postToAdapter's sibling/self paths post to
+            // the plugin frame and would work today. host.ts still refuses to
+            // combine rejectTypes with sibling/self senders as a precaution,
+            // until someone re-checks this hook.
+            window.postMessage = (message) => {
+              if (message && config.rejectTypes.includes(message.type)) {
+                window.__mockHostRejected.push(JSON.parse(JSON.stringify(message)));
+                throw new Error('mock host rejected ' + message.type);
+              }
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: message,
+                  origin: location.origin,
+                  source: frame.contentWindow,
+                })
+              );
+            };
+          }
+
+          window.addEventListener('message', (event) => {
+            // Like a real host, only the bundle frame is heard.
+            if (event.source !== frame.contentWindow) return;
+            const msg = event.data;
+            window.__mockHostOutbox.push(msg);
+            if (!msg || msg.type !== REQUEST) return;
+            for (const update of config.preReplyUpdates || []) {
+              send({ type: UPDATE, payload: update });
+            }
+            send({ type: RESPONSE, payload: config.response });
+          });
+
+          frame.src = '/__mv__/bundle/' + encodeURIComponent(config.pluginId);
+        })
+        .catch((err) => {
+          // The iframe never gets a src if this chain fails (config route missing,
+          // bad JSON, a throw above). Say so on the page, in the console and in
+          // data-host-error, which pluginFrame() in host.ts reads; otherwise the
+          // test only times out waiting for the iframe.
+          const message = 'e2e host failed: ' + (err && err.message ? err.message : String(err));
+          console.error(message);
+          document.body.dataset.hostError = message;
+          const box = document.createElement('pre');
+          box.textContent = message;
+          box.style.cssText =
+            'position:fixed;inset:0;margin:0;padding:16px;background:#fff;color:#b00;';
+          document.body.appendChild(box);
+        });
+    </script>
+  </body>
+</html>

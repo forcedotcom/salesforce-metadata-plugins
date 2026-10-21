@@ -1,12 +1,16 @@
 # Playwright (web-adapter) e2e
 
-Loads each plugin's **built** UI (`dist/plugins/<id>/ui/index.html`) in
-Chromium and drives it through the real browser postMessage contract. A mock
-host plays the extension host. No VS Code, no engine.
+Loads each plugin's **built** UI in Chromium through the **real web adapter** of
+the visualizer repo (`forcedotcom/salesforce-metadata-visualizer`, package
+`packages/visualizer-web-adapter`). Its engine parses the fixtures and builds
+the iframe bundle. A thin parent page plays the host. No VS Code.
 
-Two host seams are mocked: **vscode** (plugin as the top page) and **web**
-(plugin in an iframe, parent is the host). The shared tests run once, on the
-vscode seam. Each seam adds a few tests for what only it does.
+The adapter is not an npm dependency of this repo. The suite runs THIS checkout's
+plugins on a visualizer checkout (`main` HEAD in CI) named by `E2E_HOST_DIR`.
+
+A small mock seam is kept for what the real adapter cannot produce: no bridge,
+a silent host, a wrong `renderId`, and the payload-only plugin flowintent (the
+adapter does not serve it).
 
 Shared e2e info (lanes, test data, CI, labels): [../README.md](../README.md).
 
@@ -14,12 +18,81 @@ Shared e2e info (lanes, test data, CI, labels): [../README.md](../README.md).
 
 ```bash
 npm run build                    # dist/plugins/<id>/ui must exist
+export E2E_HOST_DIR=<visualizer checkout, prepared as below>
 npm run test:e2e:web             # all specs, Chromium, serves dist/ on a free port
 npm run test:e2e:web -- --grep @vibe-edit        # one tag
-npm run test:e2e:web -- --grep @web              # one seam's own tests
+npm run test:e2e:web -- --grep @mock             # the mock seam's own tests
 npm run test:e2e:web -- specs/flow.e2e.ts        # one plugin
 npm run test:e2e:web:coverage    # required-tag table; exit 1 on a gap (no build needed)
 ```
+
+### Prepare the host (`E2E_HOST_DIR`)
+
+The host is a visualizer checkout that runs this checkout's plugins. Use a
+throwaway clone: the steps edit the clone's `node_modules`, never this repo's.
+CI does the same in `.github/workflows/webE2E.yml`.
+
+```bash
+# 1. a visualizer checkout (private repo: needs access). main HEAD is what CI uses.
+git clone git@github.com:forcedotcom/salesforce-metadata-visualizer.git /tmp/viz
+(cd /tmp/viz && npm ci)
+
+# 2. build this repo, pack it, unpack it over the visualizer's plugins package
+npm run build
+npm pack --ignore-scripts --silent --pack-destination /tmp
+target=/tmp/viz/node_modules/@salesforce/metadata-plugins
+rm -rf "$target" && mkdir -p "$target"
+tar -xzf /tmp/salesforce-metadata-plugins-*.tgz -C "$target" --strip-components=1
+
+# 3. build the visualizer's web host AFTER step 2 (it copies the plugin UIs it finds)
+(cd /tmp/viz && npm run build:core-sdk && npm run build:framework && npm run build:web)
+
+E2E_HOST_DIR=/tmp/viz npm run test:e2e:web
+```
+
+Repeat steps 2 and 3 after every plugin change. `setup/host-dir.ts` (Playwright
+`globalSetup`) fails fast, with this recipe, if `E2E_HOST_DIR` is unset, the web
+adapter is not built, the host's plugins or UIs are not this checkout's build, or
+the host would load two copies of core-sdk. To test against another visualizer
+revision (a branch, a tag), check that out in step 1; CI takes it as the
+`visualizer-ref` input.
+
+### Host contract changes: expand, then contract
+
+This suite tests this repo's plugins against the visualizer's `main`. The
+visualizer's own CI tests its `main` against the RELEASED plugins. Each side only
+sees the other's last release or last merge, so a contract change (payload
+shape, message types, plugin id or file patterns, `payloadOnly`, SelectionGraph
+ids) must keep the old path until the other repo has moved, and drop it only
+after that:
+
+1. The host accepts old and new. It merges; its CI stays green on released plugins.
+2. Plugins moves. This suite is green against the new `main`. Plugins releases.
+3. The host bumps plugins, then removes the old path.
+
+If both sides must change at once, run the web e2e with `visualizer-ref` set to the
+visualizer PR branch (or point `E2E_HOST_DIR` at that branch) to prove the pair
+before either merges. The CI pin logs a warning. A broken visualizer `main`
+turns this suite red even when the plugins are fine: pin `visualizer-ref` to a
+good SHA, and fix forward in the visualizer.
+
+Nothing is written inside the repo. `test-results/` and `playwright-report/`
+go to `<os.tmpdir()>/metadata-plugins-e2e-web-<hash>` (hash of the repo path; override with `E2E_WORK_DIR`).
+The last reporter (`setup/cleanup-reporter.ts`) deletes that dir when the run
+ends, pass or fail, locally and in CI alike. To inspect a failed run, keep it:
+
+```bash
+E2E_KEEP_ARTIFACTS=1 npm run test:e2e:web   # prints the dir
+npx playwright show-report <work dir>/playwright-report
+npx playwright show-trace <work dir>/test-results/<test>/trace.zip
+```
+
+Delete the dir by hand afterwards. The delete is guarded: it only removes a dir
+this lane created (marker file) under `os.tmpdir()` or named by `E2E_WORK_DIR`,
+never the repo, the home dir or the temp root. `webE2E.yml` sets `E2E_WORK_DIR`
+to the runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the
+report. `--list` (the coverage gate) and `--reporter=...` overrides skip the
+reporter, so they create and delete nothing.
 
 `serve.mjs` starts on its own (Playwright `webServer`) on a free port, and
 stops when the run ends. To pick a port: `E2E_SERVE_PORT=9000 npm run test:e2e:web`.
@@ -30,54 +103,55 @@ refuses paths (and symlinks) that leave `dist/`. A missing `dist/`, a bad
 
 ## How it works
 
-1. `serve.mjs` serves `dist/` over HTTP. Chromium blocks ES modules on `file://`.
-2. The spec installs a mock host before the page loads. It adds
-   `window.__ExtensionHostPostMessage`, the bridge the bundle uses to talk to
-   the host.
-3. The bundle boots and sends `REQUEST_PLUGIN_DATA`. The mock host answers with
-   `PLUGIN_DATA_RESPONSE` carrying the test's payload.
-4. The spec asserts on the DOM, and on the **outbox**: every message the bundle
+1. `setup/host-dir.ts` runs first (Playwright `globalSetup`). It only checks
+   that `E2E_HOST_DIR` is a visualizer checkout built with THIS checkout's
+   plugins (see above). It changes nothing. The adapter's framework then loads
+   this checkout's parsers from the host's `node_modules`, and the adapter serves
+   the UI builds it copied from them.
+2. `serve.mjs` serves `dist/` over HTTP. Chromium blocks ES modules on `file://`.
+3. `helpers/host.ts` makes the adapter engine (`createWebVisualizationEngine`,
+   Node file system over the fixtures; the adapter is imported from `E2E_HOST_DIR`,
+   typed by a small local `HostEngine` interface). `engine.getParsedMetadata` parses a
+   fixture. `engine.visualizeMetadata` returns the self-contained bundle (assets
+   inlined, `BROWSER_IFRAME_BOOTSTRAP`, platform CSS plus the web scrollbar
+   override). Nothing of that is copied into the tests.
+4. `page.route` serves `helpers/parent.html`, the bundle and a config at
+   `/__mv__/...`. The parent frames the bundle and answers `REQUEST_PLUGIN_DATA`
+   with `PLUGIN_DATA_RESPONSE` carrying the real parse result.
+5. The spec asserts on the DOM and on the **outbox**: every message the bundle
    sent (`PLUGIN_ERROR`, `SUBMIT_EDIT`, ...).
-5. The spec can push `PLUGIN_DATA_UPDATE` messages to test live updates.
+6. The spec can push `PLUGIN_DATA_UPDATE` messages to test live updates.
 
-## Host seams
+## Hosts
 
-Each seam's environment lives with its platform, outside this folder:
-`platforms/e2e/vscode/mock-host/` and `platforms/e2e/web/mock-host/`. Shared
-bits (wire types, message constants, platform CSS, outbox reader) are in
-`platforms/e2e/shared/host-contract.ts`.
+| Host    | Files                                    | Used for                                                                                                                       |
+| ------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| adapter | `helpers/host.ts`, `helpers/parent.html` | Every shared suite, for the five plugins the adapter serves. Plugin in an iframe. Hidden sibling frame. Real bundle and CSS.   |
+| mock    | `vscode/mock-host/host.ts`, `suite.ts`   | `mockSeamSuite` (no bridge, silent host, `renderId`, self message) and flowintent. Plugin is the top page, bridge on the page. |
 
-| Seam   | Files                      | Mirrors (visualizer repo)              | Setup                                                                                                                 |
-| ------ | -------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| vscode | `vscode/mock-host/host.ts` | `vscodeHostApiBootstrap.ts`            | Plugin is the top page. Bridge on the page. Replies posted into the same window. Optional `renderId`.                 |
-| web    | `web/mock-host/host.ts`    | web adapter `BROWSER_IFRAME_BOOTSTRAP` | Plugin in an iframe filling the viewport. Bridge relays to `window.parent`; the parent answers. Hidden sibling frame. |
+`openPlugin(page, id, response, options)` in `specs/support.ts` picks the host
+and returns `{ frame, errors }`. flowintent is `ADAPTER_UNSERVED`: the adapter
+cannot enable payload-only plugins. A guard fails the run when the adapter starts
+serving it, so the exception is removed on purpose.
 
-**Why the shared tests run once.** Both hosts load the same bundle. Plugin
-and bootstrap code never check which host they are in. Only core-sdk
-branches: `sendToHost`'s parent fallback, the trust check, and `renderId`.
-The seam suites cover those. Running all tests twice would double the run for
-no new coverage. These are hand-written mocks, so drift in the real hosts is
-the visualizer repo's job to catch.
+Adapter options (`AdapterHostOptions`):
 
-vscode seam options (`MockHostOptions`):
+| Option            | Use                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `preReplyUpdates` | Updates posted before the reply, into the bootstrap's buffer.                                                                    |
+| `rejectTypes`     | Message types the parent's channel throws on (a broken host channel). Not with `sibling`/`self` senders: `postToAdapter` throws. |
 
-| Option                               | Use                                                           |
-| ------------------------------------ | ------------------------------------------------------------- |
-| `mode: 'reply'`                      | Default. Answers the data request.                            |
-| `mode: 'silent'`                     | Never answers. Drives the bootstrap's 5 s timeout.            |
-| `mode: 'absent'`                     | No bridge at all.                                             |
-| `expectedRenderId` / `replyRenderId` | Render correlation, as VS Code does it.                       |
-| `preReplyUpdates`                    | Updates posted before the reply, into the bootstrap's buffer. |
-| `rejectTypes`                        | Message types the bridge throws on (a broken host channel).   |
+`postToAdapter(page, messages, from)` posts from the `parent`, the `sibling`
+frame, or the plugin itself (`self`).
 
-web seam: `openFramedPlugin(page, id, response, { bridge })` returns the
-plugin frame. `pushFramedUpdate(page, response, from)` posts from the
-`parent`, the `sibling` frame, or the plugin itself (`self`).
+The host runs the plugin in a same-origin iframe with
+`sandbox="allow-scripts allow-same-origin"`, like the real web host. core-sdk's
+trust check validates `event.source` only, not origin. A fully opaque embed
+(sandbox without `allow-same-origin`, or `srcdoc`) is not covered here. The
+visualizer repo tests it.
 
-Platform CSS: both seams serve core-sdk's design-system sheet at
-`@dist/design-system/platform.css`, as the real hosts do. It defines the
-`--mv-*` tokens. The web seam appends the web adapter's scrollbar override,
-like the real one.
+**CI vs local (VS Code).** This lane never opens VS Code. The separate VS Code
+lane does; see [../README.md](../README.md).
 
 ## Layout
 
@@ -88,25 +162,26 @@ playwright/
   coverage.mjs           # required-tag check per plugin
   coverage-lib.mjs       # source analysis for the gate (tested in __tests__/)
   __tests__/             # node:test tests for coverage-lib
+  helpers/
+    host.ts              # engine, bundle cache, openAdapterPlugin, FramedSender
+    parent.html          # the host page that frames the adapter bundle
+    node-file-system.ts  # read-only Node IFileSystem over the fixtures
   setup/
-    build-payload.ts         # runs the real parsers over fixtures/metadata
-    node-platform-context.ts # Node fs-backed platform context for the parsers
+    host-dir.ts              # globalSetup: E2E_HOST_DIR checks, adapterEntry()
+    build-payload.ts         # parses fixtures/metadata with the adapter engine
   fixtures/
     metadata/            # committed Salesforce metadata files (parser input)
     payloads/            # committed static JSON payloads
   specs/
     <pluginId>.e2e.ts    # one per plugin: @render, and calls the shared suites (incl. guardSuite)
-    suites.ts            # shared suites: bootstrap, live update, vibe-edit (+ calls the seam suites)
+    suites.ts            # shared suites: bootstrap, live update, vibe-edit (+ calls the mock suite)
     support.ts           # helpers: error-block asserts, outbox, selection (Page or Frame)
 
-# outside playwright/, one folder per host:
-platforms/e2e/shared/host-contract.ts  # wire types, constants, platform CSS, outbox reader
+# outside playwright/:
+platforms/e2e/shared/host-contract.ts  # wire types, constants, outbox reader
 platforms/e2e/vscode/mock-host/
-  host.ts                # vscode seam setup (primary: shared suites use it)
-  suite.ts               # vscode-only tests
-platforms/e2e/web/mock-host/
-  host.ts                # web seam setup (iframe harness)
-  suite.ts               # web-only tests
+  host.ts                # mock seam setup (plugin as the top page)
+  suite.ts               # the 3 mock-only tests
 ```
 
 ## Fixtures
@@ -118,8 +193,9 @@ change out in the PR description. They do not get the `e2e:tests-changed` label
 ### `fixtures/metadata/` — real parser input
 
 The valid render payload for each file-based plugin is **not** stored as JSON.
-`setup/build-payload.ts` runs the plugin's real parser over these files at test
-time, through a Node platform context. So the tests cover parser → UI together.
+`setup/build-payload.ts` has the adapter engine parse these files at test
+time (the production parse path, with this checkout's parsers). So the tests
+cover parser → UI together.
 The trade-off: a parser change can change a render result without any fixture
 change.
 
@@ -167,7 +243,7 @@ in the specs from the valid payload. They are not committed files.
 ## Tags and coverage
 
 Every test carries a tag in its options: `test(title, { tag: '@render' }, fn)`.
-Seam-only tests also carry `@vscode` or `@web`.
+The mock seam's tests also carry `@mock`.
 
 | Tag          | Required when                              | Comes from        |
 | ------------ | ------------------------------------------ | ----------------- |
@@ -215,7 +291,7 @@ The invalid payload shows the "Error: Invalid Data" block with the plugin's
 message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
 `guardSuite`. Plugins: agent, flow, flowintent, permissionset, schema.
 
-### `@bootstrap` — first load (all 6 plugins, vscode seam)
+### `@bootstrap` — first load (all 6 plugins)
 
 1. Clean boot: one data request, nothing reported.
 2. Silent host: times out; a late reply is ignored; a pushed update recovers.
@@ -242,7 +318,7 @@ message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
 8. Wrong-source update: rejected, later updates ignored.
 9. Late responses and unrelated messages: ignored.
 
-### `@vibe-edit` — select and edit (agent, flexipage, flow, permissionset, schema; vscode seam)
+### `@vibe-edit` — select and edit (agent, flexipage, flow, permissionset, schema)
 
 1. Select toggle: present, labelled, toggles on and off.
 2. Host sends no selectable nodes: no toggle.
@@ -262,23 +338,25 @@ message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
 16. Same-file update: select mode and selection kept. **Not run for flow** (see below).
 17. Another file: select mode resets.
 
-### `@vscode` — vscode seam only (all 6 plugins)
+### `@mock` — the mock seam (all under `@bootstrap`)
 
-1. No host bridge: fails fast, logs it; the report has nowhere to go. (`@bootstrap`)
-2. Top level: messages from its own window are taken. (`@bootstrap`)
-3. Render correlation: only the current `renderId` is taken. (`@bootstrap`)
-4. Render correlation: outbound messages carry the render id (stamped like the real bridge). (`@bootstrap`)
-5. No render correlation: outbound messages are not stamped. (`@bootstrap`)
-6. Render correlation: a reply for another render is ignored. (`@bootstrap`)
-7. Host rejects the edit: selection and prompt are kept. (`@vibe-edit`, plugins with vibe-edit)
+1. No host bridge at top level: fails fast, logs it; the report has nowhere to go.
+2. In an iframe with no bridge (the adapter bundle minus its bridge script):
+   the report falls back to `window.parent`, and the parent can still push data. (Adapter plugins.)
+3. Top level: messages from its own window are taken.
+4. Render correlation: only the current `renderId` is taken.
+5. Render correlation: outbound messages carry the render id.
+6. No render correlation: outbound messages are not stamped.
+7. Silent host: times out, then a pushed update recovers.
+8. Wrong `renderId`: a reply for another render is ignored.
 
-### `@web` — web seam only (all 6 plugins)
-
-1. In an iframe: boots via the parent, renders, takes a live update. (`@bootstrap`)
-2. In an iframe: only the parent window is trusted (sibling and self ignored). (`@bootstrap`)
-3. In an iframe with no bridge: reports still reach the parent, which can still push data. (`@bootstrap`)
-4. Web platform stylesheet: tokens resolve and the scrollbar override applies. (`@bootstrap`)
-5. In an iframe: select and Send, `SUBMIT_EDIT` reaches the parent. (`@vibe-edit`, plugins with vibe-edit)
+Ported onto the real adapter and the shared `@bootstrap` / `@vibe-edit` suites:
+iframe boot, parent-only trust (sibling and self ignored), the web stylesheet and
+scrollbar override, `SUBMIT_EDIT` reaching the parent, and the host-rejects-the-edit
+case (`sendToHost` tries the primary channel, then `window.parent`: two throws).
+The reject mode swaps the parent's `postMessage` and re-dispatches allowed
+messages as a synthetic `message` event with the bundle frame as `source`; it is
+close to, but not exactly, a real cross-window post.
 
 ### Not covered
 
@@ -301,8 +379,8 @@ message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
 2. Fill in its `PluginCase` (root class, success selector, valid payload,
    `relabel`, `invalid`, `crash`). Add a `@render` test, call `guardSuite` if it
    has `validateData`, and call `bootstrapSuite`, `liveUpdateSuite`, and
-   `vibeEditSuite` if it has selectable nodes. The seam suites come with them.
-3. Add a metadata fixture (and wire it in `setup/build-payload.ts`), or a
+   `vibeEditSuite` if it has selectable nodes. The mock suite comes with them.
+3. Add a metadata fixture (and a `PRIMARY` entry in `setup/build-payload.ts`), or a
    static payload for a payload-only plugin. Add an invalid payload if it has
    `validateData`.
 4. Run `npm run test:e2e:web:coverage` and `npm run test:e2e:web`.

@@ -12,8 +12,9 @@
  * Every per-plugin spec drives the same moves through here: serve a payload,
  * open the built UI, assert the bootstrap's error blocks, read what the bundle
  * sent to the host, and drive the vibe-edit selection overlay. Keeping them in
- * one place means the mock-host contract has a single caller shape to review
- * when it changes. Host setup lives in `platforms/e2e/<seam>/mock-host/`.
+ * one place means the host contract has a single caller shape to review when
+ * it changes. Host setup lives in `platforms/e2e/playwright/helpers/host.ts`
+ * (the real web adapter) and `platforms/e2e/vscode/mock-host/` (the mock).
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -28,16 +29,113 @@ import {
 } from '@salesforce/metadata-core-sdk';
 import {
   readOutbox,
+  type LooseResponse,
   type MockContext,
   type MockResponse,
   type OutboundMessage,
 } from '../../shared/host-contract.js';
+import { openMockPlugin, postToMock, pushMockUpdate } from '../../vscode/mock-host/host.js';
+import {
+  getBundle,
+  NO_PLUGIN_MESSAGE,
+  openAdapterPlugin,
+  postToAdapter,
+  pushAdapterUpdate,
+} from '../helpers/host.js';
 import type { PluginCase } from './suites.js';
 
-// The shared suites run on the primary seam (VS Code, top-level page).
-export { openPlugin, pushDataUpdate, postToPage } from '../../vscode/mock-host/host.js';
+/**
+ * Plugins the web adapter does not serve: `visualizeMetadata` answers "No plugin
+ * found". A payload-only plugin (flowintent) is off unless the host sets
+ * `pluginSettings.payloadPlugins`, and `createWebVisualizationEngine` has no
+ * option for it (true of visualizer main too, when this was written). These run the same
+ * suites on the mock host instead (the built bundle as the top page). Remove an
+ * id from here once the adapter serves it; the host check below fails loudly
+ * if one is listed that the adapter now serves.
+ */
+export const ADAPTER_UNSERVED: ReadonlySet<string> = new Set(['flowintent']);
 
-/** Where a spec looks: the top page (vscode seam) or the plugin frame (web seam). */
+export const usesAdapter = (pluginId: string): boolean => !ADAPTER_UNSERVED.has(pluginId);
+
+const confirmed = new Set<string>();
+
+/** Fail when the adapter now serves a plugin listed in ADAPTER_UNSERVED: it belongs on the adapter. */
+async function confirmUnserved(pluginId: string): Promise<void> {
+  if (confirmed.has(pluginId)) {
+    return;
+  }
+  try {
+    await getBundle(pluginId);
+  } catch (error) {
+    // Only the adapter's "no plugin" answer confirms it does not serve the id.
+    // Any other failure (build, read, parse) is a real problem: surface it.
+    if (error instanceof Error && error.message.includes(NO_PLUGIN_MESSAGE)) {
+      confirmed.add(pluginId);
+      return;
+    }
+    throw error;
+  }
+  throw new Error(`the web adapter now serves "${pluginId}": remove it from ADAPTER_UNSERVED`);
+}
+
+/** Which host a page was opened on, so later pushes go the right way. */
+const hostOf = new WeakMap<Page, 'adapter' | 'mock'>();
+
+export interface OpenOptions {
+  /** Updates posted just BEFORE the reply — lands in the bootstrap's pre-render buffer. */
+  preReplyUpdates?: (MockResponse | LooseResponse)[];
+  /** Outbound message types the host's channel throws on (a broken host). Adapter host only. */
+  rejectTypes?: string[];
+}
+
+/**
+ * Open the plugin's built UI on its host and return the frame to drive plus
+ * the browser console errors seen from now on. The frame is the iframe of the
+ * real web adapter's bundle; for an unserved plugin it is the page's main frame.
+ */
+export async function openPlugin(
+  page: Page,
+  pluginId: string,
+  response: MockResponse | LooseResponse,
+  options: OpenOptions = {}
+): Promise<{ frame: Frame; errors: string[] }> {
+  if (usesAdapter(pluginId)) {
+    hostOf.set(page, 'adapter');
+    return openAdapterPlugin(page, pluginId, response, options);
+  }
+  if (options.rejectTypes) {
+    throw new Error(`${pluginId} runs on the mock host, which cannot reject message types`);
+  }
+  await confirmUnserved(pluginId);
+  hostOf.set(page, 'mock');
+  const errors = await openMockPlugin(page, pluginId, response, {
+    preReplyUpdates: options.preReplyUpdates,
+  });
+  return { frame: page.mainFrame(), errors };
+}
+
+/** Push a live `PLUGIN_DATA_UPDATE`, the way the host would. */
+export async function pushDataUpdate(
+  page: Page,
+  response: MockResponse | LooseResponse
+): Promise<void> {
+  if (hostOf.get(page) === 'mock') {
+    await pushMockUpdate(page, response);
+  } else {
+    await pushAdapterUpdate(page, response);
+  }
+}
+
+/** Post raw messages to the plugin as its host, all in one task (junk, late replies, bursts). */
+export async function postToPage(page: Page, ...messages: unknown[]): Promise<void> {
+  if (hostOf.get(page) === 'mock') {
+    await postToMock(page, ...messages);
+  } else {
+    await postToAdapter(page, messages);
+  }
+}
+
+/** Where a spec looks: the plugin frame (a Page only for the mock host's top-level plugin). */
 export type Scope = Page | Frame;
 
 const PAYLOADS_ROOT = path.resolve(fileURLToPath(new URL('../fixtures/payloads', import.meta.url)));
@@ -250,8 +348,8 @@ export interface SelectTarget {
 }
 
 /**
- * The page that owns `scope`, for mouse and keyboard. The web seam's plugin
- * frame sits at (0, 0), so frame coordinates are page coordinates.
+ * The page that owns `scope`, for mouse and keyboard. The plugin frame fills
+ * the viewport at (0, 0), so frame coordinates are page coordinates.
  */
 function pageOf(scope: Scope): Page {
   return 'mouse' in scope ? scope : scope.page();

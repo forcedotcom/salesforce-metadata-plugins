@@ -1,0 +1,137 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/**
+ * Where the web lane writes everything it generates, and how it cleans up.
+ * Nothing goes inside the repo.
+ *
+ * One work dir: `<os.tmpdir()>/metadata-plugins-e2e-web-<hash>` (or `E2E_WORK_DIR`).
+ * `<hash>` is 8 hex chars of the repo root path, so checkouts and worktrees
+ * running at the same time do not share (or delete) each other's output.
+ * It holds Playwright's `test-results/` and the HTML `playwright-report/`.
+ * `setup/cleanup-reporter.ts` removes it when the run ends, the same locally
+ * and in CI. `E2E_KEEP_ARTIFACTS=1` keeps it.
+ *
+ * Removal is guarded: it only deletes a dir that this lane created (it holds a
+ * marker file), that is under `os.tmpdir()` or was named by `E2E_WORK_DIR`, and
+ * that is not the filesystem root, the home dir, the repo or any parent of
+ * either. The marker is written only into a dir that is missing or empty, or
+ * that already has the marker, so a pre-existing dir with other files is never
+ * adopted and wiped.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Override the work dir. CI points it at the runner's temp dir, to upload from there. */
+export const WORK_DIR_ENV = 'E2E_WORK_DIR';
+/** Set to keep the work dir after the run (report and traces). */
+export const KEEP_ENV = 'E2E_KEEP_ARTIFACTS';
+
+const MARKER = '.metadata-plugins-e2e-web';
+const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../..', import.meta.url)));
+
+/** The work dir, as an absolute path. Does not create it. */
+export function workDir(): string {
+  const override = process.env[WORK_DIR_ENV];
+  if (override) {
+    return path.resolve(override);
+  }
+  const hash = createHash('sha256').update(REPO_ROOT).digest('hex').slice(0, 8);
+  return path.join(tmpdir(), `metadata-plugins-e2e-web-${hash}`);
+}
+
+/** Playwright's `outputDir` (traces and screenshots of failed tests). */
+export const outputDir = (): string => path.join(workDir(), 'test-results');
+
+/** The HTML report folder. */
+export const reportDir = (): string => path.join(workDir(), 'playwright-report');
+
+export function keepArtifacts(): boolean {
+  return Boolean(process.env[KEEP_ENV]);
+}
+
+/**
+ * Create the work dir and mark it as ours. Idempotent. Throws if the dir
+ * already holds files this lane did not put there.
+ */
+export function prepareWorkDir(): string {
+  const dir = workDir();
+  const marker = path.join(dir, MARKER);
+  if (existsSync(dir) && !existsSync(marker) && readdirSync(dir).length > 0) {
+    throw new Error(
+      `[web-e2e] ${dir} exists, is not empty and was not created by this lane. ` +
+        `Point ${WORK_DIR_ENV} at an empty or new directory.`
+    );
+  }
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(marker, 'Created by platforms/e2e/playwright.\n');
+  return dir;
+}
+
+/** `realpath` that also works for a path that does not exist yet. */
+function real(p: string): string {
+  const abs = path.resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    const parent = path.dirname(abs);
+    return parent === abs ? abs : path.join(real(parent), path.basename(abs));
+  }
+}
+
+/** True when `child` is `parent` or below it. */
+function isInside(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * Throws unless `dir` is safe to remove recursively. `explicit` is true when
+ * `E2E_WORK_DIR` named it (then it may be outside `os.tmpdir()`).
+ */
+export function assertSafeToRemove(dir: string, explicit: boolean): void {
+  const target = real(dir);
+  const fail = (why: string): never => {
+    throw new Error(`[web-e2e] refusing to delete ${target}: ${why}`);
+  };
+  if (path.parse(target).root === target) {
+    fail('it is the filesystem root');
+  }
+  // Never the home dir, the repo, the temp dir, or any directory that contains one of them.
+  for (const [name, protectedDir] of [
+    ['home dir', real(homedir())],
+    ['repo', real(REPO_ROOT)],
+    ['temp dir', real(tmpdir())],
+  ] as const) {
+    if (isInside(target, protectedDir)) {
+      fail(`it is, or contains, the ${name}`);
+    }
+  }
+  if (!explicit && !isInside(real(tmpdir()), target)) {
+    fail(`it is outside ${tmpdir()} and ${WORK_DIR_ENV} is not set`);
+  }
+  if (!existsSync(path.join(target, MARKER))) {
+    fail('it has no e2e marker file, so this lane did not create it');
+  }
+}
+
+/** Remove the work dir unless artifacts are kept. Safe to call twice. */
+export function cleanWorkDir(): void {
+  const dir = workDir();
+  if (!existsSync(dir)) {
+    return;
+  }
+  if (keepArtifacts()) {
+    console.log(`[web-e2e] kept artifacts in: ${dir}`);
+    return;
+  }
+  assertSafeToRemove(dir, Boolean(process.env[WORK_DIR_ENV]));
+  rmSync(dir, { recursive: true, force: true });
+}

@@ -62,11 +62,11 @@ test(
   'flowintent renders the intent flow from a payload source',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await validPayload());
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
     // One visible node card per payload node, labelled from the payload...
-    await expect(page.locator(SUCCESS)).toHaveCount(4);
-    await expect(page.locator(SUCCESS, { hasText: 'Start here' })).toHaveCount(1);
-    await expect(page.locator(SUCCESS, { hasText: 'Done' })).toHaveCount(1);
+    await expect(frame.locator(SUCCESS)).toHaveCount(4);
+    await expect(frame.locator(SUCCESS, { hasText: 'Start here' })).toHaveCount(1);
+    await expect(frame.locator(SUCCESS, { hasText: 'Done' })).toHaveCount(1);
     expect(errors).toEqual([]);
   }
 );
@@ -83,10 +83,10 @@ test(
   'flowintent renders every node type, loop-back and fault edges, a group and the header',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await variantPayload('loop-fault'));
-    const app = page.locator('.flow-intent-app');
-    const card = (type: string) => page.locator(`${SUCCESS}.node-card--${type}`);
-    await expect(page.locator(SUCCESS)).toHaveCount(10);
+    const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('loop-fault'));
+    const app = frame.locator('.flow-intent-app');
+    const card = (type: string) => frame.locator(`${SUCCESS}.node-card--${type}`);
+    await expect(frame.locator(SUCCESS)).toHaveCount(10);
     // Kind-specific styling: 1 start, 5 process, 1 decision, 1 loop, 2 end.
     await expect(card('start')).toHaveCount(1);
     await expect(card('process')).toHaveCount(5);
@@ -138,10 +138,10 @@ test(
   'flowintent renders a large flow with multi-way decisions and merging paths',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await variantPayload('large'));
-    const app = page.locator('.flow-intent-app');
-    const card = (type: string) => page.locator(`${SUCCESS}.node-card--${type}`);
-    await expect(page.locator(SUCCESS)).toHaveCount(15);
+    const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('large'));
+    const app = frame.locator('.flow-intent-app');
+    const card = (type: string) => frame.locator(`${SUCCESS}.node-card--${type}`);
+    await expect(frame.locator(SUCCESS)).toHaveCount(15);
     await expect(card('start')).toHaveCount(1);
     await expect(card('decision')).toHaveCount(3);
     await expect(card('process')).toHaveCount(9);
@@ -201,9 +201,9 @@ test(
   'flowintent renders long labels, long descriptions and markup-like text as plain text',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await variantPayload('long-text'));
-    const app = page.locator('.flow-intent-app');
-    await expect(page.locator(SUCCESS)).toHaveCount(6);
+    const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('long-text'));
+    const app = frame.locator('.flow-intent-app');
+    await expect(frame.locator(SUCCESS)).toHaveCount(6);
     await expect(app.locator('.intent-title')).toHaveText(
       'Quarterly Enterprise Renewal Review and Contract Amendment Approval Workflow for Strategic Accounts'
     );
@@ -213,20 +213,20 @@ test(
     );
     // Long text is kept whole, not truncated.
     await expect(
-      page.locator(SUCCESS, {
+      frame.locator(SUCCESS, {
         hasText:
           'Collect current contract value, usage trend, open support cases and executive sponsor details',
       })
     ).toHaveCount(1);
     await expect(
-      page.locator(SUCCESS, { hasText: 'without overlapping the next card.' })
+      frame.locator(SUCCESS, { hasText: 'without overlapping the next card.' })
     ).toHaveCount(1);
     // Markup in a payload is escaped: no injected elements, text shown literally.
-    const approve = page.locator(SUCCESS, { hasText: 'Route amendment to legal and finance' });
+    const approve = frame.locator(SUCCESS, { hasText: 'Route amendment to legal and finance' });
     await expect(approve).toContainText('<b>bold</b> & "quotes"');
     await expect(approve.locator('b')).toHaveCount(0);
     await expect(
-      page.locator(SUCCESS, {
+      frame.locator(SUCCESS, {
         hasText: 'Update Opportunity & notify customer success <csm@example.com>',
       })
     ).toHaveCount(1);
@@ -240,7 +240,7 @@ test(
     );
     // Cards grow to fit their text: no card is shorter than its content, and none overlap.
     await expect(async () => {
-      const boxes = await page.locator(SUCCESS).evaluateAll((els) =>
+      const boxes = await frame.locator(SUCCESS).evaluateAll((els) =>
         els.map((el) => {
           const r = el.getBoundingClientRect();
           return {
@@ -279,19 +279,19 @@ test(
   'flowintent renders the empty state for the empty view-state payload',
   { tag: '@render' },
   async ({ page }) => {
-    const errors = await openPlugin(page, PLUGIN, await variantPayload('empty'));
-    const empty = page.locator('main.flow-intent-empty-state');
+    const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('empty'));
+    const empty = frame.locator('main.flow-intent-empty-state');
     await expect(empty).toBeVisible();
     await expect(empty).toContainText('Chat to build a flow to see the visualization');
     await expect(empty.locator('h1')).toHaveText('Flow preview');
     // The polite live region announces the cleared preview.
-    await expect(page.locator('p[aria-live="polite"]')).toHaveText(
+    await expect(frame.locator('p[aria-live="polite"]')).toHaveText(
       'Flow preview cleared. Chat to build a flow to see the visualization.'
     );
     // Not the diagram, and not the invalid-data block.
-    await expect(page.locator(SUCCESS)).toHaveCount(0);
-    await expect(page.locator('.intent-canvas')).toHaveCount(0);
-    await expect(page.getByText('Invalid Data')).toHaveCount(0);
+    await expect(frame.locator(SUCCESS)).toHaveCount(0);
+    await expect(frame.locator('.intent-canvas')).toHaveCount(0);
+    await expect(frame.getByText('Invalid Data')).toHaveCount(0);
     expect(errors).toEqual([]);
   }
 );

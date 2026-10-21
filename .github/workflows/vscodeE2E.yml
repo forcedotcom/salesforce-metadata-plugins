@@ -23,9 +23,11 @@
 # Display: VS Code is a real window. Here it runs under xvfb-run (a virtual
 # display), so nothing shows. Locally `npm run test:e2e:vscode` shows the window.
 #
-# Blocking: `blocking: false` (default) lets the job fail without failing the
-# workflow. commit.yml uses that while the lane settles. The release pipeline
-# passes `blocking: true`. (`continue-on-error` is not allowed on a job that
+# Blocking: `blocking: false` (the workflow_call default) lets the job fail
+# without failing the workflow. commit.yml and the release pipeline both pass
+# `blocking: true`, so the lane is blocking on PRs and releases. Manual dispatch
+# runs are blocking by default.
+# (`continue-on-error` is not allowed on a job that
 # calls a reusable workflow, so it lives here, driven by the input.)
 # =============================================================================
 
@@ -55,6 +57,11 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      blocking:
+        description: 'Fail the workflow when the suite fails'
+        required: false
+        default: true
+        type: boolean
       visualizer-ref:
         description: 'Visualizer branch, tag or SHA to build the extension from (empty = main HEAD)'
         required: false
@@ -155,6 +162,14 @@ jobs:
           mkdir -p "$target"
           tar -xzf "$tarball" -C "$target" --strip-components=1
           diff -r salesforce-metadata-plugins/dist "$target/dist"
+          # Exactly one copy: a nested copy (e.g. under packages/*/node_modules)
+          # could be the one the VSIX bundles, which would hide the overlay.
+          copies=$(cd salesforce-metadata-visualizer && find . -path '*/node_modules/@salesforce/metadata-plugins/package.json' -not -path '*/@salesforce/metadata-plugins/node_modules/*')
+          if [ "$(printf '%s\n' "$copies" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected exactly one @salesforce/metadata-plugins in the visualizer after the overlay, found:"
+            printf '%s\n' "$copies"
+            exit 1
+          fi
           echo "Installed $(jq -r '.name + "@" + .version' "$target/package.json") from this checkout"
 
       - name: Build visualizer framework

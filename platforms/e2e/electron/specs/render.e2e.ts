@@ -55,7 +55,7 @@ for (const plugin of RENDER_CASES) {
     // payload itself, so a contract change it does not meet shows up here.
     await EXPECT_RENDERED[plugin.id](pluginFrame(window));
 
-    // The VSIX shipped THIS plugin's UI: the bundle is a module script from the
+    // The webview loads this plugin's own UI bundle: the bundle is a module script from the
     // webview resource origin, under the plugin's own ui folder.
     const bundle = pluginFrame(window).locator('script[type="module"]').first();
     await expect(bundle).toHaveAttribute(

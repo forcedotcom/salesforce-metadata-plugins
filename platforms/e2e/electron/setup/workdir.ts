@@ -23,10 +23,12 @@
  * Removal is guarded: it only deletes a dir that this lane created (it holds a
  * marker file), that is under `os.tmpdir()` or was named by `E2E_WORK_DIR`, and
  * that is not the filesystem root, the home dir, the repo or any parent of
- * either.
+ * either. The marker is written only into a dir that is missing or empty, or
+ * that already has the marker, so a pre-existing dir with other files is never
+ * adopted and wiped.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,11 +64,21 @@ export function keepArtifacts(): boolean {
   return Boolean(process.env[KEEP_ENV]);
 }
 
-/** Create the work dir and mark it as ours. Idempotent. */
+/**
+ * Create the work dir and mark it as ours. Idempotent. Throws if the dir
+ * already holds files this lane did not put there.
+ */
 export function prepareWorkDir(): string {
   const dir = workDir();
+  const marker = path.join(dir, MARKER);
+  if (existsSync(dir) && !existsSync(marker) && readdirSync(dir).length > 0) {
+    throw new Error(
+      `[vscode-e2e] ${dir} exists, is not empty and was not created by this lane. ` +
+        `Point ${WORK_DIR_ENV} at an empty or new directory.`
+    );
+  }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, MARKER), 'Created by platforms/e2e/electron.\n');
+  writeFileSync(marker, 'Created by platforms/e2e/electron.\n');
   return dir;
 }
 

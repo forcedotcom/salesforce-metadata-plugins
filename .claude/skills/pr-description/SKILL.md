@@ -81,7 +81,7 @@ Fill in every section of `.github/PULL_REQUEST_TEMPLATE.md`:
 - `npm run format:check` — Prettier format check
 - `npm run build` — TypeScript compile + Vite React UI builds
 - `npm run test:flexipage` / `npm run test:unit` / `npm run test:architecture` — scoped test runs
-- `npm run vs:e2e` / `npm run vs:e2e:local` — VS Code extension E2E tests (see `E2E_TESTING.md`)
+- `E2E_VSIX=<file.vsix> npm run test:e2e:vscode` — VS Code extension E2E tests (opens a real window locally; see `E2E_TESTING.md`)
 
 **Writing rules:**
 

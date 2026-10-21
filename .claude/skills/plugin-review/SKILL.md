@@ -392,13 +392,11 @@ Read `src/index.ts` and verify:
 2. **Transformer unit tests exist** (UEM-based plugins only) at `src/plugins/<pluginId>/__tests__/<PluginId>ToUemTransformer.test.ts`
 3. **Tests use Jest** with `jest.mock()` for Visualizer/Parser classes
 4. **Tests mock platform context** — No real file system calls
-5. **E2E test exists** at `platforms/e2e/vscode/specs/<pluginId>-viz-test.e2e.ts`
-6. **E2E test structure:**
-   - Uses Mocha `describe`/`it`
-   - Imports utilities from `../utils/index.js`
-   - Uses `getTestAssetPath()` for test data
-   - Calls `cleanupAfterTest()` in `afterEach`
-   - Has test metadata files under `platforms/e2e/test-data/sfdc-proj/force-app/main/default/`
+5. **VS Code e2e case exists** (file plugins): `platforms/e2e/shared/cases/<pluginId>.ts`, listed in `RENDER_CASES` in `platforms/e2e/electron/support/cases.ts`, so `render.e2e.ts` covers it. A payload-only plugin (no file pattern) instead needs a `PAYLOAD_CASES` entry in `platforms/e2e/electron/support/payload.ts`: a payload fixture under `platforms/e2e/shared/payloads/` that passes the plugin's real parser, and a shared assertion in `platforms/e2e/shared/assertions/`
+6. **Case structure:**
+   - Exports `<pluginId>Case` with `as const satisfies RenderCase`
+   - `fixture` exists in `platforms/e2e/shared/test-data/sfdx-project/force-app/main/default/` (the plugin's folder, see `shared/test-data/fixtures.ts`)
+   - `success` and `anchor` selectors match the built UI
 
 ### Step 13b: Web E2E Coverage (Playwright)
 
@@ -422,8 +420,8 @@ Take the plugin's row from `plugins[]`. Do NOT re-derive the requirements by han
 
 Then read `platforms/e2e/playwright/specs/<pluginId>.e2e.ts` and spot-check quality (each miss is a WARNING):
 
-1. **Real parse** — file-based plugins build the render payload with `buildPayload(pluginId)`, not a hand-written JSON. Payload-only plugins (like flowintent) use a committed `fixtures/payloads/<pluginId>.valid.json`.
-2. **Fixtures present** — metadata under `fixtures/metadata/<pluginId>/` and wired in `setup/build-payload.ts` (file-based); `fixtures/payloads/<pluginId>.invalid.json` when `@guard` is required, and it actually trips `validateData`.
+1. **Real parse** — file-based plugins build the render payload with `buildPayload(pluginId)`, not a hand-written JSON. Payload-only plugins (like flowintent) use a committed `shared/payloads/<pluginId>.valid.json`.
+2. **Fixtures present** — metadata under `platforms/e2e/shared/test-data/sfdx-project/force-app/main/default/` and wired in `playwright/setup/build-payload.ts` and `shared/test-data/fixtures.ts` (file-based); `shared/payloads/<pluginId>.invalid.json` when `@guard` is required, and it actually trips `validateData`.
 3. **Meaningful render asserts** — asserts on parsed content (counts, labels from the fixture), not just "root is visible".
 4. **Guard asserts both sides** — `expectErrorBlock(...)` with the validator message AND the success selector has count 0.
 5. **Shared suites** — the spec calls `bootstrapSuite` / `liveUpdateSuite` (and `vibeEditSuite` with selectable nodes) from `specs/suites.ts`, with a `crash` case that throws inside the ErrorBoundary.

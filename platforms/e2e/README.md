@@ -3,46 +3,61 @@
 End-to-end tests for the plugin UIs. There are two lanes. They test different
 things and run separately.
 
-| Lane                        | What it runs                                                                              | Needs                                         | Docs                                                       |
-| --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
-| [`playwright/`](playwright) | Each plugin's **built** UI in Chromium, hosted by the visualizer repo's real web adapter. | `npm run build` + `E2E_HOST_DIR`. No VS Code. | [playwright/README.md](playwright/README.md)               |
-| [`vscode/`](vscode)         | The real extension (release VSIX) in VS Code, via ExTester.                               | VS Code + VSIX download, opens a GUI.         | [vscode/E2E_TESTING_GUIDE.md](vscode/E2E_TESTING_GUIDE.md) |
+| Lane                        | What it runs                                                                                                        | Needs                                                  | Docs                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------- |
+| [`playwright/`](playwright) | Each plugin's **built** UI in Chromium, hosted by the visualizer repo's real web adapter.                           | `npm run build` + `E2E_HOST_DIR`. No VS Code.          | [playwright/README.md](playwright/README.md) |
+| [`electron/`](electron)     | Real VS Code, the real extension (a VSIX with this checkout's plugins) and the real core extension, via Playwright. | `E2E_VSIX`. Downloads VS Code. Opens a window locally. | [E2E_TESTING.md](../../E2E_TESTING.md)       |
 
 Use the Playwright lane for plugin UI behaviour: rendering, the bootstrap,
-live updates, error handling, vibe-edit. Use the VS Code lane for what only the
-real host does: opening files, commands, settings, webview wiring.
+live updates, error handling, vibe-edit. Use the VS Code lane for the essentials
+through the real host: every plugin renders right in the webview (file plugins
+from a file, flowintent from a payload another extension pushes), and new data
+reaches an open view. The host bridge and CSP are the visualizer repo's to test.
 
 ## Layout
 
 ```
 platforms/e2e/
-  README.md          # this file (shared parts)
-  test-data/
-    sfdc-proj/       # a small SFDX project (the VS Code lane opens it as the workspace)
-  playwright/        # Playwright lane (runner, specs, fixtures) — see playwright/README.md
-  shared/
-    host-contract.ts # postMessage wire types shared by the e2e hosts
-  vscode/            # VS Code lane — specs/, utils/, settings.json, guides
-    mock-host/       # small mock seam for the Playwright lane (plugin as the top page)
+  README.md          # this file
+  shared/            # everything both lanes read; no Playwright runner code, no lane imports
+    cases/           # per-plugin render table (selector, fixture name)
+    assertions/      # per-plugin component assertions on a Frame/Locator root
+    payloads/        # static JSON payloads (flowintent, invalid payloads for @guard)
+    test-data/
+      fixtures.ts    # project root path, plugin id -> fixture path
+      sfdx-project/  # the SFDX project both lanes read their metadata fixtures from
+  playwright/        # web lane only: Chromium + the visualizer's real web adapter
+    specs/ setup/ helpers/ mock-seam/ __tests__/   # see playwright/README.md
+  electron/          # VS Code lane only: Electron + Playwright, real VS Code
+    specs/ setup/ support/ payload-caller/ __tests__/
 ```
+
+Rule: nothing shared by both lanes lives in `playwright/`. `shared/` imports
+neither lane. `playwright/` and `electron/` may import `shared/`, never each
+other.
 
 ## Shared test data
 
-`test-data/sfdc-proj/` is a minimal SFDX project
-(`force-app/main/default/...`). It holds:
+`shared/test-data/sfdx-project/` is the single source of metadata fixtures for
+both lanes: a real SFDX project (`sfdx-project.json`, package directory
+`force-app/main/default/`). The files, one copy each:
 
-- `flexipages/Account_Record_Page.flexipage-meta.xml`
-- `objects/SchemaTestA__c`, `objects/SchemaTestB__c` (with fields), `objects/Test__c`
+- `flexipages/`, `flows/`, `permissionsets/`
+- `aiAuthoringBundles/<Name>/<Name>.agent`
+- `objects/<Object>/<Object>.object-meta.xml` and `objects/<Object>/fields/`
+  (also `objects/Account/fields/...` for the standard object)
 
-The Playwright lane does **not** read this folder. It has its own committed
-fixtures (`playwright/fixtures/metadata/`). The flexipage and schema fixtures
-has six files that are byte-for-byte copies of files above (the flexipage, the
-two schema objects and their three fields). The other fixtures there exist only
-for the Playwright lane. If you change a copied file, change the other, or say
-in the PR why they differ.
+How each lane reads it:
 
-The project has no flow, agent or permission set files yet. The Playwright lane
-has fixtures for those; the VS Code lane has no specs for them yet.
+- **Web lane:** the engine's file system is rooted at the project
+  (`playwright/helpers/host.ts`). `buildPayload(id, file)` resolves `file` inside the
+  plugin's folder (`shared/test-data/fixtures.ts`).
+- **VS Code lane:** `electron/setup/install.ts` copies the whole project, as is, into a
+  temp workspace under the work dir and opens that. The temp copy is deleted
+  with the work dir; the committed files are never written.
+
+Changing a fixture changes what "correct" means for both lanes: say so in the
+PR. `shared/payloads/` keeps only the static JSON payloads.
 
 ## Running
 
@@ -52,10 +67,20 @@ npm run build
 E2E_HOST_DIR=<visualizer checkout> npm run test:e2e:web   # host setup: playwright/README.md
 npm run test:e2e:web:coverage   # required-tag check, no build needed
 
-# VS Code lane
-npm run vs:e2e          # against the latest release VSIX
-npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
+# VS Code lane (Electron)
+E2E_VSIX=/path/to/extension.vsix npm run test:e2e:vscode
 ```
+
+**Work dir.** The VS Code lane fails fast when its work dir is so long that VS Code's Unix socket path
+would pass the OS limit (macOS 103 bytes). Set a shorter `E2E_WORK_DIR`, e.g. `/tmp/mpe2e`
+(see [E2E_TESTING.md](../../E2E_TESTING.md)).
+
+**Display.** The VS Code lane opens a real VS Code window when you run it
+locally. In CI it runs under `xvfb-run -a` (a virtual display), so nothing
+shows. It never starts from `npm test`, `npm run test:e2e:web`, a git hook or
+the default Playwright config: it has its own config and script. It uses a temp
+profile and extensions folder, and closes VS Code at the end, also after a
+failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
 
 ## CI
 
@@ -64,15 +89,20 @@ npm run vs:e2e:local    # with locally built plugins overlaid on the VSIX
   `playwright/`, build, check out the visualizer (`main` HEAD, or the
   `visualizer-ref` input; needs `IDEE_GH_TOKEN`), unpack this PR's `npm pack`
   over its plugins, build its web host, then the suite. The visualizer SHA is
-  in the job summary. `releasePackage.yml` runs it too, as a release gate.
+  in the job summary.
+- `commit.yml` also runs the **VS Code E2E** job (`vscodeE2E.yml`). It builds a
+  VSIX from the visualizer (`main` HEAD, or the `visualizer-ref` input) with this
+  PR's plugins, then runs the Electron suite under `xvfb-run`. Non-blocking for now: a failure
+  shows red but does not fail the workflow. `releasePackage.yml` runs both e2e
+  jobs and blocks the release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
   checkout, so fork PRs get labels too and no PR code runs with the write token:
 
-  | Label               | Paths                                                                                                                                                                                                  |
-  | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts` |
-  | `e2e:tests-changed` | `playwright/specs`, `setup`, `helpers`, `playwright/__tests__`; `*/mock-host/**`, `shared/**`; `vscode/specs`, `vscode/utils`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts      |
+  | Label               | Paths                                                                                                                                                                                                                                                                                                                                                                  |
+  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`                                                                                                                                                                 |
+  | `e2e:tests-changed` | `playwright/specs`, `setup`, `helpers`, `mock-seam`, `playwright/__tests__`; `shared/cases`, `shared/assertions`, `shared/test-data/fixtures.ts`; `electron/specs`, `electron/support`, `electron/setup`, `electron/payload-caller`, `electron/__tests__`; `.github/labels.mjs`. Not the rest of `shared/test-data`, `shared/payloads`, config, CI or the gate scripts |
 
   The job also leaves one sticky comment listing the matched labels and their
   files. A match never fails it, and the check does not block merge. Transient API

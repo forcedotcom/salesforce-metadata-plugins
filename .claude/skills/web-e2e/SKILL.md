@@ -1,6 +1,6 @@
 ---
 name: web-e2e
-description: Add or maintain the web-adapter Playwright e2e suite under platforms/e2e/playwright. Invoke when adding a plugin (every plugin ships a tagged spec in the same PR), changing a plugin's UI selectors, or touching the mock-host / fixture / spec / shared-suite baselines.
+description: Add or maintain the web-adapter Playwright e2e suite under platforms/e2e/playwright. Invoke when adding a plugin (every plugin ships a tagged spec in the same PR), changing a plugin's UI selectors, or touching the mock-seam / fixture / spec / shared-suite baselines.
 ---
 
 # Web-adapter E2E (Playwright)
@@ -11,7 +11,16 @@ plugin's **built** UI in a browser and drive it through the real browser postMes
 plugins; `main` HEAD in CI): its engine parses the fixtures and builds the iframe bundle. No VS Code. A small mock seam covers what the adapter cannot produce. The VS Code lane (real window,
 local on request, xvfb in CI) is a separate lane; see `platforms/e2e/README.md`.
 
-Lives in `platforms/e2e/playwright/` (beside the VS Code `platforms/e2e/vscode`).
+Lives in `platforms/e2e/playwright/`. Its sibling is the real-VS-Code lane in
+`platforms/e2e/electron/` (see `E2E_TESTING.md`). Both read the per-plugin
+tables in `shared/cases/` and the component assertions in
+`shared/assertions/` (both under `platforms/e2e/`) (`expect<Plugin>Rendered(root)`; the web specs call them
+on the iframe, the VS Code render spec on `pluginFrame(window)`); add a plugin's
+case and assertions there, and in `electron/support/cases.ts`.
+
+CI vs local: the web lane is headless everywhere. The VS Code lane opens a real
+window locally (`E2E_VSIX=<file.vsix> npm run test:e2e:vscode`) and runs under
+`xvfb-run -a` in CI. It never runs from the default test scripts.
 
 ## The rule
 
@@ -103,19 +112,21 @@ platforms/e2e/playwright/
 │   └── node-file-system.ts   # baseline — read-only Node IFileSystem
 ├── setup/
 │   └── build-payload.ts           # baseline — engine-parsed render payload builder
-├── fixtures/
-│   ├── metadata/<id>/...      # baseline — real input file per file-based plugin
-│   └── payloads/*.json        # baseline — flowintent.valid + <id>.invalid
 └── specs/
     ├── support.ts             # baseline — shared helpers (not a *.e2e.ts)
     ├── suites.ts              # baseline — bootstrap / live-update / vibe-edit suites
     └── <id>.e2e.ts            # baseline — one per plugin
 
-platforms/e2e/                 # the mock seam and shared contract live beside their platform, not in playwright/
-├── shared/host-contract.ts    # baseline — wire types, constants, platform CSS, outbox
-└── vscode/mock-host/
+├── helpers/host-contract.ts   # baseline — wire types, constants, platform CSS, outbox (web lane only)
+└── mock-seam/
     ├── host.ts                # baseline — mock seam: plugin as the top page
     └── suite.ts               # baseline — the mock-only tests (no bridge, silent host, renderId, self message)
+
+platforms/e2e/shared/          # read by BOTH lanes; imports neither lane
+├── cases/                     # baseline — render table per plugin
+├── assertions/                # baseline — expect<Plugin>Rendered(root)
+├── payloads/*.json            # baseline — flowintent.valid + <id>.invalid
+└── test-data/                 # baseline — fixtures.ts (project root, id -> path) + sfdx-project/ (the fixture SFDX project)
 ```
 
 ## The contract (hosts)
@@ -145,7 +156,7 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
   `rejectTypes` cannot be combined with `sibling`/`self` senders (`postToAdapter` throws).
   The frame fills the viewport at (0, 0), so selection helpers use page mouse
   coordinates as-is.
-- **Mock seam.** `platforms/e2e/vscode/mock-host/`. Used by `mockSeamSuite`
+- **Mock seam.** `platforms/e2e/playwright/mock-seam/`. Used by `mockSeamSuite`
   (tag `@mock`) and by flowintent, because the adapter cannot enable payload-only
   plugins (`ADAPTER_UNSERVED` in `support.ts`; a guard fails when the adapter starts
   serving it). The frame is the page's main frame.
@@ -170,7 +181,9 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
 production parse path with this checkout's parsers) to parse the committed metadata
 fixture, and returns the response envelope (including `selectableNodes`).
 
-- flowintent: no parser, no file. Static `fixtures/payloads/flowintent.valid.json`.
+- flowintent: no parser, no file. Static `shared/payloads/flowintent.valid.json`.
+  The VS Code lane pushes the same file through the real host parser, so it must
+  pass the IntentFlow contract.
 
 The metadata file is a committed baseline; the parser is live code. A parser change
 can move a render outcome without touching a fixture. That is deliberate, for parser→UI realism.
@@ -209,9 +222,11 @@ Copy an existing `specs/<id>.e2e.ts`. Tag every test.
 
 Then run `npm run test:e2e:web:coverage` — it must be green.
 
-Add the invalid payload under `fixtures/payloads/` so it trips the plugin's
-`validateData`. For a file-based plugin also add its metadata under
-`fixtures/metadata/<id>/` and add its `PRIMARY` entry in `setup/build-payload.ts`.
+Add the invalid payload under `shared/payloads/` so it trips the plugin's
+`validateData`. For a file-based plugin also add its metadata to the
+shared SFDX project `platforms/e2e/shared/test-data/sfdx-project/force-app/main/default/` (the plugin's
+folder; map it in `shared/test-data/fixtures.ts`), add its `PRIMARY` entry in `setup/build-payload.ts`, and
+it is picked up by the VS Code lane too.
 
 ## Baselines — PR labels
 
@@ -224,8 +239,8 @@ PR that touches the suite or a plugin's payload shape:
   `ui/main.tsx` entrypoints, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`.
   Only consumer-facing code; nothing under `platforms/e2e`.
 - `e2e:tests-changed` — e2e test code: `specs/`, `setup/`, `helpers/`,
-  `*/mock-host/**`, `shared/**`, `playwright/__tests__/`, the VS Code lane
-  `specs/` and `utils/`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts.
+  `playwright/mock-seam/**`, `playwright/__tests__/`, `shared/cases/`, `shared/assertions/` (and `shared/test-data/fixtures.ts`; not the rest of `shared/test-data/` or `shared/payloads/`), the VS Code lane
+  `electron/specs/`, `support/`, `setup/`, `payload-caller/` and `__tests__/`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts.
 
 Matched labels also leave one sticky PR comment listing the files. A match
 never fails the job and never blocks merge. A real API error (401, 422, retries used up) shows as a red check with an error annotation. The comment and job summary

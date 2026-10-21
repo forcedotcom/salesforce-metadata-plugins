@@ -127,7 +127,7 @@ refuses paths (and symlinks) that leave `dist/`. A missing `dist/`, a bad
 | Host    | Files                                    | Used for                                                                                                                       |
 | ------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | adapter | `helpers/host.ts`, `helpers/parent.html` | Every shared suite, for the five plugins the adapter serves. Plugin in an iframe. Hidden sibling frame. Real bundle and CSS.   |
-| mock    | `vscode/mock-host/host.ts`, `suite.ts`   | `mockSeamSuite` (no bridge, silent host, `renderId`, self message) and flowintent. Plugin is the top page, bridge on the page. |
+| mock    | `mock-seam/host.ts`, `suite.ts`          | `mockSeamSuite` (no bridge, silent host, `renderId`, self message) and flowintent. Plugin is the top page, bridge on the page. |
 
 `openPlugin(page, id, response, options)` in `specs/support.ts` picks the host
 and returns `{ frame, errors }`. flowintent is `ADAPTER_UNSERVED`: the adapter
@@ -165,24 +165,28 @@ playwright/
   helpers/
     host.ts              # engine, bundle cache, openAdapterPlugin, FramedSender
     parent.html          # the host page that frames the adapter bundle
-    node-file-system.ts  # read-only Node IFileSystem over the fixtures
+    node-file-system.ts  # read-only Node IFileSystem over the fixture project
   setup/
     host-dir.ts              # globalSetup: E2E_HOST_DIR checks, adapterEntry()
-    build-payload.ts         # parses fixtures/metadata with the adapter engine
-  fixtures/
-    metadata/            # committed Salesforce metadata files (parser input)
-    payloads/            # committed static JSON payloads
+    build-payload.ts         # parses shared/test-data/sfdx-project files with the adapter engine
+    workdir.ts, cleanup-reporter.ts   # os.tmpdir work dir for reports, deleted on exit
+  mock-seam/
+    host.ts              # mock seam setup (plugin as the top page)
+    suite.ts             # the 3 mock-only tests
+  helpers/host-contract.ts   # wire types, constants, outbox reader (web lane only)
   specs/
     <pluginId>.e2e.ts    # one per plugin: @render, and calls the shared suites (incl. guardSuite)
     suites.ts            # shared suites: bootstrap, live update, vibe-edit (+ calls the mock suite)
     support.ts           # helpers: error-block asserts, outbox, selection (Page or Frame)
 
-# outside playwright/:
-platforms/e2e/shared/host-contract.ts  # wire types, constants, outbox reader
-platforms/e2e/vscode/mock-host/
-  host.ts                # mock seam setup (plugin as the top page)
-  suite.ts               # the 3 mock-only tests
+# outside playwright/, read by both lanes (../shared/):
+cases/                   # per-plugin render table (selector, fixture name)
+assertions/              # per-plugin component assertions (expect<Plugin>Rendered)
+payloads/                # committed static JSON payloads
+test-data/                # fixtures.ts (project root, id -> fixture path) + sfdx-project/ (the fixture SFDX project)
 ```
+
+Nothing in `playwright/` is imported by `../electron/` or `../shared/`.
 
 ## Fixtures
 
@@ -190,7 +194,7 @@ Fixtures are baselines. Changing one changes what "correct" means, so call the
 change out in the PR description. They do not get the `e2e:tests-changed` label
 (see [../README.md](../README.md#ci)).
 
-### `fixtures/metadata/` — real parser input
+### `../shared/test-data/sfdx-project/` — real parser input
 
 The valid render payload for each file-based plugin is **not** stored as JSON.
 `setup/build-payload.ts` has the adapter engine parse these files at test
@@ -201,7 +205,10 @@ change.
 
 Each plugin has one **primary** fixture (the shared suites and the first
 `@render` test use it) plus variant files, each with its own `@render` test.
-`buildPayload(id, file)` takes a file relative to `fixtures/metadata/<id>/`.
+`buildPayload(id, file)` takes a file relative to the plugin's folder in the
+project's `force-app/main/default/` (`../shared/test-data/fixtures.ts` maps it: `flows/`,
+`flexipages/`, `permissionsets/`, `aiAuthoringBundles/<Name>/`; for schema the
+file starts with `objects/`).
 
 | Plugin        | Primary                                         | Variants                                                                                                                                                                                                                                                  |
 | ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,17 +221,18 @@ Each plugin has one **primary** fixture (the shared suites and the first
 The schema clusters do not link to each other or to `SchemaTestA__c`, so each
 trigger reaches only its own cluster.
 
-The flexipage and schema files are copies of `../test-data/sfdc-proj/`. Keep
-them in sync.
+The project is shared with the VS Code lane (one copy of every file). `Test__c`
+is an extra object (it points at objects that are not in the project, and
+nothing points at it), so no schema trigger reaches it.
 
 flexipage goes through `FlexipageVisualizer.initialize()` first, so the UEM
 transformer is registered the way the framework does it.
 
-### `fixtures/payloads/` — static JSON
+### `../shared/payloads/` — static JSON
 
 | File                         | Content                       | Used for                                                    |
 | ---------------------------- | ----------------------------- | ----------------------------------------------------------- |
-| `flowintent.valid.json`      | 4-node intent flow            | flowintent render. It is payload-only (no file, no parser). |
+| `flowintent.valid.json`      | 4-node intent flow            | flowintent render, both lanes. Must pass the real contract. |
 | `flowintent.loop-fault.json` | 10 nodes, every node type     | Render: loop-back, fault, group                             |
 | `flowintent.large.json`      | 15 nodes, 18 edges            | Render: multi-way decisions, merges                         |
 | `flowintent.long-text.json`  | Long and markup-like text     | Render: no truncation, text not parsed as HTML              |

@@ -185,50 +185,42 @@ npm run test:flexipage
 npm run vs:dev         # Dev mode with watch
 npm run vs:sync        # Sync builds to extension
 npm run vs:sync-plugin # Sync plugin builds to extension
-npm run vs:e2e         # Run E2E tests (downloads release VSIX)
-npm run vs:e2e:local   # Run E2E tests with local plugin overlay
-npm run vs:e2e:compile # Compile E2E test specs only
+
+# E2E
+npm run test:e2e:web                         # web lane (headless Chromium)
+E2E_VSIX=<file.vsix> npm run test:e2e:vscode # VS Code lane (opens a real VS Code window)
 ```
 
 ### E2E Testing Design
 
-E2E tests for VS Code extension integration use `vscode-extension-tester`. See [E2E_TESTING.md](./E2E_TESTING.md) for full documentation.
+Two lanes, both Playwright. See [E2E_TESTING.md](./E2E_TESTING.md) for the VS Code lane.
 
-**VSIX Download Workflow:**
+**VS Code lane** (`platforms/e2e/electron/`): drives real VS Code through Playwright `_electron`, with the real `salesforce.salesforcedx-vscode-core` and a VSIX that contains this checkout's plugins. `@vscode/test-electron` only downloads VS Code and installs extensions. It replaced the old ExTester (`vscode-extension-tester`) lane.
 
-The E2E workflow automatically downloads the latest VSIX using a multi-strategy fallback approach (no user interaction required):
+- `E2E_VSIX` (path to the `.vsix`) is required. Without it the run stops with a clear error.
+- Generated files (VS Code download, test-results, report, temp profile) go to a work dir under `os.tmpdir()` (`setup/workdir.ts`, override `E2E_WORK_DIR`), never into the repo. `setup/cleanup-reporter.ts` deletes it on exit, locally and in CI; `E2E_KEEP_ARTIFACTS=1` keeps it (CI sets it to upload the report). VS Code is re-downloaded every run.
+- CI builds the VSIX itself: `vscodeE2E.yml` checks out the visualizer (`main` HEAD, or the `visualizer-ref` input; same as the web lane, SHA in the job summary, `ref-is-default` keeps the "pinned" warning off), installs this PR's packed plugins over the registry copy (same recipe as `integrationTest.yml`) and builds the VSIX. `releasePackage.yml` passes it the SHA from `resolve-visualizer`, the same as the integration test and web e2e.
+- `render.e2e.ts` is table-driven over `platforms/e2e/shared/cases/` (one entry per plugin, shared with the web lane). It runs the web lane's component assertions (`shared/assertions/`, the same helpers the web specs call) on `pluginFrame(window)`, and checks that no error block shows. The real host builds the payload, so a payload-contract change fails here. It also covers the command-palette path and schema from a `.field-meta.xml`. The host bridge and CSP are not tested here (visualizer repo).
+- Payload-only flowintent is pushed by `payload-caller/`, a test-only extension loaded with `--extensionDevelopmentPath` (the hidden `showVisualizerData` command only takes an installed caller). Its payload goes through the real parser, so `payloads/flowintent.valid.json` must pass the IntentFlow contract.
+- `update.e2e.ts`: new data reaches an open view (flow: file changed on disk; flowintent: `updateVisualizerData`, in place).
+- Every folder under `src/plugins` must be in `RENDER_CASES` or `PAYLOAD_CASES`, or `render.e2e.ts` fails. A new plugin adds its VS Code entry in the same PR.
+- VS Code (`stable`) and the core extension (latest) are not pinned. The versions are logged, and written to the CI step summary.
+- Webview console errors and page errors fail the test. A failed test keeps a trace and a screenshot.
 
-1. **gh CLI** (`gh release download`) — First choice if `gh` is installed
-   - Uses `gh` CLI authentication (requires `gh auth login`)
-   - Downloads from `forcedotcom/salesforce-metadata-visualizer` releases
-2. **GitHub API** (`curl`) — Second choice if `curl` is available
-   - Uses `GH_TOKEN` or `GITHUB_TOKEN` environment variable if set
-   - Falls back to unauthenticated requests (subject to rate limits)
-3. **OpenVSX Registry** (`curl`) — Final fallback
-   - Public registry at `open-vsx.org`
-   - No authentication required
+**CI vs local display:**
 
-**Local Plugin Overlay:**
+- CI: `xvfb-run -a npm run test:e2e:vscode`. A virtual display, so no window shows.
+- Local: `npm run test:e2e:vscode` opens a real VS Code window. Leave it alone while it runs.
+- It never starts from `npm test`, `npm run test:e2e:web`, a git hook or the default Playwright config. It has its own config and script (`--project=vscode`).
+- Each run uses a temp profile and extensions folder. VS Code is closed at the end, also after a failure.
 
-The `--local` flag (`npm run vs:e2e:local`) builds plugins from source and overlays them onto the downloaded VSIX before testing. This allows testing local changes against a release VSIX base.
-
-**Authentication (optional):**
-
-```bash
-# Local development: authenticate interactively
-gh auth login
-
-# CI: set token as environment variable
-GH_TOKEN=your_token npm run vs:e2e
-# or
-GITHUB_TOKEN=your_token npm run vs:e2e
-```
+**CI status:** `commit.yml` runs it as `vscode-e2e`, non-blocking for now (`vscodeE2E.yml` input `blocking: false`). Make it blocking after 1-2 weeks of stable runs. `releasePackage.yml` runs it blocking, together with the web e2e, before it tags a release.
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
 
 ### Web-adapter E2E (Playwright)
 
-Separate from the VS Code suite. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract, hosted by the **visualizer repo's real web adapter**. The host is not an npm dependency: it is a checkout of `forcedotcom/salesforce-metadata-visualizer` (`main` HEAD by default) named by `E2E_HOST_DIR`, with THIS checkout's `npm pack` unpacked over its `@salesforce/metadata-plugins` and its `build:web` run after that. So the suite tests this PR's parsers and UIs against the next host, and the host has one core-sdk. Its engine parses fixtures and builds the iframe bundle. A small mock seam covers what the adapter cannot produce (no bridge, silent host, `renderId` correlation, top-level self messages) plus flowintent, which the adapter does not serve. No VS Code. Lives in `platforms/e2e/playwright/`.
+Separate from the VS Code lane. Loads each plugin's **built** UI in a browser and drives it through the real browser postMessage contract, hosted by the **visualizer repo's real web adapter**. The host is not an npm dependency: it is a checkout of `forcedotcom/salesforce-metadata-visualizer` (`main` HEAD by default) named by `E2E_HOST_DIR`, with THIS checkout's `npm pack` unpacked over its `@salesforce/metadata-plugins` and its `build:web` run after that. So the suite tests this PR's parsers and UIs against the next host, and the host has one core-sdk. Its engine parses fixtures and builds the iframe bundle. The metadata fixtures are one SFDX project, `platforms/e2e/shared/test-data/sfdx-project/` (`force-app/main/default/...`), shared with the VS Code lane, which copies it as is into its temp workspace. A small mock seam covers what the adapter cannot produce (no bridge, silent host, `renderId` correlation, top-level self messages) plus flowintent, which the adapter does not serve. No VS Code. Lives in `platforms/e2e/playwright/`. Everything both lanes read (cases, assertions, payload JSON, the fixture project) lives in `platforms/e2e/shared/`; nothing shared lives in `playwright/`.
 
 ```bash
 npm run build           # dist/plugins/<id>/ui must exist first
@@ -247,9 +239,9 @@ Generated files (`test-results/`, `playwright-report/`) go to a work dir under `
 
 **Rule: every plugin has a UI (`ui/main.tsx`) and ships its own spec in the same PR that adds the plugin** — tagged `@render`, `@bootstrap`, `@update` (always — the last two come from the shared suites in `specs/suites.ts`), `@guard` (if `ui/main.tsx` passes `validateData` to `runPluginAppWhenReady`), `@vibe-edit` (if the plugin's non-UI source defines `getSelectableNodes`). Definitions are read from the TypeScript AST, so formatting, comments and calls don't matter. A plugin without `ui/index.html` (and a `ui/main.tsx` entry) fails the gate: the build allows UI-less plugins, but none exists today, so we don't skip them silently. Only runnable tests count (`skip`/`fixme`/`fail` don't; ESLint bans them in specs). Suite tags count only from tests declared in `specs/suites.ts` under the plugin's own describe. A spec with no matching plugin or no tests fails, and so does a `--list` error or unknown report shape. A plugin with no `platforms/e2e/playwright/specs/<id>.e2e.ts`, or a missing required tag, is an incomplete PR. The gate catches a missing spec or tag; it doesn't judge test quality. Check with `npm run test:e2e:web:coverage` (no build needed; CI runs it in `webE2E.yml`).
 
-CI labels PRs (`.github/labels.mjs`). `contract:changed` = would a consumer of this repo break if this changed: `*Visualizer.ts`, `src/index.ts`, `*Parser.ts`, payload `types/`, UEM types and transformer, `uemTreeUtils.ts`, `*SelectionGraph.ts`, plugin `ui/main.tsx` entrypoints, `createPluginApp.tsx`. `e2e:tests-changed` = e2e test code (not fixtures, not config): `specs/`, `setup/`, `helpers/`, `playwright/__tests__/`, mock-host and shared host code, the VS Code lane `specs/` and `utils/`, and `.github/labels.mjs` (so a label cannot be dropped unnoticed). Each match also gets a sticky comment (cut to fit GitHub size limits; over the 3000-file API cap it only adds labels). A match never fails the job and the check never blocks merge. Label create/add calls are retried on transient errors; a real API error (e.g. 401/422) shows as a red check with an error annotation.
+CI labels PRs (`.github/labels.mjs`). `contract:changed` = would a consumer of this repo break if this changed: `*Visualizer.ts`, `src/index.ts`, `*Parser.ts`, payload `types/`, UEM types and transformer, `uemTreeUtils.ts`, `*SelectionGraph.ts`, plugin `ui/main.tsx` entrypoints, `createPluginApp.tsx`. `e2e:tests-changed` = e2e test code (not fixtures, not config): `specs/`, `setup/`, `helpers/`, `playwright/__tests__/`, `playwright/mock-seam/`, the web host helpers, `shared/cases/`, `shared/assertions/` and `shared/test-data/fixtures.ts` (not the rest of `shared/test-data/` or `shared/payloads/`), the VS Code lane `specs/`, `support/`, `setup/`, `payload-caller/` and `__tests__/`, and `.github/labels.mjs` (so a label cannot be dropped unnoticed). Each match also gets a sticky comment (cut to fit GitHub size limits; over the 3000-file API cap it only adds labels). A match never fails the job and the check never blocks merge. Label create/add calls are retried on transient errors; a real API error (e.g. 401/422) shows as a red check with an error annotation.
 
-E2E test rules: no skipped tests (`skip`/`fixme`/`fail`/`only` are banned by ESLint). A known product bug gets a `TODO` comment in the spec, with the test left out or commented out; do not declare it as skipped. Imports in `platforms/e2e` use `.js` extensions (lint-enforced). The `@guard` test comes from the shared `guardSuite` in `specs/suites.ts`.
+E2E test rules: no skipped tests (`skip`/`fixme`/`fail`/`only` are banned by ESLint). A known product bug gets a `TODO` comment in the spec, with the test left out or commented out; do not declare it as skipped. Imports in `platforms/e2e` use `.js` extensions (lint-enforced). A `*.e2e.ts` file is never imported from another spec. The `@guard` test comes from the shared `guardSuite` in `specs/suites.ts`.
 
 Full contract, selectors, and how to add a spec: **`.claude/skills/web-e2e/SKILL.md`**.
 
@@ -319,4 +311,4 @@ All above except core-sdk are devDependencies (bundled into dist at build time).
 ### Key Workflows
 
 - `prepareRelease.yml` — Creates release branch from `main` (supports both `workflow_dispatch` and `repository_dispatch` triggers)
-- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, web e2e, tag, GitHub Release, npm publish
+- `releasePackage.yml` — Full pipeline: validate, build, test, integration test, web e2e, VS Code e2e (both gate the release), tag, GitHub Release, npm publish

@@ -19,3 +19,11 @@ platforms/e2e/shared/test-data/sfdx-project/.sf
 platforms/user-dir/*
 !platforms/user-dir/packages/
 platforms/user-dir/packages/*
+platforms/e2e/electron/.vscode-test/
+platforms/e2e/electron/playwright-report/
+platforms/e2e/electron/test-results/
+# Safety net: both lanes write to an os.tmpdir work dir (setup/workdir.ts); these catch a stray run
+.vscode-test/
+playwright-report/
+blob-report/
+.last-run.json

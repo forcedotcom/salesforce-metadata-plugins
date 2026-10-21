@@ -67,6 +67,14 @@ export const labels = [
       // The old VS Code lane (ExTester): specs and helpers. Removed with the lane.
       'platforms/e2e/vscode/specs/**',
       'platforms/e2e/vscode/utils/**',
+      // The VS Code (Electron) lane: specs, helpers, the VS Code setup, and the
+      // test-only extension that pushes payloads to payload-only plugins.
+      'platforms/e2e/electron/specs/**',
+      'platforms/e2e/electron/support/**',
+      'platforms/e2e/electron/setup/**',
+      'platforms/e2e/electron/payload-caller/**',
+      // Unit tests for the VS Code lane's setup helpers.
+      'platforms/e2e/electron/__tests__/**',
       // The label rules themselves: dropping a label here would go unnoticed.
       '.github/labels.mjs',
     ],

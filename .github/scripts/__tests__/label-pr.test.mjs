@@ -186,6 +186,26 @@ const CASES = {
     'platforms/e2e/vscode/utils/helpers.ts',
     'platforms/e2e/vscode/utilsx/helpers.ts',
   ],
+  'platforms/e2e/electron/specs/**': [
+    'platforms/e2e/electron/specs/render.e2e.ts',
+    'platforms/e2e/electron/playwright.config.ts',
+  ],
+  'platforms/e2e/electron/support/**': [
+    'platforms/e2e/electron/support/vscode.ts',
+    'platforms/e2e/electron/supportx/vscode.ts',
+  ],
+  'platforms/e2e/electron/setup/**': [
+    'platforms/e2e/electron/setup/install.ts',
+    'platforms/e2e/electron/setupx/install.ts',
+  ],
+  'platforms/e2e/electron/payload-caller/**': [
+    'platforms/e2e/electron/payload-caller/extension.js',
+    'platforms/e2e/electron/payload-callerx/extension.js',
+  ],
+  'platforms/e2e/electron/__tests__/**': [
+    'platforms/e2e/electron/__tests__/socket-path.test.mjs',
+    'platforms/e2e/electron/__testsx/a.mjs',
+  ],
   '.github/labels.mjs': ['.github/labels.mjs', '.github/labels.json'],
 };
 

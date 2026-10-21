@@ -20,6 +20,7 @@
   "edges": [
     { "from": "start", "to": "decide", "kind": "sequence" },
     { "from": "decide", "to": "act", "label": "Yes", "kind": "branch" },
+    { "from": "decide", "to": "done", "label": "No", "kind": "branch" },
     { "from": "act", "to": "done", "kind": "sequence" }
   ],
   "groups": []

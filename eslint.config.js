@@ -36,6 +36,9 @@ export default tseslint.config(
       'node_modules/**',
       'coverage/**',
       '.vscode-test/**',
+      'platforms/e2e/electron/.vscode-test/**', // downloaded VS Code
+      'platforms/e2e/electron/playwright-report/**', // generated report
+      'platforms/e2e/electron/test-results/**',
       '**/webview/**',
       '**/ui/**', // Ignore React UI directories (compiled by Vite)
       'src/__mocks__/**',
@@ -185,13 +188,18 @@ export default tseslint.config(
     },
   },
 
-  // E2E test files (use separate tsconfig)
+  // E2E test files: base plugins and rules. The Playwright block below adds the
+  // restrictions and is the one that picks each lane's tsconfig.
   {
     files: ['platforms/e2e/**/*.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './platforms/e2e/vscode/tsconfig.json',
+        project: [
+          './platforms/e2e/vscode/tsconfig.json',
+          './platforms/e2e/playwright/tsconfig.json',
+          './platforms/e2e/electron/tsconfig.json',
+        ],
         ecmaVersion: 2020,
         sourceType: 'module',
       },
@@ -226,16 +234,20 @@ export default tseslint.config(
     },
   },
 
-  // Playwright web e2e files (separate tsconfig from the vscode e2e lane)
+  // Playwright e2e files: the web lane and the VS Code (Electron) lane, each with its own tsconfig
   {
     files: [
       'platforms/e2e/playwright/**/*.ts',
       'platforms/e2e/shared/**/*.ts',
+      'platforms/e2e/electron/**/*.ts',
     ],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './platforms/e2e/playwright/tsconfig.json',
+        project: [
+          './platforms/e2e/playwright/tsconfig.json',
+          './platforms/e2e/electron/tsconfig.json',
+        ],
         ecmaVersion: 2022,
         sourceType: 'module',
       },
@@ -291,6 +303,25 @@ export default tseslint.config(
     files: ['platforms/e2e/playwright/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
+    },
+  },
+
+  // Test-only VS Code extension for the Electron lane: plain Node ESM
+  {
+    files: ['platforms/e2e/electron/payload-caller/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+    plugins: {
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      'no-console': 'off',
+      'header/header': HEADER_RULE,
     },
   },
 

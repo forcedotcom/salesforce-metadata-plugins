@@ -1,17 +1,54 @@
 # =============================================================================
 # Web E2E - Reusable Workflow
 # =============================================================================
-# Runs the web-adapter Playwright suite: builds the plugins, wires the real
-# @salesforce/metadata-visualizer-web adapter (a devDependency) to this checkout,
-# serves dist/ over HTTP, loads each adapter bundle in Chromium, and drives it
-# through a thin parent page (per-plugin render, payload-guard, bootstrap,
-# live update, vibe-edit). No VS Code and no visualizer checkout.
+# Tests THIS checkout's plugins against the visualizer repo's web host:
+#   1. Check out the visualizer repo (`main` HEAD, or `visualizer-ref`).
+#   2. Build this checkout, `npm pack` it, and unpack it over the visualizer's
+#      @salesforce/metadata-plugins (same recipe as integrationTest.yml), so the
+#      host runs this PR's parsers and has one core-sdk.
+#   3. Build the visualizer's web host (`build:web` copies this PR's plugin UIs).
+#   4. Run the Playwright suite with E2E_HOST_DIR pointing at that checkout.
+#      It loads each adapter bundle in Chromium and drives it through a thin
+#      parent page (per-plugin render, payload-guard, bootstrap, live update,
+#      vibe-edit). No VS Code.
+#
+# The visualizer is private: the checkout needs secrets.IDEE_GH_TOKEN. Callers
+# pass it with `secrets: inherit`.
+#
+# visualizer-ref (empty = `main` HEAD, whether main is green or red). Pinning it
+# is the escape hatch when visualizer main is broken, or when a host change and
+# a plugins change must land as a pair (pin to the visualizer PR branch). The
+# checked-out SHA is always written to the job summary. A caller that resolves
+# main HEAD to a SHA first (releasePackage.yml, so several jobs share one SHA)
+# sets ref-is-default: true, which keeps the "pinned" warning off.
 # =============================================================================
 
 name: Web E2E
 
 on:
   workflow_call:
+    inputs:
+      visualizer-ref:
+        description: 'Visualizer branch, tag or SHA to test against (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+      ref-is-default:
+        description: 'True when visualizer-ref is a SHA the caller resolved from main HEAD (not a pin): no "pinned" warning'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      IDEE_GH_TOKEN:
+        description: 'Token with read access to forcedotcom/salesforce-metadata-visualizer'
+        required: true
+  workflow_dispatch:
+    inputs:
+      visualizer-ref:
+        description: 'Visualizer branch, tag or SHA to test against (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
 
 # Checkout and tests only. The report upload uses the Actions runtime token.
 permissions:
@@ -21,44 +58,131 @@ jobs:
   web-e2e:
     name: Web Playwright Suite
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout plugins repository
         uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+
+      # An empty `ref` checks out the default branch (main) at its current HEAD.
+      - name: Checkout visualizer repository
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          path: salesforce-metadata-visualizer
+          ref: ${{ inputs.visualizer-ref }}
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+          persist-credentials: false
+
+      - name: Record the visualizer revision
+        working-directory: salesforce-metadata-visualizer
+        env:
+          VISUALIZER_REF: ${{ inputs.visualizer-ref }}
+          REF_IS_DEFAULT: ${{ inputs.ref-is-default }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          subject=$(git log -1 --format=%s)
+          if [ -n "$VISUALIZER_REF" ] && [ "$REF_IS_DEFAULT" != "true" ]; then
+            echo "::warning title=Visualizer pinned::Web E2E runs against visualizer ref '$VISUALIZER_REF' ($sha), not main HEAD. Drop the pin once main is usable."
+            mode="pinned to \`$VISUALIZER_REF\`"
+          else
+            mode="main HEAD"
+          fi
+          {
+            echo "### Web E2E host"
+            echo "- Visualizer: \`$sha\` ($mode)"
+            echo "- Subject: $subject"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Visualizer $sha ($mode): $subject"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Install dependencies
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
         run: npm ci
 
       # Fast gate: no build or browser needed. Fails on any missing
       # required tag (see coverage.mjs); table goes to the job summary.
       - name: Check web e2e coverage
+        working-directory: salesforce-metadata-plugins
         run: npm run test:e2e:web:coverage
 
       # Playwright runs specs without type-checking, and root lint/typecheck
       # only cover src/. Check the e2e dir here.
       - name: Lint and typecheck web e2e
+        working-directory: salesforce-metadata-plugins
         run: |
           npx tsc -p platforms/e2e/playwright --noEmit
           npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host
 
-      # Full build: the adapter's framework loads this checkout's parsers from
-      # dist/index.js, and serves its UIs from dist/plugins/<id>/ui. The suite's
-      # globalSetup (link-adapter.mjs) links both to the adapter.
       - name: Build plugins
+        working-directory: salesforce-metadata-plugins
         run: npm run build
+
+      - name: Install visualizer dependencies
+        working-directory: salesforce-metadata-visualizer
+        run: npm ci
+
+      # -----------------------------------------------------------------------
+      # Use this PR's plugins in the host. The visualizer's `npm ci` installed
+      # @salesforce/metadata-plugins from the registry; without this step the
+      # host would run the released plugins, not this checkout. Same recipe as
+      # integrationTest.yml.
+      #
+      # Only the package files are replaced. This package's own runtime
+      # `dependencies` are not installed: they stay at what the visualizer's
+      # lockfile pinned. A PR that bumps or adds one is not exercised here.
+      # -----------------------------------------------------------------------
+      - name: Pack plugins from this checkout
+        working-directory: salesforce-metadata-plugins
+        run: npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP"
+
+      - name: Install packed plugins into the visualizer
+        run: |
+          set -euo pipefail
+          target=salesforce-metadata-visualizer/node_modules/@salesforce/metadata-plugins
+          tarball=$(ls "$RUNNER_TEMP"/salesforce-metadata-plugins-*.tgz)
+          test -d "$target" || { echo "::error::$target is missing: visualizer install layout changed"; exit 1; }
+          rm -rf "$target"
+          mkdir -p "$target"
+          tar -xzf "$tarball" -C "$target" --strip-components=1
+          # The package the visualizer resolves must be exactly what was just built here.
+          diff -r salesforce-metadata-plugins/dist "$target/dist"
+          # One core-sdk: the plugins must resolve the visualizer's copy, not a nested one.
+          if [ -e "$target/node_modules/@salesforce/metadata-core-sdk" ]; then
+            echo "::error::nested core-sdk under the packed plugins: the host would run two copies"
+            exit 1
+          fi
+          echo "Installed $(jq -r '.name + "@" + .version' "$target/package.json") from this checkout"
+          {
+            echo "- Plugins: \`$(jq -r '.name + "@" + .version' "$target/package.json")\` (this checkout)"
+            echo "- core-sdk (host): \`$(jq -r .version salesforce-metadata-visualizer/packages/core-sdk/package.json)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The web build copies the plugin UIs it finds under node_modules, so it
+      # must run after the step above.
+      - name: Build visualizer web host
+        working-directory: salesforce-metadata-visualizer
+        run: |
+          npm run build:core-sdk
+          npm run build:framework
+          npm run build:web
 
       # Headless runs use the headless shell, so skip the full Chrome download.
       - name: Install Playwright Chromium
+        working-directory: salesforce-metadata-plugins
         run: npx playwright install --with-deps --only-shell chromium
 
       - name: Run web e2e suite
+        working-directory: salesforce-metadata-plugins
         env:
+          E2E_HOST_DIR: ${{ github.workspace }}/salesforce-metadata-visualizer
           # Outputs go to the runner's temp dir, and are kept so the next step
           # can upload them (by default the lane deletes them when it ends).
           E2E_WORK_DIR: ${{ runner.temp }}/e2e-web

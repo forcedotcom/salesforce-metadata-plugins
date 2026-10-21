@@ -12,7 +12,7 @@
  * (`getPluginData` / `onDataUpdate` / `sendToHost`). The wire shape is the
  * same on every host; only how the bridge is wired differs. The hosts:
  *
- *  - `playwright/helpers/` — the REAL web adapter (`@salesforce/metadata-visualizer-web`).
+ *  - `playwright/helpers/` — the REAL web adapter (the visualizer repo's web adapter, loaded from `E2E_HOST_DIR`).
  *    Its engine builds the bundle (bootstrap, CSS, inlined assets) and parses the
  *    fixtures; a thin parent page answers from the real payload. Every shared
  *    suite runs here.

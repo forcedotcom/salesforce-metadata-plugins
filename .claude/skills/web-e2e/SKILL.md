@@ -7,8 +7,8 @@ description: Add or maintain the web-adapter Playwright e2e suite under platform
 
 Per-plugin render, payload-guard, bootstrap, live-update, and vibe-edit tests that load each
 plugin's **built** UI in a browser and drive it through the real browser postMessage contract. The host is the
-**real web adapter** (`@salesforce/metadata-visualizer-web`): its engine parses the fixtures and builds the iframe
-bundle. No VS Code. A small mock seam covers what the adapter cannot produce. The VS Code lane (real window,
+**real web adapter from the visualizer repo** (a checkout named by `E2E_HOST_DIR`, built with this checkout's
+plugins; `main` HEAD in CI): its engine parses the fixtures and builds the iframe bundle. No VS Code. A small mock seam covers what the adapter cannot produce. The VS Code lane (real window,
 local on request, xvfb in CI) is a separate lane; see `platforms/e2e/README.md`.
 
 Lives in `platforms/e2e/playwright/` (beside the VS Code `platforms/e2e/vscode`).
@@ -38,7 +38,10 @@ A plugin with no spec, or a missing required tag, is an incomplete PR.
 
 ```bash
 npm run build                 # dist/plugins/<id>/ui/index.html must exist first
-E2E_LINK_ADAPTER=1 npm run test:e2e:web   # outside CI only with the opt-in; `npm ci` after
+# Host: a visualizer checkout with this repo's `npm pack` unpacked over its
+# node_modules/@salesforce/metadata-plugins, then `build:core-sdk`, `build:framework`, `build:web` there.
+# Steps in platforms/e2e/playwright/README.md. CI does it in webE2E.yml.
+E2E_HOST_DIR=<visualizer checkout> npm run test:e2e:web   # fails with instructions when unset
 npm run test:e2e:web -- --grep schema
 npm run test:e2e:web -- --grep @vibe-edit
 ```
@@ -94,7 +97,6 @@ platforms/e2e/playwright/
 ├── coverage-lib.mjs          # source analysis for the gate (infra, unit-tested)
 ├── __tests__/                # node:test tests for coverage-lib (infra)
 ├── playwright.config.ts      # testDir specs/, chromium, webServer (infra)
-├── link-adapter.mjs          # baseline — globalSetup: symlink plugins pkg + overlay dist/plugins/*/ui into the adapter
 ├── helpers/
 │   ├── host.ts               # baseline — engine, bundle cache, openAdapterPlugin, FramedSender
 │   ├── parent.html           # baseline — host page framing the adapter bundle
@@ -149,11 +151,18 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
   serving it). The frame is the page's main frame.
 - Do not add a shared test to the mock suite. Add it there only if the real
   adapter cannot produce the case.
-- `link-adapter.mjs` must run after `npm ci` or `npm run build` (the Playwright
-  `globalSetup` does it). It refuses to replace anything that is not the registry
-  copy of `@salesforce/metadata-plugins`. It edits `node_modules` in place (a symlink
-  back to the repo root), so outside CI the globalSetup refuses to run unless
-  `E2E_LINK_ADAPTER=1` is set; `npm ci` afterwards restores the release versions.
+- `setup/host-dir.ts` (Playwright `globalSetup`) checks the host before the suite: `E2E_HOST_DIR`
+  set, the adapter built, the host's `@salesforce/metadata-plugins` and the adapter's UIs equal to
+  this checkout's `dist/`, and one core-sdk (warns when the host's major leaves our peer range).
+  Each failure names the fix. It edits nothing: the repo and its `node_modules` are not touched.
+- The adapter is not a dependency. `helpers/host.ts` imports it from `E2E_HOST_DIR` at run time and
+  types the engine with a small local `HostEngine` interface.
+- **Host contract changes: expand, then contract.** The host (visualizer `main`) and the plugins
+  test each other from opposite sides (this suite: PR plugins vs `main` host; visualizer CI: `main`
+  vs RELEASED plugins). A change to the contract (payload shape, message types, plugin id or file
+  patterns, `payloadOnly`, SelectionGraph ids) keeps the old path until the other repo has moved,
+  and the old path goes only after that. If the pair must change together, run web e2e with
+  `visualizer-ref` set to the visualizer PR branch.
 
 ## Render payload = real parse
 
@@ -214,7 +223,7 @@ PR that touches the suite or a plugin's payload shape:
   `*SelectionGraph.ts`,
   `ui/main.tsx` entrypoints, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`.
   Only consumer-facing code; nothing under `platforms/e2e`.
-- `e2e:tests-changed` — e2e test code: `specs/`, `setup/`, `helpers/`, `link-adapter.mjs`,
+- `e2e:tests-changed` — e2e test code: `specs/`, `setup/`, `helpers/`,
   `*/mock-host/**`, `shared/**`, `playwright/__tests__/`, the VS Code lane
   `specs/` and `utils/`; `.github/labels.mjs`. Not fixtures, config, CI or the gate scripts.
 

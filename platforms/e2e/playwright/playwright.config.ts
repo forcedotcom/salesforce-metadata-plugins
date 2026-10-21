@@ -11,11 +11,13 @@
  *
  * Each plugin builds a self-booting UI to `dist/plugins/<id>/ui/index.html`.
  * `serve.mjs` serves `dist/` over HTTP (Chromium blocks ES modules over
- * file://). The globalSetup (`link-adapter.mjs`) wires the real web adapter to this
- * checkout; specs load the adapter's bundle for a plugin into a thin parent page
+ * file://). The host is the visualizer repo's web adapter, from the checkout
+ * named by `E2E_HOST_DIR` (prepared with THIS checkout's plugins; see
+ * `setup/host-dir.ts`, whose globalSetup fails with instructions when it is not).
+ * Specs load the adapter's bundle for a plugin into a thin parent page
  * (`helpers/`) that feeds it data over the postMessage contract. A small mock seam
  * (`platforms/e2e/vscode/mock-host/`) covers what the adapter cannot produce.
- * Run: `npm run test:e2e:web` (after a build).
+ * Run: `E2E_HOST_DIR=<host> npm run test:e2e:web` (after a build).
  *
  * Generated files stay out of the repo: results and the HTML report go to a
  * work dir under the OS temp dir, which the cleanup reporter removes on exit,
@@ -34,8 +36,8 @@ const baseURL = process.env.E2E_PORT ? `http://127.0.0.1:${process.env.E2E_PORT}
 export default defineConfig({
   testDir: './specs',
   testMatch: '**/*.e2e.ts',
-  // Points the real web adapter at THIS checkout's parsers and UIs (needs a build).
-  globalSetup: './link-adapter.mjs',
+  // Fails fast unless E2E_HOST_DIR is a visualizer checkout built with THIS checkout's plugins.
+  globalSetup: './setup/host-dir.ts',
   outputDir: outputDir(),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

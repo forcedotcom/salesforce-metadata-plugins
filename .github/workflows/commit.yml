@@ -6,7 +6,8 @@
 #   - Code Quality (lint, typecheck)
 #   - Unit Tests
 #   - Integration Test (VSIX build to ensure plugins don't break extension)
-#   - Web E2E (web-adapter Playwright suite)
+#   - Web E2E (Playwright suite: this PR's plugins on the visualizer's web host,
+#     visualizer main HEAD)
 #
 # Each workflow appears as a separate check, making it easy to identify
 # which part of the pipeline failed.
@@ -56,4 +57,5 @@ jobs:
   web-e2e:
     name: Web E2E
     uses: ./.github/workflows/webE2E.yml
-    # No secrets: the suite needs none.
+    # IDEE_GH_TOKEN: the suite checks out the (private) visualizer repo as its host.
+    secrets: inherit

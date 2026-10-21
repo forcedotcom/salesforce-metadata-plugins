@@ -154,10 +154,6 @@ const CASES = {
     'platforms/e2e/playwright/helpers/host.ts',
     'platforms/e2e/playwright/helpersx/a.ts',
   ],
-  'platforms/e2e/playwright/link-adapter.mjs': [
-    'platforms/e2e/playwright/link-adapter.mjs',
-    'platforms/e2e/playwright/link-adapter.mjs.bak',
-  ],
   'platforms/e2e/playwright/__tests__/**': [
     'platforms/e2e/playwright/__tests__/coverage-lib.test.mjs',
     'platforms/e2e/playwright/__tests__x/a.mjs',

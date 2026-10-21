@@ -48,7 +48,7 @@ import type { PluginCase } from './suites.js';
  * Plugins the web adapter does not serve: `visualizeMetadata` answers "No plugin
  * found". A payload-only plugin (flowintent) is off unless the host sets
  * `pluginSettings.payloadPlugins`, and `createWebVisualizationEngine` has no
- * option for it (@salesforce/metadata-visualizer-web 1.7.0). These run the same
+ * option for it (true of visualizer main too, when this was written). These run the same
  * suites on the mock host instead (the built bundle as the top page). Remove an
  * id from here once the adapter serves it; the host check below fails loudly
  * if one is listed that the adapter now serves.

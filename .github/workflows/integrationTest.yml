@@ -2,7 +2,9 @@
 # Integration Test - Reusable Workflow
 # =============================================================================
 # Builds the full VSIX to ensure plugins don't break the extension.
-# This workflow is designed to be called by other workflows.
+# This workflow is designed to be called by other workflows (commit.yml on PRs,
+# releasePackage.yml on a release). The caller passes `secrets: inherit` so
+# IDEE_GH_TOKEN reaches the private visualizer checkout.
 #
 # This is the only plugins workflow that checks out the visualizer repo,
 # because it needs to build the full extension and package it as VSIX.
@@ -20,12 +22,22 @@ name: Integration Test
 
 on:
   workflow_call:
+    inputs:
+      visualizer-ref:
+        description: 'Visualizer branch, tag or SHA to build against (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+    secrets:
+      IDEE_GH_TOKEN:
+        description: 'Token with read access to forcedotcom/salesforce-metadata-visualizer'
+        required: true
 
 jobs:
   integration-test:
     name: VSIX Integration Test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       # -----------------------------------------------------------------------
@@ -36,12 +48,29 @@ jobs:
         with:
           path: salesforce-metadata-plugins
 
+      # An empty `ref` checks out the default branch (main) at its current HEAD.
       - name: Checkout visualizer repository
         uses: actions/checkout@v4
         with:
           repository: forcedotcom/salesforce-metadata-visualizer
           path: salesforce-metadata-visualizer
+          ref: ${{ inputs.visualizer-ref }}
           token: ${{ secrets.IDEE_GH_TOKEN }}
+          persist-credentials: false
+
+      - name: Record the visualizer revision
+        working-directory: salesforce-metadata-visualizer
+        env:
+          VISUALIZER_REF: ${{ inputs.visualizer-ref }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          {
+            echo "### Integration test host"
+            echo "- Visualizer: \`$sha\` (${VISUALIZER_REF:-main HEAD})"
+            echo "- Subject: $(git log -1 --format=%s)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Visualizer $sha (${VISUALIZER_REF:-main HEAD})"
 
       # -----------------------------------------------------------------------
       # Setup Node.js
@@ -94,6 +123,14 @@ jobs:
           tar -xzf "$tarball" -C "$target" --strip-components=1
           # The package the visualizer resolves must be exactly what was just built here.
           diff -r salesforce-metadata-plugins/dist "$target/dist"
+          # Exactly one copy: a nested copy (e.g. under packages/*/node_modules)
+          # could be the one the VSIX bundles, which would hide the overlay.
+          copies=$(cd salesforce-metadata-visualizer && find . -path '*/node_modules/@salesforce/metadata-plugins/package.json' -not -path '*/@salesforce/metadata-plugins/node_modules/*')
+          if [ "$(printf '%s\n' "$copies" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected exactly one @salesforce/metadata-plugins in the visualizer after the overlay, found:"
+            printf '%s\n' "$copies"
+            exit 1
+          fi
           echo "Installed $(jq -r '.name + "@" + .version' "$target/package.json") from this checkout"
 
       # -----------------------------------------------------------------------

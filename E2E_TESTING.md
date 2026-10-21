@@ -35,7 +35,7 @@ This document describes the E2E testing architecture for Salesforce Metadata Plu
 ### Current Implementation Status
 
 ✅ **VS Code Platform**: Fully implemented with clean framework utilities  
-🚧 **Web Platform**: Planned  
+✅ **Web Platform**: Playwright lane in `platforms/e2e/playwright/` (host: the visualizer repo's web adapter via `E2E_HOST_DIR`; see its README)  
 🚧 **CLI Platform**: Planned  
 🚧 **Slack Platform**: Planned
 

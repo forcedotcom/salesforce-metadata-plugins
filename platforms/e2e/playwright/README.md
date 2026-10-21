@@ -1,8 +1,12 @@
 # Playwright (web-adapter) e2e
 
-Loads each plugin's **built** UI in Chromium through the **real web adapter**
-(`@salesforce/metadata-visualizer-web`). Its engine parses the fixtures and builds
+Loads each plugin's **built** UI in Chromium through the **real web adapter** of
+the visualizer repo (`forcedotcom/salesforce-metadata-visualizer`, package
+`packages/visualizer-web-adapter`). Its engine parses the fixtures and builds
 the iframe bundle. A thin parent page plays the host. No VS Code.
+
+The adapter is not an npm dependency of this repo. The suite runs THIS checkout's
+plugins on a visualizer checkout (`main` HEAD in CI) named by `E2E_HOST_DIR`.
 
 A small mock seam is kept for what the real adapter cannot produce: no bridge,
 a silent host, a wrong `renderId`, and the payload-only plugin flowintent (the
@@ -14,15 +18,63 @@ Shared e2e info (lanes, test data, CI, labels): [../README.md](../README.md).
 
 ```bash
 npm run build                    # dist/plugins/<id>/ui must exist
-# link-adapter.mjs (Playwright globalSetup) wires the adapter to this checkout.
-# It mutates node_modules, so it runs only in CI unless you opt in:
-#   export E2E_LINK_ADAPTER=1   (then `npm ci` afterwards to restore node_modules)
+export E2E_HOST_DIR=<visualizer checkout, prepared as below>
 npm run test:e2e:web             # all specs, Chromium, serves dist/ on a free port
 npm run test:e2e:web -- --grep @vibe-edit        # one tag
 npm run test:e2e:web -- --grep @mock             # the mock seam's own tests
 npm run test:e2e:web -- specs/flow.e2e.ts        # one plugin
 npm run test:e2e:web:coverage    # required-tag table; exit 1 on a gap (no build needed)
 ```
+
+### Prepare the host (`E2E_HOST_DIR`)
+
+The host is a visualizer checkout that runs this checkout's plugins. Use a
+throwaway clone: the steps edit the clone's `node_modules`, never this repo's.
+CI does the same in `.github/workflows/webE2E.yml`.
+
+```bash
+# 1. a visualizer checkout (private repo: needs access). main HEAD is what CI uses.
+git clone git@github.com:forcedotcom/salesforce-metadata-visualizer.git /tmp/viz
+(cd /tmp/viz && npm ci)
+
+# 2. build this repo, pack it, unpack it over the visualizer's plugins package
+npm run build
+npm pack --ignore-scripts --silent --pack-destination /tmp
+target=/tmp/viz/node_modules/@salesforce/metadata-plugins
+rm -rf "$target" && mkdir -p "$target"
+tar -xzf /tmp/salesforce-metadata-plugins-*.tgz -C "$target" --strip-components=1
+
+# 3. build the visualizer's web host AFTER step 2 (it copies the plugin UIs it finds)
+(cd /tmp/viz && npm run build:core-sdk && npm run build:framework && npm run build:web)
+
+E2E_HOST_DIR=/tmp/viz npm run test:e2e:web
+```
+
+Repeat steps 2 and 3 after every plugin change. `setup/host-dir.ts` (Playwright
+`globalSetup`) fails fast, with this recipe, if `E2E_HOST_DIR` is unset, the web
+adapter is not built, the host's plugins or UIs are not this checkout's build, or
+the host would load two copies of core-sdk. To test against another visualizer
+revision (a branch, a tag), check that out in step 1; CI takes it as the
+`visualizer-ref` input.
+
+### Host contract changes: expand, then contract
+
+This suite tests this repo's plugins against the visualizer's `main`. The
+visualizer's own CI tests its `main` against the RELEASED plugins. Each side only
+sees the other's last release or last merge, so a contract change (payload
+shape, message types, plugin id or file patterns, `payloadOnly`, SelectionGraph
+ids) must keep the old path until the other repo has moved, and drop it only
+after that:
+
+1. The host accepts old and new. It merges; its CI stays green on released plugins.
+2. Plugins moves. This suite is green against the new `main`. Plugins releases.
+3. The host bumps plugins, then removes the old path.
+
+If both sides must change at once, run the web e2e with `visualizer-ref` set to the
+visualizer PR branch (or point `E2E_HOST_DIR` at that branch) to prove the pair
+before either merges. The CI pin logs a warning. A broken visualizer `main`
+turns this suite red even when the plugins are fine: pin `visualizer-ref` to a
+good SHA, and fix forward in the visualizer.
 
 Nothing is written inside the repo. `test-results/` and `playwright-report/`
 go to `<os.tmpdir()>/metadata-plugins-e2e-web-<hash>` (hash of the repo path; override with `E2E_WORK_DIR`).
@@ -51,17 +103,15 @@ refuses paths (and symlinks) that leave `dist/`. A missing `dist/`, a bad
 
 ## How it works
 
-1. `link-adapter.mjs` runs first (Playwright `globalSetup`). It symlinks
-   `node_modules/@salesforce/metadata-plugins` to this repo, so the adapter's
-   framework loads THIS checkout's parsers (`dist/index.js`). It copies
-   `dist/plugins/*/ui` over the adapter's own `dist/plugins`, so it serves THIS
-   checkout's UI builds. `npm ci` undoes the symlink and restores the release
-   copies; the next test run redoes it. **This edits `node_modules` in place.**
-   Prefer running it in CI. Locally, run `npm ci` after you finish to get the
-   release versions back.
+1. `setup/host-dir.ts` runs first (Playwright `globalSetup`). It only checks
+   that `E2E_HOST_DIR` is a visualizer checkout built with THIS checkout's
+   plugins (see above). It changes nothing. The adapter's framework then loads
+   this checkout's parsers from the host's `node_modules`, and the adapter serves
+   the UI builds it copied from them.
 2. `serve.mjs` serves `dist/` over HTTP. Chromium blocks ES modules on `file://`.
 3. `helpers/host.ts` makes the adapter engine (`createWebVisualizationEngine`,
-   Node file system over the fixtures). `engine.getParsedMetadata` parses a
+   Node file system over the fixtures; the adapter is imported from `E2E_HOST_DIR`,
+   typed by a small local `HostEngine` interface). `engine.getParsedMetadata` parses a
    fixture. `engine.visualizeMetadata` returns the self-contained bundle (assets
    inlined, `BROWSER_IFRAME_BOOTSTRAP`, platform CSS plus the web scrollbar
    override). Nothing of that is copied into the tests.
@@ -112,12 +162,12 @@ playwright/
   coverage.mjs           # required-tag check per plugin
   coverage-lib.mjs       # source analysis for the gate (tested in __tests__/)
   __tests__/             # node:test tests for coverage-lib
-  link-adapter.mjs       # globalSetup: link the adapter to this checkout
   helpers/
     host.ts              # engine, bundle cache, openAdapterPlugin, FramedSender
     parent.html          # the host page that frames the adapter bundle
     node-file-system.ts  # read-only Node IFileSystem over the fixtures
   setup/
+    host-dir.ts              # globalSetup: E2E_HOST_DIR checks, adapterEntry()
     build-payload.ts         # parses fixtures/metadata with the adapter engine
   fixtures/
     metadata/            # committed Salesforce metadata files (parser input)

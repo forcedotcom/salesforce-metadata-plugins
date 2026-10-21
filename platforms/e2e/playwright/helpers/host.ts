@@ -8,14 +8,15 @@
 /**
  * E2E BASELINE (PRs touching this get the `e2e:tests-changed` label) — the REAL web adapter as the host.
  *
- * `@salesforce/metadata-visualizer-web` is the production web host: it parses
+ * The visualizer repo's web adapter is the production web host: it parses
  * metadata with the framework and returns the plugin's self-contained HTML
  * bundle (assets inlined, platform CSS inlined, `BROWSER_IFRAME_BOOTSTRAP`
  * injected). Nothing of that is copied here. This file only plays the page
  * around it, as Codey Studio does:
  *
- *  - `getEngine()` — one engine per worker over the fixture workspace.
- *    `link-adapter.mjs` (globalSetup) made it load THIS checkout's parsers and UIs.
+ *  - `getEngine()` — one engine per worker over the fixture workspace. The
+ *    adapter is loaded from the visualizer checkout named by `E2E_HOST_DIR`,
+ *    which carries THIS checkout's parsers and UIs (`setup/host-dir.ts`).
  *  - `engineResponse()` — the `PLUGIN_DATA_RESPONSE` payload for a fixture,
  *    from `engine.getParsedMetadata()` (the production parse path).
  *  - `openAdapterPlugin()` — routes a parent page (`parent.html`) and the
@@ -27,17 +28,15 @@
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Frame, Page } from '@playwright/test';
-// Type only: the adapter itself is imported lazily in `getEngine()`, so that merely
-// loading the specs (`playwright test --list`, the coverage gate) does not load it.
-import type { WebVisualizationEngine } from '@salesforce/metadata-visualizer-web';
 import {
   collectConsoleErrors,
   PLUGIN_DATA_UPDATE,
   type LooseResponse,
   type MockResponse,
 } from '../../shared/host-contract.js';
+import { adapterEntry } from '../setup/host-dir.js';
 import { NodeFileSystem } from './node-file-system.js';
 
 export const METADATA_ROOT = path.resolve(
@@ -49,15 +48,38 @@ const PARENT_HTML = fileURLToPath(new URL('./parent.html', import.meta.url));
 export const PLUGIN_FRAME = 'plugin';
 export const SIBLING_FRAME = 'sibling';
 
+/**
+ * The part of the adapter's `WebVisualizationEngine` this suite calls. A local
+ * type on purpose: the adapter is not a dependency of this repo, it is loaded at
+ * run time from the visualizer checkout. If the real engine changes shape, the
+ * calls below fail with its own error, not a compile error here.
+ */
+export interface HostEngine {
+  visualizeMetadata(
+    pluginId: string
+  ): Promise<{ bundle: { body: string } | null; error: { message?: string } | null }>;
+  getParsedMetadata(filePath: string): Promise<{
+    result: { data: unknown; selectableNodes?: MockResponse['selectableNodes'] } | null;
+    error: { message?: string } | null;
+  }>;
+}
+
+/** The adapter's entry point, as far as this suite uses it. */
+interface HostAdapterModule {
+  createWebVisualizationEngine(options: { fileSystem: NodeFileSystem }): HostEngine;
+}
+
 // One engine and one bundle per plugin for the whole worker: building them is
 // the slow part, and they hold no per-test state.
-let enginePromise: Promise<WebVisualizationEngine> | undefined;
+let enginePromise: Promise<HostEngine> | undefined;
 const bundles = new Map<string, Promise<string>>();
 
 /** The real engine over the fixture workspace (read-only Node file system). */
-export function getEngine(): Promise<WebVisualizationEngine> {
+export function getEngine(): Promise<HostEngine> {
   if (!enginePromise) {
-    const created = import('@salesforce/metadata-visualizer-web').then(
+    // Loaded lazily, so that merely loading the specs (`playwright test --list`,
+    // the coverage gate) neither needs the host nor imports it.
+    const created = (import(pathToFileURL(adapterEntry()).href) as Promise<HostAdapterModule>).then(
       ({ createWebVisualizationEngine }) =>
         createWebVisualizationEngine({ fileSystem: new NodeFileSystem(METADATA_ROOT) })
     );
@@ -72,7 +94,7 @@ export function getEngine(): Promise<WebVisualizationEngine> {
   return enginePromise;
 }
 
-/** The adapter's own answer when it does not serve a plugin id (WebVisualizationEngine). */
+/** The adapter's own answer when it does not serve a plugin id (`WebVisualizationEngine` in the visualizer repo). */
 export const NO_PLUGIN_MESSAGE = 'No plugin found for pluginId';
 
 /** The adapter's HTML bundle for `pluginId`. Throws with the adapter's own reason. */

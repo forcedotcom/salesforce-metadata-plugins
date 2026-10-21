@@ -11,7 +11,6 @@ preview-output.html
 .agents/
 
 # Generated artifacts for development and testing
-platforms/e2e/vscode/specs-compiled
 platforms/e2e/playwright/playwright-report/
 platforms/e2e/playwright/test-results/
 test-results/

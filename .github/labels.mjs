@@ -64,9 +64,6 @@ export const labels = [
       'platforms/e2e/shared/assertions/**',
       // The one code file in test-data: the fixture project root and the id -> fixture path map.
       'platforms/e2e/shared/test-data/fixtures.ts',
-      // The old VS Code lane (ExTester): specs and helpers. Removed with the lane.
-      'platforms/e2e/vscode/specs/**',
-      'platforms/e2e/vscode/utils/**',
       // The VS Code (Electron) lane: specs, helpers, the VS Code setup, and the
       // test-only extension that pushes payloads to payload-only plugins.
       'platforms/e2e/electron/specs/**',

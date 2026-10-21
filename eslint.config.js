@@ -41,7 +41,6 @@ export default tseslint.config(
       'src/__mocks__/**',
       'commitlint.config.js',
       'scripts/**/*.js', // Ignore ESM scripts
-      'platforms/**/specs-compiled/**', // Ignore compiled E2E specs
     ],
   },
 
@@ -193,7 +192,6 @@ export default tseslint.config(
       parser: tseslint.parser,
       parserOptions: {
         project: [
-          './platforms/e2e/vscode/tsconfig.json',
           './platforms/e2e/playwright/tsconfig.json',
           './platforms/e2e/electron/tsconfig.json',
         ],

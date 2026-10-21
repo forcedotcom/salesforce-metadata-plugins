@@ -14,7 +14,7 @@
  * sent to the host, and drive the vibe-edit selection overlay. Keeping them in
  * one place means the host contract has a single caller shape to review when
  * it changes. Host setup lives in `platforms/e2e/playwright/helpers/host.ts`
- * (the real web adapter) and `platforms/e2e/vscode/mock-host/` (the mock).
+ * (the real web adapter) and `platforms/e2e/playwright/mock-seam/` (the mock).
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -33,8 +33,8 @@ import {
   type MockContext,
   type MockResponse,
   type OutboundMessage,
-} from '../../shared/host-contract.js';
-import { openMockPlugin, postToMock, pushMockUpdate } from '../../vscode/mock-host/host.js';
+} from '../helpers/host-contract.js';
+import { openMockPlugin, postToMock, pushMockUpdate } from '../mock-seam/host.js';
 import {
   getBundle,
   NO_PLUGIN_MESSAGE,
@@ -138,7 +138,9 @@ export async function postToPage(page: Page, ...messages: unknown[]): Promise<vo
 /** Where a spec looks: the plugin frame (a Page only for the mock host's top-level plugin). */
 export type Scope = Page | Frame;
 
-const PAYLOADS_ROOT = path.resolve(fileURLToPath(new URL('../fixtures/payloads', import.meta.url)));
+const PAYLOADS_ROOT = path.resolve(
+  fileURLToPath(new URL('../../shared/payloads', import.meta.url))
+);
 
 /** Read a committed static payload (`<name>.json`) as parsed JSON. */
 export async function loadPayload(fileName: string): Promise<unknown> {

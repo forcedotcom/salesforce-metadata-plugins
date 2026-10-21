@@ -16,15 +16,18 @@
  * bootstrap and live-update paths.
  */
 import { test, expect } from '@playwright/test';
-import { type MockResponse } from '../../shared/host-contract.js';
+import { type MockResponse } from '../helpers/host-contract.js';
+import {
+  FLOWINTENT_ROOT_CLASS,
+  FLOWINTENT_SUCCESS,
+  expectFlowintentRendered,
+} from '../../shared/assertions/flowintent.js';
 import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
-// The plugin renders an aria-hidden measurement layer (`.node-card--measurement`)
-// to size nodes before layout; target the real, visible canvas nodes only.
-const SUCCESS = '.flow-intent-app .node-card:not(.node-card--measurement)';
-const ROOT_CLASS = 'flow-intent-app';
+const SUCCESS = FLOWINTENT_SUCCESS;
+const ROOT_CLASS = FLOWINTENT_ROOT_CLASS;
 const INVALID_MESSAGE = 'Flow Intent has no nodes';
 
 async function validPayload(): Promise<MockResponse> {
@@ -63,10 +66,7 @@ test(
   { tag: '@render' },
   async ({ page }) => {
     const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
-    // One visible node card per payload node, labelled from the payload...
-    await expect(frame.locator(SUCCESS)).toHaveCount(4);
-    await expect(frame.locator(SUCCESS, { hasText: 'Start here' })).toHaveCount(1);
-    await expect(frame.locator(SUCCESS, { hasText: 'Done' })).toHaveCount(1);
+    await expectFlowintentRendered(frame);
     expect(errors).toEqual([]);
   }
 );

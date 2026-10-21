@@ -20,9 +20,9 @@ import {
   PLUGIN_ERROR,
   REQUEST_PLUGIN_DATA,
   readOutbox,
-} from '../../shared/host-contract.js';
-import { openAdapterPlugin, pushAdapterUpdate } from '../../playwright/helpers/host.js';
-import type { PluginCase } from '../../playwright/specs/suites.js';
+} from '../helpers/host-contract.js';
+import { openAdapterPlugin, pushAdapterUpdate } from '../helpers/host.js';
+import type { PluginCase } from '../specs/suites.js';
 import {
   BRIDGE_ERROR,
   expectErrorBlock,
@@ -32,7 +32,7 @@ import {
   settle,
   usesAdapter,
   views,
-} from '../../playwright/specs/support.js';
+} from '../specs/support.js';
 import { openMockPlugin, postToMock, pushMockUpdate } from './host.js';
 
 export function mockSeamSuite(cfg: PluginCase): void {

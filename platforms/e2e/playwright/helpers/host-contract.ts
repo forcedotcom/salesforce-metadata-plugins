@@ -16,7 +16,7 @@
  *    Its engine builds the bundle (bootstrap, CSS, inlined assets) and parses the
  *    fixtures; a thin parent page answers from the real payload. Every shared
  *    suite runs here.
- *  - `vscode/mock-host/` — a hand-made seam: the plugin is the top-level page
+ *  - `playwright/mock-seam/` — a hand-made seam: the plugin is the top-level page
  *    with no bridge, a silent host, or a wrong `renderId`. Only the cases the
  *    real adapter cannot produce, plus flowintent (the adapter does not serve it).
  *

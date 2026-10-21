@@ -16,7 +16,7 @@
  * `setup/host-dir.ts`, whose globalSetup fails with instructions when it is not).
  * Specs load the adapter's bundle for a plugin into a thin parent page
  * (`helpers/`) that feeds it data over the postMessage contract. A small mock seam
- * (`platforms/e2e/vscode/mock-host/`) covers what the adapter cannot produce.
+ * (`platforms/e2e/playwright/mock-seam/`) covers what the adapter cannot produce.
  * Run: `E2E_HOST_DIR=<host> npm run test:e2e:web` (after a build).
  *
  * Generated files stay out of the repo: results and the HTML report go to a

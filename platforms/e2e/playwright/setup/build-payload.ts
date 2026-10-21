@@ -19,14 +19,16 @@
  * not only on the UI.
  */
 import path from 'node:path';
-import { engineResponse, METADATA_ROOT } from '../helpers/host.js';
-import type { MockResponse } from '../../shared/host-contract.js';
+import { fixtureAbsolutePath } from '../../shared/test-data/fixtures.js';
+import { engineResponse } from '../helpers/host.js';
+import type { MockResponse } from '../helpers/host-contract.js';
 
 /** Plugins whose render payload is produced by parsing a committed file. */
 export type FilePluginId = 'schema' | 'flexipage' | 'agent' | 'flow' | 'permissionset';
 
 /**
- * Default trigger file per plugin, relative to `fixtures/metadata/<id>/`. The
+ * Default trigger file per plugin, relative to the plugin's folder in
+ * `shared/test-data/sfdx-project/force-app/main/default/` (see test-data/fixtures.ts). The
  * shared suites use it; per-variant `@render` tests pass their own.
  */
 const PRIMARY: Record<FilePluginId, string> = {
@@ -41,13 +43,13 @@ const PRIMARY: Record<FilePluginId, string> = {
  * Run the engine over a committed fixture and return the
  * `PLUGIN_DATA_RESPONSE.payload` envelope (`context.kind === 'file'`).
  *
- * `fixture` is relative to `fixtures/metadata/<id>/`; it defaults to the
- * plugin's primary fixture.
+ * `fixture` is relative to the plugin's folder in the fixture SFDX project
+ * (`shared/test-data/fixtures.ts`); it defaults to the plugin's primary fixture.
  */
 export async function buildPayload(
   pluginId: FilePluginId,
   fixture: string = PRIMARY[pluginId]
 ): Promise<MockResponse> {
-  const filePath = path.join(METADATA_ROOT, pluginId, fixture);
+  const filePath = fixtureAbsolutePath(pluginId, fixture);
   return engineResponse(filePath, `${pluginId}:${path.basename(filePath)}`);
 }

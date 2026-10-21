@@ -1,0 +1,25 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+/** Agent: the graph drawn for `Support_Bot.agent` (the primary fixture). */
+import { expect } from '@playwright/test';
+import { agentCase } from '../cases/agent.js';
+import { expectNoErrorBlock, find, type Root } from './root.js';
+
+/** Edges the parser draws between the three nodes (pinned by the web spec). */
+const EDGES = 2;
+
+export async function expectAgentRendered(root: Root): Promise<void> {
+  const nodes = find(root, agentCase.success);
+  // The parsed agent graph: the bot node plus its two subagent nodes...
+  await expect(nodes).toHaveCount(3);
+  await expect(find(root, agentCase.success, { hasText: 'Support Bot' })).toHaveCount(1);
+  await expect(find(root, agentCase.success, { hasText: 'Main Router' })).toHaveCount(1);
+  // ...wired together, so the edges must be drawn too.
+  await expect(find(root, '.agent-app .react-flow__edge')).toHaveCount(EDGES);
+  await expectNoErrorBlock(root, agentCase.rootClass);
+}

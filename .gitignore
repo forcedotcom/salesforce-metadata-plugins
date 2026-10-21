@@ -14,7 +14,8 @@ platforms/e2e/vscode/specs-compiled
 platforms/e2e/playwright/playwright-report/
 platforms/e2e/playwright/test-results/
 test-results/
-platforms/e2e/test-data/sfdc-proj/.sfdx
+platforms/e2e/shared/test-data/sfdx-project/.sfdx
+platforms/e2e/shared/test-data/sfdx-project/.sf
 platforms/user-dir/*
 !platforms/user-dir/packages/
 platforms/user-dir/packages/*

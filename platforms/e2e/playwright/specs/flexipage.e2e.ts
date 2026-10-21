@@ -15,17 +15,14 @@
  * renders the region tree, so the root is `.uem-visualizer`. The shared suites
  * (./suites) cover the bootstrap, live-update, and vibe-edit paths.
  */
-import { test, expect, type Frame, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Frame, type Page } from '@playwright/test';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, openPlugin } from './support.js';
 import { bootstrapSuite, liveUpdateSuite, vibeEditSuite, type PluginCase } from './suites.js';
+import { expectFlexipageRendered, item } from '../../shared/assertions/flexipage.js';
+import { flexipageCase } from '../../shared/cases/flexipage.js';
 
-const PLUGIN = 'flexipage';
-const SUCCESS = '.uem-visualizer [role="treeitem"]';
-
-/** A tree row by its accessible name, e.g. `item(frame, 'main', 'region')`. */
-const item = (frame: Frame, label: string, type: 'block' | 'region' | 'field'): Locator =>
-  frame.locator(`${SUCCESS}[aria-label="${label} (${type})"]`);
+const { id: PLUGIN, success: SUCCESS } = flexipageCase;
 
 /**
  * Rows below depth 2 start collapsed. Click every collapsed row's expander
@@ -102,11 +99,7 @@ test(
     });
     expect(payload.selectableNodes).toHaveLength(63);
     const { frame, errors } = await openPlugin(page, PLUGIN, payload);
-    // The parsed region/component tree draws one treeitem per node...
-    await expect(frame.locator(SUCCESS)).toHaveCount(9);
-    // ...including the real page regions parsed from the metadata.
-    await expect(item(frame, 'header', 'region')).toHaveCount(1);
-    await expect(item(frame, 'main', 'region')).toHaveCount(1);
+    await expectFlexipageRendered(frame);
     expect(errors).toEqual([]);
   }
 );

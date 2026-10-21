@@ -6,7 +6,7 @@
  **/
 
 /**
- * E2E BASELINE (PRs touching this get the `contract:changed` label) — the VS Code seam.
+ * E2E BASELINE (PRs touching this get the `contract:changed` label) — the web-lane mock seam. It imitates the VS Code webview bridge in Chromium; no VS Code runs.
  *
  * Mirrors salesforce-metadata-visualizer@466ba44
  * packages/visualizer-vscode-ext/src/visualization/webview/vscodeHostApiBootstrap.ts
@@ -18,7 +18,7 @@
  * is recorded (the VS Code engine rejects messages without it). The platform
  * stylesheet is core-sdk's VS Code design system.
  *
- * This is the legacy seam. The real web adapter hosts every plugin it serves
+ * The real web adapter hosts every plugin it serves
  * (`playwright/helpers/host.ts`); this one covers what the adapter cannot
  * produce (no bridge, a silent host, a wrong `renderId`) and the payload-only
  * flowintent plugin, which the adapter does not serve.
@@ -34,7 +34,7 @@ import {
   REQUEST_PLUGIN_DATA,
   type LooseResponse,
   type MockResponse,
-} from '../../shared/host-contract.js';
+} from '../helpers/host-contract.js';
 
 export interface MockHostOptions {
   /**

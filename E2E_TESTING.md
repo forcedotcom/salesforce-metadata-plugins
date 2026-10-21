@@ -27,12 +27,12 @@ E2E_VSIX=/path/to/salesforcedx-metadata-visualizer-vscode-X.Y.Z.vsix npm run tes
 
 Without `E2E_VSIX` the run stops at once with a clear message.
 
-| Variable             | Meaning                                                                |
-| -------------------- | ---------------------------------------------------------------------- |
-| `E2E_VSIX`           | Required. Path to the `.vsix` under test.                              |
-| `E2E_VSCODE_VERSION` | VS Code version to download. Default `stable` (not pinned).            |
-| `E2E_KEEP_ARTIFACTS` | Set it to keep the work dir after the run (see below).                 |
-| `E2E_WORK_DIR`       | Work dir. Default `<os.tmpdir()>/mpe2e-<hash>`. Keep it short (below). |
+| Variable             | Meaning                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `E2E_VSIX`           | Required. Path to the `.vsix` under test.                                                                                                 |
+| `E2E_VSCODE_VERSION` | VS Code version to download. Default `stable` (not pinned).                                                                               |
+| `E2E_KEEP_ARTIFACTS` | `1` or `true` keeps the work dir after the run (`0` does not). See below.                                                                 |
+| `E2E_WORK_DIR`       | Work dir. Default `<os.tmpdir()>/mpe2e-<8 random hex>`, new per run. Must be outside the repo (inside is refused). Keep it short (below). |
 
 **Keep the work dir short.** VS Code binds a Unix socket
 `<user-data-dir>/<version>-main.sock`. macOS rejects a path over 103 bytes
@@ -43,7 +43,7 @@ with the length, the limit and the fix: set a shorter `E2E_WORK_DIR`, e.g.
 
 ### Generated files
 
-Nothing is written inside the repo. One work dir holds the VS Code download,
+Nothing is written inside the repo. One work dir per run holds the VS Code download,
 the temp profile and workspace, `test-results/` and `playwright-report/`.
 A reporter (`setup/cleanup-reporter.ts`) deletes it when the run ends, pass or
 fail, locally and in CI alike. So VS Code (about 900 MB) is downloaded on every
@@ -54,6 +54,12 @@ E2E_KEEP_ARTIFACTS=1 E2E_VSIX=... npm run test:e2e:vscode   # prints the dir
 npx playwright show-report <work dir>/playwright-report
 ```
 
+Only `1` or `true` keeps the dir. `0`, empty or anything else does not.
+The default dir is `<os.tmpdir()>/mpe2e-<8 random hex>`, unique per run, so two
+runs never delete each other's VS Code. The first process picks the id and
+exports `E2E_RUN_ID`, so Playwright workers and the cleanup reporter use the
+same dir. An `E2E_WORK_DIR` inside the repo is refused.
+
 Delete the dir by hand afterwards. The delete is guarded: it only removes a dir
 this lane created (marker file) under `os.tmpdir()` or named by `E2E_WORK_DIR`,
 never the repo, the home dir or the temp root. CI sets `E2E_WORK_DIR` to the
@@ -61,14 +67,14 @@ runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the report
 
 ## Local vs CI
 
-|          | Local                                  | CI (`vscodeE2E.yml`)                        |
-| -------- | -------------------------------------- | ------------------------------------------- |
-| Display  | A real VS Code window opens and closes | `xvfb-run -a`: a virtual display, no window |
-| Command  | `npm run test:e2e:vscode`              | `xvfb-run -a npm run test:e2e:vscode`       |
-| Retries  | 0                                      | 1                                           |
-| Blocking | n/a                                    | Yes: PRs (`commit.yml`) and releases        |
+|          | Local                                  | CI (`vscodeE2E.yml`)                         |
+| -------- | -------------------------------------- | -------------------------------------------- |
+| Display  | A real VS Code window opens and closes | `xvfb-run -a`: a virtual display, no window  |
+| Command  | `npm run test:e2e:vscode`              | `xvfb-run -a npm run test:e2e:vscode`        |
+| Retries  | 0                                      | 1                                            |
+| Blocking | n/a                                    | Releases yes; PRs (`commit.yml`) not for now |
 
-The `vscode-e2e` job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`). Fork PRs get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout (needed to build the VSIX) fails. They get no VS Code E2E check, so it cannot be required for them. It still runs for in-repo branches and in `releasePackage.yml`.
+The `vscode-e2e` job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`). Fork PRs get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout (needed to build the VSIX) fails. They get no VS Code E2E check. It still runs for in-repo branches and in `releasePackage.yml`.
 
 The lane never starts from `npm test`, `npm run test:e2e:web`, a git hook or the
 default Playwright config. It has its own config and its own script, and the
@@ -137,11 +143,13 @@ latest) are deliberately not pinned, so a new release can turn a run red. Each
 run logs the versions (`[vscode-e2e] VS Code ...`) and, in CI, writes them to
 the job's step summary.
 
-This lane is blocking in `commit.yml` (PRs, like Web E2E) and in
+This lane is non-blocking in `commit.yml` for now (a bake period; make it
+blocking after 1-2 weeks of stable runs with `blocking: true`) and blocking in
 `releasePackage.yml` (release gate). Because VS Code stable and the core
-extension are unpinned, an upstream break fails PRs too, not only releases.
-There is no in-band override: `visualizer-ref` does not help, and no workflow
-input pins either version. To unblock, re-run later or edit the workflow.
+extension are unpinned, an upstream break can block a release. On PRs it only
+shows as a red non-blocking job. There is no in-band override: `visualizer-ref`
+does not help, and no workflow input pins either version. To unblock, re-run
+later or edit the workflow.
 
 ## Add a plugin
 

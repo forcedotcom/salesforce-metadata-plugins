@@ -204,7 +204,7 @@ Two lanes, both Playwright. See [E2E_TESTING.md](./E2E_TESTING.md) for the VS Co
 - Payload-only flowintent is pushed by `payload-caller/`, a test-only extension loaded with `--extensionDevelopmentPath` (the hidden `showVisualizerData` command only takes an installed caller). Its payload goes through the real parser, so `payloads/flowintent.valid.json` must pass the IntentFlow contract.
 - `update.e2e.ts`: new data reaches an open view (flow: file changed on disk; flowintent: `updateVisualizerData`, in place).
 - Every folder under `src/plugins` must be in `RENDER_CASES` or `PAYLOAD_CASES`, or `render.e2e.ts` fails. A new plugin adds its VS Code entry in the same PR.
-- VS Code (`stable`) and the core extension (latest) are deliberately not pinned. The versions are logged, and written to the CI step summary. The lane is blocking on PRs and in the release gate, so an upstream break can fail PRs and block a release, with no in-band override (re-run later or edit the workflow).
+- VS Code (`stable`) and the core extension (latest) are deliberately not pinned. The versions are logged, and written to the CI step summary. The lane is non-blocking on PRs for now and blocking in the release gate, so an upstream break can block a release, with no in-band override (re-run later or edit the workflow). On PRs it only shows as a red non-blocking job.
 - Webview console errors and page errors fail the test. A failed test keeps a trace and a screenshot.
 
 **CI vs local display:**
@@ -214,7 +214,7 @@ Two lanes, both Playwright. See [E2E_TESTING.md](./E2E_TESTING.md) for the VS Co
 - It never starts from `npm test`, `npm run test:e2e:web`, a git hook or the default Playwright config. It has its own config and script (`--project=vscode`).
 - Each run uses a temp profile and extensions folder. VS Code is closed at the end, also after a failure.
 
-**CI status:** `commit.yml` runs it as `vscode-e2e`, blocking on PRs like the web e2e (`blocking: true` is passed to `vscodeE2E.yml`, which maps it to `continue-on-error`). The job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`): they get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout fails. Fork PRs therefore get no VS Code E2E check, so it cannot be required for them. `releasePackage.yml` also runs it blocking, together with the web e2e, before it tags a release.
+**CI status:** `commit.yml` runs it as `vscode-e2e`, non-blocking on PRs for now (`blocking: false` is passed to `vscodeE2E.yml`, which maps it to `continue-on-error`; make it blocking after 1-2 weeks of stable runs by passing `blocking: true`). The job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`): they get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout fails. Fork PRs therefore get no VS Code E2E check. `releasePackage.yml` runs it blocking, together with the web e2e, before it tags a release.
 
 Build pipeline: `tsc` compiles TypeScript to `dist/`, then `scripts/build-react-apps.js` runs Vite to build each plugin's `ui/` directory into `dist/plugins/{pluginId}/ui/`.
 

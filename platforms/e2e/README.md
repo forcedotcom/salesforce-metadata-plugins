@@ -93,8 +93,8 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
 - `commit.yml` also runs the **VS Code E2E** job (`vscodeE2E.yml`). It builds a
   VSIX from the visualizer (`main` HEAD, or the `visualizer-ref` input) with this
   PR's plugins, then runs the Electron suite under `xvfb-run`. Skipped on fork PRs
-  (no secrets). Blocking, like Web E2E: a failure
-  fails the workflow. `releasePackage.yml` runs both e2e jobs and blocks the
+  (no secrets). Non-blocking for now: a red job does
+  not fail the workflow. `releasePackage.yml` runs both e2e jobs and blocks the
   release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch

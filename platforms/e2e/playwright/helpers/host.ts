@@ -157,6 +157,11 @@ export async function openAdapterPlugin(
     : await getBundle(pluginId);
   const parent = await readFile(PARENT_HTML, 'utf8');
   const errors = collectConsoleErrors(page);
+  if (options.rejectTypes?.length) {
+    rejectingPages.add(page);
+  } else {
+    rejectingPages.delete(page);
+  }
   const config = {
     pluginId,
     response,
@@ -202,6 +207,12 @@ export async function pluginFrame(page: Page): Promise<Frame> {
   return frame;
 }
 
+/**
+ * Pages opened with `rejectTypes`: parent.html replaced the parent window's
+ * `window.postMessage`. Precaution only, see the guard in `postToAdapter`.
+ */
+const rejectingPages = new WeakSet<Page>();
+
 /** Who posts a framed message. Only the parent is a trusted host. */
 export type FramedSender = 'parent' | 'sibling' | 'self';
 
@@ -211,6 +222,14 @@ export async function postToAdapter(
   messages: unknown[],
   from: FramedSender = 'parent'
 ): Promise<void> {
+  // Precaution, not a known failure. The rejectTypes hook replaces the PARENT
+  // window's postMessage, so it only sees messages posted TO the parent and
+  // treats every such caller as the bundle frame. The sibling/self paths below
+  // post to the plugin frame, so they would work today. Mixed-sender tests stay
+  // blocked until someone re-checks the hook.
+  if (from !== 'parent' && rejectingPages.has(page)) {
+    throw new Error(`cannot post from "${from}" on a page opened with rejectTypes`);
+  }
   const frameOf = (name: string): Frame => {
     const frame = page.frame({ name });
     if (!frame) {

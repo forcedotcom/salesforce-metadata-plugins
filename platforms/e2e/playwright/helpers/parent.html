@@ -46,7 +46,19 @@
     </style>
   </head>
   <body>
-    <iframe id="plugin" name="plugin" title="plugin"></iframe>
+    <!--
+      Mirrors the real web host (Codey Studio DataModelView.tsx). Same-origin +
+      allow-scripts is not a security boundary: it only blocks popups, forms and
+      top-navigation. The opaque-origin / srcdoc embed is covered upstream in the
+      visualizer repo (packages/e2e/playwright/specs/bundle-roundtrip.e2e.ts,
+      ?embed=srcdoc).
+    -->
+    <iframe
+      id="plugin"
+      name="plugin"
+      title="plugin"
+      sandbox="allow-scripts allow-same-origin"
+    ></iframe>
     <iframe
       id="sibling"
       name="sibling"
@@ -72,11 +84,13 @@
             // Forwarding through the real postMessage would make this window the
             // event source; re-dispatch as the bundle frame so the listener below
             // still hears it. Only the bundle posts to this window in that mode.
-            // CAUTION: this replaces postMessage for the whole parent window, so
-            // ANY caller (e.g. the sibling frame) is seen as the bundle and the
-            // listener's source check no longer filters it. Fine while rejectTypes
-            // is only used by tests where nothing else posts here; a test that mixes
-            // rejectTypes with other senders needs a narrower hook.
+            // CAUTION: this replaces postMessage on the PARENT window, so it
+            // only intercepts messages posted TO this window and treats every
+            // such caller as the bundle frame. It is only right while the bundle
+            // is the sole sender here. postToAdapter's sibling/self paths post to
+            // the plugin frame and would work today. host.ts still refuses to
+            // combine rejectTypes with sibling/self senders as a precaution,
+            // until someone re-checks this hook.
             window.postMessage = (message) => {
               if (message && config.rejectTypes.includes(message.type)) {
                 window.__mockHostRejected.push(JSON.parse(JSON.stringify(message)));
@@ -116,7 +130,8 @@
           document.body.dataset.hostError = message;
           const box = document.createElement('pre');
           box.textContent = message;
-          box.style.cssText = 'position:fixed;inset:0;margin:0;padding:16px;background:#fff;color:#b00;';
+          box.style.cssText =
+            'position:fixed;inset:0;margin:0;padding:16px;background:#fff;color:#b00;';
           document.body.appendChild(box);
         });
     </script>

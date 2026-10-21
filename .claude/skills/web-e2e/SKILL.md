@@ -43,6 +43,8 @@ npm run test:e2e:web -- --grep schema
 npm run test:e2e:web -- --grep @vibe-edit
 ```
 
+Outputs (`test-results/`, `playwright-report/`) go to `<os.tmpdir()>/metadata-plugins-e2e-web-<hash>` (hash of the repo path; `E2E_WORK_DIR` overrides), not the repo. The cleanup reporter deletes it on exit; `E2E_KEEP_ARTIFACTS=1` keeps it and prints the dir. Keep the reporter last in `playwright.config.ts`.
+
 ## Coverage
 
 ```bash
@@ -138,6 +140,7 @@ Mirrors core-sdk `HostCommunicationUtils`. Do not fork it.
   for the plugin iframe. Options: `preReplyUpdates`, `rejectTypes` (the parent's
   `postMessage` throws on those types). `pushDataUpdate` / `postToPage` talk to
   the bundle; `postToAdapter(page, msgs, 'parent' | 'sibling' | 'self')` picks the sender.
+  `rejectTypes` cannot be combined with `sibling`/`self` senders (`postToAdapter` throws).
   The frame fills the viewport at (0, 0), so selection helpers use page mouse
   coordinates as-is.
 - **Mock seam.** `platforms/e2e/vscode/mock-host/`. Used by `mockSeamSuite`

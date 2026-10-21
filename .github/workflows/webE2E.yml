@@ -58,6 +58,11 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
 
       - name: Run web e2e suite
+        env:
+          # Outputs go to the runner's temp dir, and are kept so the next step
+          # can upload them (by default the lane deletes them when it ends).
+          E2E_WORK_DIR: ${{ runner.temp }}/e2e-web
+          E2E_KEEP_ARTIFACTS: '1'
         run: npm run test:e2e:web
 
       - name: Upload Playwright report
@@ -65,5 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: platforms/e2e/playwright/playwright-report
+          path: |
+            ${{ runner.temp }}/e2e-web/playwright-report
+            ${{ runner.temp }}/e2e-web/test-results
           retention-days: 7

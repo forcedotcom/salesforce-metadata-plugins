@@ -24,6 +24,24 @@ npm run test:e2e:web -- specs/flow.e2e.ts        # one plugin
 npm run test:e2e:web:coverage    # required-tag table; exit 1 on a gap (no build needed)
 ```
 
+Nothing is written inside the repo. `test-results/` and `playwright-report/`
+go to `<os.tmpdir()>/metadata-plugins-e2e-web-<hash>` (hash of the repo path; override with `E2E_WORK_DIR`).
+The last reporter (`setup/cleanup-reporter.ts`) deletes that dir when the run
+ends, pass or fail, locally and in CI alike. To inspect a failed run, keep it:
+
+```bash
+E2E_KEEP_ARTIFACTS=1 npm run test:e2e:web   # prints the dir
+npx playwright show-report <work dir>/playwright-report
+npx playwright show-trace <work dir>/test-results/<test>/trace.zip
+```
+
+Delete the dir by hand afterwards. The delete is guarded: it only removes a dir
+this lane created (marker file) under `os.tmpdir()` or named by `E2E_WORK_DIR`,
+never the repo, the home dir or the temp root. `webE2E.yml` sets `E2E_WORK_DIR`
+to the runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the
+report. `--list` (the coverage gate) and `--reporter=...` overrides skip the
+reporter, so they create and delete nothing.
+
 `serve.mjs` starts on its own (Playwright `webServer`) on a free port, and
 stops when the run ends. To pick a port: `E2E_SERVE_PORT=9000 npm run test:e2e:web`.
 A running server is never reused, so a stale one from another worktree can't
@@ -68,13 +86,19 @@ serving it, so the exception is removed on purpose.
 
 Adapter options (`AdapterHostOptions`):
 
-| Option            | Use                                                                   |
-| ----------------- | --------------------------------------------------------------------- |
-| `preReplyUpdates` | Updates posted before the reply, into the bootstrap's buffer.         |
-| `rejectTypes`     | Message types the parent's channel throws on (a broken host channel). |
+| Option            | Use                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `preReplyUpdates` | Updates posted before the reply, into the bootstrap's buffer.                                                                    |
+| `rejectTypes`     | Message types the parent's channel throws on (a broken host channel). Not with `sibling`/`self` senders: `postToAdapter` throws. |
 
 `postToAdapter(page, messages, from)` posts from the `parent`, the `sibling`
 frame, or the plugin itself (`self`).
+
+The host runs the plugin in a same-origin iframe with
+`sandbox="allow-scripts allow-same-origin"`, like the real web host. core-sdk's
+trust check validates `event.source` only, not origin. A fully opaque embed
+(sandbox without `allow-same-origin`, or `srcdoc`) is not covered here. The
+visualizer repo tests it.
 
 **CI vs local (VS Code).** This lane never opens VS Code. The separate VS Code
 lane does; see [../README.md](../README.md).

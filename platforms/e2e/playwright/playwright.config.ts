@@ -16,8 +16,13 @@
  * (`helpers/`) that feeds it data over the postMessage contract. A small mock seam
  * (`platforms/e2e/vscode/mock-host/`) covers what the adapter cannot produce.
  * Run: `npm run test:e2e:web` (after a build).
+ *
+ * Generated files stay out of the repo: results and the HTML report go to a
+ * work dir under the OS temp dir, which the cleanup reporter removes on exit,
+ * locally and in CI alike. `E2E_KEEP_ARTIFACTS=1` keeps it (`setup/workdir.ts`).
  */
 import { defineConfig, devices } from '@playwright/test';
+import { outputDir, reportDir } from './setup/workdir.js';
 
 // Port: serve.mjs binds a free port, or the one you pick with
 // `E2E_SERVE_PORT=9000 npm run test:e2e:web`, and prints it.
@@ -31,11 +36,16 @@ export default defineConfig({
   testMatch: '**/*.e2e.ts',
   // Points the real web adapter at THIS checkout's parsers and UIs (needs a build).
   globalSetup: './link-adapter.mjs',
-  outputDir: './test-results',
+  outputDir: outputDir(),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // list = live per-test console output; html = browsable report artifact.
-  reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
+  // The cleanup reporter must stay last: it removes the work dir (report included) on exit.
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: reportDir() }],
+    ['./setup/cleanup-reporter.ts'],
+  ],
   use: {
     baseURL,
     trace: 'on-first-retry',

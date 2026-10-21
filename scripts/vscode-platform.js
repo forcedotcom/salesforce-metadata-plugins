@@ -357,7 +357,7 @@ const workflows = {
     // visualizer repo (`npm run package:visualizer`) or download a release.
     const vsixArg = process.argv[3];
     if (vsixArg) {
-      const source = path.resolve(vsixArg);
+      const source = path.resolve(process.env.INIT_CWD ?? process.cwd(), vsixArg);
       if (!fs.existsSync(source) || !source.endsWith('.vsix')) {
         throw new Error(`❌ Not a .vsix file: ${source}`);
       }
@@ -365,6 +365,9 @@ const workflows = {
         fs.rmSync(path.join(PATHS.PACKAGES, old), { force: true });
       }
       fs.copyFileSync(source, path.join(PATHS.PACKAGES, path.basename(source)));
+      for (const dir of fs.readdirSync(PATHS.INSTALLATION).filter(d => d.startsWith(EXTENSION_ID))) {
+        fs.rmSync(path.join(PATHS.INSTALLATION, dir), { recursive: true, force: true });
+      }
       console.log(`📥 Using VSIX: ${path.basename(source)}`);
     }
 

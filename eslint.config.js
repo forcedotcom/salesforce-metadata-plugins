@@ -303,12 +303,13 @@ export default tseslint.config(
     },
   },
 
-  // Test-only VS Code extension for the Electron lane: plain Node ESM
+  // Test-only VS Code extension for the Electron lane: CommonJS, because the
+  // extension host loads it (the one deliberate CJS file; see its header)
   {
-    files: ['platforms/e2e/electron/payload-caller/**/*.js'],
+    files: ['platforms/e2e/electron/payload-caller/**/*.cjs'],
     languageOptions: {
       ecmaVersion: 2022,
-      sourceType: 'module',
+      sourceType: 'commonjs',
       globals: { ...globals.node },
     },
     plugins: {
@@ -318,6 +319,7 @@ export default tseslint.config(
     rules: {
       'prettier/prettier': 'error',
       'no-console': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
       'header/header': HEADER_RULE,
     },
   },

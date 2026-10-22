@@ -19,8 +19,20 @@ import {
   resolveCliArgsFromVSCodeExecutablePath,
 } from '@vscode/test-electron';
 import { SFDX_PROJECT_ROOT } from '../../shared/test-data/fixtures.js';
-import { CORE_EXTENSION_ID, VISUALIZER_EXTENSION_ID, cleanEnv, type VSCodeState } from './state.js';
+import {
+  CORE_EXTENSION_ID,
+  SERVICES_EXTENSION_ID,
+  VISUALIZER_EXTENSION_ID,
+  cleanEnv,
+  type VSCodeState,
+} from './state.js';
 import { RUN_DIR_PREFIX } from './socket-path.js';
+import {
+  coreExtensionSpec,
+  requestedServicesExtVersion,
+  requestedVSCodeVersion,
+  servicesExtensionSpec,
+} from './versions.js';
 import { cleanWorkDir, prepareWorkDir, vscodeDownloadDir } from './workdir.js';
 
 /** Local CLI state in the fixture project; never part of the workspace copy. */
@@ -81,10 +93,12 @@ function installExtension(executablePath: string, root: string, dir: string, ext
 }
 
 /**
- * VS Code and the core extension are NOT pinned: `stable` and the marketplace's
- * latest, so the lane also catches a break from a new release. The cost is that
- * a red run can come from an upgrade, not from a change here. So record what
- * ran: a log line always, and the job's step summary in CI.
+ * VS Code and the core extensions are unpinned by default: `stable` and the
+ * marketplace's latest, so the lane (PR checks) also catches a break from a new
+ * release. The release gate pins them (`E2E_VSCODE_VERSION`,
+ * `E2E_CORE_EXT_VERSION`, `E2E_SERVICES_EXT_VERSION`; see releasePackage.yml). A red unpinned run can come
+ * from an upgrade, not from a change here. So record what ran: a log line
+ * always, and the job's step summary in CI.
  */
 function recordVersions(codeVersion: string, installed: string): void {
   const [version = 'unknown', commit = 'unknown', arch = 'unknown'] = codeVersion
@@ -104,7 +118,7 @@ function recordVersions(codeVersion: string, installed: string): void {
       [
         '### VS Code e2e: versions under test',
         '',
-        `- VS Code \`${version}\` (\`${commit}\`, ${arch}), channel \`${process.env.E2E_VSCODE_VERSION ?? 'stable'}\``,
+        `- VS Code \`${version}\` (\`${commit}\`, ${arch}), requested \`${requestedVSCodeVersion()}\``,
         ...extensions.map((line) => `- \`${line}\``),
         '',
       ].join('\n')
@@ -119,15 +133,27 @@ export async function prepareVSCode(): Promise<VSCodeState> {
 
   try {
     const executablePath = await downloadAndUnzipVSCode({
-      version: process.env.E2E_VSCODE_VERSION ?? 'stable',
+      version: requestedVSCodeVersion(),
       cachePath: vscodeDownloadDir(),
     });
     console.log(`[vscode-e2e] VS Code: ${executablePath}`);
 
     // Real core extension first (the visualizer depends on it), then the VSIX.
+    // A pinned services extension goes before core: core depends on it and
+    // would otherwise install the latest.
     const extensionsDir = path.join(root, 'extensions');
     mkdirSync(extensionsDir, { recursive: true });
-    installExtension(executablePath, root, extensionsDir, CORE_EXTENSION_ID);
+    const requiredIds = [CORE_EXTENSION_ID, VISUALIZER_EXTENSION_ID];
+    if (requestedServicesExtVersion()) {
+      installExtension(
+        executablePath,
+        root,
+        extensionsDir,
+        servicesExtensionSpec(SERVICES_EXTENSION_ID)
+      );
+      requiredIds.push(SERVICES_EXTENSION_ID);
+    }
+    installExtension(executablePath, root, extensionsDir, coreExtensionSpec(CORE_EXTENSION_ID));
     installExtension(executablePath, root, extensionsDir, vsix);
     const installed = runCli(executablePath, root, extensionsDir, [
       '--list-extensions',
@@ -137,7 +163,7 @@ export async function prepareVSCode(): Promise<VSCodeState> {
     const installedIds = installed
       .split(/\r?\n/)
       .map((line) => line.trim().split('@')[0]?.toLowerCase());
-    for (const id of [CORE_EXTENSION_ID, VISUALIZER_EXTENSION_ID]) {
+    for (const id of requiredIds) {
       if (!installedIds.includes(id)) {
         throw new Error(`${id} is not installed after setup. Installed:\n${installed}`);
       }

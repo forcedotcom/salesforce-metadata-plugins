@@ -16,6 +16,7 @@
  */
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { test as plainTest } from '@playwright/test';
 import { schemaCase } from '../../shared/cases/schema.js';
 import {
   EXPECT_RENDERED,
@@ -30,7 +31,9 @@ import { expect, pluginFrame, test } from '../support/vscode.js';
 const PLUGINS_DIR = fileURLToPath(new URL('../../../../src/plugins', import.meta.url));
 
 // Every plugin gets a test below: a new plugin without one fails here.
-test('every plugin under src/plugins has a VS Code render test', () => {
+// Plain Playwright `test`, not the VS Code one: pure filesystem check, so no VS Code launch,
+// and a launch failure must not read as missing coverage.
+plainTest('every plugin under src/plugins has a VS Code render test', () => {
   const plugins = readdirSync(PLUGINS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)

@@ -9,8 +9,7 @@
   "engines": {
     "vscode": "^1.86.0"
   },
-  "type": "module",
-  "main": "./extension.js",
+  "main": "./extension.cjs",
   "activationEvents": [],
   "extensionDependencies": [
     "salesforce.salesforcedx-metadata-visualizer-vscode"

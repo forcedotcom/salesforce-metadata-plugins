@@ -93,9 +93,10 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
 - `commit.yml` also runs the **VS Code E2E** job (`vscodeE2E.yml`). It builds a
   VSIX from the visualizer (`main` HEAD, or the `visualizer-ref` input) with this
   PR's plugins, then runs the Electron suite under `xvfb-run`. Skipped on fork PRs
-  (no secrets). Non-blocking for now: a red job does
-  not fail the workflow. `releasePackage.yml` runs both e2e jobs and blocks the
-  release if either fails.
+  (no secrets). Unpinned (VS Code `stable`, latest core extension) as an
+  early warning: a red job does not block merge, because the check is not
+  required. `releasePackage.yml` runs both e2e jobs, pins the VS Code, core
+  and services extension versions, and blocks the release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
   `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
   checkout, so fork PRs get labels too and no PR code runs with the write token:

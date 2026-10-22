@@ -26,10 +26,21 @@
  * that is not the filesystem root, the home dir, the repo or any parent of
  * either. The marker is written only into a dir that is missing or empty, or
  * that already has the marker, so a pre-existing dir with other files is never
- * adopted and wiped.
+ * adopted and wiped. A new dir is created with its marker in one step, and the
+ * cleanup reporter creates it in `onBegin`, before any reporter can write into
+ * it, so an early failure or `--list` never leaves an unmarked dir.
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,9 +86,19 @@ export function keepArtifacts(): boolean {
   return ['1', 'true'].includes((process.env[KEEP_ENV] ?? '').toLowerCase());
 }
 
+/** Dirs this process created or adopted through `prepareWorkDir` (real paths). */
+const claimed = new Set<string>();
+
+const MARKER_TEXT = 'Created by platforms/e2e/electron.\n';
+
 /**
  * Create the work dir and mark it as ours. Idempotent. Throws if the dir
  * already holds files this lane did not put there.
+ *
+ * A new dir is built aside (marker inside) and renamed into place, so it never
+ * exists without its marker, even if the process dies right after creating it.
+ * Call it as early as possible: the cleanup reporter calls it in `onBegin`,
+ * before any report or download can create the dir unmarked.
  */
 export function prepareWorkDir(): string {
   const dir = workDir();
@@ -88,6 +109,9 @@ export function prepareWorkDir(): string {
     );
   }
   const marker = path.join(dir, MARKER);
+  if (!existsSync(dir)) {
+    createMarkedDir(dir);
+  }
   if (existsSync(dir) && !existsSync(marker) && readdirSync(dir).length > 0) {
     throw new Error(
       `[vscode-e2e] ${dir} exists, is not empty and was not created by this lane. ` +
@@ -95,8 +119,23 @@ export function prepareWorkDir(): string {
     );
   }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(marker, 'Created by platforms/e2e/electron.\n');
+  writeFileSync(marker, MARKER_TEXT);
+  claimed.add(real(dir));
   return dir;
+}
+
+/** Make `dir` with its marker inside in one step. Best effort: the caller re-checks. */
+function createMarkedDir(dir: string): void {
+  const parent = path.dirname(dir);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(path.join(parent, `.${path.basename(dir)}-`));
+  try {
+    writeFileSync(path.join(staging, MARKER), MARKER_TEXT);
+    renameSync(staging, dir);
+  } catch {
+    // Lost a race for the name, or rename onto an existing dir is not allowed here.
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 /** `realpath` that also works for a path that does not exist yet. */
@@ -156,6 +195,39 @@ export function cleanWorkDir(): void {
     console.log(`[vscode-e2e] kept artifacts in: ${dir}`);
     return;
   }
+  // A dir this process claimed is ours even if something removed it and a
+  // reporter re-created it (the HTML report writes `playwright-report/` into
+  // it after a setup failure already cleaned up): put the marker back.
+  const marker = path.join(dir, MARKER);
+  if (claimed.has(real(dir)) && !existsSync(marker)) {
+    writeFileSync(marker, MARKER_TEXT);
+  }
   assertSafeToRemove(dir, Boolean(process.env[WORK_DIR_ENV]));
   rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * What the cleanup reporter does when the run ends. Never throws on a failed
+ * or interrupted run: a cleanup error must not hide the real failure. After a
+ * passed run a refused or failed delete is rethrown, since nothing is hidden.
+ * No work dir (for example `--list`) is a no-op.
+ */
+export function cleanupAfterRun(status: string): void {
+  const dir = workDir();
+  if (!existsSync(dir)) {
+    return;
+  }
+  if (status !== 'passed' && !keepArtifacts()) {
+    console.log(
+      `[vscode-e2e] the report and traces in ${dir} are removed now. Re-run with ${KEEP_ENV}=1 to keep them.`
+    );
+  }
+  try {
+    cleanWorkDir();
+  } catch (error) {
+    console.error(`[vscode-e2e] cleanup failed, ${dir} was left behind:`, error);
+    if (status === 'passed') {
+      throw error;
+    }
+  }
 }

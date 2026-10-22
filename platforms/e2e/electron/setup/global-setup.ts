@@ -18,7 +18,7 @@ import { prepareWorkDir, workDir } from './workdir.js';
 export default async function globalSetup(): Promise<void> {
   // Before anything is created or downloaded: a work dir that is too long breaks the VS Code launch.
   assertSocketPathFits(workDir());
-  // Next, so the dir is marked as ours even if the setup below fails.
+  // Next, so the dir is marked as ours even if the setup below fails (the cleanup reporter also does it in onBegin).
   prepareWorkDir();
   process.env[STATE_ENV] = JSON.stringify(await prepareVSCode());
 }

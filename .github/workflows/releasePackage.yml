@@ -200,7 +200,7 @@ jobs:
   # ===========================================================================
   # Phase 4b: E2E (web host + real VS Code; same suites as the PR check)
   # ===========================================================================
-  # Both gate the release. VS Code e2e blocks here; it is non-blocking in commit.yml for now.
+  # Both gate the release. VS Code e2e is not a required check on PRs, but it blocks here.
   # Both run on dry-run too: only tag-and-release / npm-publish skip on dry-run.
   # Do not add a dry-run `if:` here, and no skip input: the gate stays on. The
   # escape hatch for both lanes is the `visualizer-ref` input (pin the host to a
@@ -223,7 +223,12 @@ jobs:
     secrets:
       IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
     with:
-      blocking: true
+      # Pinned so an upstream VS Code or core extension release cannot block a
+      # release. Bump deliberately: commit.yml runs unpinned and goes red first.
+      # Values: the versions in the job summary of a green VS Code E2E run.
+      vscode-version: '1.143.0'
+      core-ext-version: '68.2.0'
+      services-ext-version: '68.2.0'
       # Same SHA as integration-test and web-e2e; not a pin when the input is empty.
       visualizer-ref: ${{ needs.resolve-visualizer.outputs.sha }}
       ref-is-default: ${{ inputs.visualizer-ref == '' }}

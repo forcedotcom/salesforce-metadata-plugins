@@ -16,6 +16,8 @@ export const STATE_ENV = 'E2E_VSCODE_STATE';
 /** The extension under test, and the real extension it depends on. */
 export const VISUALIZER_EXTENSION_ID = 'salesforce.salesforcedx-metadata-visualizer-vscode';
 export const CORE_EXTENSION_ID = 'salesforce.salesforcedx-vscode-core';
+/** Installed by the core extension as a dependency, at its latest unless we install a pin first. */
+export const SERVICES_EXTENSION_ID = 'salesforce.salesforcedx-vscode-services';
 
 export interface VSCodeState {
   /** The Electron binary inside the downloaded VS Code. */
@@ -81,5 +83,5 @@ export const USER_SETTINGS = {
   'salesforce.metadataVisualizer.advanced': { payloadPlugins: ['flowintent'] },
 };
 
-/** The test-only extension that pushes payloads to flowintent (see its `extension.js`). */
+/** The test-only extension that pushes payloads to flowintent (see its `extension.cjs`). */
 export const PAYLOAD_CALLER_DIR = fileURLToPath(new URL('../payload-caller', import.meta.url));

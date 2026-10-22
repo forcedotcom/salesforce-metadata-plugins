@@ -23,12 +23,19 @@
 # Display: VS Code is a real window. Here it runs under xvfb-run (a virtual
 # display), so nothing shows. Locally `npm run test:e2e:vscode` shows the window.
 #
-# Blocking: `blocking: false` (the workflow_call default) lets the job fail
-# without failing the workflow. commit.yml passes `blocking: false` (non-blocking
-# on PRs for now, a bake period); releasePackage.yml passes `blocking: true`
-# (the release gate). Manual dispatch runs are blocking by default.
-# (`continue-on-error` is not allowed on a job that
-# calls a reusable workflow, so it lives here, driven by the input.)
+# Versions: `vscode-version`, `core-ext-version` and `services-ext-version` pin
+# VS Code, salesforce.salesforcedx-vscode-core and
+# salesforce.salesforcedx-vscode-services. Empty (the default) = VS Code `stable`
+# and the marketplace's latest extensions. The services pin is separate because
+# installing core pulls in services at its latest. commit.yml leaves all three
+# empty on purpose: PRs are an early warning for upstream changes.
+# releasePackage.yml pins all three, so an upstream release cannot block a
+# release. The versions that ran are written to the job summary.
+#
+# Failing: a failed job is red. A red job does not block a PR merge, because
+# `VS Code E2E` is not a required status check (a repo setting, not set here).
+# It blocks a release: releasePackage.yml `tag-and-release` needs this job to
+# succeed.
 # =============================================================================
 
 name: VS Code E2E
@@ -36,13 +43,23 @@ name: VS Code E2E
 on:
   workflow_call:
     inputs:
-      blocking:
-        description: 'Fail the workflow when the suite fails'
-        required: false
-        default: false
-        type: boolean
       visualizer-ref:
         description: 'Visualizer branch, tag or SHA to build the extension from (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+      vscode-version:
+        description: 'VS Code version to download, e.g. 1.143.0 (empty = stable)'
+        required: false
+        default: ''
+        type: string
+      core-ext-version:
+        description: 'salesforce.salesforcedx-vscode-core version, e.g. 68.2.0 (empty = latest)'
+        required: false
+        default: ''
+        type: string
+      services-ext-version:
+        description: 'salesforce.salesforcedx-vscode-services version, e.g. 68.2.0 (empty = whatever core pulls in, the latest)'
         required: false
         default: ''
         type: string
@@ -57,13 +74,23 @@ on:
         required: true
   workflow_dispatch:
     inputs:
-      blocking:
-        description: 'Fail the workflow when the suite fails'
-        required: false
-        default: true
-        type: boolean
       visualizer-ref:
         description: 'Visualizer branch, tag or SHA to build the extension from (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+      vscode-version:
+        description: 'VS Code version to download, e.g. 1.143.0 (empty = stable)'
+        required: false
+        default: ''
+        type: string
+      core-ext-version:
+        description: 'salesforce.salesforcedx-vscode-core version, e.g. 68.2.0 (empty = latest)'
+        required: false
+        default: ''
+        type: string
+      services-ext-version:
+        description: 'salesforce.salesforcedx-vscode-services version, e.g. 68.2.0 (empty = whatever core pulls in, the latest)'
         required: false
         default: ''
         type: string
@@ -78,7 +105,6 @@ jobs:
     # Pinned, not -latest: the apt package names below differ across Ubuntu releases.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    continue-on-error: ${{ !inputs.blocking }}
 
     steps:
       # -----------------------------------------------------------------------
@@ -107,6 +133,9 @@ jobs:
         env:
           VISUALIZER_REF: ${{ inputs.visualizer-ref }}
           REF_IS_DEFAULT: ${{ inputs.ref-is-default }}
+          VSCODE_VERSION: ${{ inputs.vscode-version }}
+          CORE_EXT_VERSION: ${{ inputs.core-ext-version }}
+          SERVICES_EXT_VERSION: ${{ inputs.services-ext-version }}
         run: |
           set -euo pipefail
           sha=$(git rev-parse HEAD)
@@ -121,6 +150,7 @@ jobs:
             echo "### VS Code E2E host"
             echo "- Visualizer: \`$sha\` ($mode)"
             echo "- Subject: $subject"
+            echo "- Requested VS Code: \`${VSCODE_VERSION:-stable}\`, core extension: \`${CORE_EXT_VERSION:-latest}\`, services extension: \`${SERVICES_EXT_VERSION:-latest}\`"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Visualizer $sha ($mode): $subject"
 
@@ -217,6 +247,10 @@ jobs:
         working-directory: salesforce-metadata-plugins
         env:
           E2E_VSIX: ${{ steps.vsix.outputs.path }}
+          # Empty = unpinned (VS Code stable, latest extensions).
+          E2E_VSCODE_VERSION: ${{ inputs.vscode-version }}
+          E2E_CORE_EXT_VERSION: ${{ inputs.core-ext-version }}
+          E2E_SERVICES_EXT_VERSION: ${{ inputs.services-ext-version }}
           # Outputs go to the runner's temp dir, and are kept so the next step
           # can upload them (by default the lane deletes them when it ends).
           E2E_WORK_DIR: ${{ runner.temp }}/e2e-electron

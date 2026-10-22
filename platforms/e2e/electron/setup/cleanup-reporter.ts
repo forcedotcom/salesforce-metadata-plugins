@@ -13,22 +13,22 @@
  * a teardown cannot delete it. List this reporter last.
  */
 import type { FullResult, Reporter } from '@playwright/test/reporter';
-import { cleanWorkDir, KEEP_ENV, keepArtifacts, workDir } from './workdir.js';
+import { cleanupAfterRun, prepareWorkDir } from './workdir.js';
 
 export default class CleanupReporter implements Reporter {
   private status: FullResult['status'] = 'passed';
+
+  /** Claim the dir (with its marker) before the HTML reporter or the setup can create it. */
+  onBegin(): void {
+    prepareWorkDir();
+  }
 
   onEnd(result: FullResult): void {
     this.status = result.status;
   }
 
   onExit(): Promise<void> {
-    if (this.status !== 'passed' && !keepArtifacts()) {
-      console.log(
-        `[vscode-e2e] the report and traces in ${workDir()} are removed now. Re-run with ${KEEP_ENV}=1 to keep them.`
-      );
-    }
-    cleanWorkDir();
+    cleanupAfterRun(this.status);
     return Promise.resolve();
   }
 

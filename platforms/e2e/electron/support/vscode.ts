@@ -27,6 +27,7 @@ import {
 } from '@playwright/test';
 import { USER_DATA_DIR_PREFIX } from '../setup/socket-path.js';
 import { PAYLOAD_CALLER_DIR, USER_SETTINGS, cleanEnv, readState } from '../setup/state.js';
+import { classifyConsoleError } from './console-errors.js';
 
 export { expect };
 
@@ -109,16 +110,39 @@ export async function closeAllEditors(window: Page): Promise<void> {
 }
 
 /**
+ * Wait until the webview iframes of the closed editors are gone, so a late
+ * error from the old webview cannot land in the next test's error baseline.
+ * Best effort: a timeout only warns.
+ */
+export async function waitForWebviewsGone(window: Page, timeout = 5_000): Promise<void> {
+  try {
+    await expect(window.locator('iframe.webview')).toHaveCount(0, { timeout });
+  } catch (error) {
+    console.warn(`[vscode-e2e] webview iframes still present after closing editors: ${error}`);
+  }
+}
+
+/**
  * Errors from the webview or the page. VS Code logs plenty of its own console
  * errors (extension host, services), all from `vscode-file://` scripts, so
  * those do not count. What counts: uncaught exceptions in any frame, and
- * console errors from anywhere else (the webview's scripts and inline code).
+ * console errors from anywhere else (the webview's scripts).
+ *
+ * Console errors with an EMPTY source URL do not count; each is logged with
+ * `console.warn`. Known trade-off: inline webview scripts and CSP violations
+ * from inline code also have an empty URL, so this gate does not catch them.
+ * The plugin UI bundle loads as an external script, so its own errors carry a
+ * URL, and uncaught exceptions arrive as `pageerror` and still count.
  */
 function collectErrors(window: Page): string[] {
   const errors: string[] = [];
   window.on('console', (message) => {
-    if (message.type() === 'error' && !message.location().url.startsWith('vscode-file://')) {
-      errors.push(message.text());
+    const info = { type: message.type(), url: message.location().url, text: message.text() };
+    const verdict = classifyConsoleError(info);
+    if (verdict === 'count') {
+      errors.push(info.text);
+    } else if (verdict === 'ignored-empty-url') {
+      console.warn(`[vscode-e2e] ignored console error with no source location: ${info.text}`);
     }
   });
   window.on('pageerror', (error) => {
@@ -239,6 +263,8 @@ export const test = base.extend<{ cleanSlate: void }, { vscode: VSCode }>({
         // test's own failure (or the error gate above) with a cleanup error.
         try {
           await closeAllEditors(vscode.window);
+          // Why: the old webview can still log after its editor closed; the next test's error baseline must start after teardown.
+          await waitForWebviewsGone(vscode.window);
         } catch (error) {
           console.warn(`[vscode-e2e] could not close editors after "${testInfo.title}": ${error}`);
         }

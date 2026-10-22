@@ -102,7 +102,7 @@ The `releasePackage.yml` pipeline runs through these phases:
 2. **Validate** -- Checks version consistency, tag availability, branch naming
 3. **Build and Test** -- Performs a side-by-side checkout of the visualizer repo (for `file:` deps to core-sdk), then runs `npm run build` and `npm test`
 4. **Integration Test** -- Builds a full VSIX to verify end-to-end compatibility
-5. **Web E2E and VS Code E2E** -- Run in parallel with the integration test. Both gate the release: Tag and Release waits for them and does not run if either fails. (The VS Code e2e job is non-blocking in `commit.yml` for now, but it blocks here.) VS Code e2e runs under a virtual display (`xvfb-run`) in CI.
+5. **Web E2E and VS Code E2E** -- Run in parallel with the integration test. Both gate the release: Tag and Release waits for them and does not run if either fails. (The VS Code e2e job is not a required check on PRs and runs unpinned there, but it blocks here, with VS Code, the core extension and the services extension pinned in `releasePackage.yml`. Bump the pins when an upstream release makes the PR job go red.) VS Code e2e runs under a virtual display (`xvfb-run`) in CI.
 6. **Tag and Release** -- Creates the git tag and GitHub Release
 7. **Notify Upstream** -- Sends `plugins-released` dispatch to the visualizer repo (Phase A)
 

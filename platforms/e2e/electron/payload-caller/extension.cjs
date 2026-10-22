@@ -15,10 +15,15 @@
  * The spec writes the request to `<workspace>/.e2e/request.json`
  * (`{ pluginId, data }`), runs a command from the palette, and reads the
  * visualizer's reply from `<workspace>/.e2e/result.json`.
+ *
+ * This is CommonJS on purpose: the one `.cjs` file in an ESM repo. The VS Code
+ * extension host loads it, not a Node script. CommonJS loads on every host that
+ * matches `engines.vscode`. ESM needs host support. Without it `activate` never
+ * runs, and the only symptom is a 60s `result.json` timeout in the spec.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import * as vscode from 'vscode';
+const fs = require('node:fs');
+const path = require('node:path');
+const vscode = require('vscode');
 
 function e2eDir() {
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -50,7 +55,7 @@ function writeThrown(error) {
 /** The last successful show: its `renderId` and private `updateToken`. */
 let render;
 
-export function activate(context) {
+function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand('e2e.payloadCaller.show', async () => {
       try {
@@ -88,3 +93,7 @@ export function activate(context) {
     })
   );
 }
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };

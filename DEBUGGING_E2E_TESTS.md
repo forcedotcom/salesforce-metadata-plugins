@@ -47,8 +47,12 @@ printed at the end of the run. Remove it yourself afterwards.
 ## Webview and page errors
 
 The error gate fails a test when the webview or the page logs an error. VS Code's
-own console noise (scripts from `vscode-file://`) is ignored. The failure text
-holds the message and stack. To see more, open the trace and read the Console tab.
+own console noise (scripts from `vscode-file://`) is ignored. Errors with no
+source URL are not counted either, but are logged with `console.warn`
+(`[vscode-e2e] ignored console error with no source location: ...`). Inline
+webview scripts and CSP violations from inline code have no URL, so this gate
+does not catch them. The failure text holds the message and stack. To see more,
+open the trace and read the Console tab.
 
 ## Find a selector inside the webview
 

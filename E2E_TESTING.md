@@ -27,12 +27,14 @@ E2E_VSIX=/path/to/salesforcedx-metadata-visualizer-vscode-X.Y.Z.vsix npm run tes
 
 Without `E2E_VSIX` the run stops at once with a clear message.
 
-| Variable             | Meaning                                                                                                                                   |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `E2E_VSIX`           | Required. Path to the `.vsix` under test.                                                                                                 |
-| `E2E_VSCODE_VERSION` | VS Code version to download. Default `stable` (not pinned).                                                                               |
-| `E2E_KEEP_ARTIFACTS` | `1` or `true` keeps the work dir after the run (`0` does not). See below.                                                                 |
-| `E2E_WORK_DIR`       | Work dir. Default `<os.tmpdir()>/mpe2e-<8 random hex>`, new per run. Must be outside the repo (inside is refused). Keep it short (below). |
+| Variable                   | Meaning                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `E2E_VSIX`                 | Required. Path to the `.vsix` under test.                                                                                                  |
+| `E2E_VSCODE_VERSION`       | VS Code version to download. Default `stable` (empty also means `stable`).                                                                 |
+| `E2E_CORE_EXT_VERSION`     | `salesforce.salesforcedx-vscode-core` version to install. Default the marketplace's latest (empty also means latest).                      |
+| `E2E_SERVICES_EXT_VERSION` | `salesforce.salesforcedx-vscode-services` version, installed before core. Default: whatever core pulls in (the latest). Empty means unset. |
+| `E2E_KEEP_ARTIFACTS`       | `1` or `true` keeps the work dir after the run (`0` does not). See below.                                                                  |
+| `E2E_WORK_DIR`             | Work dir. Default `<os.tmpdir()>/mpe2e-<8 random hex>`, new per run. Must be outside the repo (inside is refused). Keep it short (below).  |
 
 **Keep the work dir short.** VS Code binds a Unix socket
 `<user-data-dir>/<version>-main.sock`. macOS rejects a path over 103 bytes
@@ -62,7 +64,8 @@ same dir. An `E2E_WORK_DIR` inside the repo is refused.
 
 Delete the dir by hand afterwards. The delete is guarded: it only removes a dir
 this lane created (marker file) under `os.tmpdir()` or named by `E2E_WORK_DIR`,
-never the repo, the home dir or the temp root. CI sets `E2E_WORK_DIR` to the
+never the repo, the home dir or the temp root. The reporter creates the dir with its marker in `onBegin`
+(before any download or report), so a failed setup or `--list` is cleaned up too, and a cleanup error never hides the real failure. CI sets `E2E_WORK_DIR` to the
 runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the report.
 
 ## Local vs CI
@@ -126,30 +129,71 @@ test-only caller, `platforms/e2e/electron/payload-caller/`, with
 from the palette, and reads the reply from `<workspace>/.e2e/result.json`
 (`pushPayload` in `support/payload.ts`). The user settings allowlist it:
 `advanced.payloadPlugins: ['flowintent']`. The real parser runs on the payload,
-so the fixture must pass the IntentFlow contract. The caller is an ESM
-extension, so it needs a VS Code that loads ESM extensions. The lane runs
-`stable`, and an old `E2E_VSCODE_VERSION` may not load it. Then every flowintent
-test fails at the poll.
+so the fixture must pass the IntentFlow contract. The caller is CommonJS
+(`extension.cjs`), the one deliberate exception to the repo's ESM-only rule. The
+extension host loads it, not a Node script. CommonJS works on every host that
+matches `engines.vscode`. An ESM extension needs host support. Without it
+`activate` never runs, and every flowintent test fails at the 60s `result.json`
+poll with no other hint.
 
 **VS Code's own errors.** The error gate ignores VS Code's console errors
 (`vscode-file://`) and page errors thrown by its webview shell
 (`vscode-webview://<id>/index.html`, which hosts the extension's page). Errors
-from the extension's page still fail the test.
+from the extension's page still fail the test. Console errors with no source
+URL are not counted, and each is logged with `console.warn`. Trade-off: inline
+webview scripts and CSP violations from inline code also have no URL, so this
+gate does not catch them. The plugin UI bundle loads as an external script, so
+its own errors carry a URL, and uncaught exceptions arrive as `pageerror` and
+still count.
+
+### Console errors with no source URL
+
+- What: console errors whose location url is empty are not counted. Each is
+  logged with `console.warn`:
+  `[vscode-e2e] ignored console error with no source location: <text>`. It
+  stays visible in the run output.
+- Why: this keeps empty-location messages from failing every test.
+- Known gap: inline webview scripts and CSP violations from inline code also
+  report an empty url (Chromium behaviour, shown by a probe). So a plain
+  `console.error` from inline code, or an inline CSP violation that does not
+  break rendering, is not caught by this gate.
+- Still caught:
+  - uncaught exceptions and unhandled rejections (they arrive as `pageerror`)
+  - the render assertions (the plugin draws, no error block)
+  - a script blocked by CSP that breaks rendering
+  - console errors from the plugin UI bundle. It loads as an external script,
+    so they carry a url and count.
+- If real noise shows up later and the gap matters: narrow the rule. Ignore
+  only empty-url errors whose text matches known noise. The rule is in
+  `platforms/e2e/electron/support/console-errors.ts`.
 
 ## Versions
 
-VS Code (`stable`) and `salesforce.salesforcedx-vscode-core` (marketplace
-latest) are deliberately not pinned, so a new release can turn a run red. Each
-run logs the versions (`[vscode-e2e] VS Code ...`) and, in CI, writes them to
-the job's step summary.
+PR runs (`commit.yml`) are unpinned on purpose: VS Code `stable` and the
+marketplace's latest `salesforce.salesforcedx-vscode-core`. A new upstream
+release can turn them red. That is the early warning. A red job does not block
+merge, because `VS Code E2E` is not a required status check (a repo setting).
 
-This lane is non-blocking in `commit.yml` for now (a bake period; make it
-blocking after 1-2 weeks of stable runs with `blocking: true`) and blocking in
-`releasePackage.yml` (release gate). Because VS Code stable and the core
-extension are unpinned, an upstream break can block a release. On PRs it only
-shows as a red non-blocking job. There is no in-band override: `visualizer-ref`
-does not help, and no workflow input pins either version. To unblock, re-run
-later or edit the workflow.
+The release gate (`releasePackage.yml`) pins VS Code, core and the services
+extension, so an upstream release cannot
+block a release. `tag-and-release` needs the job to succeed, so a real failure
+still blocks.
+
+Each run logs the versions (`[vscode-e2e] VS Code ...`) and, in CI, writes them
+to the job's step summary.
+
+- Inputs of `vscodeE2E.yml` (workflow_call and manual dispatch):
+  `vscode-version` (e.g. `1.143.0`), `core-ext-version` and
+  `services-ext-version` (e.g. `68.2.0`). Empty means unpinned.
+- Locally: `E2E_VSCODE_VERSION`, `E2E_CORE_EXT_VERSION` and
+  `E2E_SERVICES_EXT_VERSION`.
+- Why the services pin: installing core pulls in
+  `salesforce.salesforcedx-vscode-services` at its latest, so a core pin alone is
+  not reproducible. With a services version set, setup installs it first, so
+  core finds its dependency already there.
+- Bump the pins in the `vscode-e2e` job of `releasePackage.yml` on purpose, when
+  the PR job goes red for an upstream reason and the plugins are fine. Take the
+  versions from the job summary of a green run.
 
 ## Add a plugin
 

@@ -332,7 +332,7 @@ salesforce-metadata-plugins/
 │   │   ├── playwright/           # Web lane only (browser + real web adapter): specs, helpers, mock-seam/
 │   │   └── electron/             # VS Code lane only (Playwright + real VS Code)
 │   └── user-dir/                 # Extension installations and user data
-│       ├── packages/             # Downloaded VSIX files (gitignored)
+│       ├── packages/             # VSIX used by setup (gitignored)
 │       ├── vscode/               # VS Code extension installation (gitignored)
 │       └── user-data/            # VS Code user data (gitignored)
 ├── scripts/                      # Build and platform management scripts

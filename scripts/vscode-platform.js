@@ -123,8 +123,11 @@ function pickFreshDir(before, after) {
 
 /**
  * Ensure VS Code extension is installed
+ * @param {object} [options]
+ * @param {boolean} [options.force] - Reinstall even if an extension is present
+ * @param {string} [options.vsixPath] - Install from this VSIX instead of the first one in packages/
  */
-async function ensureInstallation({ force = false } = {}) {
+async function ensureInstallation({ force = false, vsixPath: givenVsixPath } = {}) {
   console.log('📦 Ensuring VS Code extension is installed...');
 
   // Ensure installation directory exists
@@ -141,23 +144,26 @@ async function ensureInstallation({ force = false } = {}) {
     return path.join(PATHS.INSTALLATION, extensionPath);
   }
 
-  // Need to install - check for VSIX
-  if (!fs.existsSync(PATHS.PACKAGES)) {
-    throw new Error('❌ No VSIX packages found. Run: npm run vs:platform setup <file.vsix>');
+  let vsixPath = givenVsixPath;
+  if (!vsixPath) {
+    // Need to install - read the VSIX from packages/
+    if (!fs.existsSync(PATHS.PACKAGES)) {
+      throw new Error('❌ No VSIX packages found. Run: npm run vs:platform setup <file.vsix>');
+    }
+
+    const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+    if (vsixFiles.length === 0) {
+      throw new Error('❌ No VSIX found. Run: npm run vs:platform setup <file.vsix>');
+    }
+
+    if (vsixFiles.length > 1) {
+      console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
+    }
+
+    vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
   }
-
-  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
-
-  if (vsixFiles.length === 0) {
-    throw new Error('❌ No VSIX found. Run: npm run vs:platform setup <file.vsix>');
-  }
-
-  if (vsixFiles.length > 1) {
-    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
-  }
-
-  const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
-  console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
+  console.log(`📥 Installing VSIX: ${path.basename(vsixPath)}`);
 
   // Install with the VS Code CLI (`code`, the same one launchVSCode needs).
   // --force replaces an older copy of the extension. Old version dirs are only
@@ -470,21 +476,24 @@ const workflows = {
     if (vsixArg) {
       const source = resolveVsixArg(vsixArg);
       const dest = path.join(PATHS.PACKAGES, path.basename(source));
-      // Copy first: the source may already live in packages/. Then drop the other
-      // VSIX files (install picks the first one it finds), never the one just placed.
+      // Install from the source first. A failed install throws here and leaves
+      // packages/ and the old extension untouched, so packages/ always matches
+      // what is installed.
+      await ensureInstallation({ force: true, vsixPath: source });
+      // Success: place the VSIX in packages/, then drop the other VSIX files
+      // (the dev path reads the first one it finds), never the one just placed.
       if (!isSamePath(source, dest)) {
         fs.copyFileSync(source, dest);
       }
       for (const old of fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'))) {
         const oldPath = path.join(PATHS.PACKAGES, old);
-        if (!isSamePath(oldPath, dest) && !isSamePath(oldPath, source)) {
+        if (!isSamePath(oldPath, dest)) {
           fs.rmSync(oldPath, { force: true });
         }
       }
-      console.log(`📥 Using VSIX: ${path.basename(source)}`);
+    } else {
+      await ensureInstallation();
     }
-
-    await ensureInstallation({ force: Boolean(vsixArg) });
 
     console.log('\n✅ Platform setup complete!');
   },

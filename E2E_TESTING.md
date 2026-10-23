@@ -27,6 +27,8 @@ E2E_VSIX=/path/to/salesforcedx-metadata-visualizer-vscode-X.Y.Z.vsix npm run tes
 
 Without `E2E_VSIX` the run stops at once with a clear message.
 
+`npm run vs:e2e` and `npm run vs:e2e:local` are aliases of `test:e2e:vscode`. They still need `E2E_VSIX` (built with this checkout's plugins). The old "download latest release" mode and `vs:e2e:compile` are gone.
+
 | Variable                   | Meaning                                                                                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `E2E_VSIX`                 | Required. Path to the `.vsix` under test.                                                                                                  |

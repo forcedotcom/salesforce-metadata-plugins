@@ -178,14 +178,6 @@ const CASES = {
     'platforms/e2e/shared/test-data/fixtures.ts',
     'platforms/e2e/shared/test-data/other.ts',
   ],
-  'platforms/e2e/vscode/specs/**': [
-    'platforms/e2e/vscode/specs/flow.test.ts',
-    'platforms/e2e/vscode/specs-compiled/flow.test.js',
-  ],
-  'platforms/e2e/vscode/utils/**': [
-    'platforms/e2e/vscode/utils/helpers.ts',
-    'platforms/e2e/vscode/utilsx/helpers.ts',
-  ],
   'platforms/e2e/electron/specs/**': [
     'platforms/e2e/electron/specs/render.e2e.ts',
     'platforms/e2e/electron/playwright.config.ts',

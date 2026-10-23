@@ -10,13 +10,16 @@
 /**
  * VS Code Platform Management Script
  *
- * Handles development and E2E workflows for VS Code platform.
- * Provides unified interface for VS Code extension development and testing.
+ * Handles the development workflow for the VS Code platform: install the
+ * extension, sync built plugins into it, and launch VS Code.
+ *
+ * E2E tests are not here. They run with Playwright: `npm run test:e2e:vscode`
+ * (see platforms/e2e/electron).
  */
 
 import fs from 'fs';
 import path from 'path';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { getScriptDir } from './script-utils.js';
 
@@ -47,106 +50,84 @@ function spawnAsync(command, args, options = {}) {
   });
 }
 
-// Constants for GitHub repo and extension
-const GITHUB_REPO = 'forcedotcom/salesforce-metadata-visualizer';
+const IS_WIN = process.platform === 'win32';
+
+/**
+ * Build the spawn call for the VS Code CLI. On Windows `code` is `code.cmd`,
+ * which needs a shell, so the args are quoted into one command string. Elsewhere
+ * it runs directly.
+ * @param {string[]} args - Arguments for `code`
+ * @returns {{ command: string, args: string[], shell: boolean }}
+ */
+function codeCall(args) {
+  if (!IS_WIN) return { command: 'code', args, shell: false };
+  const quote = (arg) => (/\s/.test(arg) ? `"${arg}"` : arg);
+  return { command: ['code', ...args.map(quote)].join(' '), args: [], shell: true };
+}
+
+/**
+ * Fail early, with a fix, when the `code` CLI is not runnable. With a shell
+ * (Windows) a missing command is a non-zero exit, not ENOENT, so check both.
+ */
+function ensureCodeCli() {
+  const call = codeCall(['--version']);
+  const result = spawnSync(call.command, call.args, { shell: call.shell, stdio: 'pipe' });
+  if (result.error || result.status !== 0) {
+    const reason = result.error ? result.error.message : `exit code ${result.status}`;
+    throw new Error(
+      `❌ The VS Code \`code\` command is not available (${reason}). ` +
+      `Install it: in VS Code, Command Palette -> "Shell Command: Install 'code' command in PATH". ` +
+      'Or add the VS Code "bin" folder to your PATH. Then open a new terminal and retry.'
+    );
+  }
+}
+
+// Constants for the extension
 const EXTENSION_ID = 'salesforce.salesforcedx-metadata-visualizer-vscode';
 
 const PATHS = {
   DEV_CONFIG: path.join(PROJECT_ROOT, 'platforms/dev', PLATFORM),
-  E2E_CONFIG: path.join(PROJECT_ROOT, 'platforms/e2e', PLATFORM),
   INSTALLATION: path.join(PROJECT_ROOT, 'platforms/user-dir', PLATFORM),
   PACKAGES: path.join(PROJECT_ROOT, 'platforms/user-dir/packages'),
-  TEST_DATA: path.join(PROJECT_ROOT, 'platforms/e2e/test-data'),
-  TEST_RESOURCES: path.join(PROJECT_ROOT, 'platforms/user-dir/test-resources'),
   DIST: path.join(PROJECT_ROOT, 'dist/plugins')
 };
 
 /**
- * Parse command-line flags from process.argv
- * @returns {{ local: boolean }} Parsed flags
+ * Installed extension version dirs (EXTENSION_ID*) with their mtimes
+ * @returns {Map<string, number>} dir name -> mtimeMs
  */
-function parseFlags() {
-  const args = process.argv.slice(3); // Skip node, script, command
-  return {
-    local: args.includes('--local')
-  };
+function listExtensionDirs() {
+  const dirs = new Map();
+  for (const name of fs.readdirSync(PATHS.INSTALLATION)) {
+    if (!name.startsWith(EXTENSION_ID)) continue;
+    const stat = fs.statSync(path.join(PATHS.INSTALLATION, name));
+    if (stat.isDirectory()) dirs.set(name, stat.mtimeMs);
+  }
+  return dirs;
 }
 
 /**
- * Clean VSIX packages and installed extension for a fresh E2E run
+ * Pick the dir an install just produced: a new name, else a dir touched by an
+ * in-place reinstall of the same version, else the newest one.
+ * @param {Map<string, number>} before - Snapshot taken before the install
+ * @param {Map<string, number>} after - Dirs after the install
+ * @returns {string|undefined}
  */
-async function cleanE2EArtifacts() {
-  console.log('🧹 Cleaning E2E artifacts for fresh run...');
-
-  // Remove all VSIX files from packages directory
-  if (fs.existsSync(PATHS.PACKAGES)) {
-    const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
-    for (const vsix of vsixFiles) {
-      const vsixPath = path.join(PATHS.PACKAGES, vsix);
-      console.log(`   🗑️  Removing VSIX: ${vsix}`);
-      fs.rmSync(vsixPath, { force: true });
-    }
-  }
-
-  // Remove installed extension directory (the metadata-visualizer extension only)
-  if (fs.existsSync(PATHS.INSTALLATION)) {
-    const extensionDirs = fs.readdirSync(PATHS.INSTALLATION).filter(dir =>
-      dir.startsWith(EXTENSION_ID)
-    );
-    for (const dir of extensionDirs) {
-      const dirPath = path.join(PATHS.INSTALLATION, dir);
-      console.log(`   🗑️  Removing installed extension: ${dir}`);
-      fs.rmSync(dirPath, { recursive: true, force: true });
-    }
-
-    // Remove cached extension metadata from extensions.json
-    const extensionsJsonPath = path.join(PATHS.INSTALLATION, 'extensions.json');
-    if (fs.existsSync(extensionsJsonPath)) {
-      console.log(`   🗑️  Cleaning extensions.json cache...`);
-      let extensionsData;
-      try {
-        extensionsData = JSON.parse(fs.readFileSync(extensionsJsonPath, 'utf8'));
-      } catch {
-        // If parsing fails, just delete the file and let VS Code rebuild it
-        console.log(`   ⚠️  Couldn't parse extensions.json, removing it...`);
-        fs.rmSync(extensionsJsonPath, { force: true });
-        return;
-      }
-      try {
-        const filteredExtensions = extensionsData.filter(ext =>
-          !ext.identifier.id.includes('salesforcedx-metadata-visualizer-vscode')
-        );
-        if (filteredExtensions.length !== extensionsData.length) {
-          fs.writeFileSync(extensionsJsonPath, JSON.stringify(filteredExtensions, null, 2));
-          console.log(`   ✅ Removed cached metadata-visualizer entry from extensions.json`);
-        }
-      } catch (error) {
-        console.warn(`   ⚠️  Failed to update extensions.json: ${error.message}`);
-      }
-    }
-  }
-
-  // Remove VS Code state/cache that might prevent reinstallation
-  const userDataDir = path.join(PATHS.INSTALLATION, '../user-data');
-  if (fs.existsSync(userDataDir)) {
-    console.log(`   🗑️  Removing VS Code user data cache...`);
-    fs.rmSync(userDataDir, { recursive: true, force: true });
-  }
-
-  // Remove vsix-extracted directory if it exists from previous failed run
-  const extractDir = path.join(PATHS.PACKAGES, 'vsix-extracted');
-  if (fs.existsSync(extractDir)) {
-    console.log(`   🗑️  Removing vsix-extracted directory...`);
-    fs.rmSync(extractDir, { recursive: true, force: true });
-  }
-
-  console.log('✅ E2E artifacts cleaned');
+function pickFreshDir(before, after) {
+  const names = [...after.keys()];
+  let candidates = names.filter(name => !before.has(name));
+  if (candidates.length === 0) candidates = names.filter(name => after.get(name) !== before.get(name));
+  if (candidates.length === 0) candidates = names;
+  return candidates.sort((a, b) => after.get(b) - after.get(a))[0];
 }
 
 /**
  * Ensure VS Code extension is installed
+ * @param {object} [options]
+ * @param {boolean} [options.force] - Reinstall even if an extension is present
+ * @param {string} [options.vsixPath] - Install from this VSIX instead of the first one in packages/
  */
-async function ensureInstallation() {
+async function ensureInstallation({ force = false, vsixPath: givenVsixPath } = {}) {
   console.log('📦 Ensuring VS Code extension is installed...');
 
   // Ensure installation directory exists
@@ -154,386 +135,76 @@ async function ensureInstallation() {
     fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
   }
 
-  // Check if extension is already installed
-  const extensionPath = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith(EXTENSION_ID)
-  );
+  // Check if extension is already installed (newest wins if old version dirs remain)
+  const before = listExtensionDirs();
+  const extensionPath = [...before.keys()].sort((a, b) => before.get(b) - before.get(a))[0];
 
-  if (extensionPath) {
+  if (extensionPath && !force) {
     console.log(`✅ Extension found: ${extensionPath}`);
     return path.join(PATHS.INSTALLATION, extensionPath);
   }
 
-  // Need to install - check for VSIX
-  if (!fs.existsSync(PATHS.PACKAGES)) {
-    throw new Error('❌ No VSIX packages found. Run: npm run vs:platform setup');
+  let vsixPath = givenVsixPath;
+  if (!vsixPath) {
+    // Need to install - read the VSIX from packages/
+    if (!fs.existsSync(PATHS.PACKAGES)) {
+      throw new Error('❌ No VSIX packages found. Run: npm run vs:platform setup <file.vsix>');
+    }
+
+    const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
+
+    if (vsixFiles.length === 0) {
+      throw new Error('❌ No VSIX found. Run: npm run vs:platform setup <file.vsix>');
+    }
+
+    if (vsixFiles.length > 1) {
+      console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
+    }
+
+    vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
   }
+  console.log(`📥 Installing VSIX: ${path.basename(vsixPath)}`);
 
-  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
-
-  if (vsixFiles.length === 0) {
-    throw new Error('❌ No VSIX found. Run: npm run vs:platform setup');
-  }
-
-  if (vsixFiles.length > 1) {
-    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
-  }
-
-  const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
-  console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
-
-  // Install using extest (use same storage as get-vscode so it finds the VS Code binary)
-  // Note: extest install-vsix already uses --force internally
-  await spawnAsync('npx', [
-    'extest', 'install-vsix',
-    '-s', PATHS.TEST_RESOURCES,
-    '-f', vsixPath,
-    '-e', PATHS.INSTALLATION
-  ], {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  });
-  console.log('✅ Extension installed successfully');
-
-  const extensionDir = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith(EXTENSION_ID)
-  );
-  if (!extensionDir) {
+  // Install with the VS Code CLI (`code`, the same one launchVSCode needs).
+  // --force replaces an older copy of the extension. Old version dirs are only
+  // pruned after this succeeds, so a failed install leaves the old one usable.
+  ensureCodeCli();
+  const install = codeCall([
+    '--install-extension', vsixPath,
+    '--extensions-dir', PATHS.INSTALLATION,
+    '--force'
+  ]);
+  try {
+    await spawnAsync(install.command, install.args, {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT,
+      shell: install.shell
+    });
+  } catch (error) {
     throw new Error(
-      '❌ Extension was not found after install. Run: npm run vs:platform clean && npm run vs:platform setup'
+      '❌ VSIX install failed. The previously installed extension (if any) is still in place ' +
+      'and will be used by `dev`/launch until setup succeeds. Fix the cause and rerun: ' +
+      'npm run vs:platform setup <file.vsix>',
+      { cause: error }
     );
   }
+  console.log('✅ Extension installed successfully');
+
+  const after = listExtensionDirs();
+  const extensionDir = pickFreshDir(before, after);
+  if (!extensionDir) {
+    throw new Error(
+      '❌ Extension was not found after install. Run: npm run vs:platform clean && npm run vs:platform setup <file.vsix>'
+    );
+  }
+  // --force can leave the old version folder behind. Drop it so nothing picks it up.
+  for (const dir of after.keys()) {
+    if (dir !== extensionDir) {
+      console.log(`   🗑️  Removing old version: ${dir}`);
+      fs.rmSync(path.join(PATHS.INSTALLATION, dir), { recursive: true, force: true });
+    }
+  }
   return path.join(PATHS.INSTALLATION, extensionDir);
-}
-
-/**
- * Download VSIX from GitHub Releases using gh CLI
- * Uses gh CLI which handles authentication automatically
- */
-async function downloadVSIXWithGhCLI() {
-  console.log('📥 Downloading from GitHub Releases via gh CLI...');
-
-  // Download latest release VSIX using gh CLI
-  await spawnAsync('gh', [
-    'release', 'download',
-    '--repo', GITHUB_REPO,
-    '--pattern', '*.vsix',
-    '--dir', PATHS.PACKAGES
-  ], {
-    stdio: 'inherit'
-  });
-
-  // Find the downloaded VSIX to report success
-  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
-  if (vsixFiles.length === 0) {
-    throw new Error('gh download succeeded but no VSIX file found');
-  }
-  if (vsixFiles.length > 1) {
-    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
-  }
-  const vsixPath = path.join(PATHS.PACKAGES, vsixFiles[0]);
-  const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
-  console.log(`   ✅ Downloaded: ${vsixFiles[0]} (${sizeKB} KB)`);
-}
-
-/**
- * Get GitHub token for API authentication
- * Tries multiple sources in order: env var, gh CLI, none
- */
-async function getGitHubToken() {
-  // 1. Check GH_TOKEN or GITHUB_TOKEN env vars (gh CLI uses GH_TOKEN as primary)
-  if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) {
-    return process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  }
-
-  // 2. Try to get token from gh CLI
-  try {
-    const token = (await spawnAsync('gh', ['auth', 'token'], { stdio: 'pipe' })).trim();
-    if (token.length > 0) {
-      return token;
-    }
-  } catch {
-    // gh auth token failed, continue without token
-  }
-
-  return null;
-}
-
-/**
- * Download VSIX from GitHub Releases using API + curl
- * Fallback method when gh CLI is not available
- */
-async function downloadVSIXWithAPI() {
-  console.log('📥 Downloading from GitHub Releases via API...');
-
-  const GITHUB_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
-
-  // Get auth token
-  const token = await getGitHubToken();
-  const curlHeaders = token
-    ? ['-H', `Authorization: token ${token}`]
-    : [];
-
-  if (token) {
-    console.log('   🔑 Using authenticated GitHub API request');
-  } else {
-    console.log('   ⚠️  Using unauthenticated API request (subject to rate limits)');
-  }
-
-  // Fetch latest release metadata
-  console.log(`   🔍 Fetching latest release info from GitHub API...`);
-  const releaseData = await spawnAsync('curl', ['-s', ...curlHeaders, GITHUB_API], {
-    stdio: 'pipe'
-  });
-
-  // Parse release metadata
-  let parsedData;
-  try {
-    parsedData = JSON.parse(releaseData);
-  } catch (error) {
-    throw new Error(`Failed to parse GitHub API response: ${error.message}`);
-  }
-
-  // Check for API errors
-  if (parsedData.message) {
-    if (parsedData.message.includes('rate limit')) {
-      throw new Error('GitHub API rate limit exceeded. Try: gh auth login OR set GITHUB_TOKEN env var');
-    }
-    throw new Error(`GitHub API error: ${parsedData.message}`);
-  }
-
-  // Find VSIX asset
-  if (!parsedData.assets || parsedData.assets.length === 0) {
-    throw new Error('No assets found in latest release');
-  }
-
-  const vsixAsset = parsedData.assets.find(asset => asset.name.endsWith('.vsix'));
-  if (!vsixAsset) {
-    throw new Error('No VSIX file found in latest release assets');
-  }
-
-  const vsixUrl = vsixAsset.browser_download_url;
-  const vsixName = vsixAsset.name;
-  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
-
-  console.log(`   📥 Downloading: ${vsixName} from ${parsedData.tag_name}`);
-  console.log(`   🔗 URL: ${vsixUrl}`);
-
-  // Download VSIX
-  await spawnAsync('curl', ['-L', '-o', vsixPath, vsixUrl], {
-    stdio: 'inherit'
-  });
-
-  if (!fs.existsSync(vsixPath) || fs.statSync(vsixPath).size === 0) {
-    throw new Error('Download failed or resulted in empty file');
-  }
-  const sizeKB = (fs.statSync(vsixPath).size / 1024).toFixed(0);
-  console.log(`   ✅ Downloaded: ${vsixPath} (${sizeKB} KB)`);
-}
-
-
-/**
- * Download VSIX from OpenVSIX registry
- */
-async function downloadVSIXFromOpenVSIX() {
-  console.log('📥 Attempting OpenVSIX download...');
-
-  const OPENVSX_API = `https://open-vsx.org/api/${EXTENSION_ID.replace('.', '/')}`;
-
-  // Get extension metadata
-  console.log('   🔍 Fetching extension metadata...');
-  const metadata = await spawnAsync('curl', ['-s', OPENVSX_API], {
-    stdio: 'pipe'
-  });
-
-  let parsedMetadata;
-  try {
-    parsedMetadata = JSON.parse(metadata);
-  } catch (error) {
-    throw new Error(`Failed to parse OpenVSX API response: ${error.message}`);
-  }
-
-  if (!parsedMetadata.files || !parsedMetadata.files.download) {
-    throw new Error('OpenVSIX download URL not found');
-  }
-
-  const vsixUrl = parsedMetadata.files.download;
-  const vsixName = `${EXTENSION_ID}-${parsedMetadata.version}.vsix`;
-  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
-
-  console.log(`   📥 Downloading: ${vsixName}`);
-
-  await spawnAsync('curl', ['-L', '-o', vsixPath, vsixUrl], {
-    stdio: 'inherit'
-  });
-
-  if (!fs.existsSync(vsixPath) || fs.statSync(vsixPath).size === 0) {
-    throw new Error('Download failed or resulted in empty file');
-  }
-  console.log(`   ✅ Downloaded from OpenVSIX: ${vsixPath}`);
-}
-
-/**
- * Check if a command is available
- */
-async function isCommandAvailable(command) {
-  try {
-    const whichCommand = process.platform === 'win32' ? 'where' : 'which';
-    await spawnAsync(whichCommand, [command], { stdio: 'pipe' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Download VSIX with multiple fallback strategies
- */
-async function downloadVSIX() {
-  console.log('📥 Downloading latest VSIX...');
-
-  // Ensure packages directory exists
-  if (!fs.existsSync(PATHS.PACKAGES)) {
-    fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
-  }
-
-  // Check available tools
-  const hasGh = await isCommandAvailable('gh');
-  const hasCurl = await isCommandAvailable('curl');
-
-  console.log(`   🔍 Available tools: ${hasGh ? 'gh' : ''}${hasGh && hasCurl ? ', ' : ''}${hasCurl ? 'curl' : ''}`);
-
-  if (!hasGh && !hasCurl) {
-    throw new Error('Neither gh CLI nor curl is available. Please install one of them.');
-  }
-
-  // Define strategies based on available tools
-  const strategies = [];
-
-  if (hasGh) {
-    strategies.push({ name: 'gh CLI', fn: downloadVSIXWithGhCLI });
-  }
-
-  if (hasCurl) {
-    strategies.push({ name: 'GitHub API', fn: downloadVSIXWithAPI });
-    strategies.push({ name: 'OpenVSIX Registry', fn: downloadVSIXFromOpenVSIX });
-  }
-
-  let lastError;
-  for (const strategy of strategies) {
-    try {
-      await strategy.fn();
-      console.log(`✅ Successfully downloaded VSIX using: ${strategy.name}`);
-      return;
-    } catch (error) {
-      console.log(`⚠️  ${strategy.name} failed: ${error.message}`);
-      lastError = error;
-      // Clean up any partial VSIX files left by the failed strategy
-      const partialFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
-      for (const file of partialFiles) {
-        fs.rmSync(path.join(PATHS.PACKAGES, file), { force: true });
-      }
-    }
-  }
-
-  // All strategies failed
-  throw new Error(
-    `❌ Failed to download VSIX using all methods.\n` +
-    `Last error: ${lastError.message}\n\n` +
-    `Troubleshooting:\n` +
-    `1. Install gh CLI: https://cli.github.com/ and run 'gh auth login'\n` +
-    `2. OR set GITHUB_TOKEN env var for API access\n` +
-    `3. Check network connectivity\n` +
-    `4. Manually download VSIX from https://github.com/forcedotcom/salesforce-metadata-visualizer/releases\n` +
-    `   and place it in: ${PATHS.PACKAGES}/`
-  );
-}
-
-/**
- * Repackage downloaded VSIX with local plugin dist/ assets overlaid
- */
-async function repackageVSIXWithLocal() {
-  console.log('📦 Repackaging VSIX with local plugin assets...');
-
-  // Validate dist/plugins exists
-  if (!fs.existsSync(PATHS.DIST)) {
-    throw new Error('❌ dist/plugins/ not found. Run: npm run build');
-  }
-
-  // Find the downloaded VSIX
-  const vsixFiles = fs.readdirSync(PATHS.PACKAGES).filter(f => f.endsWith('.vsix'));
-  if (vsixFiles.length === 0) {
-    throw new Error('❌ No VSIX found in packages directory');
-  }
-
-  if (vsixFiles.length > 1) {
-    console.warn(`   ⚠️  Multiple VSIX files found: ${vsixFiles.join(', ')}. Using: ${vsixFiles[0]}`);
-  }
-
-  const vsixName = vsixFiles[0];
-  const vsixPath = path.join(PATHS.PACKAGES, vsixName);
-  const extractDir = path.join(PATHS.PACKAGES, 'vsix-extracted');
-
-  // Clean any previous extraction
-  if (fs.existsSync(extractDir)) {
-    fs.rmSync(extractDir, { recursive: true, force: true });
-  }
-  fs.mkdirSync(extractDir, { recursive: true });
-
-  // Check for unzip and zip dependencies (before any destructive operations)
-  const whichCommand = process.platform === 'win32' ? 'where' : 'which';
-  await spawnAsync(whichCommand, ['unzip'], { stdio: 'pipe' });
-  await spawnAsync(whichCommand, ['zip'], { stdio: 'pipe' });
-
-  // Extract VSIX (it's a ZIP)
-  console.log(`   📂 Extracting: ${vsixName}`);
-  await spawnAsync('unzip', ['-o', vsixPath, '-d', extractDir], {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  });
-
-  // Overlay local dist/plugins/* into extension/dist/plugins/
-  const targetPluginsDir = path.join(extractDir, 'extension', 'dist', 'plugins');
-  console.log(`   📂 Overlaying local plugins into VSIX...`);
-  console.log(`      From: ${PATHS.DIST}`);
-  console.log(`      To:   ${targetPluginsDir}`);
-
-  // Ensure target plugins directory exists
-  fs.mkdirSync(targetPluginsDir, { recursive: true });
-
-  // Copy each local plugin
-  const plugins = fs.readdirSync(PATHS.DIST).filter(item =>
-    fs.statSync(path.join(PATHS.DIST, item)).isDirectory()
-  );
-
-  for (const plugin of plugins) {
-    const srcPath = path.join(PATHS.DIST, plugin);
-    const destPath = path.join(targetPluginsDir, plugin);
-
-    // Remove existing plugin in extracted VSIX
-    if (fs.existsSync(destPath)) {
-      fs.rmSync(destPath, { recursive: true, force: true });
-    }
-
-    await copyDirectory(srcPath, destPath);
-    console.log(`      ✅ Overlaid: ${plugin}`);
-  }
-
-  // Remove original VSIX and repackage
-  fs.unlinkSync(vsixPath);
-
-  // Repackage as VSIX (ZIP from the extracted directory)
-  // VSIX format requires files at root level (extension/, [Content_Types].xml, etc.)
-  console.log(`   📦 Repackaging as: ${vsixName}`);
-  await spawnAsync('zip', ['-r', vsixPath, '.'], {
-    stdio: 'inherit',
-    cwd: extractDir
-  });
-
-  // Clean up extraction directory
-  fs.rmSync(extractDir, { recursive: true, force: true });
-
-  console.log(`✅ Repackaged VSIX with local plugins: ${vsixName}`);
 }
 
 /**
@@ -694,119 +365,20 @@ async function launchVSCode(workspace = '.') {
   fs.mkdirSync(userDataDir, { recursive: true });
 
   // Launch VS Code
-  const vscode = spawn('code', [
+  ensureCodeCli();
+  const launch = codeCall([
     `--extensionDevelopmentPath=${extensionPath}`,
     `--user-data-dir=${userDataDir}`,
     workspacePath
-  ], {
+  ]);
+  spawn(launch.command, launch.args, {
     stdio: 'inherit',
-    detached: true
+    detached: true,
+    shell: launch.shell
   });
 
   console.log('✅ VS Code launched!');
   console.log('💡 Tip: Changes will sync automatically if watchers are running');
-}
-
-/**
- * Compile E2E test specifications
- */
-async function compileE2ESpecs() {
-  console.log('📦 Compiling E2E test specifications...');
-
-  const tsconfigPath = 'platforms/e2e/vscode/tsconfig.json';
-  const specsCompiledDir = path.join(PROJECT_ROOT, 'platforms/e2e/vscode/specs-compiled');
-
-  await spawnAsync('npx', ['tsc', '-p', tsconfigPath], {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  });
-  console.log('✅ Test specifications compiled successfully!');
-
-  // Ensure specs-compiled is treated as CommonJS so Mocha's require() works (repo has "type": "module")
-  // Special case: Since we are using vscode-extension-tester, we need to ensure the specs-compiled directory is treated as CommonJS.
-  fs.mkdirSync(specsCompiledDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(specsCompiledDir, 'package.json'),
-    JSON.stringify({ type: 'commonjs' }, null, 2)
-  );
-}
-
-/**
- * Run VS Code E2E tests
- */
-async function runE2ETests() {
-  console.log('🧪 Running VS Code E2E tests...');
-
-  const extensionPath = await ensureInstallation();
-  const settingsPath = path.join(PATHS.E2E_CONFIG, 'settings.json');
-
-  // Ensure E2E tools are installed
-  console.log('🔧 Setting up E2E tools...');
-
-  // Ensure test resources directory exists
-  fs.mkdirSync(PATHS.TEST_RESOURCES, { recursive: true });
-
-  await spawnAsync('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  });
-
-  await spawnAsync('npx', ['extest', 'get-chromedriver', '--storage', PATHS.TEST_RESOURCES], {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  });
-
-  // Compile test specs
-  await compileE2ESpecs();
-
-  // Run tests
-  console.log('🧪 Running tests...');
-  const testFiles = 'platforms/e2e/vscode/specs-compiled/specs/*.e2e.js';
-
-  // Check if we're running in debug mode
-  const isDebugMode = process.execArgv.some(arg => arg.startsWith('--inspect'));
-
-  // Always use mocha config for timeout and other settings
-  const mochaConfigPath = path.join(PATHS.E2E_CONFIG, '.mocharc.json');
-  console.log(`⚙️  Using Mocha config: ${mochaConfigPath}`);
-
-  // Open workspace that contains sfdx-project.json so the extension activates (workspaceContains:sfdx-project.json)
-  // and the "Visualize" command appears in the command palette (when: sf.metadata.viz.ctx.showVisualizationButton).
-  const e2eWorkspacePath = path.join(PATHS.TEST_DATA, 'sfdc-proj');
-
-  const extestArgs = [
-    'extest', 'run-tests',
-    testFiles,
-    '--storage', PATHS.TEST_RESOURCES,
-    '-o', settingsPath,
-    '-e', PATHS.INSTALLATION,
-    '-m', mochaConfigPath,
-    '-r', e2eWorkspacePath
-  ];
-
-  // Add debugging info if in debug mode
-  if (isDebugMode) {
-    console.log('🐛 Debug mode detected - configuring for debugging...');
-  }
-
-  const spawnOptions = {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT
-  };
-
-  // Forward Node.js debug flags to ALL child processes
-  if (isDebugMode) {
-    spawnOptions.env = {
-      ...process.env,
-      NODE_OPTIONS: '--inspect=9229 --inspect-publish-uid=http'
-    };
-    console.log('🔍 Debug server will be available on port 9229');
-    console.log('💡 In VS Code: Run "Debug E2E Tests" configuration to attach debugger');
-    console.log('⚠️  Make sure to set breakpoints BEFORE attaching the debugger');
-  }
-
-  await spawnAsync('npx', extestArgs, spawnOptions);
-  console.log('✅ E2E tests completed successfully!');
 }
 
 /**
@@ -818,9 +390,7 @@ async function cleanAll() {
   const pathsToClean = [
     PATHS.PACKAGES,
     PATHS.INSTALLATION,
-    PATHS.TEST_RESOURCES,
-    path.join(PATHS.INSTALLATION, '../user-data'),
-    path.join(PROJECT_ROOT, 'platforms/e2e/vscode/specs-compiled')
+    path.join(PATHS.INSTALLATION, '../user-data')
   ];
 
   for (const cleanPath of pathsToClean) {
@@ -831,6 +401,35 @@ async function cleanAll() {
   }
 
   console.log('✅ Cleanup complete!');
+}
+
+/**
+ * True when both paths point at the same file (resolves symlinks and case)
+ */
+function isSamePath(a, b) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(a) === real(b);
+}
+
+/**
+ * Resolve the VSIX argument with path.resolve: a relative path is taken from
+ * process.cwd(), an absolute path passes through. It must be an existing
+ * file that ends with .vsix.
+ */
+function resolveVsixArg(vsixArg) {
+  const resolved = path.resolve(vsixArg);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile() || !resolved.endsWith('.vsix')) {
+    throw new Error(
+      `Not a .vsix file: ${resolved} (from "${vsixArg}", relative to ${process.cwd()})`
+    );
+  }
+  return resolved;
 }
 
 /**
@@ -864,73 +463,37 @@ const workflows = {
     await launchVSCode(workspace);
   },
 
-  async e2e() {
-    const flags = parseFlags();
-    const mode = flags.local ? 'LOCAL' : 'RELEASE';
-    console.log(`🧪 Starting E2E testing workflow [${mode} mode]...\n`);
-
-    // 1. Always clean existing artifacts
-    await cleanE2EArtifacts();
-
-    // 2. Always download fresh VSIX
-    console.log('\n📥 Downloading fresh VSIX...');
-    await downloadVSIX();
-
-    // 3. Local mode: build + repackage
-    if (flags.local) {
-      console.log('\n🔨 Building plugins for local overlay...');
-      await spawnAsync('npm', ['run', 'build'], { stdio: 'inherit', cwd: PROJECT_ROOT });
-
-      await repackageVSIXWithLocal();
-    }
-
-    // 4. Install the VSIX (fresh or repackaged)
-    await ensureInstallation();
-
-    // 5. Run tests
-    console.log('\n🧪 Running E2E tests...');
-    await runE2ETests();
-  },
-
-  async 'e2e-compile'() {
-    console.log('📦 Compiling E2E test specifications...\n');
-    await compileE2ESpecs();
-  },
-
   async setup() {
     console.log('📦 Setting up platform...\n');
 
-    // Ensure directories exist
     fs.mkdirSync(PATHS.PACKAGES, { recursive: true });
     fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
-    fs.mkdirSync(PATHS.TEST_RESOURCES, { recursive: true });
 
-    // extest install-vsix needs a VS Code binary in storage; download it if not present
-    console.log('🔧 Ensuring VS Code for extension install...');
-    await spawnAsync('npx', ['extest', 'get-vscode', '--storage', PATHS.TEST_RESOURCES], {
-      stdio: 'inherit',
-      cwd: PROJECT_ROOT
-    });
-
-    // Clear existing VSIX files and download fresh
-    const existingVsix = fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'));
-    for (const vsix of existingVsix) {
-      console.log(`   🗑️  Removing old VSIX: ${vsix}`);
-      fs.rmSync(path.join(PATHS.PACKAGES, vsix), { force: true });
+    // Usage: npm run vs:platform setup [path/to/extension.vsix]
+    // Without a path, a VSIX already in packages/ is used. Build one in the
+    // visualizer repo (`npm run package:visualizer`) or download a release.
+    const vsixArg = process.argv[3];
+    if (vsixArg) {
+      const source = resolveVsixArg(vsixArg);
+      const dest = path.join(PATHS.PACKAGES, path.basename(source));
+      // Install from the source first. A failed install throws here and leaves
+      // packages/ and the old extension untouched, so packages/ always matches
+      // what is installed.
+      await ensureInstallation({ force: true, vsixPath: source });
+      // Success: place the VSIX in packages/, then drop the other VSIX files
+      // (the dev path reads the first one it finds), never the one just placed.
+      if (!isSamePath(source, dest)) {
+        fs.copyFileSync(source, dest);
+      }
+      for (const old of fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'))) {
+        const oldPath = path.join(PATHS.PACKAGES, old);
+        if (!isSamePath(oldPath, dest)) {
+          fs.rmSync(oldPath, { force: true });
+        }
+      }
+    } else {
+      await ensureInstallation();
     }
-
-    console.log('📥 Downloading latest VSIX from GitHub...');
-    try {
-      await downloadVSIX();
-    } catch (error) {
-      console.log('❌ Download failed. Please manually place a VSIX file in:');
-      console.log(`   ${PATHS.PACKAGES}/`);
-      console.log('   Then run: npm run vs:platform setup');
-      throw error;
-    }
-
-    // Install extension
-    await ensureInstallation();
 
     console.log('\n✅ Platform setup complete!');
   },
@@ -968,15 +531,12 @@ async function main() {
   if (!command || !workflows[command]) {
     console.error('❌ Invalid command');
     console.error('Usage: npm run vs:platform <command>');
-    console.error('Commands: setup, sync, sync-plugin, clean, dev, e2e, e2e-compile');
+    console.error('Commands: setup, sync, sync-plugin, clean, dev');
     console.error('');
     console.error('Examples:');
     console.error('  npm run vs:dev                            # Development workflow');
-    console.error('  npm run vs:e2e                            # E2E testing (latest release)');
-    console.error('  npm run vs:e2e:local                      # E2E testing (local plugins overlaid)');
-    console.error('  npm run vs:e2e -- --local                 # E2E testing (local plugins overlaid, alternative)');
-    console.error('  npm run vs:e2e:compile                    # Compile E2E test specs only');
-    console.error('  npm run vs:platform setup                 # Setup VS Code extension');
+    console.error('  npm run vs:platform setup                 # Install the extension from packages/*.vsix');
+    console.error('  npm run vs:platform setup <file.vsix>     # Install the extension from a VSIX');
     console.error('  npm run vs:sync                           # Sync all plugins');
     console.error('  npm run vs:sync-plugin <plugin1> [plugin2] # Sync specific plugins');
     console.error('  npm run vs:clean                          # Clean installations');

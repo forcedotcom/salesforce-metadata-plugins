@@ -168,11 +168,20 @@ async function ensureInstallation({ force = false } = {}) {
     '--extensions-dir', PATHS.INSTALLATION,
     '--force'
   ]);
-  await spawnAsync(install.command, install.args, {
-    stdio: 'inherit',
-    cwd: PROJECT_ROOT,
-    shell: install.shell
-  });
+  try {
+    await spawnAsync(install.command, install.args, {
+      stdio: 'inherit',
+      cwd: PROJECT_ROOT,
+      shell: install.shell
+    });
+  } catch (error) {
+    throw new Error(
+      '❌ VSIX install failed. The previously installed extension (if any) is still in place ' +
+      'and will be used by `dev`/launch until setup succeeds. Fix the cause and rerun: ' +
+      'npm run vs:platform setup <file.vsix>',
+      { cause: error }
+    );
+  }
   console.log('✅ Extension installed successfully');
 
   const after = listExtensionDirs();
@@ -403,23 +412,18 @@ function isSamePath(a, b) {
 }
 
 /**
- * Resolve the VSIX argument. A relative path is tried against INIT_CWD (the dir
- * npm/yarn/pnpm were run from) first, then process.cwd().
+ * Resolve the VSIX argument with path.resolve: a relative path is taken from
+ * process.cwd(), an absolute path passes through. It must be an existing
+ * file that ends with .vsix.
  */
 function resolveVsixArg(vsixArg) {
-  const bases = [...new Set([process.env.INIT_CWD, process.cwd()].filter(Boolean))];
-  const tried = path.isAbsolute(vsixArg)
-    ? [vsixArg]
-    : [...new Set(bases.map(base => path.resolve(base, vsixArg)))];
-  const found = tried.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
-  if (!found || !found.endsWith('.vsix')) {
+  const resolved = path.resolve(vsixArg);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile() || !resolved.endsWith('.vsix')) {
     throw new Error(
-      `❌ Not a .vsix file: "${vsixArg}"\n` +
-      `   Tried: ${tried.join(', ')}\n` +
-      `   Base dirs: ${path.isAbsolute(vsixArg) ? '(absolute path)' : bases.join(', ')}`
+      `Not a .vsix file: ${resolved} (from "${vsixArg}", relative to ${process.cwd()})`
     );
   }
-  return found;
+  return resolved;
 }
 
 /**

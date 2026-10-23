@@ -33,6 +33,8 @@
     "vs:sync-plugin": "node scripts/vscode-platform.js sync-plugin",
     "watch:react": "node scripts/watch-react-apps.js",
     "vs:clean": "node scripts/vscode-platform.js clean",
+    "vs:e2e": "npm run test:e2e:vscode",
+    "vs:e2e:local": "npm run test:e2e:vscode",
     "bundle-size": "node scripts/bundle-size.js",
     "prepare": "husky || true",
     "lint": "eslint src",

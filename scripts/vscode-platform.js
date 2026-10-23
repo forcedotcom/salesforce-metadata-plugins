@@ -19,7 +19,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { getScriptDir } from './script-utils.js';
 
@@ -50,6 +50,38 @@ function spawnAsync(command, args, options = {}) {
   });
 }
 
+const IS_WIN = process.platform === 'win32';
+
+/**
+ * Build the spawn call for the VS Code CLI. On Windows `code` is `code.cmd`,
+ * which needs a shell, so the args are quoted into one command string. Elsewhere
+ * it runs directly.
+ * @param {string[]} args - Arguments for `code`
+ * @returns {{ command: string, args: string[], shell: boolean }}
+ */
+function codeCall(args) {
+  if (!IS_WIN) return { command: 'code', args, shell: false };
+  const quote = (arg) => (/\s/.test(arg) ? `"${arg}"` : arg);
+  return { command: ['code', ...args.map(quote)].join(' '), args: [], shell: true };
+}
+
+/**
+ * Fail early, with a fix, when the `code` CLI is not runnable. With a shell
+ * (Windows) a missing command is a non-zero exit, not ENOENT, so check both.
+ */
+function ensureCodeCli() {
+  const call = codeCall(['--version']);
+  const result = spawnSync(call.command, call.args, { shell: call.shell, stdio: 'pipe' });
+  if (result.error || result.status !== 0) {
+    const reason = result.error ? result.error.message : `exit code ${result.status}`;
+    throw new Error(
+      `❌ The VS Code \`code\` command is not available (${reason}). ` +
+      `Install it: in VS Code, Command Palette -> "Shell Command: Install 'code' command in PATH". ` +
+      'Or add the VS Code "bin" folder to your PATH. Then open a new terminal and retry.'
+    );
+  }
+}
+
 // Constants for the extension
 const EXTENSION_ID = 'salesforce.salesforcedx-metadata-visualizer-vscode';
 
@@ -59,6 +91,35 @@ const PATHS = {
   PACKAGES: path.join(PROJECT_ROOT, 'platforms/user-dir/packages'),
   DIST: path.join(PROJECT_ROOT, 'dist/plugins')
 };
+
+/**
+ * Installed extension version dirs (EXTENSION_ID*) with their mtimes
+ * @returns {Map<string, number>} dir name -> mtimeMs
+ */
+function listExtensionDirs() {
+  const dirs = new Map();
+  for (const name of fs.readdirSync(PATHS.INSTALLATION)) {
+    if (!name.startsWith(EXTENSION_ID)) continue;
+    const stat = fs.statSync(path.join(PATHS.INSTALLATION, name));
+    if (stat.isDirectory()) dirs.set(name, stat.mtimeMs);
+  }
+  return dirs;
+}
+
+/**
+ * Pick the dir an install just produced: a new name, else a dir touched by an
+ * in-place reinstall of the same version, else the newest one.
+ * @param {Map<string, number>} before - Snapshot taken before the install
+ * @param {Map<string, number>} after - Dirs after the install
+ * @returns {string|undefined}
+ */
+function pickFreshDir(before, after) {
+  const names = [...after.keys()];
+  let candidates = names.filter(name => !before.has(name));
+  if (candidates.length === 0) candidates = names.filter(name => after.get(name) !== before.get(name));
+  if (candidates.length === 0) candidates = names;
+  return candidates.sort((a, b) => after.get(b) - after.get(a))[0];
+}
 
 /**
  * Ensure VS Code extension is installed
@@ -71,10 +132,9 @@ async function ensureInstallation({ force = false } = {}) {
     fs.mkdirSync(PATHS.INSTALLATION, { recursive: true });
   }
 
-  // Check if extension is already installed
-  const extensionPath = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith(EXTENSION_ID)
-  );
+  // Check if extension is already installed (newest wins if old version dirs remain)
+  const before = listExtensionDirs();
+  const extensionPath = [...before.keys()].sort((a, b) => before.get(b) - before.get(a))[0];
 
   if (extensionPath && !force) {
     console.log(`✅ Extension found: ${extensionPath}`);
@@ -100,24 +160,34 @@ async function ensureInstallation({ force = false } = {}) {
   console.log(`📥 Installing VSIX: ${vsixFiles[0]}`);
 
   // Install with the VS Code CLI (`code`, the same one launchVSCode needs).
-  // --force replaces an older copy of the extension.
-  await spawnAsync('code', [
+  // --force replaces an older copy of the extension. Old version dirs are only
+  // pruned after this succeeds, so a failed install leaves the old one usable.
+  ensureCodeCli();
+  const install = codeCall([
     '--install-extension', vsixPath,
     '--extensions-dir', PATHS.INSTALLATION,
     '--force'
-  ], {
+  ]);
+  await spawnAsync(install.command, install.args, {
     stdio: 'inherit',
-    cwd: PROJECT_ROOT
+    cwd: PROJECT_ROOT,
+    shell: install.shell
   });
   console.log('✅ Extension installed successfully');
 
-  const extensionDir = fs.readdirSync(PATHS.INSTALLATION).find(dir =>
-    dir.startsWith(EXTENSION_ID)
-  );
+  const after = listExtensionDirs();
+  const extensionDir = pickFreshDir(before, after);
   if (!extensionDir) {
     throw new Error(
       '❌ Extension was not found after install. Run: npm run vs:platform clean && npm run vs:platform setup <file.vsix>'
     );
+  }
+  // --force can leave the old version folder behind. Drop it so nothing picks it up.
+  for (const dir of after.keys()) {
+    if (dir !== extensionDir) {
+      console.log(`   🗑️  Removing old version: ${dir}`);
+      fs.rmSync(path.join(PATHS.INSTALLATION, dir), { recursive: true, force: true });
+    }
   }
   return path.join(PATHS.INSTALLATION, extensionDir);
 }
@@ -280,13 +350,16 @@ async function launchVSCode(workspace = '.') {
   fs.mkdirSync(userDataDir, { recursive: true });
 
   // Launch VS Code
-  const vscode = spawn('code', [
+  ensureCodeCli();
+  const launch = codeCall([
     `--extensionDevelopmentPath=${extensionPath}`,
     `--user-data-dir=${userDataDir}`,
     workspacePath
-  ], {
+  ]);
+  spawn(launch.command, launch.args, {
     stdio: 'inherit',
-    detached: true
+    detached: true,
+    shell: launch.shell
   });
 
   console.log('✅ VS Code launched!');
@@ -313,6 +386,40 @@ async function cleanAll() {
   }
 
   console.log('✅ Cleanup complete!');
+}
+
+/**
+ * True when both paths point at the same file (resolves symlinks and case)
+ */
+function isSamePath(a, b) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(a) === real(b);
+}
+
+/**
+ * Resolve the VSIX argument. A relative path is tried against INIT_CWD (the dir
+ * npm/yarn/pnpm were run from) first, then process.cwd().
+ */
+function resolveVsixArg(vsixArg) {
+  const bases = [...new Set([process.env.INIT_CWD, process.cwd()].filter(Boolean))];
+  const tried = path.isAbsolute(vsixArg)
+    ? [vsixArg]
+    : [...new Set(bases.map(base => path.resolve(base, vsixArg)))];
+  const found = tried.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+  if (!found || !found.endsWith('.vsix')) {
+    throw new Error(
+      `❌ Not a .vsix file: "${vsixArg}"\n` +
+      `   Tried: ${tried.join(', ')}\n` +
+      `   Base dirs: ${path.isAbsolute(vsixArg) ? '(absolute path)' : bases.join(', ')}`
+    );
+  }
+  return found;
 }
 
 /**
@@ -357,16 +464,18 @@ const workflows = {
     // visualizer repo (`npm run package:visualizer`) or download a release.
     const vsixArg = process.argv[3];
     if (vsixArg) {
-      const source = path.resolve(process.env.INIT_CWD ?? process.cwd(), vsixArg);
-      if (!fs.existsSync(source) || !source.endsWith('.vsix')) {
-        throw new Error(`❌ Not a .vsix file: ${source}`);
+      const source = resolveVsixArg(vsixArg);
+      const dest = path.join(PATHS.PACKAGES, path.basename(source));
+      // Copy first: the source may already live in packages/. Then drop the other
+      // VSIX files (install picks the first one it finds), never the one just placed.
+      if (!isSamePath(source, dest)) {
+        fs.copyFileSync(source, dest);
       }
       for (const old of fs.readdirSync(PATHS.PACKAGES).filter(file => file.endsWith('.vsix'))) {
-        fs.rmSync(path.join(PATHS.PACKAGES, old), { force: true });
-      }
-      fs.copyFileSync(source, path.join(PATHS.PACKAGES, path.basename(source)));
-      for (const dir of fs.readdirSync(PATHS.INSTALLATION).filter(d => d.startsWith(EXTENSION_ID))) {
-        fs.rmSync(path.join(PATHS.INSTALLATION, dir), { recursive: true, force: true });
+        const oldPath = path.join(PATHS.PACKAGES, old);
+        if (!isSamePath(oldPath, dest) && !isSamePath(oldPath, source)) {
+          fs.rmSync(oldPath, { force: true });
+        }
       }
       console.log(`📥 Using VSIX: ${path.basename(source)}`);
     }

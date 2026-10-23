@@ -19,6 +19,8 @@ platforms/e2e/shared/test-data/sfdx-project/.sf
 platforms/user-dir/*
 !platforms/user-dir/packages/
 platforms/user-dir/packages/*
+# Leftover of the retired ExTester lane in older working trees
+platforms/e2e/vscode/specs-compiled
 # Safety net: both lanes write to an os.tmpdir work dir (setup/workdir.ts); these catch a stray run
 .vscode-test/
 playwright-report/

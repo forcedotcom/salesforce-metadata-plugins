@@ -16,6 +16,7 @@ cd ./salesforce-metadata-plugins
 npm install
 
 # 3. Setup VS Code extension (one-time)
+# Needs the `code` CLI on PATH (VS Code: Command Palette -> "Shell Command: Install 'code' command in PATH")
 npm run vs:platform setup <path/to/extension.vsix>
 ```
 
@@ -290,11 +291,12 @@ npm run prepublishOnly
 
 ### VS Code Platform Commands
 
-| Command                            | Description                      | Use Case                        |
-| ---------------------------------- | -------------------------------- | ------------------------------- |
-| `npm run vs:sync`                  | Sync all plugins to extension    | Manual sync after builds        |
-| `npm run vs:sync-plugin <plugins>` | Sync specific plugins only       | Efficient development iteration |
-| `npm run vs:clean`                 | Clean all platform installations | Reset environment               |
+| Command                            | Description                                     | Use Case                        |
+| ---------------------------------- | ----------------------------------------------- | ------------------------------- |
+| `npm run vs:sync`                  | Sync all plugins to extension                   | Manual sync after builds        |
+| `npm run vs:sync-plugin <plugins>` | Sync specific plugins only                      | Efficient development iteration |
+| `npm run vs:clean`                 | Clean all platform installations                | Reset environment               |
+| `npm run vs:e2e`, `vs:e2e:local`   | Aliases of `test:e2e:vscode` (needs `E2E_VSIX`) | VS Code E2E, see E2E_TESTING.md |
 
 ### Testing Commands
 

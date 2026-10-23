@@ -51,7 +51,7 @@ If this PR was auto-created by a `core-sdk-released` dispatch:
 
 After merging this PR to `main`, the `releasePackage.yml` pipeline triggers automatically.
 
-- [ ] **Monitor pipeline**: Navigate to Actions and watch the release workflow progress through: detect > validate > build+test > integration test > tag+release > notify upstream
+- [ ] **Monitor pipeline**: Navigate to Actions and watch the release workflow progress through: detect > validate > build+test > integration test + web e2e + VS Code e2e > tag+release > notify upstream
 - [ ] **Do not cancel**: If a phase fails, let it complete and investigate; do not cancel mid-run
 
 ---

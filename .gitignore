@@ -8,13 +8,20 @@ coverage/
 .env
 preview-output.html
 .cursorrules
+.agents/
 
 # Generated artifacts for development and testing
 platforms/e2e/vscode/specs-compiled
 platforms/e2e/playwright/playwright-report/
 platforms/e2e/playwright/test-results/
 test-results/
-platforms/e2e/test-data/sfdc-proj/.sfdx
+platforms/e2e/shared/test-data/sfdx-project/.sfdx
+platforms/e2e/shared/test-data/sfdx-project/.sf
 platforms/user-dir/*
 !platforms/user-dir/packages/
 platforms/user-dir/packages/*
+# Safety net: both lanes write to an os.tmpdir work dir (setup/workdir.ts); these catch a stray run
+.vscode-test/
+playwright-report/
+blob-report/
+.last-run.json

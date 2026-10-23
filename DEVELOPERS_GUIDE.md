@@ -16,7 +16,7 @@ cd ./salesforce-metadata-plugins
 npm install
 
 # 3. Setup VS Code extension (one-time)
-npm run vs:platform setup
+npm run vs:platform setup <path/to/extension.vsix>
 ```
 
 ### Daily Development Workflow
@@ -32,8 +32,8 @@ npm run vs:dev ~/path/to/salesforce-project
 ### E2E Testing
 
 ```bash
-# Complete E2E workflow (build + setup + sync + test)
-npm run vs:e2e
+# VS Code lane: real VS Code, needs a VSIX with your plugins (see E2E_TESTING.md)
+E2E_VSIX=/path/to/extension.vsix npm run test:e2e:vscode
 ```
 
 ## 📖 Table of Contents
@@ -52,8 +52,8 @@ npm run vs:e2e
 ### Initial Setup
 
 ```bash
-# One-time setup (downloads VSIX and installs extension)
-npm run vs:platform setup
+# One-time setup (installs the extension from a VSIX)
+npm run vs:platform setup <path/to/extension.vsix>
 ```
 
 ### Daily Development
@@ -98,8 +98,7 @@ npm run vs:clean
 
 The VS Code platform provides a unified development and testing environment:
 
-- **Shared VSIX**: Single base VSIX downloaded from GitHub
-- **Context Isolation**: Development and E2E use the same extension installation
+- **Shared VSIX**: one VSIX you supply (build it in the visualizer repo with `npm run package:visualizer`, or download a release)
 - **Direct Sync**: No VSIX repacking - plugins sync directly to installed extensions (10x faster)
 - **Hot Reload**: Changes reflect in seconds, not minutes
 
@@ -141,6 +140,8 @@ npm run test:object
 npm run test:permissionset
 ```
 
+**Script tests:** `npm run test:scripts` runs the `node:test` tests for `.github/scripts` and the VS Code lane setup. It needs Node >= 22.6 locally, because it uses `node --experimental-strip-types`. CI uses the latest Node 22.
+
 **Coverage reports:**
 
 - Terminal: Summary after test run
@@ -149,33 +150,23 @@ npm run test:permissionset
 
 ### E2E Testing
 
-E2E tests use a fixed test workspace with comprehensive metadata samples.
+E2E tests run with Playwright. Full guide: [E2E_TESTING.md](./E2E_TESTING.md).
 
 ```bash
-# Complete workflow (CI/CD ready)
-npm run vs:e2e
-# This automatically:
-# - Ensures extension is installed
-# - Builds all plugins
-# - Syncs plugins to extension
-# - Sets up E2E test tools (VS Code + ChromeDriver)
-# - Compiles test specifications
-# - Runs E2E tests
+# Web lane (headless Chromium)
+npm run build && npm run test:e2e:web
+
+# VS Code lane: opens a real VS Code window locally (xvfb in CI)
+E2E_VSIX=/path/to/extension.vsix npm run test:e2e:vscode
 ```
 
-**Development iteration:**
-
-```bash
-# After changing plugin code
-npm run build && npm run vs:sync
-
-# Re-run E2E tests
-npm run vs:e2e
-```
+The VS Code lane needs a VSIX built with your plugins. Build one in the
+visualizer repo (`npm run package:visualizer`) after packing this repo into it.
+CI does it for you (`.github/workflows/vscodeE2E.yml`).
 
 ### Test Assets
 
-E2E tests use metadata files in `platforms/e2e/test-data/sfdc-proj/`:
+Both e2e lanes use the metadata files in the SFDX project `platforms/e2e/shared/test-data/sfdx-project/` (`force-app/main/default/`):
 
 - **Flows**: Complex flows with decisions, assignments, screens
 - **Objects**: Custom objects with fields, validation rules
@@ -282,11 +273,10 @@ npm run prepublishOnly
 
 ### Primary Commands
 
-| Command                      | Description                   | Use Case                     |
-| ---------------------------- | ----------------------------- | ---------------------------- |
-| `npm run vs:dev [workspace]` | Complete development workflow | Daily development            |
-| `npm run vs:e2e`             | Complete E2E testing workflow | CI/CD, comprehensive testing |
-| `npm run vs:platform setup`  | Setup VS Code extension       | One-time setup               |
+| Command                                 | Description                       | Use Case          |
+| --------------------------------------- | --------------------------------- | ----------------- |
+| `npm run vs:dev [workspace]`            | Complete development workflow     | Daily development |
+| `npm run vs:platform setup [file.vsix]` | Install the extension from a VSIX | One-time setup    |
 
 ### Build Commands
 
@@ -336,17 +326,12 @@ salesforce-metadata-plugins/
 ├── platforms/                    # Platform-specific configurations and installations
 │   ├── dev/vscode/               # Development environment settings
 │   ├── e2e/                      # E2E testing environment
-│   │   ├── vscode/               # VS Code E2E configuration
-│   │   │   ├── utils/            # E2E utility classes and helpers
-│   │   │   ├── specs/            # E2E test specifications (TypeScript)
-│   │   │   ├── specs-compiled/   # Compiled test files (gitignored)
-│   │   │   └── tsconfig.json     # TypeScript config for E2E tests
-│   │   └── test-data/            # Shared test metadata files (platform-independent)
-│   │       └── sfdc-proj/        # Sample Salesforce project structure
+│   │   ├── shared/               # Read by both lanes: cases/, assertions/, payloads/, test-data/sfdx-project/
+│   │   ├── playwright/           # Web lane only (browser + real web adapter): specs, helpers, mock-seam/
+│   │   └── electron/             # VS Code lane only (Playwright + real VS Code)
 │   └── user-dir/                 # Extension installations and user data
 │       ├── packages/             # Downloaded VSIX files (gitignored)
 │       ├── vscode/               # VS Code extension installation (gitignored)
-│       ├── test-resources/       # E2E test resources (gitignored)
 │       └── user-data/            # VS Code user data (gitignored)
 ├── scripts/                      # Build and platform management scripts
 │   ├── build-react-apps.js     # Build all React UIs
@@ -441,9 +426,9 @@ src/plugins/mytype/
 
 ### Code Quality Workflow
 
-1. **Setup once**: `npm run vs:platform setup`
+1. **Setup once**: `npm run vs:platform setup <path/to/extension.vsix>`
 2. **Daily development**: `npm run vs:dev`
-3. **Test changes**: `npm run vs:e2e`
+3. **Test changes**: `npm run test:e2e:web` (and `npm run test:e2e:vscode` with a VSIX)
 4. **Code quality**: `npm run lint && npm run typecheck && npm test`
 5. **Format code**: `npm run format`
 
@@ -479,7 +464,7 @@ This codebase is currently in **Proof of Concept (POC) phase**. The automation s
 
 ```bash
 # Error: No extension found
-npm run vs:platform setup
+npm run vs:platform setup <path/to/extension.vsix>
 ```
 
 **2. Changes not reflecting**
@@ -516,28 +501,19 @@ npm run test:watch
 npm test -- ObjectParser.test.ts
 ```
 
-**5. VSIX download fails**
+**5. No VSIX found**
 
 ```bash
-# Option 1: Use gh CLI (recommended)
-gh auth login
-npm run vs:platform setup
-
-# Option 2: Use GitHub token
-GITHUB_TOKEN=your_token npm run vs:platform setup
-
-# Option 3: Manual download
-# Download VSIX from https://github.com/forcedotcom/salesforce-metadata-visualizer/releases
-# Place in platforms/user-dir/packages/
+# Build one in the visualizer repo (npm run package:visualizer) or download a release, then:
+npm run vs:platform setup /path/to/extension.vsix
 ```
 
-**6. E2E tests fail to start**
+**6. Extension not installed for `vs:dev`**
 
 ```bash
 # Clean and restart
 npm run vs:clean
-npm run vs:platform setup
-npm run vs:e2e
+npm run vs:platform setup /path/to/extension.vsix
 ```
 
 ### Debug Mode

@@ -35,13 +35,13 @@ import {
   PLUGIN_DATA_UPDATE,
   type LooseResponse,
   type MockResponse,
-} from '../../shared/host-contract.js';
+} from './host-contract.js';
+import { SFDX_PROJECT_ROOT } from '../../shared/test-data/fixtures.js';
 import { adapterEntry } from '../setup/host-dir.js';
 import { NodeFileSystem } from './node-file-system.js';
 
-export const METADATA_ROOT = path.resolve(
-  fileURLToPath(new URL('../fixtures/metadata', import.meta.url))
-);
+/** The fixture workspace root: the SFDX project in `shared/test-data/sfdx-project` (see test-data/fixtures.ts). */
+export const METADATA_ROOT = SFDX_PROJECT_ROOT;
 const PARENT_HTML = fileURLToPath(new URL('./parent.html', import.meta.url));
 
 /** Frame names inside the parent page. */

@@ -185,13 +185,18 @@ export default tseslint.config(
     },
   },
 
-  // E2E test files (use separate tsconfig)
+  // E2E test files: base plugins and rules. The Playwright block below adds the
+  // restrictions and is the one that picks each lane's tsconfig.
   {
     files: ['platforms/e2e/**/*.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './platforms/e2e/vscode/tsconfig.json',
+        project: [
+          './platforms/e2e/vscode/tsconfig.json',
+          './platforms/e2e/playwright/tsconfig.json',
+          './platforms/e2e/electron/tsconfig.json',
+        ],
         ecmaVersion: 2020,
         sourceType: 'module',
       },
@@ -226,17 +231,20 @@ export default tseslint.config(
     },
   },
 
-  // Playwright web e2e files (separate tsconfig from the vscode e2e lane)
+  // Playwright e2e files: the web lane and the VS Code (Electron) lane, each with its own tsconfig
   {
     files: [
       'platforms/e2e/playwright/**/*.ts',
       'platforms/e2e/shared/**/*.ts',
-      'platforms/e2e/vscode/mock-host/**/*.ts',
+      'platforms/e2e/electron/**/*.ts',
     ],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './platforms/e2e/playwright/tsconfig.json',
+        project: [
+          './platforms/e2e/playwright/tsconfig.json',
+          './platforms/e2e/electron/tsconfig.json',
+        ],
         ecmaVersion: 2022,
         sourceType: 'module',
       },
@@ -292,6 +300,27 @@ export default tseslint.config(
     files: ['platforms/e2e/playwright/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
+    },
+  },
+
+  // Test-only VS Code extension for the Electron lane: CommonJS, because the
+  // extension host loads it (the one deliberate CJS file; see its header)
+  {
+    files: ['platforms/e2e/electron/payload-caller/**/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    plugins: {
+      prettier,
+      header,
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      'no-console': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
+      'header/header': HEADER_RULE,
     },
   },
 

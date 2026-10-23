@@ -119,7 +119,7 @@ jobs:
         working-directory: salesforce-metadata-plugins
         run: |
           npx tsc -p platforms/e2e/playwright --noEmit
-          npx eslint platforms/e2e/playwright platforms/e2e/shared platforms/e2e/vscode/mock-host
+          npx eslint platforms/e2e/playwright platforms/e2e/shared
 
       - name: Build plugins
         working-directory: salesforce-metadata-plugins

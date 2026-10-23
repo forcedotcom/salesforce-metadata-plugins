@@ -1,0 +1,29 @@
+{
+  "name": "payload-caller",
+  "displayName": "E2E Payload Caller",
+  "description": "Test-only extension for the VS Code e2e lane: pushes a payload to a payload-only plugin the way Flow Jam does",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "salesforce-e2e",
+  "license": "BSD-3-Clause",
+  "engines": {
+    "vscode": "^1.86.0"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [],
+  "extensionDependencies": [
+    "salesforce.salesforcedx-metadata-visualizer-vscode"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "e2e.payloadCaller.show",
+        "title": "E2E: Show Payload"
+      },
+      {
+        "command": "e2e.payloadCaller.update",
+        "title": "E2E: Update Payload"
+      }
+    ]
+  }
+}

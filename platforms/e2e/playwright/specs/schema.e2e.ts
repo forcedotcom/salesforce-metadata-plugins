@@ -24,10 +24,11 @@ import {
   vibeEditSuite,
   type PluginCase,
 } from './suites.js';
+import { expectSchemaRendered } from '../../shared/assertions/schema.js';
+import { schemaCase } from '../../shared/cases/schema.js';
 
-const PLUGIN = 'schema';
-const SUCCESS = '.schema-visualization .object-card__title';
-const ROOT_CLASS = 'schema-app';
+const { id: PLUGIN, success: SUCCESS, rootClass: ROOT_CLASS } = schemaCase;
+
 const INVALID_MESSAGE =
   'Schema data structure is missing required properties (objects or relationships)';
 
@@ -70,16 +71,11 @@ test('schema renders the ERD from a real parse', { tag: '@render' }, async ({ pa
   });
   expect(payload.selectableNodes).toHaveLength(7);
   const { frame, errors } = await openPlugin(page, PLUGIN, payload);
-  // A class box per parsed object, each carrying its real API name...
-  await expect(frame.locator(SUCCESS)).toHaveCount(2);
-  await expect(frame.locator(SUCCESS, { hasText: 'SchemaTestA__c' })).toHaveCount(1);
-  await expect(frame.locator(SUCCESS, { hasText: 'SchemaTestB__c' })).toHaveCount(1);
-  // ...with the parsed fields drawn inside the boxes, not just empty shells.
-  await expect(frame.locator('.schema-visualization .field-row').first()).toBeVisible();
+  await expectSchemaRendered(frame);
   expect(errors).toEqual([]);
 });
 
-// ─── Variant fixtures: real-shaped object/field metadata (see fixtures/metadata/schema) ───
+// ─── Variant fixtures: real-shaped object/field metadata (see shared/test-data/sfdx-project/force-app/main/default/objects) ───
 
 const CARD = '.schema-visualization .object-card';
 const objectPath = (name: string) => `objects/${name}/${name}.object-meta.xml`;

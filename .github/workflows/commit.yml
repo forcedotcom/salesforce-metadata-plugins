@@ -8,6 +8,7 @@
 #   - Integration Test (VSIX build to ensure plugins don't break extension)
 #   - Web E2E (Playwright suite: this PR's plugins on the visualizer's web host,
 #     visualizer main HEAD)
+#   - VS Code E2E (Electron Playwright suite; unpinned canary, not required)
 #
 # Each workflow appears as a separate check, making it easy to identify
 # which part of the pipeline failed.
@@ -59,3 +60,19 @@ jobs:
     uses: ./.github/workflows/webE2E.yml
     # IDEE_GH_TOKEN: the suite checks out the (private) visualizer repo as its host.
     secrets: inherit
+
+  # ===========================================================================
+  # Job: VS Code E2E (Electron Playwright suite, real VS Code under xvfb)
+  # ===========================================================================
+  # Runs unpinned on purpose: VS Code stable and the latest core extension. It is
+  # an early warning for upstream changes. A red job does not block merge,
+  # because `VS Code E2E` is not a required status check (repo setting). The
+  # versions the release gate uses are pinned in releasePackage.yml. Bump them
+  # when this job goes red for an upstream reason.
+  vscode-e2e:
+    name: VS Code E2E
+    uses: ./.github/workflows/vscodeE2E.yml
+    # Fork PRs get no secrets, and the suite needs the private visualizer repo.
+    if: github.event.pull_request.head.repo.fork != true
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}

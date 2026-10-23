@@ -55,12 +55,26 @@ export const labels = [
       'platforms/e2e/playwright/helpers/**',
       // Unit tests for the coverage gate.
       'platforms/e2e/playwright/__tests__/**',
-      // Mock-host suites and the shared host helpers.
-      'platforms/e2e/*/mock-host/**',
-      'platforms/e2e/shared/**',
-      // The VS Code lane: specs and helpers.
+      // The mock seam (web lane): host page and its suite.
+      'platforms/e2e/playwright/mock-seam/**',
+      // Code both lanes share. Not `shared/test-data/**` or `shared/payloads/**`: those are fixtures.
+      // The per-plugin render cases (selectors, fixture names).
+      'platforms/e2e/shared/cases/**',
+      // The per-plugin component assertions both lanes run.
+      'platforms/e2e/shared/assertions/**',
+      // The one code file in test-data: the fixture project root and the id -> fixture path map.
+      'platforms/e2e/shared/test-data/fixtures.ts',
+      // The old VS Code lane (ExTester): specs and helpers. Removed with the lane.
       'platforms/e2e/vscode/specs/**',
       'platforms/e2e/vscode/utils/**',
+      // The VS Code (Electron) lane: specs, helpers, the VS Code setup, and the
+      // test-only extension that pushes payloads to payload-only plugins.
+      'platforms/e2e/electron/specs/**',
+      'platforms/e2e/electron/support/**',
+      'platforms/e2e/electron/setup/**',
+      'platforms/e2e/electron/payload-caller/**',
+      // Unit tests for the VS Code lane's setup helpers.
+      'platforms/e2e/electron/__tests__/**',
       // The label rules themselves: dropping a label here would go unnoticed.
       '.github/labels.mjs',
     ],

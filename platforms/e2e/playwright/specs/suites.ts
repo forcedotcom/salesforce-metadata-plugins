@@ -25,7 +25,7 @@
  * through `openPlugin` in `./support`. flowintent, which the adapter does not
  * serve, runs on the mock host instead. What the adapter cannot produce (no bridge,
  * silent host, `renderId`, top-level self message) lives in
- * `platforms/e2e/vscode/mock-host/suite.ts`; the suites above call it too, so each
+ * `platforms/e2e/playwright/mock-seam/suite.ts`; the suites above call it too, so each
  * plugin gets those cases under its own spec.
  */
 import { test, expect, type Frame, type Page } from '@playwright/test';
@@ -37,9 +37,9 @@ import {
   REQUEST_PLUGIN_DATA,
   SUBMIT_EDIT,
   type MockResponse,
-} from '../../shared/host-contract.js';
+} from '../helpers/host-contract.js';
 import { postToAdapter, readAdapterRejected } from '../helpers/host.js';
-import { mockSeamSuite } from '../../vscode/mock-host/suite.js';
+import { mockSeamSuite } from '../mock-seam/suite.js';
 import {
   asOtherFile,
   BRIDGE_ERROR,

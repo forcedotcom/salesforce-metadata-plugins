@@ -24,10 +24,11 @@ import {
   vibeEditSuite,
   type PluginCase,
 } from './suites.js';
+import { expectAgentRendered } from '../../shared/assertions/agent.js';
+import { agentCase } from '../../shared/cases/agent.js';
 
-const PLUGIN = 'agent';
-const SUCCESS = '.agent-app .react-flow__node';
-const ROOT_CLASS = 'agent-app';
+const { id: PLUGIN, success: SUCCESS, rootClass: ROOT_CLASS } = agentCase;
+
 const INVALID_MESSAGE = 'Agent script data is missing pre-built graph';
 
 interface AgentGraph {
@@ -69,12 +70,7 @@ test('agent renders the graph from a real parse', { tag: '@render' }, async ({ p
   expect(graph.edges).toHaveLength(2);
   expect(payload.selectableNodes).toHaveLength(6);
   const { frame, errors } = await openPlugin(page, PLUGIN, payload);
-  // The parsed agent graph: the bot node plus its two subagent nodes...
-  await expect(frame.locator(SUCCESS)).toHaveCount(3);
-  await expect(frame.locator(SUCCESS, { hasText: 'Support Bot' })).toHaveCount(1);
-  await expect(frame.locator(SUCCESS, { hasText: 'Main Router' })).toHaveCount(1);
-  // ...wired together, so the edges must be drawn too.
-  await expect(frame.locator('.agent-app .react-flow__edge')).toHaveCount(graph.edges.length);
+  await expectAgentRendered(frame);
   expect(errors).toEqual([]);
 });
 

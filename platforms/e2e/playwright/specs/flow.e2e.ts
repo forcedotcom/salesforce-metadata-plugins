@@ -23,10 +23,11 @@ import {
   vibeEditSuite,
   type PluginCase,
 } from './suites.js';
+import { expectFlowRendered } from '../../shared/assertions/flow.js';
+import { flowCase } from '../../shared/cases/flow.js';
 
-const PLUGIN = 'flow';
-const SUCCESS = '.flow-app [data-mv-id]';
-const ROOT_CLASS = 'flow-app';
+const { id: PLUGIN, success: SUCCESS, rootClass: ROOT_CLASS } = flowCase;
+
 const INVALID_MESSAGE = 'Flow has no elements';
 
 /** One `.flow-meta.xml` variant: file, element cards (id -> label + type) and start-node text. */
@@ -107,11 +108,7 @@ test('flow renders the canvas from a real parse', { tag: '@render' }, async ({ p
   });
   expect(payload.selectableNodes).toHaveLength(31);
   const { frame, errors } = await openPlugin(page, PLUGIN, payload);
-  // Every parsed flow element gets an addressable node on the canvas...
-  await expect(frame.locator(SUCCESS)).toHaveCount(7);
-  // ...with the real start and decision elements labelled from the metadata.
-  await expect(frame.locator(SUCCESS, { hasText: 'Route Support Case' })).toHaveCount(1);
-  await expect(frame.locator(SUCCESS, { hasText: 'Route by Priority' })).toHaveCount(1);
+  await expectFlowRendered(frame);
   expect(errors).toEqual([]);
 });
 

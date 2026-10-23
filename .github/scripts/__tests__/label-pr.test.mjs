@@ -79,10 +79,15 @@ test('* stays inside one folder', () => {
 });
 
 test('** crosses any depth', () => {
-  const glob = 'platforms/e2e/playwright/fixtures/**';
-  assert.ok(matches(glob, 'platforms/e2e/playwright/fixtures/a.json'));
-  assert.ok(matches(glob, 'platforms/e2e/playwright/fixtures/metadata/schema/objects/A/A.xml'));
-  assert.ok(!matches(glob, 'platforms/e2e/playwright/fixtures'));
+  const glob = 'platforms/e2e/shared/test-data/**';
+  assert.ok(matches(glob, 'platforms/e2e/shared/test-data/a.json'));
+  assert.ok(
+    matches(
+      glob,
+      'platforms/e2e/shared/test-data/sfdx-project/force-app/main/default/objects/A/A.xml'
+    )
+  );
+  assert.ok(!matches(glob, 'platforms/e2e/shared/test-data'));
 });
 
 test('a/**/b matches zero folders in between', () => {
@@ -141,7 +146,6 @@ const CASES = {
     'src/shared/utils/uemTreeUtils.ts',
     'src/shared/utils/patternMatcher.ts',
   ],
-  'platforms/e2e/shared/**': ['platforms/e2e/shared/other.ts', 'platforms/e2e/sharedx/other.ts'],
   'platforms/e2e/playwright/specs/**': [
     'platforms/e2e/playwright/specs/flow.e2e.ts',
     'platforms/e2e/playwright/README.md',
@@ -158,9 +162,21 @@ const CASES = {
     'platforms/e2e/playwright/__tests__/coverage-lib.test.mjs',
     'platforms/e2e/playwright/__tests__x/a.mjs',
   ],
-  'platforms/e2e/*/mock-host/**': [
-    'platforms/e2e/vscode/mock-host/suite.ts',
-    'platforms/e2e/vscode/other/suite.ts',
+  'platforms/e2e/playwright/mock-seam/**': [
+    'platforms/e2e/playwright/mock-seam/suite.ts',
+    'platforms/e2e/playwright/other/suite.ts',
+  ],
+  'platforms/e2e/shared/cases/**': [
+    'platforms/e2e/shared/cases/flow.ts',
+    'platforms/e2e/shared/casesx/flow.ts',
+  ],
+  'platforms/e2e/shared/assertions/**': [
+    'platforms/e2e/shared/assertions/flow.ts',
+    'platforms/e2e/shared/assertionsx/flow.ts',
+  ],
+  'platforms/e2e/shared/test-data/fixtures.ts': [
+    'platforms/e2e/shared/test-data/fixtures.ts',
+    'platforms/e2e/shared/test-data/other.ts',
   ],
   'platforms/e2e/vscode/specs/**': [
     'platforms/e2e/vscode/specs/flow.test.ts',
@@ -169,6 +185,26 @@ const CASES = {
   'platforms/e2e/vscode/utils/**': [
     'platforms/e2e/vscode/utils/helpers.ts',
     'platforms/e2e/vscode/utilsx/helpers.ts',
+  ],
+  'platforms/e2e/electron/specs/**': [
+    'platforms/e2e/electron/specs/render.e2e.ts',
+    'platforms/e2e/electron/playwright.config.ts',
+  ],
+  'platforms/e2e/electron/support/**': [
+    'platforms/e2e/electron/support/vscode.ts',
+    'platforms/e2e/electron/supportx/vscode.ts',
+  ],
+  'platforms/e2e/electron/setup/**': [
+    'platforms/e2e/electron/setup/install.ts',
+    'platforms/e2e/electron/setupx/install.ts',
+  ],
+  'platforms/e2e/electron/payload-caller/**': [
+    'platforms/e2e/electron/payload-caller/extension.js',
+    'platforms/e2e/electron/payload-callerx/extension.js',
+  ],
+  'platforms/e2e/electron/__tests__/**': [
+    'platforms/e2e/electron/__tests__/socket-path.test.mjs',
+    'platforms/e2e/electron/__testsx/a.mjs',
   ],
   '.github/labels.mjs': ['.github/labels.mjs', '.github/labels.json'],
 };
@@ -204,6 +240,20 @@ const file = (filename) => ({ filename });
 const rename = (from, to) => ({ filename: to, previous_filename: from });
 const byName = (result) =>
   Object.fromEntries(result.map((m) => [m.label.name, m.files.map((f) => f.filename)]));
+
+test('classify: shared fixtures are not test code, shared cases, assertions and test-data/fixtures.ts are', () => {
+  const fixtures = [
+    'platforms/e2e/shared/test-data/sfdx-project/force-app/main/default/flows/A.flow-meta.xml',
+    'platforms/e2e/shared/payloads/flowintent.valid.json',
+  ];
+  assert.deepEqual(byName(classify(fixtures.map(file)))['e2e:tests-changed'], []);
+  const code = [
+    'platforms/e2e/shared/cases/flow.ts',
+    'platforms/e2e/shared/assertions/flow.ts',
+    'platforms/e2e/shared/test-data/fixtures.ts',
+  ];
+  assert.deepEqual(byName(classify(code.map(file)))['e2e:tests-changed'], code);
+});
 
 test('classify: no match, one label, both labels', () => {
   assert.deepEqual(byName(classify([file('README.md')])), {

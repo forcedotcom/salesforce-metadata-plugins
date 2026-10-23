@@ -1,0 +1,269 @@
+# =============================================================================
+# VS Code E2E - Reusable Workflow
+# =============================================================================
+# Runs the Electron Playwright suite (platforms/e2e/electron) against real VS
+# Code, the real Metadata Visualizer extension and the real
+# salesforce.salesforcedx-vscode-core.
+#
+# The extension is built from the visualizer repo (`main` HEAD, or
+# `visualizer-ref`) with THIS checkout's plugins (same pack-and-install recipe
+# as integrationTest.yml). So a failure means: these plugins, in the next
+# extension, no longer work in VS Code.
+#
+# The visualizer is private: the checkout needs secrets.IDEE_GH_TOKEN. Callers
+# pass it.
+#
+# visualizer-ref (empty = `main` HEAD, whether main is green or red). Same rules
+# as webE2E.yml: pinning it is the escape hatch when visualizer main is broken,
+# or when a host change and a plugins change must land as a pair. The
+# checked-out SHA is always written to the job summary. A caller that resolves
+# main HEAD to a SHA first (releasePackage.yml, so several jobs share one SHA)
+# sets ref-is-default: true, which keeps the "pinned" warning off.
+#
+# Display: VS Code is a real window. Here it runs under xvfb-run (a virtual
+# display), so nothing shows. Locally `npm run test:e2e:vscode` shows the window.
+#
+# Versions: `vscode-version`, `core-ext-version` and `services-ext-version` pin
+# VS Code, salesforce.salesforcedx-vscode-core and
+# salesforce.salesforcedx-vscode-services. Empty (the default) = VS Code `stable`
+# and the marketplace's latest extensions. The services pin is separate because
+# installing core pulls in services at its latest. commit.yml leaves all three
+# empty on purpose: PRs are an early warning for upstream changes.
+# releasePackage.yml pins all three, so an upstream release cannot block a
+# release. The versions that ran are written to the job summary.
+#
+# Failing: a failed job is red. A red job does not block a PR merge, because
+# `VS Code E2E` is not a required status check (a repo setting, not set here).
+# It blocks a release: releasePackage.yml `tag-and-release` needs this job to
+# succeed.
+# =============================================================================
+
+name: VS Code E2E
+
+on:
+  workflow_call:
+    inputs:
+      visualizer-ref:
+        description: 'Visualizer branch, tag or SHA to build the extension from (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+      vscode-version:
+        description: 'VS Code version to download, e.g. 1.143.0 (empty = stable)'
+        required: false
+        default: ''
+        type: string
+      core-ext-version:
+        description: 'salesforce.salesforcedx-vscode-core version, e.g. 68.2.0 (empty = latest)'
+        required: false
+        default: ''
+        type: string
+      services-ext-version:
+        description: 'salesforce.salesforcedx-vscode-services version, e.g. 68.2.0 (empty = whatever core pulls in, the latest)'
+        required: false
+        default: ''
+        type: string
+      ref-is-default:
+        description: 'True when visualizer-ref is a SHA the caller resolved from main HEAD (not a pin): no "pinned" warning'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      IDEE_GH_TOKEN:
+        description: 'Token that can read forcedotcom/salesforce-metadata-visualizer (private)'
+        required: true
+  workflow_dispatch:
+    inputs:
+      visualizer-ref:
+        description: 'Visualizer branch, tag or SHA to build the extension from (empty = main HEAD)'
+        required: false
+        default: ''
+        type: string
+      vscode-version:
+        description: 'VS Code version to download, e.g. 1.143.0 (empty = stable)'
+        required: false
+        default: ''
+        type: string
+      core-ext-version:
+        description: 'salesforce.salesforcedx-vscode-core version, e.g. 68.2.0 (empty = latest)'
+        required: false
+        default: ''
+        type: string
+      services-ext-version:
+        description: 'salesforce.salesforcedx-vscode-services version, e.g. 68.2.0 (empty = whatever core pulls in, the latest)'
+        required: false
+        default: ''
+        type: string
+
+# Checkout and tests only. The artifact upload uses the Actions runtime token.
+permissions:
+  contents: read
+
+jobs:
+  vscode-e2e:
+    name: VS Code Playwright Suite
+    # Pinned, not -latest: the apt package names below differ across Ubuntu releases.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      # -----------------------------------------------------------------------
+      # Checkout: this repo, then the visualizer (main HEAD or visualizer-ref)
+      # -----------------------------------------------------------------------
+      - name: Checkout plugins repository
+        uses: actions/checkout@v4
+        with:
+          path: salesforce-metadata-plugins
+          persist-credentials: false
+
+      # An empty `ref` checks out the default branch (main) at its current HEAD.
+      - name: Checkout visualizer repository
+        uses: actions/checkout@v4
+        with:
+          repository: forcedotcom/salesforce-metadata-visualizer
+          ref: ${{ inputs.visualizer-ref }}
+          path: salesforce-metadata-visualizer
+          token: ${{ secrets.IDEE_GH_TOKEN }}
+          # The token is only for this clone: do not leave it in .git/config
+          # where the build and test steps below could read it.
+          persist-credentials: false
+
+      - name: Record the visualizer revision
+        working-directory: salesforce-metadata-visualizer
+        env:
+          VISUALIZER_REF: ${{ inputs.visualizer-ref }}
+          REF_IS_DEFAULT: ${{ inputs.ref-is-default }}
+          VSCODE_VERSION: ${{ inputs.vscode-version }}
+          CORE_EXT_VERSION: ${{ inputs.core-ext-version }}
+          SERVICES_EXT_VERSION: ${{ inputs.services-ext-version }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          subject=$(git log -1 --format=%s)
+          if [ -n "$VISUALIZER_REF" ] && [ "$REF_IS_DEFAULT" != "true" ]; then
+            echo "::warning title=Visualizer pinned::VS Code E2E builds the extension from visualizer ref '$VISUALIZER_REF' ($sha), not main HEAD. Drop the pin once main is usable."
+            mode="pinned to \`$VISUALIZER_REF\`"
+          else
+            mode="main HEAD"
+          fi
+          {
+            echo "### VS Code E2E host"
+            echo "- Visualizer: \`$sha\` ($mode)"
+            echo "- Subject: $subject"
+            echo "- Requested VS Code: \`${VSCODE_VERSION:-stable}\`, core extension: \`${CORE_EXT_VERSION:-latest}\`, services extension: \`${SERVICES_EXT_VERSION:-latest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Visualizer $sha ($mode): $subject"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # -----------------------------------------------------------------------
+      # Build the VSIX with this checkout's plugins (see integrationTest.yml)
+      # -----------------------------------------------------------------------
+      - name: Install plugins dependencies
+        working-directory: salesforce-metadata-plugins
+        run: npm ci
+
+      # Type-check and lint the e2e code now, before the slow VSIX build
+      # (root lint/typecheck cover src/ only).
+      - name: Lint and typecheck VS Code e2e
+        working-directory: salesforce-metadata-plugins
+        run: |
+          npx tsc -p platforms/e2e/electron --noEmit
+          npx eslint platforms/e2e/electron platforms/e2e/shared
+
+      - name: Install visualizer dependencies
+        working-directory: salesforce-metadata-visualizer
+        run: npm ci
+
+      - name: Build core-sdk
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:core-sdk
+
+      - name: Build plugins
+        working-directory: salesforce-metadata-plugins
+        run: npm run build
+
+      - name: Pack plugins from this checkout
+        working-directory: salesforce-metadata-plugins
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+
+      - name: Install packed plugins into the visualizer
+        run: |
+          set -euo pipefail
+          target=salesforce-metadata-visualizer/node_modules/@salesforce/metadata-plugins
+          tarball=$(ls "$RUNNER_TEMP"/salesforce-metadata-plugins-*.tgz)
+          test -d "$target" || { echo "::error::$target is missing: visualizer install layout changed"; exit 1; }
+          rm -rf "$target"
+          mkdir -p "$target"
+          tar -xzf "$tarball" -C "$target" --strip-components=1
+          diff -r salesforce-metadata-plugins/dist "$target/dist"
+          # Exactly one copy: a nested copy (e.g. under packages/*/node_modules)
+          # could be the one the VSIX bundles, which would hide the overlay.
+          copies=$(cd salesforce-metadata-visualizer && find . -path '*/node_modules/@salesforce/metadata-plugins/package.json' -not -path '*/@salesforce/metadata-plugins/node_modules/*')
+          if [ "$(printf '%s\n' "$copies" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected exactly one @salesforce/metadata-plugins in the visualizer after the overlay, found:"
+            printf '%s\n' "$copies"
+            exit 1
+          fi
+          echo "Installed $(jq -r '.name + "@" + .version' "$target/package.json") from this checkout"
+
+      - name: Build visualizer framework
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:framework
+
+      - name: Build visualizer extension
+        working-directory: salesforce-metadata-visualizer
+        run: npm run build:visualizer
+
+      - name: Package extension as VSIX
+        working-directory: salesforce-metadata-visualizer
+        run: npm run package:visualizer
+
+      - name: Locate VSIX
+        id: vsix
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(salesforce-metadata-visualizer/packages/visualizer-vscode-ext/*.vsix)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one VSIX, found ${#files[@]}"
+            exit 1
+          fi
+          echo "path=$GITHUB_WORKSPACE/${files[0]}" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------------------------------
+      # Run under a virtual display
+      # -----------------------------------------------------------------------
+      # Xvfb plus the libraries the VS Code binary links against.
+      - name: Install display and Electron libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libsecret-1-0 libxkbfile1
+
+      - name: Run VS Code e2e suite
+        working-directory: salesforce-metadata-plugins
+        env:
+          E2E_VSIX: ${{ steps.vsix.outputs.path }}
+          # Empty = unpinned (VS Code stable, latest extensions).
+          E2E_VSCODE_VERSION: ${{ inputs.vscode-version }}
+          E2E_CORE_EXT_VERSION: ${{ inputs.core-ext-version }}
+          E2E_SERVICES_EXT_VERSION: ${{ inputs.services-ext-version }}
+          # Outputs go to the runner's temp dir, and are kept so the next step
+          # can upload them (by default the lane deletes them when it ends).
+          E2E_WORK_DIR: ${{ runner.temp }}/e2e-electron
+          E2E_KEEP_ARTIFACTS: '1'
+        run: xvfb-run -a npm run test:e2e:vscode
+
+      # Report and traces (trace.zip per failed test) for debugging.
+      - name: Upload Playwright report and traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-e2e-report
+          path: |
+            ${{ runner.temp }}/e2e-electron/playwright-report
+            ${{ runner.temp }}/e2e-electron/test-results
+          retention-days: 7

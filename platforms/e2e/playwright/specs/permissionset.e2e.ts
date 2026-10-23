@@ -15,8 +15,8 @@
  * paths.
  */
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { test, expect, type Frame, type Locator } from '@playwright/test';
+import { fixtureAbsolutePath } from '../../shared/test-data/fixtures.js';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, loadPayload, openPlugin } from './support.js';
 import {
@@ -26,10 +26,11 @@ import {
   vibeEditSuite,
   type PluginCase,
 } from './suites.js';
+import { expectPermissionsetRendered } from '../../shared/assertions/permissionset.js';
+import { permissionsetCase } from '../../shared/cases/permissionset.js';
 
-const PLUGIN = 'permissionset';
-const SUCCESS = '.permissionset-app li[data-mv-id]';
-const ROOT_CLASS = 'permissionset-app';
+const { id: PLUGIN, success: SUCCESS, rootClass: ROOT_CLASS } = permissionsetCase;
+
 const INVALID_MESSAGE = 'Permission set data is missing required "apiName"';
 
 const permissionset: PluginCase = {
@@ -68,11 +69,7 @@ test('permissionset renders the grants from a real parse', { tag: '@render' }, a
   });
   expect(payload.selectableNodes).toHaveLength(13);
   const { frame, errors } = await openPlugin(page, PLUGIN, payload);
-  // The page view is headed by the parsed permission-set name...
-  await expect(frame.locator('.permissionset-app h1[data-mv-id]')).toHaveText('Sales Manager');
-  // ...and lists every parsed grant, each labelled from the metadata.
-  await expect(frame.locator(SUCCESS)).toHaveCount(6);
-  await expect(frame.locator(SUCCESS, { hasText: 'AccountService' })).toHaveCount(1);
+  await expectPermissionsetRendered(frame);
   expect(errors).toEqual([]);
 });
 
@@ -119,15 +116,13 @@ async function expandObject(frame: Frame, object: string): Promise<Locator> {
   return body;
 }
 
-const FIXTURES = fileURLToPath(new URL('../fixtures/metadata/permissionset/', import.meta.url));
-
 /**
  * Precondition for "this disabled grant is not drawn": the fixture really
  * holds it. Delete the entry from the XML and the absence check would still
  * pass, so this fails first.
  */
 async function expectInFixture(file: string, names: string[]): Promise<void> {
-  const xml = await readFile(`${FIXTURES}${file}`, 'utf8');
+  const xml = await readFile(fixtureAbsolutePath(PLUGIN, file), 'utf8');
   for (const name of names) {
     expect(xml, `${file} must still hold the disabled "${name}"`).toContain(`>${name}<`);
   }

@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/metadata-plugins",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Visualizer implementations for Salesforce metadata",
   "type": "module",
   "main": "./dist/index.js",

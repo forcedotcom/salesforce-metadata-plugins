@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.12.0
+
+## Fixed
+
+- We fixed the **Flow Visualizer** so fault connectors that return to a node on the main Flow path render as GoTo links, keeping the diagram clear and preventing duplicate path rendering.
+
 # 1.11.0
 
 ## Added

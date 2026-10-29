@@ -61,7 +61,7 @@
     "url": "https://github.com/forcedotcom/salesforce-metadata-visualizer-support/issues"
   },
   "peerDependencies": {
-    "@salesforce/metadata-core-sdk": "^1.7.0"
+    "@salesforce/metadata-core-sdk": "^1.8.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.6.0",
@@ -69,7 +69,7 @@
     "@dagrejs/dagre": "^2.0.4",
     "@eslint/js": "^9.15.0",
     "@playwright/test": "^1.63.0",
-    "@salesforce/metadata-core-sdk": "^1.7.0",
+    "@salesforce/metadata-core-sdk": "^1.8.0",
     "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "@types/dagre": "^0.7.54",
     "@types/jest": "^29.5.14",

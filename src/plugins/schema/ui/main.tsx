@@ -8,6 +8,7 @@
 import SchemaVisualization from './components/SchemaVisualization/SchemaVisualization';
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { SchemaERDData } from '../types/SchemaERDData';
+import { applySchemaTranslations, collectSchemaTranslationItems } from '../localization';
 
 /**
  * Extract object name from file path
@@ -41,6 +42,10 @@ runPluginAppWhenReady<SchemaERDData, 'file'>({
         selectableNodes={context.selectableNodes}
       />
     );
+  },
+  translate: {
+    collect: collectSchemaTranslationItems,
+    apply: applySchemaTranslations,
   },
   validateData: (data) => {
     if (!data.objects || !data.relationships) {

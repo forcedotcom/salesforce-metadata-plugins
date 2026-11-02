@@ -33,6 +33,8 @@ import {
   namedAccessNodeId,
   type NamedAccessSectionKey,
 } from '../../../permissionsetSelectionGraph';
+import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
+import { t } from '../../i18n';
 
 /**
  * Container for the permission-set panel: composes the overview card, toolbar,
@@ -61,8 +63,8 @@ export function PermissionSetPanel({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: 'Select to Edit',
-      selectingLabel: 'Selecting…',
+      selectLabel: sdkT('vibeEdit.selectToEdit'),
+      selectingLabel: sdkT('vibeEdit.selectingEllipsis'),
       placeholder: 'Describe your changes…',
     },
   });
@@ -315,7 +317,7 @@ export function PermissionSetPanel({
           color: V.textSecondary,
         }}
       >
-        No permission set data available
+        {t('empty.noData')}
       </div>
     );
   }
@@ -579,7 +581,7 @@ export function PermissionSetPanel({
         <button
           type="button"
           onClick={scrollToTop}
-          aria-label="Go to top"
+          aria-label={t('nav.goToTop')}
           tabIndex={showGoToTop ? 0 : -1}
           style={{
             display: 'flex',
@@ -599,7 +601,7 @@ export function PermissionSetPanel({
           }}
         >
           <ArrowUp size={14} aria-hidden="true" />
-          Go to top
+          {t('nav.goToTop')}
         </button>
       </div>
       <div
@@ -652,11 +654,11 @@ export function PermissionSetPanel({
                   color: V.textMuted,
                 }}
               >
-                Permission Set
+                {t('header.kicker')}
               </div>
               {data.license && (
                 <div style={{ fontSize: V.fontSizeSm, whiteSpace: 'nowrap' }}>
-                  <span style={{ color: V.textMuted }}>License:</span>{' '}
+                  <span style={{ color: V.textMuted }}>{t('header.license')}</span>{' '}
                   <span style={{ color: V.textSecondary }}>{data.license}</span>
                 </div>
               )}
@@ -701,11 +703,11 @@ export function PermissionSetPanel({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Session activated
+                  {t('session.activated')}
                   <InfoPopover
                     openOnHover
                     label="More about session activation"
-                    text="Session-based permission set. Dormant until a session activates it (via Apex or Flow). Assignment alone doesn't grant access; permissions apply only while that session is active, and end when it does."
+                    text={t('session.info')}
                   />
                 </span>
               )}

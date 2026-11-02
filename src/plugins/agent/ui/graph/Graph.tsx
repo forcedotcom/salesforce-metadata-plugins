@@ -24,6 +24,7 @@ import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
 import { SubagentActivationContext } from './subagentActivationContext';
 import { AgentAvatarGlyph } from './components/nodes/MetaInfoNode';
+import { t } from '../i18n';
 
 /**
  * Live `prefers-reduced-motion` hook — listens for OS-level accessibility
@@ -182,7 +183,7 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
         proOptions={{ hideAttribution: true }}
         minZoom={0.2}
         maxZoom={2}
-        aria-label="Agent script overview graph"
+        aria-label={t('graph.label')}
       >
         <Background
           variant={BackgroundVariant.Dots}

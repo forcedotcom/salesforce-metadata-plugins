@@ -16,6 +16,7 @@ import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
 import { reasoningNodeId, headingNodeId, reasoningActionNodeId } from '../../agentSelectionGraph.js';
+import { t } from '../i18n';
 
 // `reasoning.actions:` aliases like `myAlias: @actions.foo` resolve through
 // this pattern — capture group is the dotted path after the namespace.
@@ -246,7 +247,7 @@ function PillWrapper({
         <button
           type="button"
           className="agent-detail-actions-pill__clear"
-          aria-label="Clear selection"
+          aria-label={t('selection.clear')}
           onClick={(e) => {
             e.stopPropagation();
             onClear();

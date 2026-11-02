@@ -15,6 +15,7 @@ import {
   subagentSystemNodeId,
   headingNodeId,
 } from '../../agentSelectionGraph.js';
+import { t } from '../i18n';
 
 export function SubagentHeaderCard({
   data,
@@ -85,7 +86,7 @@ export function FlowStrip({
   selectedStep: string | null;
 }) {
   return (
-    <nav className="agent-detail-flowstrip" aria-label="Reasoning flow">
+    <nav className="agent-detail-flowstrip" aria-label={t('flow.label')}>
       <ol className="agent-detail-flowstrip__list">
         {steps.map((name, i) => {
           const isCurrent = name === selectedStep;

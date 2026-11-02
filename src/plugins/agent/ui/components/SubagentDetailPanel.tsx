@@ -36,6 +36,7 @@ import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActi
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
 import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
+import { t } from '../i18n';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -612,10 +613,10 @@ export function SubagentDetailPanel({
           ref={backButtonRef}
           type="button"
           className="agent-detail-overlay__back"
-          aria-label="Back to graph"
+          aria-label={t('nav.backToGraph')}
           onClick={onBack}
         >
-          <span aria-hidden>←</span> Go Back
+          <span aria-hidden>←</span> {t('nav.goBack')}
         </button>
         <span className="agent-detail-overlay__breadcrumb" aria-hidden>›</span>
         <h1 className="agent-detail-overlay__title">{subagent.label}</h1>
@@ -644,7 +645,7 @@ export function SubagentDetailPanel({
             minZoom={0.4}
             maxZoom={2}
             proOptions={{ hideAttribution: true }}
-            aria-label="Subagent detail canvas — drag or wheel to pan, pinch or +/- to zoom"
+            aria-label={t('canvas.detailLabel')}
           >
             <Background
               variant={BackgroundVariant.Dots}

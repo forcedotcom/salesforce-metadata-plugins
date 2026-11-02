@@ -7,6 +7,7 @@
 
 import React, { useId, useState } from 'react';
 import { InfoIcon } from './icons';
+import { t } from '../i18n';
 
 /**
  * Small `(i)` badge anchored to the right of a card header. Hovering shows
@@ -40,7 +41,7 @@ export function InfoBadge({ tooltip }: { tooltip: string }) {
     <button
       type="button"
       className="agent-detail-card__info"
-      aria-label="More info"
+      aria-label={t('info.more')}
       aria-describedby={tooltipId}
       data-hide-tooltip={tooltipHidden ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}

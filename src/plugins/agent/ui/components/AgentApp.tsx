@@ -12,6 +12,8 @@ import { Graph } from '../graph/Graph';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import type { AgentScriptData } from '../../types/AgentScriptData';
 import { SubagentDetailPanel } from './SubagentDetailPanel';
+import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
+import { t } from '../i18n';
 
 export interface AgentAppProps {
   data: AgentScriptData;
@@ -33,8 +35,8 @@ export interface AgentAppProps {
  * toggle reads consistently across visualizations.
  */
 export const SHARED_VIBE_EDIT_OPTIONS = {
-  selectLabel: 'Select to Edit',
-  selectingLabel: 'Selecting…',
+  selectLabel: sdkT('vibeEdit.selectToEdit'),
+  selectingLabel: sdkT('vibeEdit.selectingEllipsis'),
 } as const;
 
 /**

@@ -17,6 +17,7 @@ import {
 import { actionTargetDecoration, typeKind } from '../chips/RefChip';
 import { iconForActionKind, iconForVariableKind, ChevronIcon } from '../icons';
 import { InfoBadge, CARD_TOOLTIPS } from '../InfoBadge';
+import { t } from '../../i18n';
 
 /**
  * Collapsible ACTIONS card. Renders each action as a compact pill chip.
@@ -85,7 +86,7 @@ export function ActionsCard({
                   <button
                     type="button"
                     className="agent-detail-actions-pill__clear"
-                    aria-label="Clear selection"
+                    aria-label={t('selection.clear')}
                     onClick={(e) => {
                       e.stopPropagation();
                       onClear();
@@ -139,7 +140,7 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
         <button
           type="button"
           className="agent-detail-action-card__close"
-          aria-label="Close"
+          aria-label={t('action.close')}
           onClick={onClose}
         >
           <span aria-hidden>×</span>

@@ -16,6 +16,7 @@
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import { ChevronDown, ChevronRight } from '../ChromeIcons';
+import { t } from '../../../i18n';
 
 export function FaultBadge({
   x,
@@ -36,7 +37,7 @@ export function FaultBadge({
         e.stopPropagation();
         onToggle();
       }}
-      title={collapsed ? 'Expand fault path' : 'Collapse fault path'}
+      title={collapsed ? t('fault.expand') : t('fault.collapse')}
       style={{
         position: 'absolute',
         top: y,

@@ -35,6 +35,7 @@ import type {
   FlowResourceView,
 } from '../../../../types/FlowData';
 import { EmptyHint, Section } from './primitives';
+import { t } from '../../../i18n';
 
 // Toolbox category display order + titles (mirrors Flow Builder's Manager tab).
 const RESOURCE_CATEGORY_ORDER: Array<{ key: FlowResourceCategoryView; title: string }> = [
@@ -94,7 +95,7 @@ export function ResourcesSection({ model }: { model: FlowModelView }) {
 
   if (resources.length === 0) {
     return (
-      <Section title="Resources" open onToggle={() => {}}>
+      <Section title={t('section.resources')} open onToggle={() => {}}>
         <EmptyHint text="No resources." />
       </Section>
     );

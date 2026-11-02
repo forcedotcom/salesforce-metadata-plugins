@@ -18,6 +18,7 @@ import { SCHEMA_TOKENS as T } from '../theme';
 import { ChevronDown } from '../ChromeIcons';
 import { GROUP_HEADER_H } from '../layout';
 import type { PlacedGroup } from '../layout';
+import { t } from '../../../i18n';
 
 /**
  * Blue focus ring painted around a selected group container ("Selected =
@@ -97,7 +98,7 @@ export function GroupHeader({
           e.stopPropagation();
           onCollapse();
         }}
-        title="Collapse group"
+        title={t('group.collapse')}
         style={{
           flexShrink: 0,
           display: 'inline-flex',

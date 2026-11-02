@@ -14,6 +14,7 @@ import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import type { FlowGroupView, FlowModelView } from '../../../../types/FlowData';
 import { BackToFlowButton, PropRow } from './primitives';
+import { t } from '../../../i18n';
 
 export function SelectedGroup({
   group,
@@ -80,7 +81,7 @@ export function SelectedGroup({
           </div>
           {memberLabels.length === 0 ? (
             <div style={{ fontSize: 12, color: T.textMuted, fontStyle: 'italic' }}>
-              No members
+              {t('members.none')}
             </div>
           ) : (
             memberLabels.map((m) => (

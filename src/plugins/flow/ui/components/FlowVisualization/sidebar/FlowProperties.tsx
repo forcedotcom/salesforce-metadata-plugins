@@ -13,11 +13,12 @@
 import React, { useState } from 'react';
 import type { FlowModelView } from '../../../../types/FlowData';
 import { PropLine, Section } from './primitives';
+import { t } from '../../../i18n';
 
 export function FlowPropertiesSection({ model }: { model: FlowModelView }) {
   const [open, setOpen] = useState(true);
   return (
-    <Section title="Flow Properties" open={open} onToggle={() => setOpen((v) => !v)}>
+    <Section title={t('section.flowProperties')} open={open} onToggle={() => setOpen((v) => !v)}>
       <PropLine label="Label" value={model.label} />
       {model.description ? <PropLine label="Description" value={model.description} /> : null}
       {model.processType ? <PropLine label="Type" value={model.processType} /> : null}

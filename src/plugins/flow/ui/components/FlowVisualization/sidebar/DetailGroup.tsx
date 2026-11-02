@@ -15,6 +15,7 @@ import { SCHEMA_TOKENS as T } from '../theme';
 import type { FlowDetailGroupView, FlowNodeView } from '../../../../types/FlowData';
 import { flowRowId, FLOW_PROPERTIES_GROUP_KEY } from '../../../../flowSelectionGraph';
 import { PropRow, rowSelectionProps, type RowSelection } from './primitives';
+import { t } from '../../../i18n';
 
 /**
  * The leading "Properties" group every element shows — Label, API Name, and
@@ -67,7 +68,7 @@ export function PropertiesGroup({
         <div style={{ marginTop: 6 }}>
           {/* The "Description" tag is inert; only the description TEXT is
               selectable, matching the value-only rule for the two-column rows. */}
-          <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 2 }}>Description</div>
+          <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 2 }}>{t('section.description')}</div>
           <div
             {...descSel}
             style={{

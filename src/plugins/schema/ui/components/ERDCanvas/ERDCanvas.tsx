@@ -28,6 +28,8 @@ import {
 
 import '@xyflow/react/dist/style.css';
 import './ERDCanvas.css';
+import { t } from '../../i18n';
+import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
 
 // MODULE-LEVEL position cache that persists across React renders and prop changes
 const GLOBAL_POSITION_CACHE = new Map<string, { x: number; y: number; zIndex: number }>();
@@ -309,9 +311,9 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
   const { toggleButton, overlay, panel } = useVibeEdit({
     nodes: selectableNodes ?? [],
     options: {
-      selectLabel: 'Select to Edit',
-      selectingLabel: 'Selecting…',
-      placeholder: 'Describe your changes…',
+      selectLabel: sdkT('vibeEdit.selectToEdit'),
+      selectingLabel: sdkT('vibeEdit.selectingEllipsis'),
+      placeholder: t('canvas.describeChanges'),
     },
   });
 
@@ -353,7 +355,7 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
       >
         <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}>
           <div className="erd-zoom-bar" ref={filterRef}>
-            <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
+            <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label={t('canvas.legend')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
                 <line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -364,7 +366,7 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
               </svg>
             </button>
             <span className="erd-zoom-bar__divider" />
-            <button className="erd-zoom-bar__btn" onClick={() => zoomOut()} aria-label="Zoom out">
+            <button className="erd-zoom-bar__btn" onClick={() => zoomOut()} aria-label={t('canvas.zoomOut')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
                 <line x1="11" y1="11" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -372,7 +374,7 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
               </svg>
             </button>
             <span className="erd-zoom-bar__level">{zoomPercent}</span>
-            <button className="erd-zoom-bar__btn" onClick={() => zoomIn()} aria-label="Zoom in">
+            <button className="erd-zoom-bar__btn" onClick={() => zoomIn()} aria-label={t('canvas.zoomIn')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
                 <line x1="11" y1="11" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>

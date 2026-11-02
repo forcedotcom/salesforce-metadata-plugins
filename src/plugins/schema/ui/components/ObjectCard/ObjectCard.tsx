@@ -4,6 +4,7 @@ import { ObjectNode } from '../../../types/SchemaERDData';
 import { FieldRow } from '../FieldRow/FieldRow';
 import { objectNodeId } from '../../../schemaSelectionGraph';
 import './ObjectCard.css';
+import { t } from '../../i18n';
 
 interface ObjectCardProps {
   data: ObjectNode;
@@ -17,7 +18,8 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
   const nameField = {
     apiName: 'Name',
     label: 'Name',
-    dataType: data.nameFieldType === 'AutoNumber' ? 'Auto-Number' : 'Text (255)',
+    dataType:
+      data.nameFieldType === 'AutoNumber' ? t('card.autoNumber') : t('card.text255'),
     isRelationship: false,
   };
 
@@ -35,11 +37,11 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
         <div className="object-card__active-badge">{data.apiName}.object-meta.xml</div>
       )}
       <div className="object-card__header">
-        <div className="object-card__title" title="API Name">
+        <div className="object-card__title" title={t('card.apiName')}>
           {data.apiName}
         </div>
-        <div className="object-card__subtitle" title="Master Label">
-          <span className="object-card__subtitle-prefix">Label: </span>
+        <div className="object-card__subtitle" title={t('card.masterLabel')}>
+          <span className="object-card__subtitle-prefix">{t('card.label')}</span>
           {data.label}
         </div>
       </div>

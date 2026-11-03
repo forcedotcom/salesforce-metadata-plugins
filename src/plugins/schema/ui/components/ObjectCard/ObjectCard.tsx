@@ -17,7 +17,7 @@ export const ObjectCard: React.FC<ObjectCardProps> = ({ data }) => {
 
   const nameField = {
     apiName: 'Name',
-    label: 'Name',
+    label: t('card.nameLabel'),
     dataType:
       data.nameFieldType === 'AutoNumber' ? t('card.autoNumber') : t('card.text255'),
     isRelationship: false,

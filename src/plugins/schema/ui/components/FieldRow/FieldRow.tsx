@@ -4,7 +4,7 @@ import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
 import { fieldNodeId } from '../../../schemaSelectionGraph';
 import './FieldRow.css';
-import { t } from '../../i18n';
+import { t, translateDataType } from '../../i18n';
 
 interface FieldRowProps {
   field: Pick<
@@ -88,7 +88,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
           {field.apiName}
         </span>
       </div>
-      <span className="field-row__type">{field.dataType}</span>
+      <span className="field-row__type">{translateDataType(field.dataType)}</span>
 
       {showTooltip &&
         hasTooltip &&

@@ -81,7 +81,7 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
 
       <div className="field-row__name">
         {isNameField && <IdentityIcon />}
-        {field.isExternalId && <span className="field-row__ext-tag">[EXT]</span>}
+        {field.isExternalId && <span className="field-row__ext-tag">{t('field.extTag')}</span>}
         <span
           className={`field-row__api-name ${field.isRelationship ? 'field-row__api-name--relationship' : ''}`}
         >

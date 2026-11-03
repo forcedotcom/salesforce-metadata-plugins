@@ -34,6 +34,7 @@ export const schemaCatalogs: Catalogs = {
     'field.identity': 'Identity field',
     'field.description': 'Description:',
     'field.helpText': 'Help Text:',
+    'field.extTag': '[EXT]',
   },
   fr: {
     'filter.header': 'FILTRE',
@@ -68,6 +69,7 @@ export const schemaCatalogs: Catalogs = {
     'field.identity': 'Champ d’identité',
     'field.description': 'Description :',
     'field.helpText': 'Texte d’aide :',
+    'field.extTag': '[ID ext.]',
   },
   de: {
     'filter.header': 'FILTER',
@@ -102,6 +104,7 @@ export const schemaCatalogs: Catalogs = {
     'field.identity': 'Identitätsfeld',
     'field.description': 'Beschreibung:',
     'field.helpText': 'Hilfetext:',
+    'field.extTag': '[EXT]',
   },
   es: {
     'filter.header': 'FILTRO',
@@ -136,6 +139,7 @@ export const schemaCatalogs: Catalogs = {
     'field.identity': 'Campo de identidad',
     'field.description': 'Descripción:',
     'field.helpText': 'Texto de ayuda:',
+    'field.extTag': '[ID ext.]',
   },
   ja: {
     'filter.header': 'フィルター',
@@ -170,6 +174,7 @@ export const schemaCatalogs: Catalogs = {
     'field.identity': 'ID 項目',
     'field.description': '説明:',
     'field.helpText': 'ヘルプテキスト:',
+    'field.extTag': '[外部]',
   },
 };
 
@@ -208,6 +213,7 @@ export const SCHEMA_KEYS = [
   'field.identity',
   'field.description',
   'field.helpText',
+  'field.extTag',
 ] as const;
 
 /** Translate a schema-plugin string for the host-supplied locale. */

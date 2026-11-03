@@ -94,7 +94,7 @@ export function ObjectSettingsSection({
   psApiName,
   objectRows,
   globalQuery: g,
-  globalQueryLower: t,
+  globalQueryLower: gq,
   sort,
   toggleSort,
   expandedObjects,
@@ -166,20 +166,20 @@ export function ObjectSettingsSection({
   // All fields use precomputed lowercased strings so a keystroke does one
   // `indexOf` per nested row instead of a fresh `toLowerCase` allocation.
   const objSelfMatched = (p: ObjectRow): boolean =>
-    !t || p.objectLower.includes(t) || p.grantWordsLower.includes(t);
+    !gq || p.objectLower.includes(gq) || p.grantWordsLower.includes(gq);
   const keepField = (p: ObjectRow, fd: ObjectRow['fields'][number]): boolean =>
-    !t ||
+    !gq ||
     objSelfMatched(p) ||
-    fd.fieldLower.includes(t) ||
-    fd.qualifiedLower.includes(t) ||
-    fd.grantWordsLower.includes(t);
+    fd.fieldLower.includes(gq) ||
+    fd.qualifiedLower.includes(gq) ||
+    fd.grantWordsLower.includes(gq);
   const keepRt = (p: ObjectRow, rt: ObjectRow['recordTypes'][number]): boolean =>
-    !t || objSelfMatched(p) || rt.nameLower.includes(t) || rt.visibilityLower.includes(t);
+    !gq || objSelfMatched(p) || rt.nameLower.includes(gq) || rt.visibilityLower.includes(gq);
   const keepTab = (p: ObjectRow): boolean =>
-    !t ||
+    !gq ||
     objSelfMatched(p) ||
-    'tab'.includes(t) ||
-    (p.tabVisibility ?? '').toLowerCase().includes(t);
+    'tab'.includes(gq) ||
+    (p.tabVisibility ?? '').toLowerCase().includes(gq);
 
   // A muted tally of what's bundled under the object (fields / tab / record
   // types), shown inline beside the object name so the collapsed row

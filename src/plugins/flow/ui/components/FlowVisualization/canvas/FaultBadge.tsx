@@ -62,7 +62,7 @@ export function FaultBadge({
         cursor: 'pointer',
       }}
     >
-      Fault
+      {t('edge.fault')}
       {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
     </button>
   );

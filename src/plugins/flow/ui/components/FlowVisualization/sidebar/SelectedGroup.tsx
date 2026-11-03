@@ -15,6 +15,7 @@ import { SCHEMA_TOKENS as T } from '../theme';
 import type { FlowGroupView, FlowModelView } from '../../../../types/FlowData';
 import { BackToFlowButton, PropRow } from './primitives';
 import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 export function SelectedGroup({
   group,
@@ -61,9 +62,9 @@ export function SelectedGroup({
           >
             Properties
           </div>
-          <PropRow label="Label" value={group.label} />
-          <PropRow label="API Name" value={group.id} />
-          {group.groupType ? <PropRow label="Type" value={group.groupType} /> : null}
+          <PropRow label={t('prop.label')} value={group.label} />
+          <PropRow label={t('prop.apiName')} value={group.id} />
+          {group.groupType ? <PropRow label={t('row.type')} value={group.groupType} /> : null}
         </div>
 
         <div style={{ marginBottom: 12 }}>
@@ -95,7 +96,7 @@ export function SelectedGroup({
               >
                 <div style={{ color: T.textPrimary, wordBreak: 'break-word' }}>{m.label}</div>
                 {m.typeLabel ? (
-                  <div style={{ fontSize: 11, color: T.textMuted }}>{m.typeLabel}</div>
+                  <div style={{ fontSize: 11, color: T.textMuted }}>{tp(m.typeLabel)}</div>
                 ) : null}
               </div>
             ))

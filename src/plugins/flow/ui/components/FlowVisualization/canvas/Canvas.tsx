@@ -31,6 +31,7 @@ import { FaultBadge } from './FaultBadge';
 import { LoopBracket } from './LoopBracket';
 import { GoToChip } from './GoToChip';
 import { FAULT_BADGE_W, FAULT_STUB_LEN } from '../layout/types';
+import { tp } from '../../../i18n/parserLabels';
 
 /**
  * GoTo chip placement relative to the source card's exit slot.
@@ -275,7 +276,7 @@ export function Canvas({
                       : undefined;
                   const { lx, ly } = edgeGeometry(e, from, to, layout.placed, sib);
                   return (
-                    <EdgeLabel key={`lbl-${e.from}-${e.to}-${i}`} x={lx} y={ly} text={e.label} />
+                    <EdgeLabel key={`lbl-${e.from}-${e.to}-${i}`} x={lx} y={ly} text={tp(e.label)} />
                   );
                 });
               })()}
@@ -368,7 +369,7 @@ export function Canvas({
                     key={`loopreturn-lbl-${loop.loopId}-${p.node.id}`}
                     x={p.cx}
                     y={p.y + p.h + 14}
-                    text={label}
+                    text={tp(label)}
                   />
                 );
               })}

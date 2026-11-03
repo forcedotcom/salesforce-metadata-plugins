@@ -95,12 +95,12 @@ export function FlowInfoSidebar({
       >
         <span style={{ fontSize: 15, fontWeight: 700, color: T.textBright }}>
           {selectedStep && selectedStepStage
-            ? 'Step Details'
+            ? t('sidebar.stepDetails')
             : selectedNode
-              ? 'Element Details'
+              ? t('sidebar.elementDetails')
               : selectedGroup
-                ? 'Group Details'
-                : 'Flow Information'}
+                ? t('sidebar.groupDetails')
+                : t('info.flowInformation')}
         </span>
         <button
           type="button"

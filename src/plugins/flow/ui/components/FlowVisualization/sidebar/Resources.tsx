@@ -36,6 +36,7 @@ import type {
 } from '../../../../types/FlowData';
 import { EmptyHint, Section } from './primitives';
 import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 // Toolbox category display order + titles (mirrors Flow Builder's Manager tab).
 const RESOURCE_CATEGORY_ORDER: Array<{ key: FlowResourceCategoryView; title: string }> = [
@@ -118,7 +119,7 @@ export function ResourcesSection({ model }: { model: FlowModelView }) {
       {RESOURCE_CATEGORY_ORDER.map(({ key, title }) => {
         const items = byCat.get(key);
         if (!items || items.length === 0) return null;
-        return <ResourceCategory key={key} category={key} title={title} items={items} />;
+        return <ResourceCategory key={key} category={key} title={tp(title)} items={items} />;
       })}
     </div>
   );

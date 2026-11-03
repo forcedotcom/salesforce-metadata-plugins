@@ -17,6 +17,7 @@ import { SCHEMA_TOKENS as T } from '../theme';
 import { FlowIcon } from '@shared/components/FlowIcons';
 import type { FlowNodeView, FlowStageStep } from '../../../../types/FlowData';
 import { BackToFlowButton, PropRow } from './primitives';
+import { t } from '../../../i18n';
 
 function stepIconKind(
   step: FlowStageStep
@@ -42,9 +43,9 @@ function stepIconKind(
 
 function stepTypeLabel(step: FlowStageStep): string {
   const sub = (step.stepSubtype ?? '').toLowerCase();
-  if (sub.endsWith('interactivestep')) return 'Interactive Step';
-  if (sub.endsWith('backgroundstep')) return 'Background Step';
-  return 'Stage Step';
+  if (sub.endsWith('interactivestep')) return t('type.interactiveStep');
+  if (sub.endsWith('backgroundstep')) return t('type.backgroundStep');
+  return t('type.stageStep');
 }
 
 export function SelectedStep({
@@ -104,12 +105,18 @@ export function SelectedStep({
           >
             Properties
           </div>
-          <PropRow label="Label" value={step.label} />
-          <PropRow label="API Name" value={step.name} />
-          {step.stepSubtype ? <PropRow label="Step Subtype" value={step.stepSubtype} /> : null}
-          {step.actionType ? <PropRow label="Action Type" value={step.actionType} /> : null}
-          {step.actionName ? <PropRow label="Action Name" value={step.actionName} /> : null}
-          <PropRow label="Stage" value={stage.label} />
+          <PropRow label={t('prop.label')} value={step.label} />
+          <PropRow label={t('prop.apiName')} value={step.name} />
+          {step.stepSubtype ? (
+            <PropRow label={t('prop.stepSubtype')} value={step.stepSubtype} />
+          ) : null}
+          {step.actionType ? (
+            <PropRow label={t('prop.actionType')} value={step.actionType} />
+          ) : null}
+          {step.actionName ? (
+            <PropRow label={t('prop.actionName')} value={step.actionName} />
+          ) : null}
+          <PropRow label={t('prop.stage')} value={stage.label} />
         </div>
       </div>
     </div>

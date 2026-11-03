@@ -29,6 +29,7 @@ import { ConnDot } from './ConnDot';
 import { GROUP_RING_SHADOW } from './GroupBox';
 import { StageCard } from './StageCard';
 import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 export function NodeView({
   placed,
@@ -183,7 +184,9 @@ export function NodeView({
                   lineHeight: 1.2,
                 }}
               >
-                {node.detail ? node.detail.replace(/^(\d+) element/, '$1 Element') : 'Elements'}
+                {node.detail
+                  ? node.detail.replace(/^(\d+) element/, (_m, n) => `${n} ${t('count.element')}`)
+                  : t('count.elements')}
               </div>
               {connText ? (
                 <div
@@ -337,7 +340,7 @@ export function NodeView({
         >
           {node.label}
         </div>
-        <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{node.typeLabel}</div>
+        <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{tp(node.typeLabel)}</div>
       </div>
     </div>
   );

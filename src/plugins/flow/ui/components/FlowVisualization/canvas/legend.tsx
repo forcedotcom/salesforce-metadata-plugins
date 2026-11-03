@@ -24,6 +24,8 @@ import type { LegendItem } from '@salesforce/metadata-core-sdk/components';
 import { SCHEMA_TOKENS as T } from '../theme';
 import { ShapedTile } from '../ShapedTile';
 import type { FlowModelView, FlowNodeKind } from '../../../../types/FlowData';
+import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 function LegendTile({ kind }: { kind: FlowNodeKind }) {
   return <ShapedTile kind={kind} size={26} glyph={14} />;
@@ -122,21 +124,21 @@ export function buildLegend(model: FlowModelView): LegendItem[] {
   const items: LegendItem[] = LEGEND_KIND_ORDER.filter((k) => present.has(k)).map((kind) => ({
     key: kind,
     icon: <LegendTile kind={kind} />,
-    label: labelFor(kind),
+    label: tp(labelFor(kind)),
   }));
 
   if (model.edges.some((e) => !e.isFault)) {
     items.push({
       key: 'connector',
       icon: <LineSwatch color={T.edgeNeutral} />,
-      label: 'Connector',
+      label: t('edge.connector'),
     });
   }
   if (model.edges.some((e) => e.isFault)) {
     items.push({
       key: 'fault',
       icon: <LineSwatch color={T.statusNegative} dashed />,
-      label: 'Fault Path',
+      label: t('edge.faultPath'),
     });
   }
   return items;

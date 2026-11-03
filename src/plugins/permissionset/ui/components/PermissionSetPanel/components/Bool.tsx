@@ -5,6 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { t } from '../../../i18n';
 import { memo } from 'react';
 import { Check } from './icons';
 import { VSCODE_TOKENS as V } from '../vscode-tokens';
@@ -31,7 +32,7 @@ import { srOnly } from '../styles';
  * otherwise reconcile all of them for no reason.
  */
 function BoolImpl({ value, columnLabel }: { value: boolean; columnLabel?: string }) {
-  const state = value ? 'Granted' : 'Not granted';
+  const state = value ? t('state.granted') : t('state.notGranted');
   return (
     <span
       style={{

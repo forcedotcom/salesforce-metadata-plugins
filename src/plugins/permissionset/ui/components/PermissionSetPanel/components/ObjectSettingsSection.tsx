@@ -5,6 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { t } from '../../../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from './icons';
 import { VSCODE_TOKENS as V } from '../vscode-tokens';
@@ -62,14 +63,14 @@ interface ObjectSettingsSectionProps {
   maxBodyHeight: number;
 }
 
-const OBJ_COLS: { col: string; label: string; title: string }[] = [
-  { col: 'create', label: 'Create', title: 'Create' },
-  { col: 'read', label: 'Read', title: 'Read' },
-  { col: 'edit', label: 'Edit', title: 'Edit' },
-  { col: 'del', label: 'Delete', title: 'Delete' },
-  { col: 'viewAll', label: 'View All', title: 'View All Records' },
-  { col: 'modifyAll', label: 'Modify All', title: 'Modify All Records' },
-  { col: 'viewAllFields', label: 'View All Fields', title: 'View All Fields' },
+const objCols = (): { col: string; label: string; title: string }[] => [
+  { col: 'create', label: t('col.create'), title: t('col.create') },
+  { col: 'read', label: t('col.read'), title: t('col.read') },
+  { col: 'edit', label: t('col.edit'), title: t('col.edit') },
+  { col: 'del', label: t('col.delete'), title: t('col.delete') },
+  { col: 'viewAll', label: t('col.viewAll'), title: t('col.viewAllRecords') },
+  { col: 'modifyAll', label: t('col.modifyAll'), title: t('col.modifyAllRecords') },
+  { col: 'viewAllFields', label: t('col.viewAllFields'), title: t('col.viewAllFields') },
 ];
 
 const BOOL_COLS: Record<string, (p: ObjectRow) => boolean> = {
@@ -240,20 +241,20 @@ export function ObjectSettingsSection({
               exact declared width. `<table minWidth={OBJECT_TABLE_MIN_WIDTH}>`
               still enforces the horizontal-scroll floor on narrow panels. */}
           <col />
-          {OBJ_COLS.map((c) => (
+          {objCols().map((c) => (
             <col key={c.col} style={{ width: OBJ_COL_WIDTHS[c.col] }} />
           ))}
         </colgroup>
         <thead>
           <tr ref={objHeadRefCb}>
             <SortableTh
-              label="Object"
+              label={t('col.object')}
               active={sort?.col === 'object'}
               dir={sort?.dir}
               onClick={() => toggleSort('object')}
               style={{ ...thStyle, zIndex: 2 }}
             />
-            {OBJ_COLS.map((c) => (
+            {objCols().map((c) => (
               <SortableTh
                 key={c.col}
                 label={c.label}
@@ -269,7 +270,7 @@ export function ObjectSettingsSection({
         </thead>
         {rows.length === 0 ? (
           <tbody>
-            <EmptyRow colSpan={8} text={g ? 'No matches' : 'None granted'} />
+            <EmptyRow colSpan={8} text={g ? t('state.noMatches') : t('state.noneGranted')} />
           </tbody>
         ) : (
           rows.map((p, rowIdx) => {
@@ -515,7 +516,7 @@ function ObjectNestedRow({
               <>
                 <SubgroupHeader
                   id={flsHeaderId}
-                  label="Field Permissions"
+                  label={t('section.fieldPermissions')}
                   count={shownFields.length}
                   open={flsOpen}
                   onToggle={() => toggleSubgroup(p.object, 'fls')}
@@ -540,7 +541,7 @@ function ObjectNestedRow({
               <>
                 <SubgroupHeader
                   id={tabHeaderId}
-                  label="Tab Settings"
+                  label={t('section.tabSettings')}
                   count={1}
                   open={tabOpen}
                   onToggle={() => toggleSubgroup(p.object, 'tab')}
@@ -566,7 +567,7 @@ function ObjectNestedRow({
               <>
                 <SubgroupHeader
                   id={rtHeaderId}
-                  label="Record Types"
+                  label={t('section.recordTypeVisibilities')}
                   count={shownRts.length}
                   open={rtOpen}
                   onToggle={() => toggleSubgroup(p.object, 'recordTypes')}
@@ -579,7 +580,7 @@ function ObjectNestedRow({
                       mvId={recordTypeVisibilityNodeId(psApiName, p.object, rt.name)}
                       name={rt.name}
                       mono
-                      label={rt.visible ? 'Visible' : 'Hidden'}
+                      label={rt.visible ? t('state.visible') : t('state.hidden')}
                       divider={i > 0}
                       term={term}
                     />

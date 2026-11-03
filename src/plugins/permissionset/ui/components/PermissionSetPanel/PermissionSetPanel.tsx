@@ -14,7 +14,8 @@ import type {
   PermissionSetSectionKey,
   PermissionSetPanelProps,
 } from './permissionset-types';
-import { FONT, SECTION_TITLES, SECTION_DISPLAY_ORDER } from './constants';
+import { FONT, SECTION_DISPLAY_ORDER } from './constants';
+const sectionTitle = (key: PermissionSetSectionKey): string => t(`section.${key}` as PermissionSetMessageKey);
 import { friendlyPermissionName } from './helpers';
 import { tdName, srOnly } from './styles';
 import { useObjectRows, objectRowMatchesLower } from './objectRows';
@@ -34,7 +35,7 @@ import {
   type NamedAccessSectionKey,
 } from '../../../permissionsetSelectionGraph';
 import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
-import { t } from '../../i18n';
+import { t, type PermissionSetMessageKey } from '../../i18n';
 
 /**
  * Container for the permission-set panel: composes the overview card, toolbar,
@@ -374,7 +375,7 @@ export function PermissionSetPanel({
   }, [gLower, sectionCounts, filteredObjectRows, userPermFriendly, enabledToggles, data]);
 
   const renderSection = (key: PermissionSetSectionKey) => {
-    const title = SECTION_TITLES[key];
+    const title = sectionTitle(key);
     const count = sectionCounts[key];
     const open = !collapsed[key];
     const highlighted = highlightedKey === key;
@@ -442,7 +443,7 @@ export function PermissionSetPanel({
         {items.length === 0 ? (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <tbody>
-              <EmptyRow colSpan={1} text={g ? 'No matches' : 'None granted'} />
+              <EmptyRow colSpan={1} text={g ? t('state.noMatches') : t('state.noneGranted')} />
             </tbody>
           </table>
         ) : (
@@ -755,7 +756,7 @@ export function PermissionSetPanel({
                   <ContainsChip
                     key={key}
                     count={count}
-                    label={SECTION_TITLES[key]}
+                    label={sectionTitle(key)}
                     onClick={() => {
                       // If the active search has filtered this section out of
                       // the render below, clear the query first so the jump
@@ -766,7 +767,7 @@ export function PermissionSetPanel({
                         setGlobalQuery('');
                         announce(`Cleared search`);
                       }
-                      scrollToSection(key, SECTION_TITLES[key]);
+                      scrollToSection(key, sectionTitle(key));
                     }}
                   />
                 ))}

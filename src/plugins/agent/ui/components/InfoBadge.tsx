@@ -59,6 +59,19 @@ export function InfoBadge({ tooltip }: { tooltip: string }) {
   );
 }
 
+export const CARD_TOOLTIP_KEYS = {
+  ACTIONS: 'tip.actions',
+  'BEFORE REASONING': 'tip.beforeReasoning',
+  REASONING: 'tip.reasoning',
+  'AFTER REASONING': 'tip.afterReasoning',
+} as const;
+
+/** Tooltip text for a card label, in the active locale. */
+export const cardTooltip = (label: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(CARD_TOOLTIP_KEYS, label)
+    ? t(CARD_TOOLTIP_KEYS[label as keyof typeof CARD_TOOLTIP_KEYS])
+    : undefined;
+
 export const CARD_TOOLTIPS: Record<string, string> = {
   ACTIONS:
     'Defines the actions the agent can invoke based on the user request and reasoning instructions. Customize action inputs and outputs, filters, and post-run logic.',

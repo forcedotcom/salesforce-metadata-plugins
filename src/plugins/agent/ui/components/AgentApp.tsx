@@ -120,7 +120,7 @@ export function AgentApp({ data, selectableNodes }: AgentAppProps) {
       >
         <Graph
           graph={data.graph}
-          emptyMessage="No agent definition to visualize."
+          emptyMessage={t('graph.empty')}
           onSubagentClick={handleSubagentClick}
         />
       </div>

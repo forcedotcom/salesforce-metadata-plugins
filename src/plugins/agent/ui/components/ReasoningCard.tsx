@@ -11,7 +11,7 @@ import { hasStructure, parseInline, type ReasoningBlock } from '../../extract/re
 import { parseNamespacedRef } from '../../extract/parseNamespacedRef.js';
 import { humanize, variableTypeDecoration, actionTargetDecoration } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind, ChevronIcon } from './icons';
-import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
+import { InfoBadge } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
@@ -77,9 +77,9 @@ export function ReasoningCard({
           // only emits this heading node when reasoning.instructions is truthy.
           data-mv-id={reasoning.instructions ? headingNodeId('reasoning') : undefined}
         >
-          REASONING
+          {t('card.reasoning')}
         </span>
-        <InfoBadge tooltip={CARD_TOOLTIPS.REASONING} />
+        <InfoBadge tooltip={t('tip.reasoning')} />
       </button>
       {open && (
         <div className="agent-detail-card__collapsible-body">
@@ -159,7 +159,7 @@ export function ReasoningActionsSection({
           className="agent-detail-reasoning-actions__label"
           data-mv-id={headingNodeId('reasoning-actions')}
         >
-          ACTIONS AVAILABLE FOR REASONING
+          {t('card.actionsForReasoning')}
         </span>
       </div>
       <div className="agent-detail-actions-pills">

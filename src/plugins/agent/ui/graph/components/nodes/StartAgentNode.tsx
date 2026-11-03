@@ -9,6 +9,7 @@ import React, { useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { StartAgentGraphNode } from '../../../../extract/ast-to-graph.js';
 import { startAgentTitleNodeId } from '../../../../agentSelectionGraph.js';
+import { t } from '../../../i18n';
 
 /**
  * Start-agent overview node. The description popover is hover/focus-revealed
@@ -59,7 +60,7 @@ export const StartAgentNode = React.memo(function StartAgentNode({ id, data }: N
         <div className="agent-node-start__title" data-mv-id={startAgentTitleNodeId(id)}>
           {data.label}
         </div>
-        <div className="agent-node-start__subtitle">Start Agent</div>
+        <div className="agent-node-start__subtitle">{t('meta.startAgent')}</div>
       </div>
 
       {data.description && (

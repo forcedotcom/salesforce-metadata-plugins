@@ -75,7 +75,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           <AgentAvatarGlyph size={20} />
         </span>
       ),
-      label: 'Agent',
+      label: t('meta.agent'),
     });
   }
   if (kinds.has('start-agent')) {
@@ -86,7 +86,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           #
         </span>
       ),
-      label: 'Start Agent',
+      label: t('meta.startAgent'),
     });
   }
   if (kinds.has('subagent')) {
@@ -97,7 +97,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           #
         </span>
       ),
-      label: 'Subagent/Topic',
+      label: t('meta.subagentTopic'),
     });
   }
   return items;
@@ -160,7 +160,7 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
   if (laid.nodes.length === 0) {
     return (
       <div className="agent-empty">
-        {emptyMessage ?? 'No agent definition to visualize.'}
+        {emptyMessage ?? t('graph.empty')}
       </div>
     );
   }

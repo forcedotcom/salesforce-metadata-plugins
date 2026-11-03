@@ -13,6 +13,7 @@ import { RefChip, variableTypeDecoration, humanize } from '../chips/RefChip';
 import { Operand, RhsOperand } from './Operand';
 import { useOpenCard } from './openCardsContext';
 import { ChevronIcon } from '../icons';
+import { t } from '../../i18n';
 
 /**
  * Collapsible `run @action` card. Shows the action name on the header;
@@ -36,7 +37,7 @@ export const RunCard = React.memo(function RunCard({ block, ctx }: { block: RunB
         <span className="agent-detail-runcard__chevron" aria-hidden>
           <ChevronIcon />
         </span>
-        <span className="agent-detail-kw-badge">Run</span>
+        <span className="agent-detail-kw-badge">{t('kw.run')}</span>
         <RefChip
           path={actionPath}
           variableTypes={ctx.variableTypes}
@@ -156,7 +157,7 @@ export function TransitionRow({ block, ctx }: { block: TransitionBlock; ctx: Inl
   const name = isSubagentRef ? block.target.replace(/^@?(?:subagent|topic)\./, '') : block.target;
   return (
     <div className="agent-detail-flow__statement">
-      <span className="agent-detail-kw-badge">Transition to</span>
+      <span className="agent-detail-kw-badge">{t('kw.transitionTo')}</span>
       {isSubagentRef ? (
         <span className="agent-chip agent-chip--subagent">
           <span className="agent-chip__icon" aria-hidden>

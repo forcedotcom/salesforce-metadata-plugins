@@ -10,6 +10,7 @@ import type { Inline } from '../../../extract/reasoningParser.js';
 import { assertNever } from '../../../extract/assertNever.js';
 import { RefChip, humanize } from '../chips/RefChip';
 import type { InlineCtx } from '../types';
+import { t } from '../../i18n';
 
 /** Walk inline tokens and render each with the right chip / element. */
 export function InlineNodes({
@@ -70,7 +71,7 @@ export function InlineNodes({
                   type="button"
                   className="agent-chip agent-chip--step agent-chip--clickable"
                   onClick={() => onSelectAction(part.name)}
-                  title={`Open ${part.name}`}
+                  title={t('aria.open', { name: part.name })}
                 >
                   <span aria-hidden>▶</span> {label}
                 </button>

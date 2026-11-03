@@ -14,6 +14,7 @@ import {
   metaSystemInstructionsNodeId,
   metaTitleNodeId,
 } from '../../../../agentSelectionGraph.js';
+import { t } from '../../../i18n';
 
 /**
  * Astro-mascot glyph rendered in `currentColor` (no background), so a
@@ -97,7 +98,7 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ id, data }: NodeP
           <div className="agent-node-meta__title" data-mv-id={metaTitleNodeId()}>
             {data.label}
           </div>
-          <div className="agent-node-meta__subtitle">Agent</div>
+          <div className="agent-node-meta__subtitle">{t('meta.agent')}</div>
         </div>
       </div>
 
@@ -111,27 +112,27 @@ export const MetaInfoNode = React.memo(function MetaInfoNode({ id, data }: NodeP
         <div className="agent-node-meta__actions">
           {hasSystemInstructions && (
             <div className="agent-node-meta__action" data-mv-id={metaSystemInstructionsNodeId()}>
-              <span className="agent-node-meta__action-label">System Instructions</span>
+              <span className="agent-node-meta__action-label">{t('meta.systemInstructions')}</span>
               <div className="agent-node-meta__popover" role="tooltip">
-                <div className="agent-node-meta__popover-title">System Instructions</div>
+                <div className="agent-node-meta__popover-title">{t('meta.systemInstructions')}</div>
                 <pre className="agent-node-meta__popover-body">{data.systemInstructions}</pre>
               </div>
             </div>
           )}
           {hasMessages && (
             <div className="agent-node-meta__action" data-mv-id={metaMessagesNodeId()}>
-              <span className="agent-node-meta__action-label">Messages</span>
+              <span className="agent-node-meta__action-label">{t('meta.messages')}</span>
               <div className="agent-node-meta__popover" role="tooltip">
-                <div className="agent-node-meta__popover-title">Messages</div>
+                <div className="agent-node-meta__popover-title">{t('meta.messages')}</div>
                 {data.welcomeMessage && (
                   <div className="agent-node-meta__popover-section">
-                    <div className="agent-node-meta__popover-label">Welcome Message</div>
+                    <div className="agent-node-meta__popover-label">{t('meta.welcomeMessage')}</div>
                     <div className="agent-node-meta__popover-text">{data.welcomeMessage}</div>
                   </div>
                 )}
                 {data.errorMessage && (
                   <div className="agent-node-meta__popover-section">
-                    <div className="agent-node-meta__popover-label">Error Message</div>
+                    <div className="agent-node-meta__popover-label">{t('meta.errorMessage')}</div>
                     <div className="agent-node-meta__popover-text">{data.errorMessage}</div>
                   </div>
                 )}

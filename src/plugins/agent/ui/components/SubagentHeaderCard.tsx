@@ -44,7 +44,7 @@ export function SubagentHeaderCard({
             {data.label}
           </h1>
           <div className="agent-detail-card__subheading">
-            {data.sourceKeyword === 'topic' ? 'Topic' : 'Subagent'}
+            {data.sourceKeyword === 'topic' ? t('kind.topic') : t('kind.subagent')}
           </div>
         </div>
       </div>
@@ -55,9 +55,9 @@ export function SubagentHeaderCard({
       )}
       {data.systemInstructions && (
         <div className="agent-detail-card__system" data-mv-id={subagentSystemNodeId()}>
-          <span className="agent-detail-card__system-link">System Instructions</span>
+          <span className="agent-detail-card__system-link">{t('meta.systemInstructions')}</span>
           <div className="agent-detail-card__system-popover nowheel" role="tooltip">
-            <div className="agent-detail-card__system-popover-title">System Instructions</div>
+            <div className="agent-detail-card__system-popover-title">{t('meta.systemInstructions')}</div>
             <pre className="agent-detail-card__system-body">{data.systemInstructions}</pre>
           </div>
         </div>
@@ -104,8 +104,8 @@ export function FlowStrip({
                   if (isCurrent) return;
                   onSelect(name);
                 }}
-                title={`Jump to ${name}`}
-                aria-label={`Jump to ${name}`}
+                title={t('aria.jumpTo', { name })}
+                aria-label={t('aria.jumpTo', { name })}
                 aria-current={isCurrent ? 'step' : undefined}
               >
                 <span className="agent-detail-flowstrip__index">{i + 1}</span>

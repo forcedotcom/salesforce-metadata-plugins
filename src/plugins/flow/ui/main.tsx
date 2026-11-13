@@ -8,6 +8,7 @@
 import { runPluginAppWhenReady } from '@shared/bootstrap/createPluginApp';
 import { FlowVisualization } from './components/FlowVisualization/FlowVisualization';
 import type { FlowModel } from '../types/FlowData';
+import '@sfdc-internal/reusable-flow-canvas/styles.css';
 import './styles.css';
 
 runPluginAppWhenReady<FlowModel, 'file'>({

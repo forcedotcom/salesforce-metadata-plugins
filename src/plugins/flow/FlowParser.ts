@@ -313,6 +313,7 @@ function buildModel(source: string, filePath: string, versionInfo: VersionInfo):
     resources,
     groups,
     hasDesignerCoordinates: sawCoordinates,
+    sourceXml: source,
     sourcePath: filePath,
     metadata: {
       nodeCount: nodes.length,

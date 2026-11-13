@@ -296,6 +296,8 @@ export interface FlowModel {
    * meaning the flow can be drawn in its authored ("Original") layout.
    */
   hasDesignerCoordinates: boolean;
+  /** Exact `.flow-meta.xml` contents consumed by the reusable canvas translator. */
+  sourceXml: string;
   sourcePath: string;
   metadata: {
     nodeCount: number;

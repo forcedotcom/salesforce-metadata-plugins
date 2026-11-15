@@ -1,4 +1,4 @@
-import { findCatalogGaps } from '@salesforce/metadata-core-sdk/i18n';
+import { findCatalogGaps } from '@shared/i18n';
 import { permissionSetCatalogs, PERMISSION_SET_KEYS } from '../index';
 
 describe('permissionset catalogs', () => {

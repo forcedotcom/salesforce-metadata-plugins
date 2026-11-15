@@ -34,7 +34,7 @@ import {
   namedAccessNodeId,
   type NamedAccessSectionKey,
 } from '../../../permissionsetSelectionGraph';
-import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
 import { t, type PermissionSetMessageKey } from '../../i18n';
 
 /**
@@ -64,8 +64,8 @@ export function PermissionSetPanel({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: sdkT('vibeEdit.selectToEdit'),
-      selectingLabel: sdkT('vibeEdit.selectingEllipsis'),
+      selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+      selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
       placeholder: 'Describe your changes…',
     },
   });

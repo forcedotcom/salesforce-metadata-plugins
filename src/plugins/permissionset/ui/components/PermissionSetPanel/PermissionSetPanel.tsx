@@ -14,7 +14,8 @@ import type {
   PermissionSetSectionKey,
   PermissionSetPanelProps,
 } from './permissionset-types';
-import { FONT, SECTION_TITLES, SECTION_DISPLAY_ORDER } from './constants';
+import { FONT, SECTION_DISPLAY_ORDER } from './constants';
+const sectionTitle = (key: PermissionSetSectionKey): string => t(`section.${key}` as PermissionSetMessageKey);
 import { friendlyPermissionName } from './helpers';
 import { tdName, srOnly } from './styles';
 import { useObjectRows, objectRowMatchesLower } from './objectRows';
@@ -33,6 +34,8 @@ import {
   namedAccessNodeId,
   type NamedAccessSectionKey,
 } from '../../../permissionsetSelectionGraph';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
+import { t, type PermissionSetMessageKey } from '../../i18n';
 
 /**
  * Container for the permission-set panel: composes the overview card, toolbar,
@@ -61,8 +64,8 @@ export function PermissionSetPanel({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: 'Select to Edit',
-      selectingLabel: 'Selecting…',
+      selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+      selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
       placeholder: 'Describe your changes…',
     },
   });
@@ -315,7 +318,7 @@ export function PermissionSetPanel({
           color: V.textSecondary,
         }}
       >
-        No permission set data available
+        {t('empty.noData')}
       </div>
     );
   }
@@ -372,7 +375,7 @@ export function PermissionSetPanel({
   }, [gLower, sectionCounts, filteredObjectRows, userPermFriendly, enabledToggles, data]);
 
   const renderSection = (key: PermissionSetSectionKey) => {
-    const title = SECTION_TITLES[key];
+    const title = sectionTitle(key);
     const count = sectionCounts[key];
     const open = !collapsed[key];
     const highlighted = highlightedKey === key;
@@ -440,7 +443,7 @@ export function PermissionSetPanel({
         {items.length === 0 ? (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <tbody>
-              <EmptyRow colSpan={1} text={g ? 'No matches' : 'None granted'} />
+              <EmptyRow colSpan={1} text={g ? t('state.noMatches') : t('state.noneGranted')} />
             </tbody>
           </table>
         ) : (
@@ -579,7 +582,7 @@ export function PermissionSetPanel({
         <button
           type="button"
           onClick={scrollToTop}
-          aria-label="Go to top"
+          aria-label={t('nav.goToTop')}
           tabIndex={showGoToTop ? 0 : -1}
           style={{
             display: 'flex',
@@ -599,7 +602,7 @@ export function PermissionSetPanel({
           }}
         >
           <ArrowUp size={14} aria-hidden="true" />
-          Go to top
+          {t('nav.goToTop')}
         </button>
       </div>
       <div
@@ -652,11 +655,11 @@ export function PermissionSetPanel({
                   color: V.textMuted,
                 }}
               >
-                Permission Set
+                {t('header.kicker')}
               </div>
               {data.license && (
                 <div style={{ fontSize: V.fontSizeSm, whiteSpace: 'nowrap' }}>
-                  <span style={{ color: V.textMuted }}>License:</span>{' '}
+                  <span style={{ color: V.textMuted }}>{t('header.license')}</span>{' '}
                   <span style={{ color: V.textSecondary }}>{data.license}</span>
                 </div>
               )}
@@ -701,11 +704,11 @@ export function PermissionSetPanel({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Session activated
+                  {t('session.activated')}
                   <InfoPopover
                     openOnHover
                     label="More about session activation"
-                    text="Session-based permission set. Dormant until a session activates it (via Apex or Flow). Assignment alone doesn't grant access; permissions apply only while that session is active, and end when it does."
+                    text={t('session.info')}
                   />
                 </span>
               )}
@@ -753,7 +756,7 @@ export function PermissionSetPanel({
                   <ContainsChip
                     key={key}
                     count={count}
-                    label={SECTION_TITLES[key]}
+                    label={sectionTitle(key)}
                     onClick={() => {
                       // If the active search has filtered this section out of
                       // the render below, clear the query first so the jump
@@ -764,7 +767,7 @@ export function PermissionSetPanel({
                         setGlobalQuery('');
                         announce(`Cleared search`);
                       }
-                      scrollToSection(key, SECTION_TITLES[key]);
+                      scrollToSection(key, sectionTitle(key));
                     }}
                   />
                 ))}

@@ -11,6 +11,7 @@ import { VSCODE_TOKENS as V } from '../vscode-tokens';
 import { FONT } from '../constants';
 import { srOnly } from '../styles';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { t } from '../../../i18n';
 
 /**
  * Panel-wide search box. Was formerly a click-to-expand pill; the collapsed
@@ -93,7 +94,7 @@ export function CollapsibleSearch({
           type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onChange('')}
-          aria-label="Clear search"
+          aria-label={t('search.clear')}
           style={{
             flexShrink: 0,
             background: 'none',

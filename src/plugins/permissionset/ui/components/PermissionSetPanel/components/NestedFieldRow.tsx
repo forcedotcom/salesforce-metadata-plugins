@@ -5,6 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { t } from '../../../i18n';
 import { memo } from 'react';
 import { VSCODE_TOKENS as V } from '../vscode-tokens';
 import { FONT, NESTED_ROW_PAD, TICK_COL_WIDTHS } from '../constants';
@@ -17,14 +18,14 @@ import { Highlight } from './Highlight';
  * readers — the nested rows are flex divs (not real table cells), so
  * `<th scope="col">` context can't carry across.
  */
-const TICK_COL_LABELS = [
-  'Create',
-  'Read',
-  'Edit',
-  'Delete',
-  'View All',
-  'Modify All',
-  'View All Fields',
+const tickColLabels = () => [
+  t('col.create'),
+  t('col.read'),
+  t('col.edit'),
+  t('col.delete'),
+  t('col.viewAll'),
+  t('col.modifyAll'),
+  t('col.viewAllFields'),
 ];
 
 /**
@@ -91,7 +92,7 @@ function NestedFieldRowImpl({
             justifyContent: 'center',
           }}
         >
-          {t === null ? null : <Bool value={t} columnLabel={`${TICK_COL_LABELS[i]} for ${name}`} />}
+          {t === null ? null : <Bool value={t} columnLabel={`${tickColLabels()[i]} for ${name}`} />}
         </div>
       ))}
     </div>

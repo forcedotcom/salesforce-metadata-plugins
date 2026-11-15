@@ -1,4 +1,4 @@
-import { createTranslator, type Catalogs } from '@salesforce/metadata-core-sdk/i18n';
+import { createTranslator, type Catalogs } from '@shared/i18n';
 
 export const schemaCatalogs: Catalogs = {
   en: {

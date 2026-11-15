@@ -1,4 +1,4 @@
-import { translateDataType } from '../index';
+import { schemaCatalogs, translateDataType } from '../index';
 
 // The translator reads the locale from `document.documentElement.lang`.
 const setLocale = (lang: string) => {
@@ -15,6 +15,22 @@ describe('translateDataType', () => {
     expect(translateDataType('Text(255)')).toBe('Text(255)');
     expect(translateDataType('Number(5, 1)')).toBe('Number(5, 1)');
     expect(translateDataType('Picklist')).toBe('Picklist');
+  });
+
+  it('renders every parser type name exactly as emitted in English (no friendly renames)', () => {
+    setLocale('en');
+    const names = Object.keys(schemaCatalogs.en)
+      .filter((k) => k.startsWith('type.'))
+      .map((k) => k.slice('type.'.length));
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      expect(translateDataType(name)).toBe(name);
+      expect(translateDataType(`${name}(10)`)).toBe(`${name}(10)`);
+    }
+    // The ones the web e2e suite asserts on.
+    expect(translateDataType('MasterDetail')).toBe('MasterDetail');
+    expect(translateDataType('DateTime')).toBe('DateTime');
+    expect(translateDataType('LongTextArea(10000)')).toBe('LongTextArea(10000)');
   });
 
   it('translates the type name and keeps the constraints as emitted', () => {

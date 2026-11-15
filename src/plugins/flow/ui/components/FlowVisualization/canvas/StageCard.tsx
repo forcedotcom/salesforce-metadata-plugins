@@ -20,6 +20,7 @@ import type { Placed } from '../layout';
 import type { FlowStageStep } from '../../../../types/FlowData';
 import { flowStepId } from '../../../../flowSelectionGraph';
 import { ConnDot } from './ConnDot';
+import { t } from '../../../i18n';
 
 function stepIconKind(
   step: FlowStageStep
@@ -147,7 +148,7 @@ export function StageCard({
         }}
       >
         <span>
-          {steps.length} {steps.length === 1 ? 'Step' : 'Steps'}
+          {steps.length} {steps.length === 1 ? t('count.step') : t('count.steps')}
         </span>
       </div>
 

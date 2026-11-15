@@ -15,6 +15,8 @@ import { SCHEMA_TOKENS as T } from '../theme';
 import type { FlowDetailGroupView, FlowNodeView } from '../../../../types/FlowData';
 import { flowRowId, FLOW_PROPERTIES_GROUP_KEY } from '../../../../flowSelectionGraph';
 import { PropRow, rowSelectionProps, type RowSelection } from './primitives';
+import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 /**
  * The leading "Properties" group every element shows — Label, API Name, and
@@ -49,15 +51,15 @@ export function PropertiesGroup({
           marginBottom: 5,
         }}
       >
-        Properties
+        {t('prop.properties')}
       </div>
-      <PropRow label="Label" value={node.label} rowId={propRowId('Label')} selection={selection} />
+      <PropRow label={t('prop.label')} value={node.label} rowId={propRowId('Label')} selection={selection} />
       {/* Synthetic nodes (group summaries, the Start bookend) carry a prefixed
           id that isn't a real API name, so only show API Name for genuine
           elements. */}
       {node.kind !== 'group' && node.kind !== 'start' ? (
         <PropRow
-          label="API Name"
+          label={t('prop.apiName')}
           value={node.id}
           rowId={propRowId('API Name')}
           selection={selection}
@@ -67,7 +69,7 @@ export function PropertiesGroup({
         <div style={{ marginTop: 6 }}>
           {/* The "Description" tag is inert; only the description TEXT is
               selectable, matching the value-only rule for the two-column rows. */}
-          <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 2 }}>Description</div>
+          <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 2 }}>{t('section.description')}</div>
           <div
             {...descSel}
             style={{
@@ -118,7 +120,7 @@ export function DetailGroup({
           marginBottom: 5,
         }}
       >
-        {group.title}
+        {tp(group.title)}
       </div>
       {(group.rows ?? []).map((r, i) => {
         // Selection is scoped to the VALUE only — the row's label/tag is inert.
@@ -146,7 +148,7 @@ export function DetailGroup({
                 whiteSpace: 'nowrap',
               }}
             >
-              {r.label}
+              {tp(r.label)}
             </span>
             {r.value ? (
               <span

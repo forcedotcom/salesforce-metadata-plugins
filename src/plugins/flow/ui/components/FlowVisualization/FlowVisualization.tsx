@@ -33,6 +33,8 @@ import { collectCollapseSources, visibleModel } from './transforms';
 import { computeLayout } from './layout';
 import type { Layout } from './layout';
 import type { FlowModelView } from '../../../types/FlowData';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
+import { t } from '../../i18n';
 
 interface FlowVisualizationProps {
   fileName?: string;
@@ -178,8 +180,8 @@ export function FlowVisualization({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: 'Select to Edit',
-      selectingLabel: 'Selecting…',
+      selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+      selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
     },
   });
 
@@ -229,9 +231,9 @@ export function FlowVisualization({
         {collapsibleTotal > 0 ? (
           <ToolbarButton
             icon={allCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
-            label={allCollapsed ? 'Expand All' : 'Collapse All'}
+            label={allCollapsed ? t('all.expand') : t('all.collapse')}
             onClick={toggleAll}
-            title="Expand or collapse all branches and fault paths"
+            title={t('branches.toggleAll')}
           />
         ) : null}
         {vibeToggle}
@@ -401,7 +403,7 @@ export function FlowVisualization({
               }}
             >
               <ChevronRight size={14} />
-              Flow Information
+              {t('info.flowInformation')}
             </button>
           ) : null}
         </div>

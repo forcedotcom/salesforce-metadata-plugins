@@ -18,6 +18,7 @@ import { ShapedTile } from '../ShapedTile';
 import type { FlowNodeView } from '../../../../types/FlowData';
 import { BackToFlowButton, type RowSelection } from './primitives';
 import { DetailGroup, PropertiesGroup } from './DetailGroup';
+import { tp } from '../../../i18n/parserLabels';
 
 export function SelectedElement({
   node,
@@ -48,7 +49,7 @@ export function SelectedElement({
           <div style={{ fontSize: 14, fontWeight: 700, color: T.textBright, lineHeight: 1.25 }}>
             {node.label}
           </div>
-          <div style={{ fontSize: 11, color: T.textMuted }}>{node.typeLabel}</div>
+          <div style={{ fontSize: 11, color: T.textMuted }}>{tp(node.typeLabel)}</div>
         </div>
       </div>
 

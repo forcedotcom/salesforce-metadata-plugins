@@ -32,6 +32,7 @@ import { SelectedElement } from './SelectedElement';
 import { SelectedGroup } from './SelectedGroup';
 import { SelectedStep } from './SelectedStep';
 import type { RowSelection } from './primitives';
+import { t } from '../../../i18n';
 
 export function FlowInfoSidebar({
   model,
@@ -94,17 +95,17 @@ export function FlowInfoSidebar({
       >
         <span style={{ fontSize: 15, fontWeight: 700, color: T.textBright }}>
           {selectedStep && selectedStepStage
-            ? 'Step Details'
+            ? t('sidebar.stepDetails')
             : selectedNode
-              ? 'Element Details'
+              ? t('sidebar.elementDetails')
               : selectedGroup
-                ? 'Group Details'
-                : 'Flow Information'}
+                ? t('sidebar.groupDetails')
+                : t('info.flowInformation')}
         </span>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('action.close')}
           style={{
             background: 'none',
             border: 'none',

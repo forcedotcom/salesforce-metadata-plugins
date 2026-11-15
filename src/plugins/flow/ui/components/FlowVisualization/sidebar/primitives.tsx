@@ -21,6 +21,7 @@
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import { ChevronDown, ChevronLeft, ChevronRight } from '../ChromeIcons';
+import { t } from '../../../i18n';
 
 export function Section({
   title,
@@ -224,7 +225,7 @@ export function BackToFlowButton({ onBack }: { onBack: () => void }) {
       }}
     >
       <ChevronLeft size={14} />
-      Back to flow
+      {t('nav.backToFlow')}
     </button>
   );
 }

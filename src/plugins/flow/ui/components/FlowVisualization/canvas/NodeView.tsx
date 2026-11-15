@@ -28,6 +28,8 @@ import type { Placed } from '../layout';
 import { ConnDot } from './ConnDot';
 import { GROUP_RING_SHADOW } from './GroupBox';
 import { StageCard } from './StageCard';
+import { t } from '../../../i18n';
+import { tp } from '../../../i18n/parserLabels';
 
 export function NodeView({
   placed,
@@ -109,7 +111,7 @@ export function NodeView({
               e.stopPropagation();
               onExpandGroup?.();
             }}
-            title="Expand group"
+            title={t('group.expand')}
             style={{
               flexShrink: 0,
               display: 'inline-flex',
@@ -182,7 +184,9 @@ export function NodeView({
                   lineHeight: 1.2,
                 }}
               >
-                {node.detail ? node.detail.replace(/^(\d+) element/, '$1 Element') : 'Elements'}
+                {node.detail
+                  ? node.detail.replace(/^(\d+) element/, (_m, n) => `${n} ${t('count.element')}`)
+                  : t('count.elements')}
               </div>
               {connText ? (
                 <div
@@ -240,9 +244,9 @@ export function NodeView({
           borderRadius: '50%',
           boxShadow: `0 0 0 4px ${T.canvasBg}, ${T.shadowMd}`,
         }}
-        title="End"
+        title={t('node.end')}
       >
-        <FlowIcon kind="end" size={placed.w} title="End" />
+        <FlowIcon kind="end" size={placed.w} title={t('node.end')} />
       </div>
     );
   }
@@ -297,7 +301,7 @@ export function NodeView({
             e.stopPropagation();
             onToggleCollapse(node.id);
           }}
-          title={isCollapsed ? 'Expand branches' : 'Collapse branches'}
+          title={isCollapsed ? t('branches.expand') : t('branches.collapse')}
           style={{
             flexShrink: 0,
             display: 'inline-flex',
@@ -336,7 +340,7 @@ export function NodeView({
         >
           {node.label}
         </div>
-        <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{node.typeLabel}</div>
+        <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{tp(node.typeLabel)}</div>
       </div>
     </div>
   );

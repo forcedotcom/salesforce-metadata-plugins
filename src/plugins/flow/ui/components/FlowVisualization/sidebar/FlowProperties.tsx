@@ -13,23 +13,28 @@
 import React, { useState } from 'react';
 import type { FlowModelView } from '../../../../types/FlowData';
 import { PropLine, Section } from './primitives';
+import { t } from '../../../i18n';
 
 export function FlowPropertiesSection({ model }: { model: FlowModelView }) {
   const [open, setOpen] = useState(true);
   return (
-    <Section title="Flow Properties" open={open} onToggle={() => setOpen((v) => !v)}>
-      <PropLine label="Label" value={model.label} />
-      {model.description ? <PropLine label="Description" value={model.description} /> : null}
-      {model.processType ? <PropLine label="Type" value={model.processType} /> : null}
-      {model.apiVersion ? <PropLine label="API Version" value={model.apiVersion} /> : null}
-      {model.status ? <PropLine label="Status" value={model.status} /> : null}
+    <Section title={t('section.flowProperties')} open={open} onToggle={() => setOpen((v) => !v)}>
+      <PropLine label={t('prop.label')} value={model.label} />
+      {model.description ? (
+        <PropLine label={t('section.description')} value={model.description} />
+      ) : null}
+      {model.processType ? <PropLine label={t('row.type')} value={model.processType} /> : null}
+      {model.apiVersion ? <PropLine label={t('prop.apiVersion')} value={model.apiVersion} /> : null}
+      {model.status ? <PropLine label={t('prop.status')} value={model.status} /> : null}
       {model.interviewLabel ? (
-        <PropLine label="Interview Label" value={model.interviewLabel} />
+        <PropLine label={t('prop.interviewLabel')} value={model.interviewLabel} />
       ) : null}
       {model.canvasMode ? (
         <PropLine
-          label="Canvas"
-          value={model.canvasMode === 'AUTO_LAYOUT_CANVAS' ? 'Auto-Layout' : 'Free-Form'}
+          label={t('prop.canvas')}
+          value={
+            model.canvasMode === 'AUTO_LAYOUT_CANVAS' ? t('prop.autoLayout') : t('prop.freeForm')
+          }
         />
       ) : null}
     </Section>

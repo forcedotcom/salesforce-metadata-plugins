@@ -17,6 +17,7 @@
 import React from 'react';
 import { SCHEMA_TOKENS as T } from '../theme';
 import type { PlacedLoop } from '../layout';
+import { t } from '../../../i18n';
 
 const CHIP_PAD_X = 8;
 const CHIP_H = 20;
@@ -53,8 +54,8 @@ function BracketChip({ x, y, text }: { x: number; y: number; text: string }) {
 export function LoopBracket({ loop }: { loop: PlacedLoop }) {
   return (
     <>
-      <BracketChip x={loop.forEachChip.x} y={loop.forEachChip.y} text="For Each" />
-      <BracketChip x={loop.afterLastChip.x} y={loop.afterLastChip.y} text="After Last" />
+      <BracketChip x={loop.forEachChip.x} y={loop.forEachChip.y} text={t('edge.forEach')} />
+      <BracketChip x={loop.afterLastChip.x} y={loop.afterLastChip.y} text={t('edge.afterLast')} />
     </>
   );
 }

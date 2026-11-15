@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { COLORS, VSCODE_TOKENS as V, clampZoom } from './theme';
+import { t } from '../../i18n';
 
 /**
  * Inline chrome icons (no third-party icon dependency). Each is a small
@@ -433,8 +434,8 @@ function ZoomPill({
               ...iconButton,
               color: listActive ? V.interactivePrimary : V.textSecondary,
             }}
-            title="Legend"
-            aria-label="Toggle legend"
+            title={t('legend.title')}
+            aria-label={t('legend.toggle')}
             aria-pressed={listActive}
           >
             <IconList size={17} />
@@ -442,7 +443,7 @@ function ZoomPill({
           <span style={{ width: 1, height: 20, backgroundColor: V.borderDefault }} />
         </>
       ) : null}
-      <button type="button" onClick={onZoomOut} style={iconButton} title="Zoom out">
+      <button type="button" onClick={onZoomOut} style={iconButton} title={t('zoom.out')}>
         <IconZoomOut size={17} />
       </button>
       <button
@@ -458,11 +459,11 @@ function ZoomPill({
           fontWeight: 600,
           fontVariantNumeric: 'tabular-nums',
         }}
-        title="Reset zoom"
+        title={t('zoom.reset')}
       >
         {Math.round(zoom * 100)}%
       </button>
-      <button type="button" onClick={onZoomIn} style={iconButton} title="Zoom in">
+      <button type="button" onClick={onZoomIn} style={iconButton} title={t('zoom.in')}>
         <IconZoomIn size={17} />
       </button>
     </div>
@@ -520,7 +521,7 @@ function ZoomControls({
         type="button"
         onClick={onZoomOut}
         style={{ ...buttonStyle, borderBottom: `1px solid ${V.borderDefault}` }}
-        title="Zoom out"
+        title={t('zoom.out')}
       >
         <IconMinus size={14} />
       </button>

@@ -20,14 +20,12 @@ import { LegendPanel } from '../LegendPanel/LegendPanel';
 import { getLayoutedElements } from '../../layout';
 import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 import { type SelectableNode } from '@salesforce/metadata-core-sdk';
-import {
-  computeFingerprint,
-  resolveInitialRestore,
-  type PersistedViewState,
-} from './restoreState';
+import { computeFingerprint, resolveInitialRestore, type PersistedViewState } from './restoreState';
 
 import '@xyflow/react/dist/style.css';
 import './ERDCanvas.css';
+import { t } from '../../i18n';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
 
 // MODULE-LEVEL position cache that persists across React renders and prop changes
 const GLOBAL_POSITION_CACHE = new Map<string, { x: number; y: number; zIndex: number }>();
@@ -98,14 +96,21 @@ function isNamespaced(name: string): boolean {
 }
 
 function isOrphaned(obj: ObjectNode, relationships: SchemaERDData['relationships']): boolean {
-  return !relationships.some((r) => r.sourceObject === obj.apiName || r.targetObject === obj.apiName);
+  return !relationships.some(
+    (r) => r.sourceObject === obj.apiName || r.targetObject === obj.apiName
+  );
 }
 
 interface ERDCanvasInnerProps extends ERDCanvasProps {
   dataFingerprint: string;
 }
 
-function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNodes }: ERDCanvasInnerProps) {
+function ERDCanvasInner({
+  data,
+  activeObjectName,
+  dataFingerprint,
+  selectableNodes,
+}: ERDCanvasInnerProps) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const { zoom } = useViewport();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -119,20 +124,23 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
   // (StrictMode double-invoke, concurrent React) can never corrupt module
   // globals. See restoreState.ts for the pure helper and its unit tests.
   const initialRestore = useMemo(
-    () => resolveInitialRestore(
-      dataFingerprint,
-      CURRENT_FINGERPRINT,
-      HAS_INITIAL_LAYOUT_RUN,
-      SAVED_VIEWPORT,
-      PENDING_RESTORE,
-    ),
-    [dataFingerprint],
+    () =>
+      resolveInitialRestore(
+        dataFingerprint,
+        CURRENT_FINGERPRINT,
+        HAS_INITIAL_LAYOUT_RUN,
+        SAVED_VIEWPORT,
+        PENDING_RESTORE
+      ),
+    [dataFingerprint]
   );
 
   const [layoutReady, setLayoutReady] = useState<boolean>(initialRestore.hasLayout);
 
   useEffect(() => {
-    return () => { if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current); };
+    return () => {
+      if (viewportSaveTimer.current) clearTimeout(viewportSaveTimer.current);
+    };
   }, []);
 
   const handleViewportChange = useCallback((viewport: { x: number; y: number; zoom: number }) => {
@@ -164,7 +172,8 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
     return data.objects.filter((obj) => {
       if (filters.searchQuery) {
         const q = filters.searchQuery.toLowerCase();
-        if (!obj.apiName.toLowerCase().includes(q) && !obj.label.toLowerCase().includes(q)) return false;
+        if (!obj.apiName.toLowerCase().includes(q) && !obj.label.toLowerCase().includes(q))
+          return false;
       }
       const isCustom = obj.type === 'custom';
       const isStandard = obj.type === 'standard';
@@ -174,13 +183,22 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
       if (isStandard && !filters.showStandard) return false;
       if (isCustom && !namespaced && !filters.showCustom) return false;
       if (namespaced && !filters.showNamespaced) return false;
-      if (orphaned && filters.showOrphaned === false && !filters.showStandard && !filters.showCustom) return false;
+      if (
+        orphaned &&
+        filters.showOrphaned === false &&
+        !filters.showStandard &&
+        !filters.showCustom
+      )
+        return false;
 
       return true;
     });
   }, [data.objects, data.relationships, filters]);
 
-  const visibleObjectNames = useMemo(() => new Set(filteredObjects.map((o) => o.apiName)), [filteredObjects]);
+  const visibleObjectNames = useMemo(
+    () => new Set(filteredObjects.map((o) => o.apiName)),
+    [filteredObjects]
+  );
 
   const filteredRelationships = useMemo(() => {
     if (!filters.displayRelationships) return [];
@@ -293,7 +311,6 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
     return () => window.cancelAnimationFrame(id);
   }, [laidOutNodes, layoutReady, fitView]);
 
-
   const zoomPercent = `${Math.round(zoom * 100)}%`;
 
   // Vibe-edit (SelectionGraph / C1): Schema's per-plugin code is (a) rendering
@@ -309,9 +326,9 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
   const { toggleButton, overlay, panel } = useVibeEdit({
     nodes: selectableNodes ?? [],
     options: {
-      selectLabel: 'Select to Edit',
-      selectingLabel: 'Selecting…',
-      placeholder: 'Describe your changes…',
+      selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+      selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
+      placeholder: t('canvas.describeChanges'),
     },
   });
 
@@ -351,46 +368,138 @@ function ERDCanvasInner({ data, activeObjectName, dataFingerprint, selectableNod
         defaultEdgeOptions={{ type: 'relationship' }}
         proOptions={{ hideAttribution: true }}
       >
-        <Panel position="bottom-right" style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}>
+        <Panel
+          position="bottom-right"
+          style={{ margin: 'var(--mv-spacing-md)', marginBottom: '60px' }}
+        >
           <div className="erd-zoom-bar" ref={filterRef}>
-            <button className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`} onClick={() => { setLegendOpen(!legendOpen); setFilterOpen(false); }} aria-label="Legend">
+            <button
+              className={`erd-zoom-bar__btn ${legendOpen ? 'erd-zoom-bar__btn--active' : ''}`}
+              onClick={() => {
+                setLegendOpen(!legendOpen);
+                setFilterOpen(false);
+              }}
+              aria-label={t('canvas.legend')}
+            >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <line x1="6" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="6" y1="12.5" x2="14" y2="12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <circle cx="3" cy="3.5" r="1.5" fill="currentColor"/>
-                <circle cx="3" cy="8" r="1.5" fill="currentColor"/>
-                <circle cx="3" cy="12.5" r="1.5" fill="currentColor"/>
+                <line
+                  x1="6"
+                  y1="3.5"
+                  x2="14"
+                  y2="3.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="6"
+                  y1="8"
+                  x2="14"
+                  y2="8"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="6"
+                  y1="12.5"
+                  x2="14"
+                  y2="12.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <circle cx="3" cy="3.5" r="1.5" fill="currentColor" />
+                <circle cx="3" cy="8" r="1.5" fill="currentColor" />
+                <circle cx="3" cy="12.5" r="1.5" fill="currentColor" />
               </svg>
             </button>
             <span className="erd-zoom-bar__divider" />
-            <button className="erd-zoom-bar__btn" onClick={() => zoomOut()} aria-label="Zoom out">
+            <button
+              className="erd-zoom-bar__btn"
+              onClick={() => zoomOut()}
+              aria-label={t('canvas.zoomOut')}
+            >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
-                <line x1="11" y1="11" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="4.5" y1="7" x2="9.5" y2="7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <line
+                  x1="11"
+                  y1="11"
+                  x2="14"
+                  y2="14"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="4.5"
+                  y1="7"
+                  x2="9.5"
+                  y2="7"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
               </svg>
             </button>
             <span className="erd-zoom-bar__level">{zoomPercent}</span>
-            <button className="erd-zoom-bar__btn" onClick={() => zoomIn()} aria-label="Zoom in">
+            <button
+              className="erd-zoom-bar__btn"
+              onClick={() => zoomIn()}
+              aria-label={t('canvas.zoomIn')}
+            >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
-                <line x1="11" y1="11" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="4.5" y1="7" x2="9.5" y2="7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="7" y1="4.5" x2="7" y2="9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                <line
+                  x1="11"
+                  y1="11"
+                  x2="14"
+                  y2="14"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="4.5"
+                  y1="7"
+                  x2="9.5"
+                  y2="7"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="7"
+                  y1="4.5"
+                  x2="7"
+                  y2="9.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
               </svg>
             </button>
             {legendOpen && <LegendPanel />}
           </div>
         </Panel>
-        <Background variant={BackgroundVariant.Dots} color="var(--mv-canvas-grid)" gap={20} size={1.5} bgColor="var(--mv-canvas-bg)" />
+        <Background
+          variant={BackgroundVariant.Dots}
+          color="var(--mv-canvas-grid)"
+          gap={20}
+          size={1.5}
+          bgColor="var(--mv-canvas-bg)"
+        />
       </ReactFlow>
       {panel}
     </div>
   );
 }
 
-export const ERDCanvas: React.FC<ERDCanvasProps> = ({ data, activeObjectName, selectableNodes }) => {
+export const ERDCanvas: React.FC<ERDCanvasProps> = ({
+  data,
+  activeObjectName,
+  selectableNodes,
+}) => {
   const dataFingerprint = useMemo(() => computeFingerprint(data), [data]);
   return (
     <ReactFlowProvider key={dataFingerprint}>

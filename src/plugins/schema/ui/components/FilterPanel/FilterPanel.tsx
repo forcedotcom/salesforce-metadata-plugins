@@ -1,5 +1,6 @@
 import React from 'react';
 import './FilterPanel.css';
+import { t } from '../../i18n';
 
 export interface FilterState {
   searchQuery: string;
@@ -33,16 +34,16 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) =
 
   return (
     <div className="filter-panel">
-      <div className="filter-panel__header">FILTER</div>
+      <div className="filter-panel__header">{t('filter.header')}</div>
       <div className="filter-panel__body">
         {/* Search */}
         <div>
-          <div className="filter-panel__section-title">Search Object</div>
+          <div className="filter-panel__section-title">{t('filter.searchObject')}</div>
           <div className="filter-panel__search">
             <input
               className="filter-panel__search-input"
               type="text"
-              placeholder="Quick Find..."
+              placeholder={t('filter.quickFind')}
               value={filters.searchQuery}
               onChange={(e) => update({ searchQuery: e.target.value })}
             />
@@ -57,24 +58,24 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) =
 
         {/* Object Type */}
         <div>
-          <div className="filter-panel__section-title">Object Type</div>
+          <div className="filter-panel__section-title">{t('filter.objectType')}</div>
           <div className="filter-panel__checkboxes">
             <label className="filter-panel__checkbox-label">
               <input type="checkbox" className="filter-panel__checkbox" checked={filters.showStandard} onChange={(e) => update({ showStandard: e.target.checked })} />
-              Standard Objects
+              {t('filter.standard')}
             </label>
             <label className="filter-panel__checkbox-label">
               <input type="checkbox" className="filter-panel__checkbox" checked={filters.showCustom} onChange={(e) => update({ showCustom: e.target.checked })} />
-              Custom Objects
+              {t('filter.custom')}
             </label>
             <label className="filter-panel__checkbox-label">
               <input type="checkbox" className="filter-panel__checkbox" checked={filters.showNamespaced} onChange={(e) => update({ showNamespaced: e.target.checked })} />
-              Namespaced Objects
+              {t('filter.namespaced')}
             </label>
             <label className="filter-panel__checkbox-label">
               <input type="checkbox" className="filter-panel__checkbox" checked={filters.showOrphaned} onChange={(e) => update({ showOrphaned: e.target.checked })} />
-              Orphaned Objects
-              <span className="filter-panel__info-icon" title="Objects with no relationship connections">i</span>
+              {t('filter.orphaned')}
+              <span className="filter-panel__info-icon" title={t('filter.orphanedInfo')}>i</span>
             </label>
           </div>
         </div>
@@ -87,7 +88,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) =
               <span className="filter-panel__toggle-track" />
               <span className="filter-panel__toggle-knob" />
             </label>
-            <span className="filter-panel__toggle-label">Display Relationships</span>
+            <span className="filter-panel__toggle-label">{t('filter.displayRelationships')}</span>
           </div>
           <div className="filter-panel__toggle-row">
             <label className="filter-panel__toggle">
@@ -95,13 +96,13 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) =
               <span className="filter-panel__toggle-track" />
               <span className="filter-panel__toggle-knob" />
             </label>
-            <span className="filter-panel__toggle-label">Auto Layout</span>
+            <span className="filter-panel__toggle-label">{t('filter.autoLayout')}</span>
           </div>
         </div>
       </div>
 
       <div className="filter-panel__footer">
-        <button className="filter-panel__clear" onClick={clearAll}>Clear All</button>
+        <button className="filter-panel__clear" onClick={clearAll}>{t('filter.clearAll')}</button>
       </div>
     </div>
   );

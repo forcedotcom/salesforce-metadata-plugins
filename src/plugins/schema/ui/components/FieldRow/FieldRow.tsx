@@ -4,6 +4,7 @@ import { Handle, Position } from '@xyflow/react';
 import { SchemaField } from '../../../types/SchemaERDData';
 import { fieldNodeId } from '../../../schemaSelectionGraph';
 import './FieldRow.css';
+import { t, translateDataType } from '../../i18n';
 
 interface FieldRowProps {
   field: Pick<
@@ -20,7 +21,7 @@ const IdentityIcon: React.FC = () => (
     viewBox="0 0 52 52"
     width="14"
     height="14"
-    aria-label="Identity field"
+    aria-label={t('field.identity')}
   >
     <path
       fill="currentColor"
@@ -80,14 +81,14 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
 
       <div className="field-row__name">
         {isNameField && <IdentityIcon />}
-        {field.isExternalId && <span className="field-row__ext-tag">[EXT]</span>}
+        {field.isExternalId && <span className="field-row__ext-tag">{t('field.extTag')}</span>}
         <span
           className={`field-row__api-name ${field.isRelationship ? 'field-row__api-name--relationship' : ''}`}
         >
           {field.apiName}
         </span>
       </div>
-      <span className="field-row__type">{field.dataType}</span>
+      <span className="field-row__type">{translateDataType(field.dataType)}</span>
 
       {showTooltip &&
         hasTooltip &&
@@ -98,12 +99,12 @@ export const FieldRow: React.FC<FieldRowProps> = ({ field, isNameField, objectAp
           >
             {field.description && (
               <div>
-                <strong>Description:</strong> {field.description}
+                <strong>{t('field.description')}</strong> {field.description}
               </div>
             )}
             {field.helpText && (
               <div style={{ marginTop: field.description ? 4 : 0 }}>
-                <strong>Help Text:</strong> {field.helpText}
+                <strong>{t('field.helpText')}</strong> {field.helpText}
               </div>
             )}
           </div>,

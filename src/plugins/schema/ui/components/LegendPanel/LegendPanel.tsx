@@ -1,39 +1,40 @@
 import React from 'react';
 import './LegendPanel.css';
+import { t } from '../../i18n';
 
 export const LegendPanel: React.FC = () => (
   <div className="legend-panel">
-    <div className="legend-panel__header">LEGEND</div>
+    <div className="legend-panel__header">{t('legend.header')}</div>
     <div className="legend-panel__body">
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__swatch legend-panel__swatch--standard" />
         </span>
-        Standard Object
+        {t('legend.standard')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__swatch legend-panel__swatch--custom" />
         </span>
-        Custom Object
+        {t('legend.custom')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__swatch legend-panel__swatch--active" />
         </span>
-        Active File
+        {t('legend.active')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__line--lookup" />
         </span>
-        Lookup
+        {t('legend.lookup')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__line--master-detail" />
         </span>
-        Master Detail
+        {t('legend.masterDetail')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
@@ -44,13 +45,13 @@ export const LegendPanel: React.FC = () => (
             />
           </svg>
         </span>
-        Identity (Name)
+        {t('legend.identity')}
       </div>
       <div className="legend-panel__item">
         <span className="legend-panel__icon">
           <span className="legend-panel__ext-tag">[EXT]</span>
         </span>
-        External ID
+        {t('legend.externalId')}
       </div>
     </div>
   </div>

@@ -1,4 +1,4 @@
-import { createTranslator, type Catalogs } from '@salesforce/metadata-core-sdk/i18n';
+import { createTranslator, type Catalogs } from '@shared/i18n';
 
 /**
  * Agent-plugin chrome strings, bundled per locale. Only UI chrome lives here —

@@ -1,4 +1,4 @@
-import { findCatalogGaps } from '@salesforce/metadata-core-sdk/i18n';
+import { findCatalogGaps } from '@shared/i18n';
 import { agentCatalogs, AGENT_KEYS } from '../index';
 
 describe('agent catalogs', () => {

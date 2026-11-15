@@ -16,7 +16,8 @@ import {
 } from '../../../agentSelectionGraph.js';
 import { actionTargetDecoration, typeKind } from '../chips/RefChip';
 import { iconForActionKind, iconForVariableKind, ChevronIcon } from '../icons';
-import { InfoBadge, CARD_TOOLTIPS } from '../InfoBadge';
+import { InfoBadge } from '../InfoBadge';
+import { t } from '../../i18n';
 
 /**
  * Collapsible ACTIONS card. Renders each action as a compact pill chip.
@@ -52,9 +53,9 @@ export function ActionsCard({
           aria-level={2}
           data-mv-id={headingNodeId('actions')}
         >
-          ACTIONS
+          {t('card.actions')}
         </span>
-        <InfoBadge tooltip={CARD_TOOLTIPS.ACTIONS} />
+        <InfoBadge tooltip={t('tip.actions')} />
       </button>
       {open && (
         <div className="agent-detail-actions-pills">
@@ -85,7 +86,7 @@ export function ActionsCard({
                   <button
                     type="button"
                     className="agent-detail-actions-pill__clear"
-                    aria-label="Clear selection"
+                    aria-label={t('selection.clear')}
                     onClick={(e) => {
                       e.stopPropagation();
                       onClear();
@@ -118,7 +119,7 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
     <aside
       className="agent-detail-action-card"
       role="complementary"
-      aria-label={`Action ${action.name}`}
+      aria-label={t('aria.action', { name: action.name })}
     >
       <div className="agent-detail-action-card__header">
         <span
@@ -139,7 +140,7 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
         <button
           type="button"
           className="agent-detail-action-card__close"
-          aria-label="Close"
+          aria-label={t('action.close')}
           onClick={onClose}
         >
           <span aria-hidden>×</span>
@@ -158,12 +159,12 @@ export function ActionDetailCard({ action, onClose }: { action: ActionDetail; on
             data-mv-id={actionTargetNodeId(action.name)}
           >
             <span aria-hidden>◎</span>
-            <span className="agent-detail-action-card__target-label">TARGET</span>
+            <span className="agent-detail-action-card__target-label">{t('param.target')}</span>
             <span className="agent-detail-action-card__target-value">{action.target}</span>
           </div>
         )}
-        <ParamList label="INPUTS" icon="↓" params={action.inputs} actionName={action.name} direction="input" />
-        <ParamList label="OUTPUTS" icon="↑" params={action.outputs} actionName={action.name} direction="output" />
+        <ParamList label={t('param.inputs')} icon="↓" params={action.inputs} actionName={action.name} direction="input" />
+        <ParamList label={t('param.outputs')} icon="↑" params={action.outputs} actionName={action.name} direction="output" />
       </div>
     </aside>
   );

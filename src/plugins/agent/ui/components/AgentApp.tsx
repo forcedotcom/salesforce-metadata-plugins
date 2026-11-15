@@ -12,6 +12,8 @@ import { Graph } from '../graph/Graph';
 import type { SubagentNodeData } from '../../extract/ast-to-graph.js';
 import type { AgentScriptData } from '../../types/AgentScriptData';
 import { SubagentDetailPanel } from './SubagentDetailPanel';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
+import { t } from '../i18n';
 
 export interface AgentAppProps {
   data: AgentScriptData;
@@ -33,8 +35,8 @@ export interface AgentAppProps {
  * toggle reads consistently across visualizations.
  */
 export const SHARED_VIBE_EDIT_OPTIONS = {
-  selectLabel: 'Select to Edit',
-  selectingLabel: 'Selecting…',
+  selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+  selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
 } as const;
 
 /**
@@ -118,7 +120,7 @@ export function AgentApp({ data, selectableNodes }: AgentAppProps) {
       >
         <Graph
           graph={data.graph}
-          emptyMessage="No agent definition to visualize."
+          emptyMessage={t('graph.empty')}
           onSubagentClick={handleSubagentClick}
         />
       </div>

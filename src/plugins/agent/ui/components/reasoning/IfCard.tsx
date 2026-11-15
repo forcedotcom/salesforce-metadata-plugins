@@ -12,6 +12,7 @@ import { Operand, RhsOperand } from './Operand';
 import { InlineNodes } from './InlineNodes';
 import { useOpenCard } from './openCardsContext';
 import { ChevronIcon } from '../icons';
+import { t } from '../../i18n';
 
 /**
  * True when the clause's left token is either an explicit `@variables.X` /
@@ -61,7 +62,7 @@ function IfBody({
       {block.elseBody && block.elseBody.length > 0 && (
         <>
           <div className="agent-detail-ifcard__else-label">
-            <span className="agent-detail-flow__kw">Else</span>
+            <span className="agent-detail-flow__kw">{t('kw.else')}</span>
           </div>
           <div className="agent-detail-ifcard__else-body">
             {block.elseBody.map((child, i) => (
@@ -131,7 +132,7 @@ export const IfCard = React.memo(function IfCard({
         ))}
         {block.elseBody && block.elseBody.length > 0 && (
           <>
-            <p className="agent-detail-flow__prose">Else</p>
+            <p className="agent-detail-flow__prose">{t('kw.else')}</p>
             {block.elseBody.map((child, i) => (
               <BodyBlock key={`e-${i}`} block={child} ctx={ctx} renderNonIf={renderNonIf} />
             ))}
@@ -186,7 +187,7 @@ export const NestedIf = React.memo(function NestedIf({
         ))}
         {block.elseBody && block.elseBody.length > 0 && (
           <>
-            <p className="agent-detail-flow__prose">Else</p>
+            <p className="agent-detail-flow__prose">{t('kw.else')}</p>
             {block.elseBody.map((child, i) => (
               <BodyBlock key={`e-${i}`} block={child} ctx={ctx} renderNonIf={renderNonIf} />
             ))}
@@ -217,7 +218,7 @@ export const NestedIf = React.memo(function NestedIf({
 export function ClauseStrip({ clauses, ctx }: { clauses: Clause[]; ctx: InlineCtx }) {
   return (
     <span className="agent-detail-clauses">
-      <span className="agent-detail-flow__kw">If</span>
+      <span className="agent-detail-flow__kw">{t('kw.if')}</span>
       <ClauseList clauses={clauses} ctx={ctx} />
     </span>
   );
@@ -234,7 +235,7 @@ export function ClauseList({ clauses, ctx }: { clauses: Clause[]; ctx: InlineCtx
         <React.Fragment key={i}>
           {c.joiner && (
             <span className="agent-detail-clauses__joiner">
-              {c.joiner === 'and' ? 'And' : 'Or'}
+              {c.joiner === 'and' ? t('kw.and') : t('kw.or')}
             </span>
           )}
           <ClausePill clause={c} ctx={ctx} />
@@ -250,7 +251,7 @@ export function ClausePill({ clause, ctx }: { clause: Clause; ctx: InlineCtx }) 
   if (clause.group) {
     return (
       <span className="agent-detail-clause agent-detail-clause--group">
-        {clause.negate && <span className="agent-detail-flow__kw">Not</span>}
+        {clause.negate && <span className="agent-detail-flow__kw">{t('kw.not')}</span>}
         <span className="agent-detail-clauses__paren">(</span>
         <ClauseList clauses={clause.group} ctx={ctx} />
         <span className="agent-detail-clauses__paren">)</span>
@@ -272,7 +273,7 @@ export function ClausePill({ clause, ctx }: { clause: Clause; ctx: InlineCtx }) 
   const renderLeftAsText = !leftIsRef && !leftIsKnownVar;
   return (
     <span className="agent-detail-clause">
-      {clause.negate && <span className="agent-detail-flow__kw">Not</span>}
+      {clause.negate && <span className="agent-detail-flow__kw">{t('kw.not')}</span>}
       {renderLeftAsText ? <span>{clause.left}</span> : <Operand text={clause.left} ctx={ctx} />}
       {hasRhs && (
         <>

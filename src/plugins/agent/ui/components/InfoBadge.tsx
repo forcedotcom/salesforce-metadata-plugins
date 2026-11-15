@@ -7,6 +7,7 @@
 
 import React, { useId, useState } from 'react';
 import { InfoIcon } from './icons';
+import { t } from '../i18n';
 
 /**
  * Small `(i)` badge anchored to the right of a card header. Hovering shows
@@ -40,7 +41,7 @@ export function InfoBadge({ tooltip }: { tooltip: string }) {
     <button
       type="button"
       className="agent-detail-card__info"
-      aria-label="More info"
+      aria-label={t('info.more')}
       aria-describedby={tooltipId}
       data-hide-tooltip={tooltipHidden ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}
@@ -57,6 +58,19 @@ export function InfoBadge({ tooltip }: { tooltip: string }) {
     </button>
   );
 }
+
+export const CARD_TOOLTIP_KEYS = {
+  ACTIONS: 'tip.actions',
+  'BEFORE REASONING': 'tip.beforeReasoning',
+  REASONING: 'tip.reasoning',
+  'AFTER REASONING': 'tip.afterReasoning',
+} as const;
+
+/** Tooltip text for a card label, in the active locale. */
+export const cardTooltip = (label: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(CARD_TOOLTIP_KEYS, label)
+    ? t(CARD_TOOLTIP_KEYS[label as keyof typeof CARD_TOOLTIP_KEYS])
+    : undefined;
 
 export const CARD_TOOLTIPS: Record<string, string> = {
   ACTIONS:

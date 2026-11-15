@@ -36,6 +36,7 @@ import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActi
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
 import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
+import { t } from '../i18n';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -56,40 +57,46 @@ export interface SubagentDetailPanelProps {
 // Human-readable labels for the action-target and variable-type kinds that
 // `actionTargetDecoration()` / `typeKind()` produce. Only kinds we render
 // need entries; anything missing falls back to a title-cased kind string.
-const ACTION_KIND_LABELS: Record<string, string> = {
-  flow: 'Flow',
-  apex: 'Apex',
-  prompt: 'Prompt Template',
-  knowledge: 'Knowledge',
-  retriever: 'Retriever',
-  mcp: 'MCP Tool',
-  mulesoft: 'MuleSoft',
-  placeholder: 'Placeholder',
-  quickaction: 'Quick Action',
-  runexpressionset: 'Expression Set',
-  external: 'External Service',
-  transition: 'Transition',
-  'standard-invocable': 'Standard',
-  escalate: 'Escalate',
-  'end-session': 'End Session',
-  subagent: 'Subagent Transfer',
-  'subagent-util': 'Subagent Transfer',
-  'connected-subagent': 'Connected Subagent'
-};
+const ACTION_KIND_KEYS = {
+  flow: 'actionKind.flow',
+  apex: 'actionKind.apex',
+  prompt: 'actionKind.prompt',
+  knowledge: 'actionKind.knowledge',
+  retriever: 'actionKind.retriever',
+  mcp: 'actionKind.mcp',
+  mulesoft: 'actionKind.mulesoft',
+  placeholder: 'actionKind.placeholder',
+  quickaction: 'actionKind.quickaction',
+  runexpressionset: 'actionKind.runexpressionset',
+  external: 'actionKind.external',
+  transition: 'actionKind.transition',
+  'standard-invocable': 'actionKind.standard',
+  escalate: 'actionKind.escalate',
+} as const;
 
-const VARIABLE_KIND_LABELS: Record<string, string> = {
-  string: 'String',
-  number: 'Number',
-  boolean: 'Boolean',
-  date: 'Date',
-  timestamp: 'Timestamp',
-  id: 'ID',
-  object: 'Object',
-  array: 'List',
-  currency: 'Currency',
-  knowledge: 'Knowledge',
-  system: 'System'
-};
+const VARIABLE_KIND_KEYS = {
+  string: 'varKind.string',
+  number: 'varKind.number',
+  boolean: 'varKind.boolean',
+  date: 'varKind.date',
+  timestamp: 'varKind.timestamp',
+  id: 'varKind.id',
+  object: 'varKind.object',
+  array: 'varKind.list',
+  currency: 'varKind.currency',
+  knowledge: 'varKind.knowledge',
+  system: 'varKind.system',
+} as const;
+
+const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+const actionKindLabel = (kind: string): string =>
+  has(ACTION_KIND_KEYS, kind)
+    ? t(ACTION_KIND_KEYS[kind as keyof typeof ACTION_KIND_KEYS])
+    : titleCase(kind);
+const variableKindLabel = (kind: string): string =>
+  has(VARIABLE_KIND_KEYS, kind)
+    ? t(VARIABLE_KIND_KEYS[kind as keyof typeof VARIABLE_KIND_KEYS])
+    : titleCase(kind);
 
 function titleCase(kind: string): string {
   return kind
@@ -144,7 +151,7 @@ function buildL2Legend(
   });
 
   const items: LegendItem[] = [
-    section('type', 'Type'),
+    section('type', t('legend.type')),
     {
       key: 'subagent-header',
       icon: (
@@ -152,11 +159,11 @@ function buildL2Legend(
           #
         </span>
       ),
-      label: 'Subagent/Topic',
+      label: t('meta.subagentTopic'),
     },
   ];
   const actionKindsSorted = Array.from(actionKinds).sort();
-  if (actionKindsSorted.length > 0) items.push(section('action', 'Action'));
+  if (actionKindsSorted.length > 0) items.push(section('action', t('legend.action')));
   for (const kind of actionKindsSorted) {
     const Icon = iconForActionKind(kind);
     items.push({
@@ -169,12 +176,12 @@ function buildL2Legend(
           <Icon size={14} />
         </span>
       ),
-      label: ACTION_KIND_LABELS[kind] ?? titleCase(kind),
+      label: actionKindLabel(kind),
     });
   }
 
   const variableKindsSorted = Array.from(variableKinds).sort();
-  if (variableKindsSorted.length > 0) items.push(section('variable', 'Variable'));
+  if (variableKindsSorted.length > 0) items.push(section('variable', t('legend.variable')));
   for (const kind of variableKindsSorted) {
     const Icon = iconForVariableKind(kind);
     items.push({
@@ -187,7 +194,7 @@ function buildL2Legend(
           <Icon size={14} />
         </span>
       ),
-      label: VARIABLE_KIND_LABELS[kind] ?? titleCase(kind),
+      label: variableKindLabel(kind),
     });
   }
 
@@ -592,7 +599,7 @@ export function SubagentDetailPanel({
       className={`agent-detail-overlay${selectedActionDetail ? ' agent-detail-overlay--with-side' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label={`Subagent details: ${subagent.label}`}
+      aria-label={t('aria.subagentDetails', { name: subagent.label })}
     >
       <span
         ref={firstSentinelRef}
@@ -612,10 +619,10 @@ export function SubagentDetailPanel({
           ref={backButtonRef}
           type="button"
           className="agent-detail-overlay__back"
-          aria-label="Back to graph"
+          aria-label={t('nav.backToGraph')}
           onClick={onBack}
         >
-          <span aria-hidden>←</span> Go Back
+          <span aria-hidden>←</span> {t('nav.goBack')}
         </button>
         <span className="agent-detail-overlay__breadcrumb" aria-hidden>›</span>
         <h1 className="agent-detail-overlay__title">{subagent.label}</h1>
@@ -644,7 +651,7 @@ export function SubagentDetailPanel({
             minZoom={0.4}
             maxZoom={2}
             proOptions={{ hideAttribution: true }}
-            aria-label="Subagent detail canvas — drag or wheel to pan, pinch or +/- to zoom"
+            aria-label={t('canvas.detailLabel')}
           >
             <Background
               variant={BackgroundVariant.Dots}

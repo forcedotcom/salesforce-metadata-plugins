@@ -10,6 +10,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { SubagentGraphNode } from '../../../../extract/ast-to-graph.js';
 import { SubagentActivationContext } from '../../subagentActivationContext';
 import { subagentTitleNodeId } from '../../../../agentSelectionGraph.js';
+import { t } from '../../../i18n';
 
 /**
  * Subagent overview node. Clicking it opens the detail overlay; for keyboard
@@ -57,13 +58,18 @@ export const SubagentNode = React.memo(function SubagentNode({ id, data, selecte
   // :focus-visible would re-show the description. The pointerEnter handler is
   // the single point that clears the dismiss flag.
 
-  const kindLabel = data.sourceKeyword === 'topic' ? 'topic' : 'subagent';
+  // Inline (mid-sentence / subtitle) form, kept separate from the capitalized
+  // heading form because casing rules differ by language (German nouns stay capitalized).
+  const kindLabel = data.sourceKeyword === 'topic' ? t('kind.topicInline') : t('kind.subagentInline');
+  const kindLower = kindLabel;
   const ariaLabel =
-    actionsCount > 0
-      ? `${data.label} ${kindLabel}, ${actionsCount} ${
-          actionsCount === 1 ? 'action' : 'actions'
-        }. Press Enter to open details.`
-      : `${data.label} ${kindLabel}. Press Enter to open details.`;
+    actionsCount === 0
+      ? t('aria.nodeOpen', { label: data.label, kind: kindLower })
+      : t(actionsCount === 1 ? 'aria.nodeOpenOne' : 'aria.nodeOpenMany', {
+          label: data.label,
+          kind: kindLower,
+          count: actionsCount,
+        });
 
   return (
     <div
@@ -95,7 +101,7 @@ export const SubagentNode = React.memo(function SubagentNode({ id, data, selecte
 
       {actionsCount > 0 && (
         <div className="agent-node-subagent__action-pill">
-          {actionsCount} {actionsCount === 1 ? 'Action' : 'Actions'}
+          {actionsCount} {actionsCount === 1 ? t('count.action') : t('count.actions')}
         </div>
       )}
 

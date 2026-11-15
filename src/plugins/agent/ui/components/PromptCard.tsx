@@ -8,12 +8,22 @@
 import React, { useMemo, useState } from 'react';
 import type { ActionDetail } from '../../extract/ast-to-graph.js';
 import { hasStructure, parseInline, parseReasoning } from '../../extract/reasoningParser.js';
-import { InfoBadge, CARD_TOOLTIPS } from './InfoBadge';
+import { InfoBadge, cardTooltip } from './InfoBadge';
 import { InlineNodes } from './reasoning/InlineNodes';
 import { StructuredInstructions } from './StructuredInstructions';
 import { useSubagentActions } from './subagentActionsContext';
 import { ChevronIcon } from './icons';
 import { reasoningNodeId, headingNodeId } from '../../agentSelectionGraph.js';
+import { t } from '../i18n';
+
+const CARD_TITLE_KEYS = {
+  'BEFORE REASONING': 'card.beforeReasoning',
+  'AFTER REASONING': 'card.afterReasoning',
+} as const;
+const cardTitle = (label: string): string =>
+  Object.prototype.hasOwnProperty.call(CARD_TITLE_KEYS, label)
+    ? t(CARD_TITLE_KEYS[label as keyof typeof CARD_TITLE_KEYS])
+    : label;
 
 /**
  * Collapsible card rendering a `|`-block template (`before_reasoning` /
@@ -70,9 +80,9 @@ export function PromptCard({
           aria-level={2}
           data-mv-id={headingId}
         >
-          {label}
+          {cardTitle(label)}
         </span>
-        {CARD_TOOLTIPS[label] && <InfoBadge tooltip={CARD_TOOLTIPS[label]} />}
+        {cardTooltip(label) && <InfoBadge tooltip={cardTooltip(label)!} />}
       </button>
       {open && (
         <div className="agent-detail-card__collapsible-body">

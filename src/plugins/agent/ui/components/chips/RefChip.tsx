@@ -8,6 +8,7 @@
 import React from 'react';
 import { parseNamespacedRef, type RefSpec } from '../../../extract/parseNamespacedRef.js';
 import { iconForActionKind, iconForVariableKind } from '../icons';
+import { t } from '../../i18n';
 
 export function humanize(name: string): string {
   return name.replace(/_/g, ' ').trim();
@@ -254,7 +255,7 @@ export function RefChip({
         type="button"
         className={`agent-chip agent-chip--${deco.cssMod} agent-chip--clickable`}
         onClick={() => onSelectAction(rootName)}
-        title={`Open ${rootName}`}
+        title={t('aria.open', { name: rootName })}
       >
         <span className={iconClass} aria-hidden>
           {iconNode}

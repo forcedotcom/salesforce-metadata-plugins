@@ -24,6 +24,7 @@ import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
 import { SubagentActivationContext } from './subagentActivationContext';
 import { AgentAvatarGlyph } from './components/nodes/MetaInfoNode';
+import { t } from '../i18n';
 
 /**
  * Live `prefers-reduced-motion` hook — listens for OS-level accessibility
@@ -74,7 +75,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           <AgentAvatarGlyph size={20} />
         </span>
       ),
-      label: 'Agent',
+      label: t('meta.agent'),
     });
   }
   if (kinds.has('start-agent')) {
@@ -85,7 +86,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           #
         </span>
       ),
-      label: 'Start Agent',
+      label: t('meta.startAgent'),
     });
   }
   if (kinds.has('subagent')) {
@@ -96,7 +97,7 @@ function buildL1Legend(nodes: GraphNode[]): LegendItem[] {
           #
         </span>
       ),
-      label: 'Subagent/Topic',
+      label: t('meta.subagentTopic'),
     });
   }
   return items;
@@ -159,7 +160,7 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
   if (laid.nodes.length === 0) {
     return (
       <div className="agent-empty">
-        {emptyMessage ?? 'No agent definition to visualize.'}
+        {emptyMessage ?? t('graph.empty')}
       </div>
     );
   }
@@ -182,7 +183,7 @@ function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
         proOptions={{ hideAttribution: true }}
         minZoom={0.2}
         maxZoom={2}
-        aria-label="Agent script overview graph"
+        aria-label={t('graph.label')}
       >
         <Background
           variant={BackgroundVariant.Dots}

@@ -33,7 +33,7 @@ import { collectCollapseSources, visibleModel } from './transforms';
 import { computeLayout } from './layout';
 import type { Layout } from './layout';
 import type { FlowModelView } from '../../../types/FlowData';
-import { sdkT } from '@salesforce/metadata-core-sdk/i18n';
+import { vibeEditLabelT } from '@shared/i18n/vibeEditLabels';
 import { t } from '../../i18n';
 
 interface FlowVisualizationProps {
@@ -180,8 +180,8 @@ export function FlowVisualization({
     nodes: selectableNodes ?? [],
     fileName,
     options: {
-      selectLabel: sdkT('vibeEdit.selectToEdit'),
-      selectingLabel: sdkT('vibeEdit.selectingEllipsis'),
+      selectLabel: vibeEditLabelT('vibeEdit.selectToEdit'),
+      selectingLabel: vibeEditLabelT('vibeEdit.selectingEllipsis'),
     },
   });
 

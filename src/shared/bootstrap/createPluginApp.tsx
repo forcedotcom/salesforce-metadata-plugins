@@ -21,9 +21,109 @@ let currentRoot: ReactDOM.Root | null = null;
 let currentSourceIdentity: string | null = null;
 let currentUnsubscribe: (() => void) | null = null;
 let pageHideListenerInstalled = false;
+/**
+ * Highest revision accepted for the current view identity. Kept apart from
+ * currentSourceIdentity, which error teardown clears: a stale message must not
+ * win just because the view is currently showing an error.
+ */
+let revisionGuard: { identity: string; revision: number } | null = null;
 
 type PluginDataResponseT = NonNullable<Awaited<ReturnType<typeof getPluginData>>>;
 type PluginSourceKind = PluginDataContext['kind'];
+
+/** Ordering key of one host message: which view it is for, and its revision. */
+interface MessageOrder {
+  identity: string | null;
+  revision: number | undefined;
+}
+
+/**
+ * Reads the ordering key at the untrusted message boundary. A host-supplied
+ * `viewKey` names the view; hosts that predate it fall back to the source
+ * identity (file path, or payload plugin id). `revision` counts only when it is
+ * a finite number, so hosts that never send one keep today's latest-wins order.
+ */
+function messageOrderOf(incoming: unknown): MessageOrder {
+  if (typeof incoming !== 'object' || incoming === null) {
+    return { identity: null, revision: undefined };
+  }
+  const message = incoming as Record<string, unknown>;
+  const revision =
+    typeof message.revision === 'number' && Number.isFinite(message.revision)
+      ? message.revision
+      : undefined;
+  if (typeof message.viewKey === 'string' && message.viewKey.length > 0) {
+    return { identity: message.viewKey, revision };
+  }
+  const context = normalizeLegacyFileContext(message.context);
+  if (typeof context === 'object' && context !== null) {
+    if (context.kind === 'file' && typeof context.filePath === 'string') {
+      return { identity: `file:${context.filePath}`, revision };
+    }
+    if (context.kind === 'payload' && typeof context.pluginId === 'string') {
+      return { identity: `payload:${context.pluginId}`, revision };
+    }
+  }
+  return { identity: null, revision };
+}
+
+/** True when a message is older than, or the same as, one already accepted for its view. */
+function isStaleRevision(order: MessageOrder): boolean {
+  return (
+    order.revision !== undefined &&
+    order.identity !== null &&
+    revisionGuard?.identity === order.identity &&
+    order.revision <= revisionGuard.revision
+  );
+}
+
+/**
+ * Records an accepted message. A message without a revision leaves the guard
+ * alone for its own view, and clears it when it starts a different view.
+ */
+function recordAcceptedRevision(order: MessageOrder): void {
+  if (order.revision !== undefined && order.identity !== null) {
+    revisionGuard = { identity: order.identity, revision: order.revision };
+  } else if (revisionGuard?.identity !== order.identity) {
+    revisionGuard = null;
+  }
+}
+
+/**
+ * Picks the message to keep while the initial request is still in flight. The
+ * higher revision of the same view wins, so an out-of-order arrival can't
+ * replace a newer buffered update. Anything else keeps today's latest-wins rule.
+ */
+function newerBufferedUpdate(
+  buffered: PluginDataResponseT | null,
+  incoming: PluginDataResponseT
+): PluginDataResponseT {
+  if (buffered === null) {
+    return incoming;
+  }
+  const bufferedOrder = messageOrderOf(buffered);
+  const incomingOrder = messageOrderOf(incoming);
+  if (
+    bufferedOrder.revision !== undefined &&
+    incomingOrder.revision !== undefined &&
+    bufferedOrder.identity !== null &&
+    bufferedOrder.identity === incomingOrder.identity &&
+    incomingOrder.revision <= bufferedOrder.revision
+  ) {
+    return buffered;
+  }
+  return incoming;
+}
+
+/** Escapes text for the error markup, which can include host-provided paths and messages. */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /**
  * Normalizes the file context shape sent by hosts that predate the source-kind
@@ -73,7 +173,8 @@ export type PluginAppContext<K extends PluginSourceKind> = Extract<
 /**
  * Renders a user-visible error message into the root element when the plugin cannot render
  * (e.g. missing data, validation failure). Uses innerHTML so the app shows a clear message
- * instead of a blank or broken UI. The rootClass ensures error styling matches the plugin's theme.
+ * instead of a blank or broken UI; every value is escaped, because file paths and validation
+ * messages come from the host. The rootClass ensures error styling matches the plugin's theme.
  */
 function showErrorInDOM(
   rootElement: HTMLElement,
@@ -85,12 +186,12 @@ function showErrorInDOM(
   }
 ): void {
   const { rootClass, title, message, filePath } = options;
-  const fileLine = filePath ? `<p>File: ${filePath}</p>` : '';
+  const fileLine = filePath ? `<p>File: ${escapeHtml(filePath)}</p>` : '';
   rootElement.innerHTML = `
-    <div class="${rootClass}">
+    <div class="${escapeHtml(rootClass)}">
       <div class="error-message">
-        <h2>${title}</h2>
-        <p>${message}</p>
+        <h2>${escapeHtml(title)}</h2>
+        <p>${escapeHtml(message)}</p>
         ${fileLine}
       </div>
     </div>
@@ -171,14 +272,18 @@ export interface CreatePluginAppOptions<
  * 1. Resolves the #root element (exits if missing).
  * 2. Tears down any prior subscription and root from a previous bootstrap.
  * 3. Subscribes to onDataUpdate *before* fetching initial data, buffering events that
- *    arrive during the await (latest wins) and replaying them after initial render.
+ *    arrive during the await (the higher revision of the same view wins, otherwise the
+ *    latest) and replaying them after initial render.
  * 4. Fetches initial data via getPluginData(); on missing response, shows an error and
  *    leaves the subscription installed so the host can push corrected data to recover.
- * 5. Validates data (if validator provided); on failure, shows error.
- * 6. Creates a React root keyed by filePath: same file → re-render into existing root
- *    (preserves component state); different file → unmount + recreate.
- * 7. Live updates flow through the same handler, so initial and update paths share
- *    validation, error handling, and remount logic.
+ * 5. Drops any message whose revision is not newer than one already accepted for the same
+ *    view (`viewKey`, or the source identity for older hosts). Messages without a revision
+ *    are never dropped.
+ * 6. Validates data (if validator provided); on failure, shows error.
+ * 7. Creates a React root keyed by view identity: same view → re-render into existing root
+ *    (preserves component state); different view → unmount + recreate.
+ * 8. Live updates flow through the same handler, so initial and update paths share
+ *    ordering, validation, error handling, and remount logic.
  *
  * Prefer calling this indirectly via runPluginAppWhenReady so DOM readiness and global
  * error handlers are set up first.
@@ -222,6 +327,7 @@ export async function createPluginApp<
     currentRoot = null;
     currentSourceIdentity = null;
   }
+  revisionGuard = null;
 
   const handlerRef: { fn: ((data: PluginDataResponseT) => void) | null } = { fn: null };
   let pendingUpdate: PluginDataResponseT | null = null;
@@ -237,7 +343,7 @@ export async function createPluginApp<
         console.error(`${logPrefix} Update handler threw:`, e);
       }
     } else {
-      pendingUpdate = freshPluginData;
+      pendingUpdate = newerBufferedUpdate(pendingUpdate, freshPluginData);
     }
   });
   currentUnsubscribe = unsubscribe;
@@ -284,6 +390,15 @@ export async function createPluginApp<
   };
 
   const handleData = (incoming: PluginDataResponseT, isUpdate: boolean): void => {
+    // Drop a message older than one already accepted for the same view before it
+    // can render, or tear the view down with an error. The newest accepted message
+    // wins even when it is itself an error, because it is the host's latest state.
+    const order = messageOrderOf(incoming);
+    if (isStaleRevision(order)) {
+      return;
+    }
+    recordAcceptedRevision(order);
+
     const incomingContext = incoming?.context
       ? normalizeLegacyFileContext(incoming.context)
       : undefined;
@@ -356,14 +471,16 @@ export async function createPluginApp<
     } as PluginAppContext<K>;
 
     const sourceIdentity =
-      sourceContext.kind === 'file'
+      order.identity ??
+      (sourceContext.kind === 'file'
         ? `file:${sourceContext.filePath}`
-        : `payload:${sourceContext.pluginId}`;
+        : `payload:${sourceContext.pluginId}`);
 
-    // Remount only when the source identity changes. File identity is its path;
-    // payload identity is kind + plugin id. The page/bootstrap render envelope
-    // owns generation correlation, so fileId/renderId must not become component
-    // identity and discard state on every update.
+    // Remount only when the view identity changes. A host-supplied viewKey names
+    // the view; otherwise file identity is its path and payload identity is kind +
+    // plugin id. The page/bootstrap render envelope owns generation correlation, so
+    // fileId/renderId must not become component identity and discard state on
+    // every update.
     if (currentRoot == null || sourceIdentity !== currentSourceIdentity) {
       if (currentRoot) {
         try {

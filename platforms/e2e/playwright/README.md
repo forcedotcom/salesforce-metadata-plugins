@@ -124,10 +124,10 @@ refuses paths (and symlinks) that leave `dist/`. A missing `dist/`, a bad
 
 ## Hosts
 
-| Host    | Files                                    | Used for                                                                                                                       |
-| ------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| adapter | `helpers/host.ts`, `helpers/parent.html` | Every shared suite, for the five plugins the adapter serves. Plugin in an iframe. Hidden sibling frame. Real bundle and CSS.   |
-| mock    | `mock-seam/host.ts`, `suite.ts`          | `mockSeamSuite` (no bridge, silent host, `renderId`, self message) and flowintent. Plugin is the top page, bridge on the page. |
+| Host    | Files                                    | Used for                                                                                                                                     |
+| ------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| adapter | `helpers/host.ts`, `helpers/parent.html` | Every shared suite, for the five plugins the adapter serves. Plugin in an iframe. Hidden sibling frame. Real bundle and CSS.                 |
+| mock    | `mock-seam/host.ts`, `suite.ts`          | `mockSeamSuite` (no bridge, silent host, `renderId`, self message), flowintent and devopscenter. Plugin is the top page, bridge on the page. |
 
 `openPlugin(page, id, response, options)` in `specs/support.ts` picks the host
 and returns `{ frame, errors }`. flowintent is `ADAPTER_UNSERVED`: the adapter
@@ -238,6 +238,9 @@ transformer is registered the way the framework does it.
 | `flowintent.long-text.json`  | Long and markup-like text     | Render: no truncation, text not parsed as HTML              |
 | `flowintent.empty.json`      | `{ "viewState": "empty" }`    | Render: the valid empty state                               |
 | `flowintent.invalid.json`    | `{ "nodes": [] }`             | Guard: "Flow Intent has no nodes"                           |
+| `devopscenter.valid.json`    | 8 work items, 3 stages        | devopscenter render, both lanes                             |
+| `devopscenter.pipeline.json` | `view: "pipeline"`, 3 stages  | Render: the pipeline page                                   |
+| `devopscenter.invalid.json`  | no `workItems`                | Guard: "DevOps Center data has no work items"               |
 | `agent.invalid.json`         | `{ "graph": {} }`             | Guard: "Agent script data is missing pre-built graph"       |
 | `flow.invalid.json`          | `{ "nodes": [] }`             | Guard: "Flow has no elements"                               |
 | `permissionset.invalid.json` | `{ "objectPermissions": [] }` | Guard: missing required "apiName"                           |
@@ -284,22 +287,23 @@ Each also checks the bundle found its host bridge. The table lists the
 primary fixture. Each variant fixture has its own test with exact assertions
 (labels, counts, types, edge styles); see the spec files.
 
-| Plugin        | Checks                                                                |
-| ------------- | --------------------------------------------------------------------- |
-| agent         | 3 graph nodes, incl. "Support Bot" and "Main Router"                  |
-| flexipage     | 9 tree items, incl. the header and main regions                       |
-| flow          | 7 canvas elements, incl. "Route Support Case" and "Route by Priority" |
-| flowintent    | 4 node cards, incl. "Start here" and "Done" (payload source)          |
-| permissionset | 6 grants, incl. "AccountService"                                      |
-| schema        | 2 object cards: SchemaTestA**c, SchemaTestB**c                        |
+| Plugin        | Checks                                                                 |
+| ------------- | ---------------------------------------------------------------------- |
+| agent         | 3 graph nodes, incl. "Support Bot" and "Main Router"                   |
+| flexipage     | 9 tree items, incl. the header and main regions                        |
+| flow          | 7 canvas elements, incl. "Route Support Case" and "Route by Priority"  |
+| devopscenter  | 7 work item cards on the board, Merge Conflict off it (payload source) |
+| flowintent    | 4 node cards, incl. "Start here" and "Done" (payload source)           |
+| permissionset | 6 grants, incl. "AccountService"                                       |
+| schema        | 2 object cards: SchemaTestA**c, SchemaTestB**c                         |
 
 ### `@guard` — invalid data is rejected
 
 The invalid payload shows the "Error: Invalid Data" block with the plugin's
 message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
-`guardSuite`. Plugins: agent, flow, flowintent, permissionset, schema.
+`guardSuite`. Plugins: agent, devopscenter, flow, flowintent, permissionset, schema.
 
-### `@bootstrap` — first load (all 6 plugins)
+### `@bootstrap` — first load (all 7 plugins)
 
 1. Clean boot: one data request, nothing reported.
 2. Silent host: times out; a late reply is ignored; a pushed update recovers.
@@ -308,13 +312,13 @@ message, and sends a `PLUGIN_ERROR` (category Rendering). One shared
 5. Response with no context: "No data provided", no file line.
 6. Failed first load: a later valid update recovers.
 7. Wrong source kind (`payload` / `file` / bogus): rejected, later updates ignored.
-8. Legacy context with no `kind`: read as a file. For flowintent it is a mismatch.
+8. Legacy context with no `kind`: read as a file. For flowintent and devopscenter it is a mismatch.
 9. Uncaught errors and promise rejections are reported as Runtime errors.
 10. Platform stylesheet: linked and applied.
 11. Render crash: caught by the ErrorBoundary, shown, and reported.
 12. Render crash, then another file opens: recovers. (File plugins only.)
 
-### `@update` — live updates (all 6 plugins)
+### `@update` — live updates (all 7 plugins)
 
 1. Same source: re-renders in place, no remount.
 2. Another file: remounts. (File plugins only.)

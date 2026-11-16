@@ -194,4 +194,190 @@ describe('createPluginApp source contracts', () => {
     expect(mockCreateRoot).toHaveBeenCalledTimes(1);
     expect(mockRender).toHaveBeenCalledTimes(2);
   });
+
+  it('drops an update whose revision is not newer than the one shown', async () => {
+    const renderPlugin = jest.fn(() => null);
+    mockGetPluginData.mockResolvedValue({
+      data: { version: 2 },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-1',
+      revision: 2,
+      viewKey: 'payload:devopscenter:work-items',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'DevOps Center',
+      rootClass: 'devopscenter',
+      expectedSourceKind: 'payload',
+      render: renderPlugin,
+    });
+    mockUpdateHandler?.({
+      data: { version: 1 },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-1',
+      revision: 1,
+      viewKey: 'payload:devopscenter:work-items',
+    });
+    mockUpdateHandler?.({
+      data: { version: 2 },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-1',
+      revision: 2,
+      viewKey: 'payload:devopscenter:work-items',
+    });
+    mockUpdateHandler?.({
+      data: { version: 3 },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-1',
+      revision: 3,
+      viewKey: 'payload:devopscenter:work-items',
+    });
+
+    expect(mockCreateRoot).toHaveBeenCalledTimes(1);
+    expect(renderPlugin.mock.calls.map((call) => call[0])).toEqual([
+      { version: 2 },
+      { version: 3 },
+    ]);
+  });
+
+  it('keeps a stale invalid update from tearing down the view', async () => {
+    mockGetPluginData.mockResolvedValue({
+      data: { valid: true },
+      context: { kind: 'file', filePath: '/a.xml', fileName: 'a.xml' },
+      fileId: 'file-1',
+      revision: 5,
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      render: () => null,
+      validateData: (data: { valid?: boolean }) => (data.valid ? null : 'Invalid'),
+    });
+    mockUpdateHandler?.({
+      data: { valid: false },
+      context: { kind: 'file', filePath: '/a.xml', fileName: 'a.xml' },
+      fileId: 'file-1',
+      revision: 4,
+    });
+
+    expect(mockUnmount).not.toHaveBeenCalled();
+    expect(mockSendError).not.toHaveBeenCalled();
+    expect(mockRender).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts updates without a revision in arrival order', async () => {
+    const renderPlugin = jest.fn(() => null);
+    mockGetPluginData.mockResolvedValue({
+      data: { version: 1 },
+      context: { kind: 'file', filePath: '/a.xml', fileName: 'a.xml' },
+      fileId: 'file-1',
+      revision: 3,
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      render: renderPlugin,
+    });
+    mockUpdateHandler?.({
+      data: { version: 2 },
+      context: { kind: 'file', filePath: '/a.xml', fileName: 'a.xml' },
+      fileId: 'file-2',
+    });
+
+    expect(renderPlugin).toHaveBeenCalledTimes(2);
+    expect(renderPlugin).toHaveBeenLastCalledWith({ version: 2 }, expect.anything());
+  });
+
+  it('replays the highest buffered revision after the initial response', async () => {
+    const renderPlugin = jest.fn(() => null);
+    let resolveInitial: (value: unknown) => void = () => undefined;
+    mockGetPluginData.mockReturnValue(
+      new Promise((resolve) => {
+        resolveInitial = resolve;
+      })
+    );
+    const { createPluginApp } = await import('../createPluginApp');
+
+    const app = createPluginApp({
+      pluginName: 'DevOps Center',
+      rootClass: 'devopscenter',
+      expectedSourceKind: 'payload',
+      render: renderPlugin,
+    });
+    const update = (version: number) => ({
+      data: { version },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-1',
+      revision: version,
+      viewKey: 'payload:devopscenter:work-items',
+    });
+    mockUpdateHandler?.(update(3));
+    mockUpdateHandler?.(update(2));
+    resolveInitial(update(1));
+    await app;
+
+    expect(mockCreateRoot).toHaveBeenCalledTimes(1);
+    expect(renderPlugin.mock.calls.map((call) => call[0])).toEqual([
+      { version: 1 },
+      { version: 3 },
+    ]);
+  });
+
+  it('treats a different viewKey as a new view with its own revisions', async () => {
+    const renderPlugin = jest.fn(() => null);
+    mockGetPluginData.mockResolvedValue({
+      data: { scope: 'a' },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-a',
+      revision: 9,
+      viewKey: 'payload:devopscenter:a',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'DevOps Center',
+      rootClass: 'devopscenter',
+      expectedSourceKind: 'payload',
+      render: renderPlugin,
+    });
+    mockUpdateHandler?.({
+      data: { scope: 'b' },
+      context: { kind: 'payload', pluginId: 'devopscenter' },
+      fileId: 'view-b',
+      revision: 1,
+      viewKey: 'payload:devopscenter:b',
+    });
+
+    expect(renderPlugin).toHaveBeenLastCalledWith({ scope: 'b' }, expect.anything());
+    expect(mockCreateRoot).toHaveBeenCalledTimes(2);
+  });
+
+  it('escapes host-provided text in the error message', async () => {
+    mockGetPluginData.mockResolvedValue({
+      data: { valid: false },
+      context: { kind: 'file', filePath: '/<img src=x>.xml', fileName: 'x.xml' },
+      fileId: 'file-1',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      render: () => null,
+      validateData: () => 'Bad <script>alert(1)</script> value',
+    });
+
+    expect(rootElement.innerHTML).not.toContain('<img');
+    expect(rootElement.innerHTML).not.toContain('<script>');
+    expect(rootElement.innerHTML).toContain('&lt;img src=x&gt;');
+    expect(rootElement.innerHTML).toContain('Bad &lt;script&gt;alert(1)&lt;/script&gt; value');
+  });
 });

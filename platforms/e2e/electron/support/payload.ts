@@ -14,6 +14,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expectDevopscenterRendered } from '../../shared/assertions/devopscenter.js';
 import { expectFlowintentRendered } from '../../shared/assertions/flowintent.js';
 import type { Root } from '../../shared/assertions/root.js';
 import { expect, runCommand, type VSCode } from './vscode.js';
@@ -31,6 +32,11 @@ export const PAYLOAD_CASES = [
     id: 'flowintent',
     fixture: 'flowintent.valid.json',
     expectRendered: expectFlowintentRendered,
+  },
+  {
+    id: 'devopscenter',
+    fixture: 'devopscenter.valid.json',
+    expectRendered: expectDevopscenterRendered,
   },
 ] as const satisfies readonly PayloadCase[];
 export type PayloadPluginId = (typeof PAYLOAD_CASES)[number]['id'];

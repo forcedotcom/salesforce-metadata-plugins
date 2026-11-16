@@ -107,7 +107,7 @@ local run: the tests use the keyboard.
 | Spec            | Checks                                                                                                                                                                                                                                                                                                               |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `render.e2e.ts` | Each file plugin, opened from its fixture, draws every component the web lane asserts for that fixture (shared `shared/assertions/`), shows no error block, and loads its bundle from its own `dist/plugins/<id>/ui`. Also: the `Visualization: Visualize` command-palette path, and schema from a `.field-meta.xml` |
-| `render.e2e.ts` | flowintent (payload-only, no file) renders `payloads/flowintent.valid.json`, pushed by another extension through `sf.metadata.viz.showVisualizerData`                                                                                                                                                                |
+| `render.e2e.ts` | flowintent and devopscenter (payload-only, no file) render `payloads/<id>.valid.json`, pushed by another extension through `sf.metadata.viz.showVisualizerData`                                                                                                                                                      |
 | `render.e2e.ts` | Every folder under `src/plugins` is in `RENDER_CASES` (`support/cases.ts`) or `PAYLOAD_CASES` (`support/payload.ts`): a new plugin without a VS Code test fails here                                                                                                                                                 |
 | `update.e2e.ts` | New data reaches an open view. flow: the fixture changes on disk, the view shows the change (the host reloads the webview). flowintent: the caller runs `updateVisualizerData`, the plugin re-renders in place (same React tree)                                                                                     |
 
@@ -122,7 +122,7 @@ payload itself, so a plugin change the host does not meet (for example a new
 required `context.kind`) shows as "Invalid Data" or "No data provided" and fails
 here. The host bridge and CSP are the visualizer repo's to test, not this lane's.
 
-**Payload-only plugins.** flowintent has no file. Its host (Flow Jam) pushes
+**Payload-only plugins.** flowintent and devopscenter have no file. Their hosts (Flow Jam, Builder Central) push
 the payload by id with the hidden `showVisualizerData` command, which takes the
 caller's extension id and only accepts an installed one. So the lane loads a
 test-only caller, `platforms/e2e/electron/payload-caller/`, with
@@ -130,8 +130,8 @@ test-only caller, `platforms/e2e/electron/payload-caller/`, with
 `<workspace>/.e2e/request.json`, runs `E2E: Show Payload` or `E2E: Update Payload`
 from the palette, and reads the reply from `<workspace>/.e2e/result.json`
 (`pushPayload` in `support/payload.ts`). The user settings allowlist it:
-`advanced.payloadPlugins: ['flowintent']`. The real parser runs on the payload,
-so the fixture must pass the IntentFlow contract. The caller is CommonJS
+`advanced.payloadPlugins: ['flowintent', 'devopscenter']`. The real parser runs
+on the payload, so each fixture must pass its plugin's contract. The caller is CommonJS
 (`extension.cjs`), the one deliberate exception to the repo's ESM-only rule. The
 extension host loads it, not a Node script. CommonJS works on every host that
 matches `engines.vscode`. An ESM extension needs host support. Without it

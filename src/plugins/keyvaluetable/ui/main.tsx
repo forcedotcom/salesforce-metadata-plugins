@@ -11,8 +11,8 @@ import type { KeyValueTableData } from '../types/KeyValueTableData';
 import './styles.css';
 
 runPluginAppWhenReady<KeyValueTableData, 'file'>({
-  pluginName: 'keyValueTable',
-  rootClass: 'keyValueTable-app',
+  pluginName: 'keyvaluetable',
+  rootClass: 'keyvaluetable-app',
   expectedSourceKind: 'file',
   render: (data) => <KeyValuePanel data={data} />,
   validateData: (data) =>

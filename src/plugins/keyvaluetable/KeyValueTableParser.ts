@@ -276,7 +276,7 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
       this.telemetry ?? ctx.telemetry.createChild({ component: 'KeyValueTableParser' });
 
     return telemetry.withSpan(
-      'keyValueTable.parse',
+      'keyvaluetable.parse',
       async (span) => {
         try {
           const readResult = await ctx.fileSystem.readFile(filePath);
@@ -296,8 +296,8 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
 
           // Counts only — customer-authored names and values never reach telemetry.
           telemetry.sendEvent(
-            'keyValueTable.parse_complete',
-            { pluginId: 'keyValueTable', metadataType: data.metadataType },
+            'keyvaluetable.parse_complete',
+            { pluginId: 'keyvaluetable', metadataType: data.metadataType },
             {
               entryCount: data.metadata.entryCount,
               listRowCount: data.lists.reduce((n, l) => n + l.rows.length, 0),
@@ -306,7 +306,7 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
           log.info(`Parsed ${data.metadataType} (entries=${data.metadata.entryCount})`);
           return data;
         } catch (error) {
-          telemetry.sendEvent('keyValueTable.parse_error', { pluginId: 'keyValueTable' }, {});
+          telemetry.sendEvent('keyvaluetable.parse_error', { pluginId: 'keyvaluetable' }, {});
           if (isPluginError(error)) {
             throw error;
           }
@@ -317,7 +317,7 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
             .build();
         }
       },
-      { pluginId: 'keyValueTable' }
+      { pluginId: 'keyvaluetable' }
     );
   }
 

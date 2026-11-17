@@ -155,30 +155,6 @@ export function ObjectChip({ name }: { name: string }) {
   );
 }
 
-/** Header status chip: green dot + "Active", muted "Inactive". */
-export function LicenseChip({ license }: { license: string }) {
-  return (
-    <span
-      title="License"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '3px 10px',
-        borderRadius: V.radiusFull,
-        border: `1px solid ${V.borderDefault}`,
-        backgroundColor: V.bgElevated,
-        fontSize: V.fontSizeSm,
-        color: V.textSecondary,
-        whiteSpace: 'nowrap',
-      }}
-    >
-      <span style={{ color: V.textMuted }}>License</span>
-      {license}
-    </span>
-  );
-}
-
 const srOnly: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -198,7 +174,7 @@ export function SearchBox({
   value,
   onChange,
   placeholder = 'Search…',
-  width = 420,
+  width = 320,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -216,7 +192,7 @@ export function SearchBox({
         gap: V.spacingSm,
         width,
         maxWidth: '100%',
-        height: 34,
+        height: 32,
         padding: '0 10px',
         boxSizing: 'border-box',
         backgroundColor: V.bgInput,
@@ -288,6 +264,7 @@ export function SearchBox({
   );
 }
 
+/** Header status chip: green dot + "Active", muted "Inactive". */
 export function StatusChip({ active }: { active: boolean }) {
   const color = active ? V.statusPositive : V.textMuted;
   return (
@@ -360,6 +337,7 @@ export function Section({
   open,
   onToggle,
   sectionRef,
+  highlighted,
   children,
 }: {
   title: string;
@@ -367,6 +345,8 @@ export function Section({
   open: boolean;
   onToggle: () => void;
   sectionRef?: (el: HTMLDivElement | null) => void;
+  /** Transient jump-to ring: fades out once this returns to false. */
+  highlighted?: boolean;
   children: React.ReactNode;
 }) {
   const bodyId = useId();
@@ -376,11 +356,15 @@ export function Section({
     <div
       ref={sectionRef}
       style={{
-        border: `1px solid ${V.borderDefault}`,
+        border: `1px solid ${highlighted ? V.focusBorder : V.borderDefault}`,
         borderRadius: V.radiusLg,
         backgroundColor: V.bgSurface,
         overflow: 'hidden',
         scrollMarginTop: V.spacingLg,
+        boxShadow: highlighted
+          ? `0 0 0 3px color-mix(in srgb, ${V.focusBorder} 30%, transparent)`
+          : '0 0 0 0 transparent',
+        transition: reducedMotion ? 'none' : 'box-shadow 700ms ease, border-color 700ms ease',
       }}
     >
       <h2 id={headingId} tabIndex={-1} style={{ margin: 0, outline: 'none' }}>
@@ -436,6 +420,9 @@ export function Section({
 }
 
 /* --- Value vocabulary ----------------------------------------------- */
+
+/** Fixed share for the leading label column, so the value column starts at the same x in every table. */
+export const LABEL_COL_WIDTH = '32%';
 
 export const thStyle: React.CSSProperties = {
   position: 'sticky',

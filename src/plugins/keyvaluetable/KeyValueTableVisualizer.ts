@@ -27,7 +27,7 @@ import { matchesFilePattern } from '../../shared/utils/patternMatcher.js';
 
 export class KeyValueTableVisualizer implements IVisualizationPlugin<KeyValueTableData> {
   private readonly pluginMetadata: MetadataPluginInfo = {
-    id: 'keyValueTable',
+    id: 'keyvaluetable',
     name: 'Salesforce Key-Value Table Metadata Visualizer',
     displayName: 'Key-Value Table',
     description:

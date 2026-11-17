@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   KeyValueEntry,
   KeyValueTreeNode,
@@ -19,7 +19,7 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import {
   ContainsChip,
   FONT,
-  LicenseChip,
+  LABEL_COL_WIDTH,
   ObjectChip,
   SearchBox,
   Section,
@@ -41,8 +41,8 @@ function titleKey(entries: KeyValueEntry[], title: string): string | undefined {
   return TITLE_KEYS.find((k) => entries.some((e) => e.key === k && e.value === title));
 }
 
-/** The search box appears only when the file has more rows than this. */
-export const SEARCH_ROW_THRESHOLD = 25;
+/** The search box appears once the file has at least this many rows. */
+export const SEARCH_ROW_THRESHOLD = 13;
 
 const includes = (text: string | undefined, q: string) => !!text && text.toLowerCase().includes(q);
 
@@ -98,7 +98,7 @@ function PropertiesTable({ title, rows }: { title: string; rows: KeyValueEntry[]
     >
       <thead>
         <tr>
-          <th scope="col" style={{ ...thStyle, width: '30%' }}>
+          <th scope="col" style={{ ...thStyle, width: LABEL_COL_WIDTH }}>
             Field
           </th>
           <th scope="col" style={thStyle}>
@@ -134,7 +134,11 @@ function ListTable({ list }: { list: KeyValueTable }) {
       <thead>
         <tr>
           {list.columns.map((c) => (
-            <th scope="col" key={c} style={thStyle}>
+            <th
+              scope="col"
+              key={c}
+              style={c === list.columns[0] ? { ...thStyle, width: LABEL_COL_WIDTH } : thStyle}
+            >
               {c}
             </th>
           ))}
@@ -153,7 +157,12 @@ function ListTable({ list }: { list: KeyValueTable }) {
                 key={j}
                 style={
                   j === 0
-                    ? { ...tdStyle, fontFamily: V.fontFamilyMono, color: V.textPrimary }
+                    ? {
+                        ...tdStyle,
+                        fontFamily: V.fontFamilyMono,
+                        color: V.textPrimary,
+                        width: LABEL_COL_WIDTH,
+                      }
                     : tdStyle
                 }
               >
@@ -189,8 +198,20 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const refs = useRef<Record<string, HTMLDivElement | null>>({});
   const toggle = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }));
+  // The section a Contains chip jumps to gets a ring that fades after ~1.5s.
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    },
+    []
+  );
   const jump = (key: string) => {
     setCollapsed((c) => ({ ...c, [key]: false }));
+    setHighlighted(key);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlighted(null), 1500);
     requestAnimationFrame(() => {
       const el = refs.current[key];
       el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
@@ -211,7 +232,7 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
     entries.length +
     data.lists.reduce((n, l) => n + l.rows.length, 0) +
     (data.trees ?? []).reduce((n, t) => n + t.nodeCount, 0);
-  const searchable = totalRows > SEARCH_ROW_THRESHOLD;
+  const searchable = totalRows >= SEARCH_ROW_THRESHOLD;
   const q = searchable ? query.trim().toLowerCase() : '';
 
   const allListKeys = sectionKeys(
@@ -251,6 +272,8 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
     ...lists.map((l) => ({ key: l.key, title: l.list.title, count: l.list.rows.length })),
     ...trees.map((t) => ({ key: t.key, title: t.tree.title, count: t.tree.nodes.length })),
   ];
+  // Contains is a cross-section nav aid, so it only earns its space with 2+ sections.
+  const showContains = chips.length > 1;
 
   return (
     <main
@@ -310,7 +333,7 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
               alignItems: 'baseline',
               gap: V.spacingMd,
               flexWrap: 'wrap',
-              margin: `0 0 ${V.spacingSm}px`,
+              margin: `0 0 ${data.description || showContains ? V.spacingSm : 0}px`,
             }}
           >
             <h1
@@ -329,7 +352,11 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
                   gap: V.spacingSm,
                 }}
               >
-                {data.license && <LicenseChip license={data.license} />}
+                {data.license && (
+                  <span style={{ fontSize: V.fontSizeSm, color: V.textSecondary }}>
+                    <span style={{ color: V.textMuted }}>License:</span> {data.license}
+                  </span>
+                )}
                 {data.status && <StatusChip active={data.status.active} />}
               </span>
             )}
@@ -337,7 +364,7 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
           {data.description && (
             <p
               style={{
-                margin: `0 0 ${V.spacingLg}px`,
+                margin: `0 0 ${showContains ? V.spacingLg : 0}px`,
                 fontSize: V.fontSizeMd,
                 color: V.textSecondary,
                 lineHeight: 1.5,
@@ -347,29 +374,27 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
               {data.description}
             </p>
           )}
-          {chips.length > 0 && (
-            <>
-              <div
-                style={{
-                  fontSize: V.fontSizeMd,
-                  fontWeight: 700,
-                  color: V.textBright,
-                  margin: `${V.spacingSm}px 0`,
-                }}
-              >
-                Contains
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: V.spacingSm }}>
-                {chips.map((c) => (
-                  <ContainsChip
-                    key={c.key}
-                    count={c.count}
-                    label={c.title}
-                    onClick={() => jump(c.key)}
-                  />
-                ))}
-              </div>
-            </>
+          {showContains && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: V.spacingSm,
+              }}
+            >
+              <span style={{ fontSize: V.fontSizeBase, fontWeight: 700, color: V.textMuted }}>
+                Contains:
+              </span>
+              {chips.map((c) => (
+                <ContainsChip
+                  key={c.key}
+                  count={c.count}
+                  label={c.title}
+                  onClick={() => jump(c.key)}
+                />
+              ))}
+            </div>
           )}
         </div>
 
@@ -382,7 +407,8 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
             key={table.key}
             title={table.title}
             count={table.rows.length}
-            open={!collapsed[table.key]}
+            open={q ? true : !collapsed[table.key]}
+            highlighted={highlighted === table.key}
             onToggle={() => toggle(table.key)}
             sectionRef={(el) => {
               refs.current[table.key] = el;
@@ -397,7 +423,8 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
             key={key}
             title={list.title}
             count={list.rows.length}
-            open={!collapsed[key]}
+            open={q ? true : !collapsed[key]}
+            highlighted={highlighted === key}
             onToggle={() => toggle(key)}
             sectionRef={(el) => {
               refs.current[key] = el;
@@ -412,7 +439,8 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
             key={key}
             title={tree.title}
             count={tree.nodes.length}
-            open={!collapsed[key]}
+            open={q ? true : !collapsed[key]}
+            highlighted={highlighted === key}
             onToggle={() => toggle(key)}
             sectionRef={(el) => {
               refs.current[key] = el;

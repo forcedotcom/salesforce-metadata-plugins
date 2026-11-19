@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomLabels xmlns="http://soap.sforce.com/2006/04/metadata">
+    <labels>
+        <fullName>Book_Audio_Title</fullName>
+        <categories>Book</categories>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Title for Audio books</shortDescription>
+        <value>Audio Books</value>
+    </labels>
+    <labels>
+        <fullName>Book_Audio_Empty</fullName>
+        <categories>Book,Message</categories>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Empty state for Audio books</shortDescription>
+        <value>No audio books found.</value>
+    </labels>
+</CustomLabels>

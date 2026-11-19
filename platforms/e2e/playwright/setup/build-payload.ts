@@ -24,7 +24,13 @@ import { engineResponse } from '../helpers/host.js';
 import type { MockResponse } from '../helpers/host-contract.js';
 
 /** Plugins whose render payload is produced by parsing a committed file. */
-export type FilePluginId = 'schema' | 'flexipage' | 'agent' | 'flow' | 'permissionset';
+export type FilePluginId =
+  | 'schema'
+  | 'flexipage'
+  | 'agent'
+  | 'flow'
+  | 'permissionset'
+  | 'keyvaluetable';
 
 /**
  * Default trigger file per plugin, relative to the plugin's folder in
@@ -37,6 +43,7 @@ const PRIMARY: Record<FilePluginId, string> = {
   agent: 'Support_Bot.agent',
   flow: 'Route_Support_Case.flow-meta.xml',
   permissionset: 'Sales_Manager.permissionset-meta.xml',
+  keyvaluetable: 'customMetadata/Tax_Rate.US_CA.md-meta.xml',
 };
 
 /**

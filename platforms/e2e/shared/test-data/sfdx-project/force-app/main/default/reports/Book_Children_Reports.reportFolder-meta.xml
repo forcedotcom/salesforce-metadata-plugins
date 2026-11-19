@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ReportFolder xmlns="http://soap.sforce.com/2006/04/metadata">
+    <accessType>Public</accessType>
+    <folderType>Report</folderType>
+    <name>Book Children Reports</name>
+    <publicFolderAccess>ReadOnly</publicFolderAccess>
+    <sharedTo>
+        <group>Book_Team</group>
+        <role>Book_Manager</role>
+        <roleAndSubordinates>Book_Manager</roleAndSubordinates>
+        <roleAndSubordinatesInternal>Book_Manager</roleAndSubordinatesInternal>
+        <roleAndSubordinatesInternal>Book_Manager22</roleAndSubordinatesInternal>
+    </sharedTo>
+</ReportFolder>

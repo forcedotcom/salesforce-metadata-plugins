@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.13.0
+
+## Changed
+
+- We updated the `@salesforce/metadata-core-sdk` peer dependency to `^1.9.0`.
+
 # 1.12.0
 
 ## Fixed

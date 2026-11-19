@@ -418,9 +418,10 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
     nonEmptyLists.push(...objectLists);
 
     // `Name.suffix-meta.xml` → `Name`; the name itself may contain dots (custom metadata records).
-    const fileBase = basename(filePath)
-      .replace(/\.[^.]+-meta\.xml$/, '')
-      .replace(/\.[^.]+$/, '');
+    const baseName = basename(filePath);
+    const fileBase = /\.[^.]+-meta\.xml$/.test(baseName)
+      ? baseName.replace(/\.[^.]+-meta\.xml$/, '')
+      : baseName.replace(/\.[^.]+$/, '');
     const apiName = toText(fields.fullName) ?? fileBase;
     return {
       apiName,

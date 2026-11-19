@@ -23,9 +23,9 @@ export const SFDX_PROJECT_ROOT = path.resolve(
 export const PACKAGE_DIR = 'force-app/main/default';
 
 /**
- * Where a plugin's fixtures sit in the package directory. `schema` has no
- * single folder (`objects/<Name>/...`, and its fixture names start with
- * `objects/`), so its fixtures are relative to the package directory itself.
+ * Where a plugin's fixtures sit in the package directory. `schema` and
+ * `keyvaluetable` have no single folder (their fixture names start with the SFDX folder, such as
+ * `objects/` or `customMetadata/`), so their fixtures are relative to the package directory itself.
  */
 function pluginFolder(pluginId: string, fixture: string): string {
   switch (pluginId) {
@@ -38,7 +38,9 @@ function pluginFolder(pluginId: string, fixture: string): string {
     // An agent authoring bundle is a folder named after the agent.
     case 'agent':
       return `aiAuthoringBundles/${path.posix.basename(fixture, '.agent')}`;
+    // Fixtures are paths relative to the package directory (`objects/<Name>/...`, `customMetadata/...`).
     case 'schema':
+    case 'keyvaluetable':
       return '';
     default:
       throw new Error(`no fixture folder for plugin "${pluginId}"`);

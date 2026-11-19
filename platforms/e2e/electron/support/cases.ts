@@ -13,12 +13,14 @@ import type { Page } from '@playwright/test';
 import { expectAgentRendered } from '../../shared/assertions/agent.js';
 import { expectFlexipageRendered } from '../../shared/assertions/flexipage.js';
 import { expectFlowRendered } from '../../shared/assertions/flow.js';
+import { expectKeyValueTableRendered } from '../../shared/assertions/keyvaluetable.js';
 import { expectPermissionsetRendered } from '../../shared/assertions/permissionset.js';
 import type { Root } from '../../shared/assertions/root.js';
 import { expectSchemaRendered } from '../../shared/assertions/schema.js';
 import { agentCase } from '../../shared/cases/agent.js';
 import { flexipageCase } from '../../shared/cases/flexipage.js';
 import { flowCase } from '../../shared/cases/flow.js';
+import { keyValueTableCase } from '../../shared/cases/keyvaluetable.js';
 import { permissionsetCase } from '../../shared/cases/permissionset.js';
 import { schemaCase } from '../../shared/cases/schema.js';
 import { fixtureRelativePath } from '../../shared/test-data/fixtures.js';
@@ -29,6 +31,7 @@ export const RENDER_CASES: readonly RenderCase[] = [
   agentCase,
   flexipageCase,
   flowCase,
+  keyValueTableCase,
   permissionsetCase,
   schemaCase,
 ];
@@ -60,6 +63,7 @@ export const EXPECT_RENDERED: Record<RenderCase['id'], (root: Root) => Promise<v
   agent: expectAgentRendered,
   flexipage: expectFlexipageRendered,
   flow: expectFlowRendered,
+  keyvaluetable: expectKeyValueTableRendered,
   permissionset: expectPermissionsetRendered,
   schema: expectSchemaRendered,
 };

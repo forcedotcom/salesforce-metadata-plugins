@@ -13,7 +13,7 @@
  */
 export interface RenderCase {
   /** Plugin id: `src/plugins/<id>`, served from `dist/plugins/<id>/ui`. */
-  readonly id: 'schema' | 'flexipage' | 'agent' | 'flow' | 'permissionset';
+  readonly id: 'schema' | 'flexipage' | 'agent' | 'flow' | 'permissionset' | 'keyvaluetable';
   /** The bootstrap's `rootClass` — wraps the error block only, never the success render. */
   readonly rootClass: string;
   /** The plugin's own rendered output (absent on every error path). */

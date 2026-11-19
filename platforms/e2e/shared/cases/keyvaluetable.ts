@@ -127,14 +127,14 @@ export const KEY_VALUE_TABLE_FIXTURES: readonly {
     path: 'objects/Case/businessProcesses/CaseSupportProcess.businessProcess-meta.xml',
     label: 'Business Process',
     title: 'CaseSupportProcess',
-    sections: ['Properties', 'Values'],
+    sections: ['Values'],
   },
   {
     path: 'profiles/Book_Non_Fiction_Manager.profile-meta.xml',
     label: 'Profile',
     title: 'Book_Non_Fiction_Manager',
     sections: [
-      'Settings',
+      'Properties',
       'Object Permissions',
       'Field Permissions',
       'User Permissions',

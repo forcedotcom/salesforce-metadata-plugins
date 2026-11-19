@@ -14,7 +14,7 @@ export async function expectKeyValueTableRendered(root: Root): Promise<void> {
   await expect(find(root, '.keyvaluetable-app h1')).toHaveText('US California');
   await expect(find(root, '.keyvaluetable-app', { hasText: 'Custom Metadata' })).toHaveCount(1);
   // The repeated `values` elements become one table, a row each.
-  await expect(find(root, '[role="region"]:has-text("Values") tbody tr')).toHaveCount(2);
+  await expect(find(root, 'table[aria-label="Values"] tbody tr')).toHaveCount(2);
   await expect(find(root, keyValueTableCase.success, { hasText: 'Rate__c' })).toHaveCount(1);
   await expectNoErrorBlock(root, keyValueTableCase.rootClass);
 }

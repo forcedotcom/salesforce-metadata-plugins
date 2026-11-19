@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GlobalValueSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customValue>
+        <fullName>English</fullName>
+        <color>#1E90FF</color>
+        <default>true</default>
+        <description>English value.</description>
+        <label>English</label>
+        <isActive>true</isActive>
+    </customValue>
+    <customValue>
+        <fullName>Spanish</fullName>
+        <color>#2E844A</color>
+        <default>false</default>
+        <description>Spanish value.</description>
+        <label>Spanish</label>
+        <isActive>true</isActive>
+    </customValue>
+    <customValue>
+        <fullName>French</fullName>
+        <color>#F4B400</color>
+        <default>false</default>
+        <description>French value.</description>
+        <label>French</label>
+        <isActive>true</isActive>
+    </customValue>
+    <customValue>
+        <fullName>German</fullName>
+        <color>#D93025</color>
+        <default>false</default>
+        <description>German value.</description>
+        <label>German</label>
+        <isActive>true</isActive>
+    </customValue>
+    <customValue>
+        <fullName>Hindi</fullName>
+        <color>#8E8E8E</color>
+        <default>false</default>
+        <description>Hindi value.</description>
+        <label>Hindi</label>
+        <isActive>true</isActive>
+    </customValue>
+    <description>Book Languages values.</description>
+    <masterLabel>Book Languages</masterLabel>
+    <sorted>false</sorted>
+</GlobalValueSet>

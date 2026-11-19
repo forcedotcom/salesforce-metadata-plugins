@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WebLink xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- API name comes from the file name; fullName is optional in source format -->
+    <fullName>Search_On_Goodreads</fullName>
+
+    <!-- Required: online | offline -->
+    <availability>online</availability>
+
+    <!-- Optional: describes the button or link -->
+    <description>Opens a Goodreads search for the current book by ISBN.</description>
+
+    <!-- Optional: link | button | massActionButton -->
+    <displayType>button</displayType>
+
+    <!-- Required: UTF-8 | ISO-8859-1 | Shift_JIS | ISO-2022-JP | EUC-JP | x-SJIS_0213 | ks_c_5601-1987 | Big5 | GB2312 | Big5-HKSCS -->
+    <encodingKey>UTF-8</encodingKey>
+
+    <!-- Window options: only meaningful when openType is newWindow -->
+    <hasMenubar>false</hasMenubar>
+    <hasScrollbars>true</hasScrollbars>
+    <hasToolbar>false</hasToolbar>
+    <height>600</height>
+    <isResizable>true</isResizable>
+    <showsLocation>false</showsLocation>
+    <showsStatus>false</showsStatus>
+    <width>800</width>
+    <!-- Optional: fullScreen | none | topLeft (newWindow only) -->
+    <position>none</position>
+
+    <!-- Required: url | sControl | javascript | page | flow (flow is reserved) -->
+    <linkType>url</linkType>
+
+    <!-- Optional: internal label, not translated -->
+    <masterLabel>Search on Goodreads</masterLabel>
+
+    <!-- Required: newWindow | sidebar | noSidebar | replace | onClickJavaScript -->
+    <openType>newWindow</openType>
+
+    <!-- Required: whether the subcomponent is protected (managed packages) -->
+    <protected>false</protected>
+
+    <!-- Required when linkType is url or javascript (XML-escaped); merge fields allowed -->
+    <url>https://www.goodreads.com/search?q={!Book__c.ISBN__c}</url>
+
+    <!--
+        Conditional fields, omitted because they don't apply to this link:
+        <page>MyVisualforcePage</page>                     required only when linkType = page
+        <scontrol>MySControl</scontrol>                    required only when linkType = sControl
+        <requireRowSelection>true</requireRowSelection>    only when displayType = massActionButton
+    -->
+</WebLink>

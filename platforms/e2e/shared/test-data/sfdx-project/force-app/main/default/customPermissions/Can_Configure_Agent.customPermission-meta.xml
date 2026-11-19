@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <connectedApp>Book_Catalog_Integration</connectedApp>
+    <description>Allows changing Agentforce agent topics, instructions and settings.</description>
+    <isLicensed>false</isLicensed>
+    <label>Can Configure Agent</label>
+    <requiredPermission>
+        <customPermission>Can_Use_Agent_Actions</customPermission>
+        <dependency>true</dependency>
+    </requiredPermission>
+</CustomPermission>

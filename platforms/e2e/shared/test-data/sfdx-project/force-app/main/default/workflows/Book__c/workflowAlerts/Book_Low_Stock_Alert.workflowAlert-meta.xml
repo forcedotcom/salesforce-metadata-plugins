@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WorkflowAlert xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Book_Low_Stock_Alert</fullName>
+    <description>Notify inventory when a book runs low</description>
+    <protected>false</protected>
+    <recipients>
+        <recipient>Book_Inventory_Clerk</recipient>
+        <type>role</type>
+    </recipients>
+    <recipients>
+        <field>OwnerId</field>
+        <type>owner</type>
+    </recipients>
+    <senderType>CurrentUser</senderType>
+    <template>unfiled$public/Low_Stock_Notice</template>
+</WorkflowAlert>

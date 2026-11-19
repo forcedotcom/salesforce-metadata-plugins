@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- Active fields for a custom object tab -->
+    <customObject>true</customObject>
+    <description>Tab for browsing and managing Book records.</description>
+    <mobileReady>true</mobileReady>
+    <motif>Custom9: Books</motif>
+
+    <label>Books</label>                          Non-object tabs; object tabs take the object label
+    <icon>Books_Icon</icon>                       Custom icon (replaces motif); static resource/document
+    <splashPageLink>Book_Splash</splashPageLink>  Custom page shown on first tab visit; must exist
+    <url>https://example.com</url>                Web tab
+    <urlEncodingKey>UTF-8</urlEncodingKey>        Web tab; encoding for url
+    <frameHeight>600</frameHeight>                Web / Visualforce tab iframe height (px)
+    <hasSidebar>true</hasSidebar>                 Web / Visualforce tab; show sidebar
+    <page>BookPage</page>                         Visualforce tab
+    <scontrol>BookSControl</scontrol>             S-control tab (legacy)
+    <auraComponent>c:BookApp</auraComponent>      Aura component tab
+    <lwcComponent>bookList</lwcComponent>         Lightning web component tab
+    <flexiPage>Book_Home</flexiPage>              Lightning page tab
+    <actionOverrides>                             Override standard actions (standard object tabs)
+        <actionName>View</actionName>
+        <comment>Custom view</comment>
+        <content>BookPage</content>
+        <skipRecordTypeSelect>false</skipRecordTypeSelect>
+        <type>Visualforce</type>
+    </actionOverrides>
+    <actionOverrides>                             Override standard actions (standard object tabs)
+        <actionName>View</actionName>
+        <comment>Custom view</comment>
+        <content>BookPage</content>
+        <skipRecordTypeSelect>false</skipRecordTypeSelect>
+        <type>Visualforce</type>
+    </actionOverrides>
+</CustomTab>

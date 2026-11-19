@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Role xmlns="http://soap.sforce.com/2006/04/metadata">
+    <caseAccessLevel>None</caseAccessLevel>
+    <contactAccessLevel>None</contactAccessLevel>
+    <description>Book Inventory Clerk role</description>
+    <doesSendEmailToSubordinates>false</doesSendEmailToSubordinates>
+    <mayForecastManagerShare>false</mayForecastManagerShare>
+    <name>Book Inventory Clerk</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <parentRole>Book_Manager</parentRole>
+</Role>

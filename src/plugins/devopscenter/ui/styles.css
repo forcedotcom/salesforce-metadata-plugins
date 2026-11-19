@@ -1,0 +1,504 @@
+/*
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ */
+
+/*
+ * The host injects platform.css (reset, theme tokens, .mv-* utilities) before
+ * this file, so only layout lives here. Colors come from --mv-* tokens, which
+ * follow the active VS Code theme, including high contrast.
+ */
+
+/* The page fills the frame; only the board scrolls. */
+.devopscenter-page {
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+  background: var(--mv-bg-primary);
+}
+
+/* Two classes, so these win over .mv-header wherever the host puts platform.css. */
+.mv-header.devopscenter-header {
+  flex: none;
+  justify-content: flex-start;
+  gap: var(--mv-spacing-md);
+  margin-bottom: 0;
+  padding: var(--mv-spacing-md) var(--mv-spacing-lg);
+  background: var(--mv-bg-primary);
+}
+
+.devopscenter-header-icon {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.devopscenter-header-icon-disc {
+  fill: var(--mv-button-primary-bg);
+}
+
+.devopscenter-header-icon-glyph {
+  fill: none;
+  stroke: var(--mv-button-primary-fg);
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.devopscenter-banner {
+  flex: none;
+  margin: var(--mv-spacing-md) var(--mv-spacing-lg) 0;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-md);
+  border: 1px solid var(--mv-status-error-border);
+  border-radius: var(--mv-radius-md);
+  background: var(--mv-status-error-bg);
+  color: var(--mv-text-primary);
+}
+
+.devopscenter-note {
+  flex: none;
+  margin: var(--mv-spacing-md) var(--mv-spacing-lg) 0;
+  font-size: var(--mv-font-size-sm);
+}
+
+/*
+ * Every column shares the width, so the board never scrolls sideways. It
+ * scrolls down as one, and the cards row grows to the longest column, so every
+ * column runs to the bottom. Each column spans both rows, and subgrid lines the
+ * headings up when one wraps.
+ */
+.devopscenter-board {
+  display: grid;
+  flex: 1;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-rows: auto 1fr;
+  column-gap: var(--mv-spacing-sm);
+  min-height: 0;
+  padding: var(--mv-spacing-md);
+  overflow-y: auto;
+}
+
+.devopscenter-board:focus-visible {
+  outline: 2px solid var(--mv-border-focus);
+  outline-offset: -2px;
+}
+
+/*
+ * Relative, so the hidden count text stays inside its column. The first rows
+ * value is for browsers without subgrid.
+ */
+.devopscenter-column {
+  position: relative;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: auto 1fr;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-xl);
+  background: var(--mv-bg-secondary);
+}
+
+/*
+ * Sticks to the top of the board while its cards scroll under it. Sticky
+ * offsets start inside the board's padding, so pull it up by that much, or
+ * cards show through the gap above it.
+ */
+.devopscenter-column-title {
+  position: sticky;
+  top: calc(-1 * var(--mv-spacing-md));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-spacing-xs);
+  margin: 0;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-sm) var(--mv-spacing-sm) var(--mv-spacing-md);
+  border-bottom: 1px solid var(--mv-border-default);
+  border-radius: calc(var(--mv-radius-xl) - 1px) calc(var(--mv-radius-xl) - 1px) 0 0;
+  background: var(--mv-bg-secondary);
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+  font-weight: var(--mv-font-weight-semibold);
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.devopscenter-column-count {
+  flex: none;
+  min-width: 1.25rem;
+  padding: 0 var(--mv-spacing-xs);
+  border-radius: var(--mv-radius-md);
+  background: color-mix(in srgb, var(--mv-text-primary) 10%, transparent);
+  color: var(--mv-text-primary);
+  letter-spacing: 0;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.devopscenter-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-sm);
+  margin: 0;
+  padding: var(--mv-spacing-sm);
+  list-style: none;
+}
+
+/* The name chip, with the subject below it. */
+.devopscenter-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mv-spacing-sm);
+  padding: var(--mv-spacing-sm) 0.75rem 0.75rem;
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-lg);
+  background: var(--mv-bg-primary);
+  box-shadow: var(--mv-shadow-sm);
+}
+
+.devopscenter-card-name {
+  margin: 0;
+  padding: 0.125rem var(--mv-spacing-sm);
+  border-radius: var(--mv-radius-md);
+  background: color-mix(in srgb, var(--mv-interactive-primary) 12%, var(--mv-bg-primary));
+  color: var(--mv-interactive-primary);
+  font-size: var(--mv-font-size-xs);
+  font-weight: var(--mv-font-weight-bold);
+  letter-spacing: 0.02em;
+  line-height: var(--mv-line-height-normal);
+  white-space: nowrap;
+}
+
+.devopscenter-card-subject {
+  display: -webkit-box;
+  align-self: stretch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-sm);
+  font-weight: var(--mv-font-weight-semibold);
+  line-height: var(--mv-line-height-tight);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.devopscenter-card-subject.mv-text-secondary {
+  color: var(--mv-text-secondary);
+  font-weight: var(--mv-font-weight-normal);
+}
+
+/*
+ * The pipeline page, after core's: the header, a strip of pipeline facts, the
+ * tabs, then one fixed-width column per stage joined by a line. Only the
+ * stages row scrolls, both ways.
+ */
+.devopscenter-pipeline-icon-disc {
+  fill: var(--mv-accent-system);
+}
+
+.devopscenter-eyebrow {
+  margin: 0;
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+}
+
+.devopscenter-summary {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--mv-spacing-sm) var(--mv-spacing-xl);
+  margin: 0;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-lg);
+  border-block: 1px solid var(--mv-border-default);
+  background: var(--mv-bg-secondary);
+}
+
+.devopscenter-summary-field {
+  min-width: 0;
+}
+
+.devopscenter-summary-field dt {
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+}
+
+.devopscenter-summary-field dd {
+  margin: 0;
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.devopscenter-summary-field dd.mv-text-secondary {
+  color: var(--mv-text-secondary);
+}
+
+.devopscenter-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--mv-spacing-lg);
+  margin-top: var(--mv-spacing-sm);
+  padding: 0 var(--mv-spacing-lg);
+  border-bottom: 1px solid var(--mv-border-default);
+}
+
+.devopscenter-tab {
+  margin-bottom: -1px;
+  padding: var(--mv-spacing-sm) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--mv-text-secondary);
+  font: inherit;
+  font-size: var(--mv-font-size-sm);
+}
+
+.devopscenter-tab[aria-selected='true'] {
+  border-bottom-color: var(--mv-interactive-primary);
+  color: var(--mv-text-primary);
+  font-weight: var(--mv-font-weight-semibold);
+}
+
+.devopscenter-tab[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.devopscenter-tab:focus-visible,
+.devopscenter-stages:focus-visible {
+  outline: 2px solid var(--mv-border-focus);
+  outline-offset: -2px;
+}
+
+.devopscenter-stages {
+  flex: 1;
+  min-height: 0;
+  padding: var(--mv-spacing-md) var(--mv-spacing-lg);
+  overflow: auto;
+}
+
+.devopscenter-stage-list {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mv-spacing-lg);
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Core's 368px column; narrower when the frame is. */
+.devopscenter-stage {
+  position: relative;
+  flex: none;
+  width: min(23rem, 80vw);
+}
+
+/* The line that joins a stage to the one before it. */
+.devopscenter-stage + .devopscenter-stage::before {
+  position: absolute;
+  top: 2rem;
+  left: calc(-1 * var(--mv-spacing-lg));
+  width: var(--mv-spacing-lg);
+  height: 1px;
+  background: var(--mv-border-default);
+  content: '';
+}
+
+.devopscenter-stage-panel {
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-xl);
+  background: var(--mv-bg-secondary);
+}
+
+.devopscenter-stage-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mv-spacing-xs);
+  padding: var(--mv-spacing-md);
+}
+
+.devopscenter-stage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-spacing-sm);
+  align-self: stretch;
+}
+
+.devopscenter-stage-name {
+  margin: 0;
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-base);
+  font-weight: var(--mv-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+/* Core's stage menu button, a chevron in a circle. Shown, not live. */
+.devopscenter-stage-menu {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-full);
+  background:
+    linear-gradient(45deg, transparent 45%, var(--mv-text-secondary) 45% 55%, transparent 55%)
+      calc(50% - 0.15rem) 50% / 0.35rem 0.35rem no-repeat,
+    linear-gradient(-45deg, transparent 45%, var(--mv-text-secondary) 45% 55%, transparent 55%)
+      calc(50% + 0.15rem) 50% / 0.35rem 0.35rem no-repeat;
+}
+
+.devopscenter-stage-detail {
+  margin: 0;
+  color: var(--mv-interactive-primary);
+  font-size: var(--mv-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.devopscenter-stage-test {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-xs);
+  margin: 0;
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+}
+
+.devopscenter-stage-test-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.25;
+}
+
+.devopscenter-stage-promote {
+  margin-top: var(--mv-spacing-xs);
+  padding: var(--mv-spacing-xs) var(--mv-spacing-md);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-full);
+  background: var(--mv-bg-primary);
+  color: var(--mv-text-secondary);
+  font: inherit;
+  font-size: var(--mv-font-size-xs);
+  cursor: not-allowed;
+}
+
+.devopscenter-stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-sm);
+  padding: var(--mv-spacing-md);
+  border-top: 1px solid var(--mv-border-default);
+}
+
+.devopscenter-stage-section {
+  margin: 0;
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+  font-weight: var(--mv-font-weight-semibold);
+}
+
+.devopscenter-stage-empty {
+  margin: 0;
+  padding: var(--mv-spacing-lg) var(--mv-spacing-sm);
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-sm);
+  text-align: center;
+}
+
+.devopscenter-stage-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Core's work item card: the name in bold over a one-line subject. */
+.devopscenter-stage-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--mv-spacing-sm) 0.75rem;
+  border-radius: var(--mv-radius-lg);
+  background: var(--mv-bg-primary);
+  box-shadow: var(--mv-shadow-sm);
+}
+
+.devopscenter-stage-card-name {
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-sm);
+  font-weight: var(--mv-font-weight-bold);
+}
+
+.devopscenter-stage-card-subject {
+  overflow: hidden;
+  color: var(--mv-text-primary);
+  font-size: var(--mv-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devopscenter-stage-card-subject.mv-text-secondary {
+  color: var(--mv-text-secondary);
+}
+
+/* A bundle groups its cards in one frame; the cards inside drop their shadow. */
+.devopscenter-bundle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-spacing-sm);
+  padding: var(--mv-spacing-sm);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-lg);
+  background: var(--mv-bg-primary);
+}
+
+.devopscenter-bundle .devopscenter-stage-card {
+  padding: 0 var(--mv-spacing-xs);
+  box-shadow: none;
+}
+
+.devopscenter-bundle-label {
+  margin: 0;
+  color: var(--mv-text-secondary);
+  font-size: var(--mv-font-size-xs);
+}
+
+.devopscenter-state {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mv-spacing-md);
+  padding: var(--mv-spacing-lg);
+  color: var(--mv-text-secondary);
+  text-align: center;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}

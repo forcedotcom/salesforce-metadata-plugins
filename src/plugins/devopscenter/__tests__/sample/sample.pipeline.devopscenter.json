@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "viewState": "ready",
+  "fetchedAt": "2026-11-13T10:00:00.000Z",
+  "view": "pipeline",
+  "projects": [
+    {
+      "id": "1Qg000000000011CAA",
+      "name": "Demo Project",
+      "pipelineIds": ["1PJ000000000011GAA"]
+    }
+  ],
+  "pipelines": [
+    { "id": "1PJ000000000011GAA", "name": "Demo Pipeline", "isActive": true }
+  ],
+  "stages": [
+    {
+      "id": "1QV000000000013GAA",
+      "name": "Production",
+      "pipelineId": "1PJ000000000011GAA",
+      "nextStageId": null,
+      "environmentId": "1Qe000000000013CAA",
+      "branchName": "main",
+      "isBundled": true
+    },
+    {
+      "id": "1QV000000000012GAA",
+      "name": "Staging",
+      "pipelineId": "1PJ000000000011GAA",
+      "nextStageId": "1QV000000000013GAA",
+      "environmentId": "1Qe000000000012CAA",
+      "branchName": "stage",
+      "isBundled": true
+    },
+    {
+      "id": "1QV000000000011GAA",
+      "name": "UAT",
+      "pipelineId": "1PJ000000000011GAA",
+      "nextStageId": "1QV000000000012GAA",
+      "environmentId": "1Qe000000000011CAA",
+      "branchName": "integration",
+      "isBundled": false
+    }
+  ],
+  "environments": [
+    {
+      "id": "1Qe000000000011CAA",
+      "name": "integration",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": false
+    },
+    {
+      "id": "1Qe000000000012CAA",
+      "name": "staging",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": false
+    },
+    {
+      "id": "1Qe000000000013CAA",
+      "name": "prod",
+      "orgType": "PRODUCTION",
+      "isDevEnvironment": false
+    }
+  ],
+  "workItems": [
+    {
+      "id": "1fk000000000011AAA",
+      "name": "WI-000011",
+      "subject": "Add a case deflection widget",
+      "status": "READY_TO_PROMOTE",
+      "projectId": "1Qg000000000011CAA",
+      "stageId": null,
+      "developmentEnvironmentId": null,
+      "assigneeName": null,
+      "lastModified": "2026-11-12T09:00:00.000Z"
+    },
+    {
+      "id": "1fk000000000012AAA",
+      "name": "WI-000012",
+      "subject": "Rename the support queue",
+      "status": "PROMOTED",
+      "projectId": "1Qg000000000011CAA",
+      "stageId": "1QV000000000011GAA",
+      "developmentEnvironmentId": null,
+      "assigneeName": null,
+      "lastModified": "2026-11-11T09:00:00.000Z"
+    },
+    {
+      "id": "1fk000000000013AAA",
+      "name": "WI-000013",
+      "subject": "Update the account page layout",
+      "status": "PROMOTED",
+      "projectId": "1Qg000000000011CAA",
+      "stageId": "1QV000000000012GAA",
+      "developmentEnvironmentId": null,
+      "assigneeName": null,
+      "lastModified": "2026-11-10T09:00:00.000Z"
+    },
+    {
+      "id": "1fk000000000014AAA",
+      "name": "WI-000014",
+      "subject": "",
+      "status": "CLOSED",
+      "projectId": "1Qg000000000011CAA",
+      "stageId": "1QV000000000013GAA",
+      "developmentEnvironmentId": null,
+      "assigneeName": null,
+      "lastModified": "2026-11-09T09:00:00.000Z"
+    }
+  ],
+  "pipelineView": {
+    "pipelineId": "1PJ000000000011GAA",
+    "repository": {
+      "provider": "GITHUB",
+      "owner": "satyam-chouksey_sfemu",
+      "name": "Demo_Pipeline"
+    },
+    "developmentEnvironmentCount": 0,
+    "vibeEnvironmentName": null,
+    "stageTests": [],
+    "latestPromotions": [
+      {
+        "id": "0Yl000000000011AAA",
+        "stageId": "1QV000000000013GAA",
+        "completionDate": "2026-11-09T10:00:00.000Z",
+        "workItemIds": ["1fk000000000014AAA"]
+      }
+    ]
+  }
+}

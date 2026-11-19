@@ -6,7 +6,7 @@
  **/
 
 /**
- * Test-only caller for payload-only plugins (flowintent). The visualizer's
+ * Test-only caller for payload-only plugins (flowintent, devopscenter). The visualizer's
  * `showVisualizerData` / `updateVisualizerData` commands are hidden and take
  * the caller's extension id, so only another installed extension can call them,
  * as Flow Jam does. The VS Code lane loads this one with

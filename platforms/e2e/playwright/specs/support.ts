@@ -46,14 +46,14 @@ import type { PluginCase } from './suites.js';
 
 /**
  * Plugins the web adapter does not serve: `visualizeMetadata` answers "No plugin
- * found". A payload-only plugin (flowintent) is off unless the host sets
+ * found". A payload-only plugin (flowintent, devopscenter) is off unless the host sets
  * `pluginSettings.payloadPlugins`, and `createWebVisualizationEngine` has no
  * option for it (true of visualizer main too, when this was written). These run the same
  * suites on the mock host instead (the built bundle as the top page). Remove an
  * id from here once the adapter serves it; the host check below fails loudly
  * if one is listed that the adapter now serves.
  */
-export const ADAPTER_UNSERVED: ReadonlySet<string> = new Set(['flowintent']);
+export const ADAPTER_UNSERVED: ReadonlySet<string> = new Set(['flowintent', 'devopscenter']);
 
 export const usesAdapter = (pluginId: string): boolean => !ADAPTER_UNSERVED.has(pluginId);
 
@@ -152,7 +152,7 @@ export function fileContext(pluginId: string, ext: string): MockContext {
   return { kind: 'file', filePath: `/workspace/${pluginId}${ext}`, fileName: `${pluginId}${ext}` };
 }
 
-/** A `'payload'` source context (flowintent, the payload-only plugin). */
+/** A `'payload'` source context (flowintent and devopscenter, the payload-only plugins). */
 export function payloadContext(pluginId: string): MockContext {
   return { kind: 'payload', pluginId };
 }

@@ -11,7 +11,7 @@ things and run separately.
 Use the Playwright lane for plugin UI behaviour: rendering, the bootstrap,
 live updates, error handling, vibe-edit. Use the VS Code lane for the essentials
 through the real host: every plugin renders right in the webview (file plugins
-from a file, flowintent from a payload another extension pushes), and new data
+from a file, flowintent and devopscenter from a payload another extension pushes), and new data
 reaches an open view. The host bridge and CSP are the visualizer repo's to test.
 
 ## Layout
@@ -22,7 +22,7 @@ platforms/e2e/
   shared/            # everything both lanes read; no Playwright runner code, no lane imports
     cases/           # per-plugin render table (selector, fixture name)
     assertions/      # per-plugin component assertions on a Frame/Locator root
-    payloads/        # static JSON payloads (flowintent, invalid payloads for @guard)
+    payloads/        # static JSON payloads (flowintent, devopscenter, invalid payloads for @guard)
     test-data/
       fixtures.ts    # project root path, plugin id -> fixture path
       sfdx-project/  # the SFDX project both lanes read their metadata fixtures from

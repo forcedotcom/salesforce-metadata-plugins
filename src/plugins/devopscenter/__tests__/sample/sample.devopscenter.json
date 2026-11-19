@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "viewState": "ready",
+  "fetchedAt": "2026-10-05T10:00:00.000Z",
+  "projects": [
+    {
+      "id": "1Qg000000000001CAA",
+      "name": "Customer Portal",
+      "pipelineIds": ["1PJ000000000001GAA"]
+    }
+  ],
+  "pipelines": [
+    {
+      "id": "1PJ000000000001GAA",
+      "name": "Customer Portal Pipeline",
+      "isActive": true
+    }
+  ],
+  "stages": [
+    {
+      "id": "1QV000000000001GAA",
+      "name": "Integration",
+      "pipelineId": "1PJ000000000001GAA",
+      "nextStageId": "1QV000000000002GAA",
+      "environmentId": "1Qe000000000001CAA",
+      "branchName": "integration",
+      "isBundled": false
+    },
+    {
+      "id": "1QV000000000002GAA",
+      "name": "UAT",
+      "pipelineId": "1PJ000000000001GAA",
+      "nextStageId": "1QV000000000003GAA",
+      "environmentId": "1Qe000000000002CAA",
+      "branchName": "uat",
+      "isBundled": false
+    },
+    {
+      "id": "1QV000000000003GAA",
+      "name": "Production",
+      "pipelineId": "1PJ000000000001GAA",
+      "nextStageId": null,
+      "environmentId": "1Qe000000000003CAA",
+      "branchName": "main",
+      "isBundled": false
+    }
+  ],
+  "environments": [
+    {
+      "id": "1Qe000000000001CAA",
+      "name": "Integration",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": false
+    },
+    {
+      "id": "1Qe000000000002CAA",
+      "name": "UAT",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": false
+    },
+    {
+      "id": "1Qe000000000003CAA",
+      "name": "Production",
+      "orgType": "PRODUCTION",
+      "isDevEnvironment": false
+    },
+    {
+      "id": "1Qe000000000004CAA",
+      "name": "Dev Sandbox 1",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": true
+    },
+    {
+      "id": "1Qe000000000005CAA",
+      "name": "Dev Sandbox 2",
+      "orgType": "SANDBOX",
+      "isDevEnvironment": true
+    }
+  ],
+  "workItems": [
+    {
+      "id": "1fk000000000001AAA",
+      "name": "WI-000101",
+      "subject": "Add a case deflection widget to the help center",
+      "status": "CLOSED",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": "1QV000000000003GAA",
+      "developmentEnvironmentId": "1Qe000000000004CAA",
+      "assigneeName": "Avery Johnson",
+      "lastModified": "2026-09-28T16:20:00.000Z"
+    },
+    {
+      "id": "1fk000000000002AAA",
+      "name": "WI-000102",
+      "subject": "Update the account page layout for support agents",
+      "status": "PROMOTED",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": "1QV000000000002GAA",
+      "developmentEnvironmentId": "1Qe000000000005CAA",
+      "assigneeName": "Jordan Lee",
+      "lastModified": "2026-10-02T11:05:00.000Z"
+    },
+    {
+      "id": "1fk000000000003AAA",
+      "name": "WI-000103",
+      "subject": "Add SLA fields to the Case object",
+      "status": "PROMOTED",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": "1QV000000000001GAA",
+      "developmentEnvironmentId": "1Qe000000000004CAA",
+      "assigneeName": "Avery Johnson",
+      "lastModified": "2026-10-04T09:40:00.000Z"
+    },
+    {
+      "id": "1fk000000000004AAA",
+      "name": "WI-000104",
+      "subject": "Refactor the case assignment Apex trigger",
+      "status": "READY_TO_PROMOTE",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": null,
+      "developmentEnvironmentId": "1Qe000000000005CAA",
+      "assigneeName": "Sam Rivera",
+      "lastModified": "2026-10-04T15:12:00.000Z"
+    },
+    {
+      "id": "1fk000000000005AAA",
+      "name": "WI-000105",
+      "subject": "Rename the Escalation Queue permission set",
+      "status": "MERGE_CONFLICT",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": "1QV000000000001GAA",
+      "developmentEnvironmentId": "1Qe000000000005CAA",
+      "assigneeName": "Jordan Lee",
+      "lastModified": "2026-10-05T08:30:00.000Z"
+    },
+    {
+      "id": "1fk000000000006AAA",
+      "name": "WI-000106",
+      "subject": "Add knowledge article search to the portal home page",
+      "status": "IN_REVIEW",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": null,
+      "developmentEnvironmentId": "1Qe000000000004CAA",
+      "assigneeName": "Riley Chen",
+      "lastModified": "2026-10-05T09:15:00.000Z"
+    },
+    {
+      "id": "1fk000000000007AAA",
+      "name": "WI-000107",
+      "subject": "Fix the date format on the case history list",
+      "status": "IN_PROGRESS",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": null,
+      "developmentEnvironmentId": "1Qe000000000005CAA",
+      "assigneeName": "Sam Rivera",
+      "lastModified": "2026-10-05T09:48:00.000Z"
+    },
+    {
+      "id": "1fk000000000008AAA",
+      "name": "WI-000108",
+      "subject": "Investigate slow portal login",
+      "status": "NEW",
+      "projectId": "1Qg000000000001CAA",
+      "stageId": null,
+      "developmentEnvironmentId": null,
+      "assigneeName": null,
+      "lastModified": "2026-10-05T09:55:00.000Z"
+    }
+  ],
+  "promotions": [
+    {
+      "id": "5Sl000000000001CAA",
+      "targetStageId": "1QV000000000002GAA",
+      "status": "IN_PROGRESS",
+      "workItemIds": ["1fk000000000003AAA"]
+    }
+  ]
+}

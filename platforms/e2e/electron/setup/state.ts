@@ -57,7 +57,7 @@ export function cleanEnv(): Record<string, string> {
  * Settings that keep the window quiet and deterministic: no welcome tab,
  * trust prompt, update or extension-update checks, telemetry, or AI panel. All
  * five file plugins are on (flexipage is off by default), and so is the
- * payload-only flowintent (payload plugins are off unless allowlisted).
+ * payload-only flowintent and devopscenter (payload plugins are off unless allowlisted).
  */
 export const USER_SETTINGS = {
   'workbench.startupEditor': 'none',
@@ -80,8 +80,8 @@ export const USER_SETTINGS = {
     Flow: true,
     'Permission Set': true,
   },
-  'salesforce.metadataVisualizer.advanced': { payloadPlugins: ['flowintent'] },
+  'salesforce.metadataVisualizer.advanced': { payloadPlugins: ['flowintent', 'devopscenter'] },
 };
 
-/** The test-only extension that pushes payloads to flowintent (see its `extension.cjs`). */
+/** The test-only extension that pushes payloads to the payload-only plugins (see its `extension.cjs`). */
 export const PAYLOAD_CALLER_DIR = fileURLToPath(new URL('../payload-caller', import.meta.url));

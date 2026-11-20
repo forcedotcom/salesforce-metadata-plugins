@@ -11,13 +11,14 @@ This package provides metadata visualization plugins that parse Salesforce XML m
 
 ## Supported Metadata Types
 
-| Metadata Type  | File Pattern                                | Plugin ID       | Description                                                                        |
-| -------------- | ------------------------------------------- | --------------- | ---------------------------------------------------------------------------------- |
-| FlexiPages     | `.flexipage-meta.xml`                       | `flexipage`     | Lightning Page layout visualization                                                |
-| Data Model     | `.object-meta.xml`, `.field-meta.xml`       | `schema`        | Interactive ERD visualization of objects, fields, and relationships                |
-| Agent Script   | `.agent`                                    | `agent`         | Agent script visualization                                                         |
-| Flow           | `.flow-meta.xml`                            | `flow`          | Interactive Flow diagram with decisions, loops, and fault paths                    |
-| Permission Set | `.permissionset-meta.xml`, `.permissionset` | `permissionset` | Permission set overview — object, field, tab, record-type, and named-access grants |
+| Metadata Type   | File Pattern                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Plugin ID       | Description                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| FlexiPages      | `.flexipage-meta.xml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `flexipage`     | Lightning Page layout visualization                                                                                                 |
+| Data Model      | `.object-meta.xml`, `.field-meta.xml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `schema`        | Interactive ERD visualization of objects, fields, and relationships                                                                 |
+| Agent Script    | `.agent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `agent`         | Agent script visualization                                                                                                          |
+| Flow            | `.flow-meta.xml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `flow`          | Interactive Flow diagram with decisions, loops, and fault paths                                                                     |
+| Permission Set  | `.permissionset-meta.xml`, `.permissionset`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `permissionset` | Permission set overview — object, field, tab, record-type, and named-access grants                                                  |
+| Key-Value Table | `.md`, `.labels`, `.listView`, `.globalValueSetTranslation`, `.tab`, `.fieldSet`, `.profile`, `.workflowAlert`, `.customPermission`, `.globalValueSet`, `.standardValueSetTranslation`, `.reportFolder`, `.standardValueSet`, `.documentFolder`, `.emailFolder`, `.businessProcess`, `.fieldSrcTrgtRelationship`, `.webLink`, `.workflowFieldUpdate`, `.remoteSite`, `.compactLayout`, `.featureParameterInteger`, `.role`, `.group`, `.featureParameterBoolean`, `.sharingReason` (each followed by `-meta.xml`) | `keyvaluetable` | Overview, setting/value table and list tables for flat metadata such as custom metadata, labels, list views, value sets and folders |
 
 ## Installation
 
@@ -63,6 +64,7 @@ import {
   AgentVisualizer,
   FlowVisualizer,
   PermissionSetVisualizer,
+  KeyValueTableVisualizer,
 } from '@salesforce/metadata-plugins';
 
 const flexipageViz = new FlexipageVisualizer();
@@ -70,6 +72,7 @@ const schemaViz = new SchemaVisualizer();
 const agentViz = new AgentVisualizer();
 const flowViz = new FlowVisualizer();
 const permissionSetViz = new PermissionSetVisualizer();
+const keyValueTableViz = new KeyValueTableVisualizer();
 
 // Check plugin metadata
 const info = schemaViz.getMetadataPluginInfo();
@@ -90,6 +93,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`AgentVisualizer`** — Implements `IVisualizationPlugin<AgentScriptData>` for Agent script metadata
 - **`FlowVisualizer`** — Implements `IVisualizationPlugin<FlowModel>` for Flow metadata
 - **`PermissionSetVisualizer`** — Implements `IVisualizationPlugin<PermissionSetData>` for Permission Set metadata
+- **`KeyValueTableVisualizer`** — Implements `IVisualizationPlugin<KeyValueTableData>` for 26 flat metadata types (custom metadata, labels, list views, value sets, folders, ...)
 
 ### Parsers
 
@@ -98,6 +102,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`AgentParser`** — Implements `IMetadataParser<AgentScriptData>`
 - **`FlowParser`** — Implements `IMetadataParser<FlowModel>`
 - **`PermissionSetParser`** — Implements `IMetadataParser<PermissionSetData>`
+- **`KeyValueTableParser`** — Implements `IMetadataParser<KeyValueTableData>`
 
 ### Types
 
@@ -106,6 +111,7 @@ console.log(info.filePatterns); // ['.object-meta.xml', '.field-meta.xml']
 - **`AgentScriptData`** — Parsed Agent script structure
 - **`FlowModel`** — Parsed Flow structure with nodes, connectors, and metadata
 - **`PermissionSetData`** — Parsed Permission Set structure with object, field, tab, record-type, and named-access grants
+- **`KeyValueTableData`** — Parsed flat metadata: scalar `entries`, repeated-child `lists`, and nested `trees`
 
 ## Package Exports
 
@@ -117,6 +123,7 @@ import {
   AgentVisualizer,
   FlowVisualizer,
   PermissionSetVisualizer,
+  KeyValueTableVisualizer,
   getAllVisualizers,
 } from '@salesforce/metadata-plugins';
 
@@ -127,6 +134,7 @@ import {
   AgentParser,
   FlowParser,
   PermissionSetParser,
+  KeyValueTableParser,
 } from '@salesforce/metadata-plugins';
 
 // Types
@@ -136,6 +144,7 @@ import type {
   AgentScriptData,
   FlowModel,
   PermissionSetData,
+  KeyValueTableData,
 } from '@salesforce/metadata-plugins';
 ```
 

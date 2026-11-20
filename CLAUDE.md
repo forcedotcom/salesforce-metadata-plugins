@@ -12,6 +12,7 @@ src/
     agent/        # Agent script visualizer — standalone
     flexipage/    # FlexiPage (Lightning Page) visualizer — UEM-based
     flow/         # Flow visualizer — standalone
+    keyvaluetable/ # Flat key/value metadata visualizer (custom metadata, remote sites, ...) — standalone
     schema/       # Schema (Object/ERD) visualizer — React Flow-based
   shared/
     bootstrap/    # runPluginAppWhenReady, createPluginApp
@@ -87,6 +88,13 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 - UI: Custom React canvas with hand-rolled column-based layout — decisions, loops, and fault paths rendered with a Flow Builder-style vertical spine
   - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`
   - Components (under `ui/components/FlowVisualization/`): `FlowCanvas`, node components, `LoopBracket`, `GoToChip`, plus `transforms.ts` (group / branch / fault collapse, per-Decision End merging) and `layout/computeLayout.ts` (column-and-row placement with fault-subtree and merged-End convergence handling)
+
+### keyvaluetable (standalone — not UEM-based)
+
+- `KeyValueTableVisualizer` implements `IVisualizationPlugin<KeyValueTableData>` directly
+- Claims 26 file patterns (`filePatterns` in the visualizer). `KeyValueTableParser` has no per-type config: it infers the layout from the XML (root element name → type label; scalar children → `entries`; repeated object children → one table each, columns from the child keys; a wide or repeat-bearing lone object → Field / Value table; deeper nesting → tree). A new type needs only a file pattern. Parses flat metadata files (CustomMetadata `.md-meta.xml`, remote sites, custom permissions, field sets, labels, list views, profiles, folders, ...)
+- UI: overview card, Field / Value table, one table per repeated list
+  - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`; components `KeyValuePanel`, `NestedTable`, `panel-kit`
 
 ## Shared Bootstrap
 

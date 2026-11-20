@@ -52,6 +52,59 @@ interface ListSpec {
 /** A lone object with more keys than this reads better as a Field / Value table than as one wide row. */
 const MAX_ROW_COLUMNS = 4;
 
+/**
+ * Root element names of the metadata types this plugin claims. `metadataType` comes
+ * from the file's own root element, so only these values may reach telemetry or logs.
+ */
+const KNOWN_METADATA_TYPES: ReadonlySet<string> = new Set([
+  'CustomMetadata',
+  'CustomPermission',
+  'CustomTab',
+  'FieldSet',
+  'GlobalValueSet',
+  'CustomLabels',
+  'ListView',
+  'StandardValueSet',
+  'GlobalValueSetTranslation',
+  'StandardValueSetTranslation',
+  'WorkflowAlert',
+  'BusinessProcess',
+  'WebLink',
+  'RemoteSiteSetting',
+  'FieldSrcTrgtRelationship',
+  'SharingReason',
+  'FeatureParameterInteger',
+  'FeatureParameterBoolean',
+  'CompactLayout',
+  'Role',
+  'Group',
+  'Profile',
+  'ReportFolder',
+  'DocumentFolder',
+  'EmailFolder',
+  'WorkflowFieldUpdate',
+]);
+
+/** Telemetry-safe metadata type: the known root name, or `unknown`. */
+function telemetryMetadataType(metadataType: string): string {
+  return KNOWN_METADATA_TYPES.has(metadataType) ? metadataType : 'unknown';
+}
+
+/** Fixed `parse_error` reason from the error category — never the message text. */
+function errorReason(error: unknown): string {
+  if (!isPluginError(error)) {
+    return 'unexpected';
+  }
+  switch ((error as { category: string }).category) {
+    case ErrorCategory.Dependency:
+      return 'read_failed';
+    case ErrorCategory.Parsing:
+      return 'parse_failed';
+    default:
+      return 'unexpected';
+  }
+}
+
 const XML_ENTITIES: Record<string, string> = {
   lt: '<',
   gt: '>',
@@ -294,19 +347,36 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
           const data = this.transform(readResult.data, filePath);
           data.filePath = filePath;
 
-          // Counts only — customer-authored names and values never reach telemetry.
+          // Counts and allowlisted names only — customer-authored names and values never
+          // reach telemetry or logs.
+          const metadataType = telemetryMetadataType(data.metadataType);
+          const entryCount = data.metadata.entryCount;
+          const listRowCount = data.lists.reduce((n, l) => n + l.rows.length, 0);
+
+          // A file with nothing in it is legitimate but worth tracking, so a regression in
+          // layout inference doesn't hide behind it.
+          if (entryCount === 0 && listRowCount === 0 && !data.trees?.length) {
+            telemetry.sendEvent(
+              'keyvaluetable.parse_incomplete',
+              { pluginId: 'keyvaluetable', metadataType, reason: 'no_entries' },
+              { entryCount, listRowCount }
+            );
+            log.warn(`Parsed ${metadataType} with no entries or rows`);
+          }
+
           telemetry.sendEvent(
             'keyvaluetable.parse_complete',
-            { pluginId: 'keyvaluetable', metadataType: data.metadataType },
-            {
-              entryCount: data.metadata.entryCount,
-              listRowCount: data.lists.reduce((n, l) => n + l.rows.length, 0),
-            }
+            { pluginId: 'keyvaluetable', metadataType },
+            { entryCount, listRowCount }
           );
-          log.info(`Parsed ${data.metadataType} (entries=${data.metadata.entryCount})`);
+          log.info(`Parsed ${metadataType} (entries=${entryCount})`);
           return data;
         } catch (error) {
-          telemetry.sendEvent('keyvaluetable.parse_error', { pluginId: 'keyvaluetable' }, {});
+          telemetry.sendEvent(
+            'keyvaluetable.parse_error',
+            { pluginId: 'keyvaluetable', reason: errorReason(error) },
+            {}
+          );
           if (isPluginError(error)) {
             throw error;
           }

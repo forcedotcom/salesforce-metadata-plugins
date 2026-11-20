@@ -152,6 +152,88 @@ describe('KeyValueTableParser file reading', () => {
   });
 });
 
+describe('KeyValueTableParser telemetry', () => {
+  const NS = 'xmlns="http://soap.sforce.com/2006/04/metadata"';
+
+  function run(files: Record<string, string>, path: string) {
+    const parser = new KeyValueTableParser();
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+    const telemetry = {
+      sendEvent: jest.fn(),
+      withSpan: async (_n: string, fn: (s: unknown) => unknown) => fn({ setAttribute: jest.fn() }),
+    };
+    parser.setPlatformContext({
+      logger: { createChild: () => logger },
+      telemetry: { createChild: () => telemetry },
+      fileSystem: {
+        readFile: async (p: string) =>
+          p in files
+            ? { success: true, data: files[p] }
+            : { success: false, error: { message: 'ENOENT' } },
+      },
+    } as never);
+    return { result: parser.parse(path, {} as never), telemetry, logger };
+  }
+
+  it('sends a known metadataType as-is', async () => {
+    const p = '/p/R.remoteSite-meta.xml';
+    const xml = `<RemoteSiteSetting ${NS}><url>https://x.com</url></RemoteSiteSetting>`;
+    const { result, telemetry } = run({ [p]: xml }, p);
+    await result;
+    expect(telemetry.sendEvent).toHaveBeenCalledWith(
+      'keyvaluetable.parse_complete',
+      { pluginId: 'keyvaluetable', metadataType: 'RemoteSiteSetting' },
+      { entryCount: 1, listRowCount: 0 }
+    );
+  });
+
+  it('replaces an unrecognised root element with unknown in events and logs', async () => {
+    const p = '/p/R.remoteSite-meta.xml';
+    const xml = `<Acme_Secret_Project ${NS}><url>https://x.com</url></Acme_Secret_Project>`;
+    const { result, telemetry, logger } = run({ [p]: xml }, p);
+    const data = await result;
+    expect(data.metadataType).toBe('Acme_Secret_Project');
+    expect(JSON.stringify(telemetry.sendEvent.mock.calls)).not.toContain('Acme_Secret_Project');
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain('Acme_Secret_Project');
+    expect(telemetry.sendEvent.mock.calls[0][1]).toMatchObject({ metadataType: 'unknown' });
+  });
+
+  it('sends parse_incomplete for a file with no entries or rows', async () => {
+    const p = '/p/W.webLink-meta.xml';
+    const { result, telemetry, logger } = run({ [p]: `<WebLink ${NS}/>` }, p);
+    await result;
+    expect(telemetry.sendEvent).toHaveBeenCalledWith(
+      'keyvaluetable.parse_incomplete',
+      { pluginId: 'keyvaluetable', metadataType: 'WebLink', reason: 'no_entries' },
+      { entryCount: 0, listRowCount: 0 }
+    );
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('does not send parse_incomplete for a populated file', async () => {
+    const p = '/p/R.remoteSite-meta.xml';
+    const xml = `<RemoteSiteSetting ${NS}><url>https://x.com</url></RemoteSiteSetting>`;
+    const { result, telemetry } = run({ [p]: xml }, p);
+    await result;
+    const names = telemetry.sendEvent.mock.calls.map((c: unknown[]) => c[0]);
+    expect(names).not.toContain('keyvaluetable.parse_incomplete');
+  });
+
+  it.each([
+    ['read_failed', {}, '/p/Gone.remoteSite-meta.xml'],
+    ['parse_failed', { '/p/Bad.remoteSite-meta.xml': '<a>text</a>' }, '/p/Bad.remoteSite-meta.xml'],
+  ])('sends a fixed %s reason on parse_error', async (reason, files, path) => {
+    const { result, telemetry } = run(files, path);
+    await expect(result).rejects.toBeDefined();
+    expect(telemetry.sendEvent).toHaveBeenCalledWith(
+      'keyvaluetable.parse_error',
+      { pluginId: 'keyvaluetable', reason },
+      {}
+    );
+    expect(JSON.stringify(telemetry.sendEvent.mock.calls)).not.toContain('ENOENT');
+  });
+});
+
 describe('KeyValueTableParser structure edge cases', () => {
   const NS = 'xmlns="http://soap.sforce.com/2006/04/metadata"';
   const w = (root: string, body: string) => `<${root} ${NS}>${body}</${root}>`;

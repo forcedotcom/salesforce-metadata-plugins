@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.14.0
+
+## Added
+
+- We added the **Key/Value Table Visualizer** plugin, which renders flat metadata files (such as custom metadata records, remote site settings, custom permissions, field sets, custom labels, list views, profiles, and folders) as an overview card with a Field / Value table and one table per repeated list.
+
 # 1.13.0
 
 ## Changed

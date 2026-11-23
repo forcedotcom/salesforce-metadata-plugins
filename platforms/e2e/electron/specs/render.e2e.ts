@@ -17,6 +17,8 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as plainTest } from '@playwright/test';
+import { expectKeyValueFixtureRendered } from '../../shared/assertions/keyvaluetable.js';
+import { KEY_VALUE_TABLE_FIXTURES, keyValueTableCase } from '../../shared/cases/keyvaluetable.js';
 import { schemaCase } from '../../shared/cases/schema.js';
 import {
   EXPECT_RENDERED,
@@ -67,6 +69,18 @@ for (const plugin of RENDER_CASES) {
         `^https://file(?:\\+|%2B)\\.vscode-resource\\.vscode-cdn\\.net/.*/dist/plugins/${plugin.id}/ui/`
       )
     );
+  });
+}
+
+// keyvaluetable handles many metadata types: render the committed fixture of each (the primary
+// one is already covered by RENDER_CASES above).
+for (const fixture of KEY_VALUE_TABLE_FIXTURES.filter(
+  (f) => f.path !== keyValueTableCase.fixture
+)) {
+  test(`keyvaluetable: renders the ${fixture.path} fixture @render`, async ({ vscode }) => {
+    const { window } = vscode;
+    await visualizeFile(window, fixturePath('keyvaluetable', fixture.path), 'button');
+    await expectKeyValueFixtureRendered(pluginFrame(window), fixture);
   });
 }
 

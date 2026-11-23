@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RemoteSiteSetting xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- Required: description of why the endpoint is whitelisted -->
+    <description>Google Books API for ISBN and cover lookups on Book__c.</description>
+
+    <!-- Disable certificate/protocol security only when the endpoint requires it (HTTP). Keep false for HTTPS. -->
+    <disableProtocolSecurity>false</disableProtocolSecurity>
+
+    <!-- Whether the setting is active -->
+    <isActive>true</isActive>
+
+    <!-- Required: base URL for callouts -->
+    <url>https://www.googleapis.com</url>
+</RemoteSiteSetting>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SharingReason xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- Name of the reason as it appears in Apex (Book__Share.RowCause = Schema.Book__Share.RowCause.Editorial_Review__c) -->
+    <fullName>Editorial_Review__c</fullName>
+
+    <!-- Display label for the reason in sharing UI -->
+    <label>Editorial Review</label>
+</SharingReason>

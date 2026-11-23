@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GlobalValueSetTranslation xmlns="http://soap.sforce.com/2006/04/metadata">
+    <valueTranslation>
+        <masterLabel>English</masterLabel>
+        <translation>Anglais</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>Spanish</masterLabel>
+        <translation>Espagnol</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>French</masterLabel>
+        <translation>Français</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>German</masterLabel>
+        <translation>Allemand</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>Chinese</masterLabel>
+        <translation>Chinois</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>Japanese</masterLabel>
+        <translation>Japonais</translation>
+    </valueTranslation>
+    <valueTranslation>
+        <masterLabel>Other</masterLabel>
+        <translation>Autre</translation>
+    </valueTranslation>
+</GlobalValueSetTranslation>

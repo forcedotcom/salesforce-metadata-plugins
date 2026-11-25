@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.15.0
+
+## Changed
+
+- Maintenance release. We updated the `@salesforce/metadata-core-sdk` peer dependency to `^1.10.0` and rebuilt the plugins against it. There are no changes to plugin features or behavior.
+
 # 1.14.0
 
 ## Added

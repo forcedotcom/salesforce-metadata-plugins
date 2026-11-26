@@ -1,0 +1,156 @@
+/**
+ * Copyright (c) 2026, Salesforce, Inc.
+ * All rights reserved.
+ * Licensed under the BSD 3-Clause license.
+ * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
+ **/
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--mv-bg-primary);
+}
+.vr-page {
+  color: var(--mv-text-primary);
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  font: 13px/1.5 var(--mv-font-family, system-ui, sans-serif);
+}
+.vr-card {
+  border: 1px solid var(--mv-border-default);
+  outline: 1px solid var(--mv-hc-border, transparent);
+  outline-offset: -1px;
+  border-radius: var(--mv-radius-lg);
+  background: var(--mv-bg-secondary, var(--mv-bg-primary));
+  min-width: 0;
+}
+.vr-header {
+  padding: 13px 16px;
+}
+.vr-title {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm);
+  flex-wrap: wrap;
+}
+.vr-title h1 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.vr-kicker {
+  color: var(--mv-text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.vr-object,
+.vr-status {
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-full);
+  padding: 1px 7px;
+  font-size: 11px;
+}
+.vr-object,
+.vr-status,
+.vr-description {
+  color: var(--mv-text-secondary);
+}
+.vr-status {
+  margin-inline-start: auto;
+}
+.vr-active {
+  color: var(--mv-status-success, var(--mv-text-primary));
+}
+.vr-page .vr-description {
+  margin-top: 6px;
+}
+details.vr-card {
+  padding: 0;
+}
+.vr-section-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm, 8px);
+  padding: var(--mv-spacing-md, 12px) var(--mv-spacing-lg, 16px);
+  font-weight: 600;
+  list-style: none;
+}
+.vr-section-heading::-webkit-details-marker {
+  display: none;
+}
+.vr-section-heading::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--mv-text-secondary, currentColor);
+  transform: rotate(-45deg);
+}
+details[open] > .vr-section-heading::before {
+  transform: rotate(45deg);
+}
+.vr-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  padding: 0 15px 13px;
+  gap: 15px;
+}
+.vr-overview-grid > div + div {
+  border-left: 1px solid var(--mv-border-default);
+  padding-inline-start: 12px;
+}
+.vr-overview-grid p {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.vr-location {
+  margin-top: 8px;
+}
+.vr-page :focus-visible {
+  outline: 2px solid var(--mv-border-focus, var(--mv-text-primary));
+  outline-offset: 2px;
+}
+.vr-page summary {
+  cursor: pointer;
+}
+.vr-reference {
+  color: var(--mv-accent-data, var(--mv-text-primary));
+}
+.vr-page .vr-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vr-page .vr-expression,
+.vr-page .vr-empty {
+  margin: 0 16px 16px;
+}
+.vr-expression {
+  padding: var(--mv-spacing-md, 12px);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-md, 6px);
+  background: var(--mv-bg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.vr-expression code {
+  font-family: var(--mv-font-family-mono, monospace);
+}
+@media (max-width: 420px) {
+  .vr-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vr-overview-grid > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--mv-border-default);
+    padding: 12px 0 0;
+  }
+}

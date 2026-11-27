@@ -14,7 +14,13 @@ runPluginAppWhenReady<KeyValueTableData, 'file'>({
   pluginName: 'KeyValueTable',
   rootClass: 'keyvaluetable-app',
   expectedSourceKind: 'file',
-  render: (data) => <KeyValuePanel data={data} />,
+  render: (data, context) => (
+    <KeyValuePanel
+      data={data}
+      selectableNodes={context.selectableNodes}
+      fileName={context.fileName}
+    />
+  ),
   validateData: (data) =>
     data?.apiName && Array.isArray(data.entries) && Array.isArray(data.lists)
       ? null

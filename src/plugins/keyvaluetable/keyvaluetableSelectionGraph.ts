@@ -186,6 +186,9 @@ export function keyvaluetableSelectableNodes(data: KeyValueTableData): Selectabl
     trees.map((t) => t.title)
   );
   trees.forEach((tree, i) => {
+    if (out.length >= MAX_NODES) {
+      return;
+    } // Stop emitting if cap reached
     const sectionId = sectionNodeId(data.apiName, treeKeys[i]);
     out.push({
       id: sectionId,

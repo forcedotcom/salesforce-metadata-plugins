@@ -305,7 +305,7 @@ export function KeyValuePanel({
           or auto, it sits BENEATH the overlay once select-mode activates, so clicks land on
           the overlay (swallowed as drag gestures) and the toggle never reaches the button.
           This placement keeps the toggle clickable even during selection. */}
-      <div style={{ position: 'absolute', top: 12, right: 24, zIndex: 25 }}>{toggleButton}</div>
+      <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 25 }}>{toggleButton}</div>
       <main
         style={{
           position: 'relative',

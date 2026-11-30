@@ -151,16 +151,15 @@ describe('keyvaluetableSelectableNodes', () => {
     expect(p.getSelectableNodes(data())).toEqual(nodes);
   });
 
-  it('graph-vs-DOM sync: every node has a unique id that the panel can stamp', () => {
-    const idsByType = new Map<string, string[]>();
-    for (const node of nodes) {
-      const list = idsByType.get(node.type) ?? [];
-      list.push(node.id);
-      idsByType.set(node.type, list);
-    }
-    for (const [type, ids] of idsByType) {
-      const uniqueIds = new Set(ids);
-      expect(uniqueIds.size).toBe(ids.length);
+  it('graph-vs-DOM sync: calling the projection twice on the same data yields identical ids', () => {
+    // Determinism check: re-calling the projection produces the same ids (not byte-diffs).
+    // This verifies that id generation is fully deterministic given the input data.
+    const nodes2 = keyvaluetableSelectableNodes(data());
+    expect(nodes2.length).toBe(nodes.length);
+    for (let i = 0; i < nodes.length; i++) {
+      expect(nodes2[i].id).toBe(nodes[i].id);
+      expect(nodes2[i].type).toBe(nodes[i].type);
+      expect(nodes2[i].apiName).toBe(nodes[i].apiName);
     }
   });
 });

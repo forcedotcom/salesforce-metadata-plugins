@@ -2,6 +2,12 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.16.0
+
+## Added
+
+- We added **Select to Edit (vibe-edit)** support to the **Key/Value Table Visualizer**, so you can select the overview card, a section, an individual property, a table row, or a nested list item and describe a change to it. Selection toggle placement was also adjusted so it no longer overlaps the scrollbar.
+
 # 1.15.0
 
 ## Changed

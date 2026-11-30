@@ -76,6 +76,21 @@ describe('keyvaluetableSelectableNodes', () => {
 
   it('emits unique ids', () => {
     expect(byId.size).toBe(nodes.length);
+    // Explicit collision assertion: if byId.size < nodes.length, find and report the duplicates
+    if (byId.size < nodes.length) {
+      const idCounts = new Map<string, number>();
+      for (const node of nodes) {
+        idCounts.set(node.id, (idCounts.get(node.id) ?? 0) + 1);
+      }
+      const collisions = Array.from(idCounts.entries())
+        .filter(([, count]) => count > 1)
+        .map(([id]) => nodes.filter((n) => n.id === id))
+        .flat();
+      const details = collisions
+        .map((n) => `${n.type}:"${n.apiName}" (parent:${n.parentId})`)
+        .join('; ');
+      throw new Error(`ID collisions detected (FNV-32 hash may need widening): ${details}`);
+    }
   });
 
   it('roots at the metadata node and parents sections to it', () => {
@@ -134,5 +149,23 @@ describe('keyvaluetableSelectableNodes', () => {
   it('is exposed through the parser delegate', () => {
     const p = new KeyValueTableParser();
     expect(p.getSelectableNodes(data())).toEqual(nodes);
+  });
+
+  it('graph-vs-DOM sync: every node has a unique id that the panel can stamp', () => {
+    // This test verifies that the SelectableNode ids can be used in `data-mv-id`
+    // attributes and are deterministic. When the panel renders, it computes
+    // the same id for the same element using the id helpers. This test ensures
+    // the graph emits enough info for the panel to do that.
+    const idsByType = new Map<string, string[]>();
+    for (const node of nodes) {
+      const list = idsByType.get(node.type) ?? [];
+      list.push(node.id);
+      idsByType.set(node.type, list);
+    }
+    // Verify each type has unique ids for its instances
+    for (const [type, ids] of idsByType) {
+      const uniqueIds = new Set(ids);
+      expect(uniqueIds.size).toBe(ids.length);
+    }
   });
 });

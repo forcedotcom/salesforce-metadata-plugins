@@ -80,11 +80,13 @@ export function sectionKeys(prefix: string, titles: string[]): string[] {
  * Identity of each row that survives a data refresh, a search filter and paging: its
  * cells, with a counter so identical rows stay distinct. Not the row number — a filter
  * or a page boundary changes that, and a row must keep its id.
+ * Uses JSON encoding to avoid ambiguity from unescaped separators.
  */
 export function listRowKeys(rows: string[][]): string[] {
   const seen = new Map<string, number>();
   return rows.map((row) => {
-    const sig = row.join('\u001f');
+    // JSON.stringify ensures cells with separators are unambiguous
+    const sig = JSON.stringify(row);
     const n = seen.get(sig) ?? 0;
     seen.set(sig, n + 1);
     return `${sig}#${n}`;
@@ -119,13 +121,14 @@ export function treeFieldsOf(item: KeyValueTreeNode): KeyValueTreeNode[] {
 /**
  * Identity of each tree row that survives a data refresh: its summary and field values,
  * with a counter so identical rows stay distinct. Open state keys off this, not the row number.
+ * Uses JSON encoding to avoid ambiguity from unescaped separators.
  */
 export function treeRowKeys(items: KeyValueTreeNode[]): string[] {
   const seen = new Map<string, number>();
   return items.map((item) => {
-    const sig = [item.summary ?? '', ...treeFieldsOf(item).map((f) => `${f.key}=${f.value}`)].join(
-      '|'
-    );
+    const fields = treeFieldsOf(item).map((f) => ({ key: f.key, value: f.value }));
+    // JSON.stringify ensures field names/values with separators are unambiguous
+    const sig = JSON.stringify({ summary: item.summary ?? '', fields });
     const n = seen.get(sig) ?? 0;
     seen.set(sig, n + 1);
     return `${sig}#${n}`;

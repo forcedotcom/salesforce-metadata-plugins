@@ -14,6 +14,9 @@ import type {
 } from '../../types/KeyValueTableData';
 import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 import type { SelectableNode } from '@salesforce/metadata-core-sdk';
+
+// Module-level empty array to avoid re-creating on every render
+const EMPTY_NODES: SelectableNode[] = [];
 import { NestedTable } from './NestedTable';
 import {
   SETTINGS_KEY,
@@ -211,7 +214,7 @@ export function KeyValuePanel({
   fileName?: string;
 }) {
   const { toggleButton, overlay, panel } = useVibeEdit({
-    nodes: selectableNodes ?? [],
+    nodes: selectableNodes ?? EMPTY_NODES,
     fileName,
     options: {
       selectLabel: 'Select to Edit',
@@ -298,6 +301,10 @@ export function KeyValuePanel({
   return (
     <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       {overlay}
+      {/* z-index:25 REQUIRED — the marquee overlay is z-index:15. If toggleButton is lower
+          or auto, it sits BENEATH the overlay once select-mode activates, so clicks land on
+          the overlay (swallowed as drag gestures) and the toggle never reaches the button.
+          This placement keeps the toggle clickable even during selection. */}
       <div style={{ position: 'absolute', top: 12, right: 24, zIndex: 25 }}>{toggleButton}</div>
       <main
         style={{

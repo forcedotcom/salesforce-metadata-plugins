@@ -35,6 +35,7 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
+import * as ts from 'typescript';
 
 // Jest transforms specs to CommonJS, so `__dirname` is available (mirrors the
 // approach in src/__tests__/architecture.test.ts). This test dir is
@@ -48,21 +49,26 @@ const PLUGIN_ROOT = resolve(__dirname, '..');
  */
 const ROOTS = ['KeyValueTableParser.ts'];
 
-/** Match `import … from '<spec>'` and `export … from '<spec>'` that are NOT type-only. */
+/** Extract value-import specifiers from a TS source via AST (not regex). */
 function valueImportSpecifiers(source: string): string[] {
   const specs: string[] = [];
-  // Strip block/line comments so prose mentioning "react" or "ui/" is ignored.
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-  const re = /(?:^|\n)\s*(import|export)\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(code)) !== null) {
-    const [, , clause, spec] = m;
-    // `import type …` / `export type …` are erased at compile — ignore them.
-    if (/^type\b/.test(clause.trim())) {
-      continue;
+  const sourceFile = ts.createSourceFile('temp.ts', source, ts.ScriptTarget.Latest, true);
+
+  function visit(node: ts.Node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      // Skip type-only imports/exports (import type …, export type …).
+      if (node.isTypeOnly) {
+        return;
+      }
+      // Extract the module specifier (the string after `from`).
+      if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        specs.push(node.moduleSpecifier.text);
+      }
     }
-    specs.push(spec);
+    ts.forEachChild(node, visit);
   }
+
+  visit(sourceFile);
   return specs;
 }
 

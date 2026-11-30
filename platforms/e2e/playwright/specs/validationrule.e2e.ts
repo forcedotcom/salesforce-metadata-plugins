@@ -68,8 +68,8 @@ test('validationrule keeps a draft inspectable when optional XML values are abse
   await expect(frame.locator('.vr-page h1')).toHaveText('Draft Rule');
   await expect(frame.locator('.vr-status')).toHaveCount(0);
   await expect(frame.getByText('Applies', { exact: true })).toHaveCount(0);
-  await expect(frame.getByText('At the top of the record', { exact: true })).toBeVisible();
-  await expect(frame.getByText('No error message configured.', { exact: true })).toBeVisible();
+  await expect(frame.getByText('At the top of the record.', { exact: true })).toBeVisible();
+  await expect(frame.locator('.vr-error dd')).toHaveText('No error message configured.');
   await expect(frame.getByText('No formula provided.', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -83,10 +83,10 @@ test('validationrule accordions work from the keyboard and long formulas wrap in
   (payload.data as { errorConditionFormula: string }).errorConditionFormula = formula;
   const { frame, errors } = await openPlugin(page, validationRule.id, payload);
   const overview = frame.getByText('Overview', { exact: true });
-  const expression = frame.getByText('Expression', { exact: true });
+  const expression = frame.getByText('Formula', { exact: true });
   const code = frame.locator('.vr-expression code');
   await overview.press('Enter');
-  await expect(frame.getByText('Enter approval before saving.')).toBeHidden();
+  await expect(frame.locator('.vr-error dd')).toBeHidden();
   await expect(code).toBeVisible();
   await expression.press('Space');
   await expect(code).toBeHidden();

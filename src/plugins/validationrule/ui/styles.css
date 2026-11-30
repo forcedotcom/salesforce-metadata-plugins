@@ -17,7 +17,11 @@ body {
   display: grid;
   gap: 12px;
   padding: 12px;
-  font: 13px/1.5 var(--mv-font-family, system-ui, sans-serif);
+  font: var(--mv-font-size-sm)/1.5 var(--mv-font-family, system-ui, sans-serif);
+}
+.vr-page .vr-card,
+.vr-page .vr-card:hover {
+  box-shadow: none;
 }
 .vr-card {
   border: 1px solid var(--mv-border-default);
@@ -38,13 +42,13 @@ body {
 }
 .vr-title h1 {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--mv-font-size-xl);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .vr-kicker {
   color: var(--mv-text-secondary);
-  font-size: 10px;
+  font-size: var(--mv-font-size-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -54,7 +58,7 @@ body {
   border: 1px solid var(--mv-border-default);
   border-radius: var(--mv-radius-full);
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: var(--mv-font-size-xs);
 }
 .vr-object,
 .vr-status,
@@ -100,19 +104,32 @@ details[open] > .vr-section-heading::before {
 .vr-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  padding: 0 15px 13px;
-  gap: 15px;
+  margin: 0;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-lg) var(--mv-spacing-lg);
 }
-.vr-overview-grid > div + div {
-  border-left: 1px solid var(--mv-border-default);
-  padding-inline-start: 12px;
+.vr-overview-grid > dl {
+  margin: 0;
 }
-.vr-overview-grid p {
-  margin-top: 2px;
+.vr-error {
+  padding-inline-end: var(--mv-spacing-lg);
+}
+.vr-overview-facts {
+  border-inline-start: 1px solid var(--mv-border-default);
+  padding-inline-start: var(--mv-spacing-lg);
+}
+.vr-fact + .vr-fact {
+  border-top: 1px solid var(--mv-border-default);
+  padding-block-start: var(--mv-spacing-md);
+  margin-block-start: var(--mv-spacing-md);
+}
+.vr-overview-grid dt {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm);
+}
+.vr-overview-grid dd {
+  margin: var(--mv-spacing-xs) 0 0 calc(16px + var(--mv-spacing-sm));
   overflow-wrap: anywhere;
-}
-.vr-location {
-  margin-top: 8px;
 }
 .vr-page :focus-visible {
   outline: 2px solid var(--mv-border-focus, var(--mv-text-primary));
@@ -128,29 +145,89 @@ details[open] > .vr-section-heading::before {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.vr-page .vr-expression,
-.vr-page .vr-empty {
-  margin: 0 16px 16px;
+.vr-object {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-spacing-xs);
 }
-.vr-expression {
-  padding: var(--mv-spacing-md, 12px);
-  border: 1px solid var(--mv-border-default);
-  border-radius: var(--mv-radius-md, 6px);
+.vr-object svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.vr-object-label {
+  text-transform: uppercase;
+  font-weight: var(--mv-font-weight-semibold);
+  letter-spacing: 0.04em;
+}
+.vr-object,
+.vr-status {
   background: var(--mv-bg-primary);
+}
+.vr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-spacing-xs);
+}
+.vr-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--mv-radius-full);
+  background: currentColor;
+}
+.vr-settings {
+  padding: 0 var(--mv-spacing-lg) var(--mv-spacing-md);
+}
+.vr-settings table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.vr-settings th,
+.vr-settings td {
+  padding: var(--mv-spacing-sm) 0;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.vr-settings thead {
+  border-block: 1px solid var(--mv-border-default);
+  color: var(--mv-text-secondary);
+}
+.vr-settings th:first-child {
+  width: 30%;
+  padding-inline-end: var(--mv-spacing-sm);
+}
+.vr-settings tbody tr + tr {
+  border-block-start: 1px solid var(--mv-border-default);
+}
+.vr-settings tbody th {
+  font-weight: var(--mv-font-weight-medium);
+}
+.vr-expression,
+.vr-empty {
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  tab-size: 2;
 }
 .vr-expression code {
+  color: var(--mv-text-primary);
   font-family: var(--mv-font-family-mono, monospace);
 }
-@media (max-width: 420px) {
+@media (max-width: 510px) {
   .vr-overview-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--mv-spacing-md);
   }
-  .vr-overview-grid > div + div {
-    border-left: 0;
-    border-top: 1px solid var(--mv-border-default);
-    padding: 12px 0 0;
+  .vr-error {
+    padding-inline-end: 0;
+  }
+  .vr-overview-facts {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--mv-border-default);
+    padding: var(--mv-spacing-md) 0 0;
+  }
+  .vr-settings th:first-child {
+    width: 34%;
   }
 }

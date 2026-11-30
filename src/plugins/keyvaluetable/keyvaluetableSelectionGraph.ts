@@ -33,6 +33,10 @@ import {
   visibleEntries,
 } from './panelModel.js';
 
+// Caps to prevent unbounded payloads in large files
+const MAX_NODES = 5000; // Hard cap; most files won't reach this
+const MAX_ATTRIBUTE_LENGTH = 1024; // Truncate attribute values beyond this
+
 export function metadataNodeId(apiName: string): string {
   return structuralId('', 'metadata', apiName);
 }
@@ -84,13 +88,24 @@ function rowAttributes(columns: string[], row: string[]): Record<string, string>
   const attrs: Record<string, string> = {};
   columns.forEach((c, j) => {
     if (row[j]) {
-      attrs[c] = row[j];
+      // Truncate long attribute values to avoid unbounded payload
+      attrs[c] =
+        row[j].length > MAX_ATTRIBUTE_LENGTH
+          ? row[j].substring(0, MAX_ATTRIBUTE_LENGTH) + '…'
+          : row[j];
     }
   });
   return attrs;
 }
 
-/** Flat node list matching, 1:1, the elements the panel stamps with `data-mv-id`. */
+/**
+ * Flat node list matching, 1:1, the elements the panel stamps with `data-mv-id`.
+ *
+ * NOTE: Nodes are emitted for all list rows and tree nodes, including those not currently
+ * in the DOM (paged list rows, collapsed tree nodes). Marquee selection can only reach
+ * rendered elements, so unopened/unpaged rows cannot be selected even though their nodes
+ * exist. Node count is capped to prevent unbounded payloads in very large files.
+ */
 export function keyvaluetableSelectableNodes(data: KeyValueTableData): SelectableNode[] {
   const out: SelectableNode[] = [];
   const rootId = metadataNodeId(data.apiName);
@@ -139,6 +154,9 @@ export function keyvaluetableSelectableNodes(data: KeyValueTableData): Selectabl
     data.lists.map((l) => l.title)
   );
   data.lists.forEach((list, i) => {
+    if (out.length >= MAX_NODES) {
+      return;
+    } // Stop emitting if cap reached
     const sectionId = sectionNodeId(data.apiName, listKeys[i]);
     out.push({
       id: sectionId,
@@ -149,6 +167,9 @@ export function keyvaluetableSelectableNodes(data: KeyValueTableData): Selectabl
     });
     const rowKeys = listRowKeys(list.rows);
     list.rows.forEach((row, r) => {
+      if (out.length >= MAX_NODES) {
+        return;
+      } // Stop emitting if cap reached
       out.push({
         id: listRowNodeId(sectionId, rowKeys[r]),
         type: 'row',

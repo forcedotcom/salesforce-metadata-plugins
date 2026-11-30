@@ -16,7 +16,13 @@
 import { test, expect } from '@playwright/test';
 import { buildPayload } from '../setup/build-payload.js';
 import { clone, loadPayload, openPlugin } from './support.js';
-import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
+import {
+  bootstrapSuite,
+  guardSuite,
+  liveUpdateSuite,
+  vibeEditSuite,
+  type PluginCase,
+} from './suites.js';
 import {
   expectKeyValueFixtureRendered,
   expectKeyValueTableRendered,
@@ -116,3 +122,8 @@ for (const fixture of KEY_VALUE_TABLE_FIXTURES.filter((f) => !COVERED_ABOVE.incl
 guardSuite(keyvaluetable);
 bootstrapSuite(keyvaluetable);
 liveUpdateSuite(keyvaluetable);
+vibeEditSuite(keyvaluetable, {
+  idle: 'Select to Edit',
+  active: 'Selecting…',
+  placeholder: 'Describe your changes…',
+});

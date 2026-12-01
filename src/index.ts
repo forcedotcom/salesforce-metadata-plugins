@@ -24,6 +24,7 @@ import { FlowVisualizer } from './plugins/flow/FlowVisualizer.js';
 import { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVisualizer.js';
 import { FlowIntentVisualizer } from './plugins/flowintent/FlowIntentVisualizer.js';
 import { KeyValueTableVisualizer } from './plugins/keyvaluetable/KeyValueTableVisualizer.js';
+import { ValidationRuleVisualizer } from './plugins/validationrule/ValidationRuleVisualizer.js';
 
 // Export visualization plugins
 export { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';
@@ -74,6 +75,7 @@ export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[]
     new PermissionSetVisualizer(),
     new FlowIntentVisualizer(),
     new KeyValueTableVisualizer(),
+    new ValidationRuleVisualizer(),
   ];
 
   if (!config?.pluginSettings) {

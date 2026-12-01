@@ -99,6 +99,83 @@ test('validationrule accordions work from the keyboard and long formulas wrap in
   expect(errors).toEqual([]);
 });
 
+test('validationrule highlights formula tokens without changing the expression', async ({
+  page,
+}) => {
+  const payload = clone(await validationRule.valid());
+  const formula = String.raw`and(Amount > 0, Label__c = 'OR(\'quoted\')', /* NOT(X) */ ISBLANK($Record.Name))`;
+  (payload.data as { errorConditionFormula: string }).errorConditionFormula = formula;
+  const { frame, errors } = await openPlugin(page, validationRule.id, payload);
+  const code = frame.locator('.vr-expression code');
+
+  await expect(code).toHaveJSProperty('textContent', formula);
+  await expect(code.locator('.vr-token-logical')).toHaveText(['and']);
+  await expect(code.locator('.vr-token-identifier')).toHaveText([
+    'Amount',
+    'Label__c',
+    '$Record.Name',
+  ]);
+  await expect(code.locator('.vr-token-literal')).toHaveText(['0', String.raw`'OR(\'quoted\')'`]);
+  await expect(code.locator('.vr-token-comment')).toHaveText('/* NOT(X) */');
+  await expect(code.locator('.vr-token-comment-text')).toHaveText('NOT(X)');
+  expect(errors).toEqual([]);
+});
+
+for (const [description, formula, logical, identifiers] of [
+  [
+    'nested calls and relationship paths',
+    'OR(NOT(ISBLANK(Account.Name)), AND(A__c >= 50, B__c < 5))',
+    ['OR', 'NOT', 'AND'],
+    ['Account.Name', 'A__c', 'B__c'],
+  ],
+  ['incomplete quoted string', 'AND(A__c, "OR(B__c)', ['AND'], ['A__c']],
+  ['unclosed multiline comment', 'NOT(A__c) /*\n OR(B__c)', ['NOT'], ['A__c']],
+  ['comparison without logical calls', 'Amount >= 50000', [], ['Amount']],
+] as const) {
+  test(`validationrule highlights ${description}`, async ({ page }) => {
+    const payload = clone(await validationRule.valid());
+    (payload.data as { errorConditionFormula: string }).errorConditionFormula = formula;
+    const { frame, errors } = await openPlugin(page, validationRule.id, payload);
+    const code = frame.locator('.vr-expression code');
+
+    await expect(code).toHaveJSProperty('textContent', formula);
+    await expect(code.locator('.vr-token-logical')).toHaveText([...logical]);
+    await expect(code.locator('.vr-token-identifier')).toHaveText([...identifiers]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('validationrule highlights operators and literals without misclassifying names', async ({
+  page,
+}) => {
+  const payload = clone(await validationRule.valid());
+  const formula =
+    'NOT Flag__c || !Other__c && A__c ^ 2 >= 5.5 && IF(TRUE, NULL, FALSE) != $Record.ns__Value__c';
+  (payload.data as { errorConditionFormula: string }).errorConditionFormula = formula;
+  const { frame, errors } = await openPlugin(page, validationRule.id, payload);
+  const code = frame.locator('.vr-expression code');
+
+  await expect(code).toHaveJSProperty('textContent', formula);
+  await expect(code.locator('.vr-token-operator')).toHaveText([
+    'NOT',
+    '||',
+    '!',
+    '&&',
+    '^',
+    '>=',
+    '&&',
+    '!=',
+  ]);
+  await expect(code.locator('.vr-token-literal')).toHaveText(['2', '5.5', 'TRUE', 'NULL', 'FALSE']);
+  await expect(code.locator('.vr-token-identifier')).toHaveText([
+    'Flag__c',
+    'Other__c',
+    'A__c',
+    '$Record.ns__Value__c',
+  ]);
+  expect(errors).toEqual([]);
+});
+
 bootstrapSuite(validationRule);
 guardSuite(validationRule);
 liveUpdateSuite(validationRule);

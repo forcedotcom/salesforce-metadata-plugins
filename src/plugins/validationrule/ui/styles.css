@@ -214,6 +214,38 @@ details[open] > .vr-section-heading::before {
   color: var(--mv-text-primary);
   font-family: var(--mv-font-family-mono, monospace);
 }
+.vr-token-identifier {
+  color: var(--mv-accent-data, var(--mv-text-primary));
+}
+.vr-token-logical {
+  display: inline-block;
+  padding: 2px var(--mv-spacing-sm);
+  border-radius: var(--mv-radius-full);
+  background: rgba(33, 136, 255, 0.15);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: color-mix(
+    in srgb,
+    var(--mv-chip-keyword-text, var(--mv-border-focus, var(--mv-text-primary))) 50%,
+    var(--mv-text-primary)
+  );
+  font-weight: var(--mv-font-weight-semibold);
+}
+.vr-token-comment,
+.vr-token-operator {
+  color: color-mix(
+    in srgb,
+    var(--mv-status-warning, var(--mv-text-primary)) 55%,
+    var(--mv-text-primary)
+  );
+}
+.vr-token-comment-text {
+  color: var(--mv-accent-data, var(--mv-text-primary));
+}
+.vr-token-literal {
+  color: var(--mv-text-secondary, var(--mv-text-primary));
+}
 @media (max-width: 510px) {
   .vr-overview-grid {
     grid-template-columns: minmax(0, 1fr);

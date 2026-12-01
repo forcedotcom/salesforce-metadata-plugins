@@ -35,6 +35,54 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
   );
 }
 
+function FormulaCode({ source }: { source: string }) {
+  const tokens = source.matchAll(
+    /(?<comment>\/\*(?:\\\*\/|[^*\\]|\*(?!\/)|\\)*?(?:\*\/|$))|(?<string>"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?)|(?<call>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*(?=\s*\())|(?<identifier>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*)|(?<number>\d+(?:\.\d+)?)|(?<operator><=|>=|!=|<>|==|=>|&&|\|\||[=<>+*/&|!~^-])/g
+  );
+  const parts = [];
+  let offset = 0;
+
+  for (const { 0: text, index, groups } of tokens) {
+    parts.push(source.slice(offset, index));
+    const kind = groups?.comment
+      ? 'comment'
+      : groups?.string ||
+          groups?.number ||
+          (groups?.identifier && /^(TRUE|FALSE|NULL)$/i.test(text))
+        ? 'literal'
+        : groups?.call
+          ? /^(AND|OR|NOT)$/i.test(text)
+            ? 'logical'
+            : undefined
+          : groups?.operator || /^NOT$/i.test(text)
+            ? 'operator'
+            : 'identifier';
+    const commentParts = groups?.comment
+      ? text.match(/^(\/\*[ 	-]*)([\s\S]*?)([ 	-]*\*\/)?$/)
+      : undefined;
+    parts.push(
+      kind ? (
+        <span className={`vr-token-${kind}`} key={index}>
+          {commentParts ? (
+            <>
+              {commentParts[1]}
+              <span className="vr-token-comment-text">{commentParts[2]}</span>
+              {commentParts[3]}
+            </>
+          ) : (
+            text
+          )}
+        </span>
+      ) : (
+        text
+      )
+    );
+    offset = index + text.length;
+  }
+  parts.push(source.slice(offset));
+  return <code>{parts}</code>;
+}
+
 function RuleView({ data }: { data: ValidationRuleData }) {
   const errorMessage = data.errorMessage || 'No error message configured.';
   return (
@@ -119,7 +167,7 @@ function RuleView({ data }: { data: ValidationRuleData }) {
                 <td>
                   {data.errorConditionFormula?.trim() ? (
                     <pre className="vr-expression">
-                      <code>{data.errorConditionFormula}</code>
+                      <FormulaCode source={data.errorConditionFormula} />
                     </pre>
                   ) : (
                     <p className="vr-empty">No formula provided.</p>

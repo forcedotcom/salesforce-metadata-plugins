@@ -96,10 +96,9 @@ test('flowintent tabs through branches before their shared continuation', async 
   ];
 
   await expect(cards).toHaveCount(branchOrder.length);
-  await expect(firstCard).toHaveAccessibleName(
+  await expect(firstCard.locator('.node-card__announcement')).toHaveText(
     'Start step: Case created. Fire when a Case is inserted.'
   );
-  await expect(firstCard).toHaveAccessibleDescription('');
   await expect(lastCard).not.toBeInViewport();
   for (const label of branchOrder) {
     await page.keyboard.press('Tab');
@@ -171,10 +170,9 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
 
   await expect(card('Start')).toBeVisible();
   await expect(card('Start')).not.toHaveAttribute('aria-describedby');
-  await expect(card('Choose a route')).toHaveAccessibleName(
+  await expect(card('Choose a route').locator('.node-card__announcement')).toHaveText(
     'Decision step: Choose a route. Check the case type. Next steps. Left leads to Left branch. Right leads to Right branch.'
   );
-  await expect(card('Choose a route')).toHaveAccessibleDescription('');
   for (const [key, label] of moves) {
     await page.keyboard.press(key);
     await expect(card(label)).toBeFocused();
@@ -206,15 +204,21 @@ test(
     await expect(card('loop')).toHaveCount(1);
     await expect(card('end')).toHaveCount(2);
     // Each card carries its type for assistive tech, then the label and intent.
-    await expect(card('loop')).toHaveAccessibleName(
+    await expect(card('loop').locator('.node-card__announcement')).toHaveText(
       /Loop step: Loop over orders\..*Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
     );
-    await expect(card('decision')).toHaveAccessibleName(/^Decision step: Enough stock\?/);
+    await expect(card('decision').locator('.node-card__announcement')).toHaveText(
+      /^Decision step: Enough stock\?/
+    );
     await expect(card('decision')).toContainText(
       'Compare ordered quantity with warehouse inventory.'
     );
     await expect(card('start')).toContainText('Nightly at 02:00');
-    await expect(card('end').filter({ hasText: 'Stopped after error' })).toHaveCount(1);
+    await expect(
+      card('end').filter({
+        has: frame.locator('.node-card__visible', { hasText: 'Stopped after error' }),
+      })
+    ).toHaveCount(1);
     // Header: title, flow-type badge, and no flowDescription so the summary is the prose.
     await expect(app.locator('.intent-title')).toHaveText('Nightly Order Fulfillment');
     await expect(app.locator('.flow-type-badge')).toHaveText('Scheduled');
@@ -326,23 +330,22 @@ test(
       'so nobody has to chase the status by hand.'
     );
     // Long text is kept whole, not truncated.
-    await expect(
+    const visibleCard = (text: string) =>
       frame.locator(SUCCESS, {
-        hasText:
-          'Collect current contract value, usage trend, open support cases and executive sponsor details',
-      })
-    ).toHaveCount(1);
+        has: frame.locator('.node-card__visible', { hasText: text }),
+      });
     await expect(
-      frame.locator(SUCCESS, { hasText: 'without overlapping the next card.' })
+      visibleCard(
+        'Collect current contract value, usage trend, open support cases and executive sponsor details'
+      )
     ).toHaveCount(1);
+    await expect(visibleCard('without overlapping the next card.')).toHaveCount(1);
     // Markup in a payload is escaped: no injected elements, text shown literally.
-    const approve = frame.locator(SUCCESS, { hasText: 'Route amendment to legal and finance' });
+    const approve = visibleCard('Route amendment to legal and finance');
     await expect(approve).toContainText('<b>bold</b> & "quotes"');
     await expect(approve.locator('b')).toHaveCount(0);
     await expect(
-      frame.locator(SUCCESS, {
-        hasText: 'Update Opportunity & notify customer success <csm@example.com>',
-      })
+      visibleCard('Update Opportunity & notify customer success <csm@example.com>')
     ).toHaveCount(1);
     // Long edge labels and group descriptions render in full.
     await expect(

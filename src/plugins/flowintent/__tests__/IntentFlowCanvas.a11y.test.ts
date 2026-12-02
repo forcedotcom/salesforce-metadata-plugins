@@ -19,9 +19,7 @@ import type { IntentFlow } from '../types';
  *
  * Design (resolved with the a11y_expert skill + user, Session 14):
  *   - diagram wrapped in a `<main>` landmark with an accessible name;
- *   - node cards exposed as a LIST (role=list / <li>), NOT focusable divs — the
- *     cards are non-interactive, so SC 2.1.1 (Keyboard) does not require focus;
- *     list semantics satisfy SC 1.3.1 by making the node sequence perceivable;
+ *   - node cards retain list semantics and are individually reachable by Tab;
  *   - the flow-level `flowDescription` prose is restored in the header as the
  *     text alternative; the `intentSummary` <ul> stays omitted (product trim),
  *     falling back to intentSummary-as-PROSE only when flowDescription is absent.
@@ -39,14 +37,35 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
     });
 
-    it('exposes node cards as a list, not focusable divs', () => {
+    it('exposes each node as a list item in the Tab order', () => {
       const html = render(makeIntentFlow());
       // A list wrapper with list items — SR announces "list, N items".
       expect(html).toMatch(/role="list"|<ul/);
       const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(makeIntentFlow().nodes.length);
-      // Non-interactive content must NOT be made focusable.
-      expect(html).not.toContain('tabindex');
+      expect(listItems.every((card) => card.includes('tabindex="0"'))).toBe(true);
+      expect(html).toContain('class="intent-keyboard-help"');
+      expect(html).not.toContain('aria-describedby=');
+    });
+
+    it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
+      // a -> b -> c -> b is not a loop-back: the layout engine refuses it, so the
+      // Tab-order fallback for unreached nodes only guards against bad input that
+      // never reaches the canvas.
+      const flow = makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'Entry', type: 'start' },
+          { id: 'b', label: 'Stuck one', type: 'process' },
+          { id: 'c', label: 'Stuck two', type: 'process' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'c' },
+          { from: 'c', to: 'b' },
+        ],
+        groups: [],
+      });
+      expect(() => render(flow)).toThrow('non-loop edges contain a cycle');
     });
 
     it('keeps decorative edge SVGs hidden from assistive tech', () => {

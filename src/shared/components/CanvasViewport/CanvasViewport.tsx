@@ -9,8 +9,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
 
 /**
- * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
- * pinch, fits content to view on load, and renders zoom-control chrome. The
+ * Shared interactive canvas viewport: pans on drag (bounded so the content can
+ * never be dragged fully off-screen), zooms on modifier-wheel / pinch, fits
+ * content to view on load, and renders zoom-control chrome. The
  * content is supplied via a render prop and positioned/scaled by the host with
  * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
  * — used by the flow and flow-intent canvases.
@@ -186,6 +187,40 @@ export function CanvasViewport({
   const contentCenterXRef = useRef(contentCenterX);
   contentCenterXRef.current = contentCenterX;
 
+  /**
+   * Keep the (scaled) content from being panned fully out of view. Per axis the
+   * pan is clamped so each content edge can travel until it meets the opposite
+   * viewport edge, plus a small overscroll margin for comfort — so the diagram
+   * can never be lost off-screen. When content is smaller than the viewport it
+   * stays within the viewport (± the margin). A no-op until we know the viewport
+   * and content size (returns the pan unchanged), so initial centering is free.
+   */
+  const clampPan = useCallback(
+    (p: { x: number; y: number }, z: number): { x: number; y: number } => {
+      const viewport = viewportRef.current;
+      const cw = contentWidthRef.current;
+      const ch = contentHeightRef.current;
+      if (!viewport || !cw || !ch) return p;
+      const rect = viewport.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return p;
+      const clampAxis = (val: number, vp: number, content: number): number => {
+        const scaled = content * z;
+        const margin = Math.min(120, vp * 0.4);
+        // The two pan values that sit the content flush against each viewport
+        // edge; min/max makes this correct whether content is larger or smaller
+        // than the viewport. The margin loosens both ends by the same overscroll.
+        const lo = Math.min(0, vp - scaled);
+        const hi = Math.max(0, vp - scaled);
+        return Math.max(lo - margin, Math.min(hi + margin, val));
+      };
+      return {
+        x: clampAxis(p.x, rect.width, cw),
+        y: clampAxis(p.y, rect.height, ch),
+      };
+    },
+    []
+  );
+
   const centerView = useCallback((atZoom = 1) => {
     const viewport = viewportRef.current;
     const width = contentWidthRef.current;
@@ -284,10 +319,15 @@ export function CanvasViewport({
     const handleMove = (event: MouseEvent) => {
       const state = panStateRef.current;
       if (!state) return;
-      setPan({
-        x: state.panX + (event.clientX - state.startX),
-        y: state.panY + (event.clientY - state.startY),
-      });
+      setPan(
+        clampPan(
+          {
+            x: state.panX + (event.clientX - state.startX),
+            y: state.panY + (event.clientY - state.startY),
+          },
+          zoomRef.current
+        )
+      );
     };
     const handleEnd = () => {
       panStateRef.current = null;
@@ -301,7 +341,7 @@ export function CanvasViewport({
       window.removeEventListener('mouseup', handleEnd);
       window.removeEventListener('mouseleave', handleEnd);
     };
-  }, [isPanning]);
+  }, [isPanning, clampPan]);
 
   useEffect(() => {
     const target = viewportRef.current;
@@ -318,11 +358,20 @@ export function CanvasViewport({
         return;
       }
       event.preventDefault();
-      setPan((current) => ({ x: current.x - event.deltaX, y: current.y - event.deltaY }));
+      setPan((current) =>
+        clampPan({ x: current.x - event.deltaX, y: current.y - event.deltaY }, zoomRef.current)
+      );
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
-  }, [adjustZoom]);
+  }, [adjustZoom, clampPan]);
+
+  // Zooming (buttons or focal wheel/pinch) changes how much content covers the
+  // viewport, so a pan that was in-bounds can fall outside after a zoom-out.
+  // Re-clamp against the new zoom; a still-valid pan is left untouched.
+  useEffect(() => {
+    setPan((current) => clampPan(current, zoom));
+  }, [zoom, clampPan]);
 
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>

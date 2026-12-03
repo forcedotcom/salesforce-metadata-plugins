@@ -6,9 +6,15 @@
  **/
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { COLORS, VSCODE_TOKENS as V, clampZoom } from './theme';
+import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
 
 /**
+ * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
+ * pinch, fits content to view on load, and renders zoom-control chrome. The
+ * content is supplied via a render prop and positioned/scaled by the host with
+ * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
+ * — used by the flow and flow-intent canvases.
+ *
  * Inline chrome icons (no third-party icon dependency). Each is a small
  * stroke-based glyph following the lucide geometry the reference used, sized by
  * the `size` prop and inheriting `currentColor` from the button.
@@ -245,7 +251,8 @@ export function CanvasViewport({
     setZoom(z);
     centerView(z);
     hasCenteredRef.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Intentionally depends only on resetKey + contentWidth; fitZoom/centerView
+    // read latest content dims via refs, so they're stable and omitted on purpose.
   }, [resetKey, contentWidth]);
 
   const handlePanStart = useCallback(
@@ -323,8 +330,8 @@ export function CanvasViewport({
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundColor: COLORS.canvasBg,
-          backgroundImage: `radial-gradient(circle, ${COLORS.dotsColor} 1px, transparent 1.5px)`,
+          backgroundColor: V.canvasBg,
+          backgroundImage: `radial-gradient(circle, ${V.dotsColor} 1px, transparent 1.5px)`,
           backgroundSize: '22px 22px',
           pointerEvents: 'none',
         }}

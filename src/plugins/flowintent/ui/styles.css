@@ -13,10 +13,22 @@
 html,
 body {
   width: 100%;
-  min-height: 100%;
+  height: 100%;
 }
 #root {
-  min-height: 100vh;
+  height: 100%;
+}
+/*
+ * The diagram fills the viewport as a flex column: the header keeps its natural
+ * height above an interactive canvas region (the shared CanvasViewport) that
+ * owns its own pan/zoom instead of the page scrolling. This class is also on
+ * the mount root (#root), so the empty state still centers in the viewport.
+ */
+.flow-intent-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
@@ -40,7 +52,8 @@ body {
   background: var(--vscode-editor-background, #0f172a);
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
-  overflow: auto;
+  /* The canvas region manages its own panning; the page itself never scrolls. */
+  overflow: hidden;
 }
 .flow-intent-empty-state {
   display: flex;
@@ -116,12 +129,20 @@ body {
   line-height: 1.5;
 }
 #intent-root {
-  padding: 32px 24px;
-  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
+/*
+ * Raw-dimension content box. Position, size, and the (zoom, pan) transform are
+ * applied inline from the layout by IntentFlowCanvas; the shared CanvasViewport
+ * scales/translates this box while the node cards stay absolutely positioned
+ * against it exactly as before.
+ */
 .intent-canvas {
-  position: relative;
-  margin: 0 auto;
+  position: absolute;
 }
 /* Accessible text that remains in the document and reading order. */
 .visually-hidden {

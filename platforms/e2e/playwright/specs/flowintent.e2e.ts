@@ -71,6 +71,33 @@ test(
   }
 );
 
+test(
+  'flowintent wraps the diagram in a zoom/pan viewport whose controls change the zoom',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    // The shared CanvasViewport chrome is present: the bottom-right zoom pill
+    // with a percentage reset button, and the canvas is a scaled/translated box.
+    const pill = frame.locator('.mv-zoom-bar');
+    await expect(pill).toBeVisible();
+    const percent = pill.getByTitle('Reset zoom');
+    const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
+    // Fit-to-view has run, so the canvas carries a transform on load.
+    await expect(frame.locator('.intent-canvas')).toHaveAttribute(
+      'style',
+      /transform:\s*translate\(.*\)\s*scale\(/
+    );
+    const before = await readPercent();
+    await pill.getByTitle('Zoom in').click();
+    await expect.poll(readPercent).toBeGreaterThan(before);
+    await pill.getByTitle('Zoom out').click();
+    await pill.getByTitle('Zoom out').click();
+    await expect.poll(readPercent).toBeLessThan(before);
+    expect(errors).toEqual([]);
+  }
+);
+
 async function variantPayload(variant: string): Promise<MockResponse> {
   return {
     data: await loadPayload(`flowintent.${variant}.json`),

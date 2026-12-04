@@ -98,6 +98,55 @@ test(
   }
 );
 
+test(
+  'flowintent keeps the zoomed-out diagram on screen when panned hard against the bounds',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    await expect(pill).toBeVisible();
+    // Shrink the flow as far as it goes so the on-screen content is far smaller
+    // than the overscroll margin — the regime where a flat margin could carry
+    // the whole diagram off-screen. clampZoom floors at 0.05, so this saturates.
+    for (let i = 0; i < 20; i++) {
+      await pill.getByTitle('Zoom out').click();
+    }
+
+    const region = frame.locator('#intent-root');
+    const vp = await region.boundingBox();
+    if (!vp) {
+      throw new Error('viewport has no bounding box');
+    }
+    const canvas = frame.locator('.intent-canvas');
+
+    // Drag hard toward the bottom-right, starting in the top-left of the canvas
+    // (away from the bottom-right zoom pill) so panning — not a control — runs.
+    await page.mouse.move(vp.x + vp.width * 0.3, vp.y + vp.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(vp.x + vp.width + 2000, vp.y + vp.height + 2000, { steps: 10 });
+    await page.mouse.up();
+
+    // The pan clamp must keep part of the (tiny) diagram within the viewport:
+    // its transformed bounding box still intersects the viewport box.
+    await expect
+      .poll(async () => {
+        const box = await canvas.boundingBox();
+        if (!box) {
+          return false;
+        }
+        return (
+          box.x < vp.x + vp.width &&
+          box.x + box.width > vp.x &&
+          box.y < vp.y + vp.height &&
+          box.y + box.height > vp.y
+        );
+      })
+      .toBe(true);
+    expect(errors).toEqual([]);
+  }
+);
+
 async function variantPayload(variant: string): Promise<MockResponse> {
   return {
     data: await loadPayload(`flowintent.${variant}.json`),

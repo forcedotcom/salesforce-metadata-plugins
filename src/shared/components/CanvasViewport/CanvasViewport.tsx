@@ -205,7 +205,14 @@ export function CanvasViewport({
       if (rect.width <= 0 || rect.height <= 0) return p;
       const clampAxis = (val: number, vp: number, content: number): number => {
         const scaled = content * z;
-        const margin = Math.min(120, vp * 0.4);
+        // Overscroll slack past the flush edges. Capped at half the on-screen
+        // content size so the margin can never exceed what's visible: when the
+        // flow is zoomed far down (scaled < ~240), a flat 120 px margin would be
+        // larger than the content itself and could carry it fully off-screen.
+        // Tying the cap to `scaled` keeps at least half the flow visible at any
+        // zoom; for larger content the 120 / 40%-viewport caps still dominate, so
+        // normal zoomed-in panning is unchanged.
+        const margin = Math.min(120, vp * 0.4, scaled * 0.5);
         // The two pan values that sit the content flush against each viewport
         // edge; min/max makes this correct whether content is larger or smaller
         // than the viewport. The margin loosens both ends by the same overscroll.
@@ -406,7 +413,9 @@ export function CanvasViewport({
         // inset:0 z-index:15 and covers the whole viewport). Without it the overlay's
         // stacking context paints over this auto-z-index sibling regardless of DOM
         // order, intercepting the toggle click so select-mode can't be turned off.
-        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>{overlayTopRight}</div>
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>
+          {overlayTopRight}
+        </div>
       ) : null}
       {overlay}
       {legend && legendOpen ? legend : null}

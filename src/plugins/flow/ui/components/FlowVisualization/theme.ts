@@ -127,10 +127,3 @@ export type VsCodeTokens = typeof VSCODE_TOKENS;
 /** Aliases so ported components can import their original token name. */
 export const COLORS = VSCODE_TOKENS;
 export const SCHEMA_TOKENS = VSCODE_TOKENS;
-
-/** Clamp a zoom factor to the canvas's supported range. Floor is very low so
- *  wide/tall flows (deeply-nested decisions, hundreds of elements) can shrink
- *  enough to fit an entire canvas on screen at initial load. */
-export function clampZoom(z: number): number {
-  return Math.min(2.5, Math.max(0.05, z));
-}

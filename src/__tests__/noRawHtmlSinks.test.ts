@@ -14,8 +14,26 @@ import * as path from 'path';
  * The one allowed exception is the bootstrap error block, which escapes every value
  * (see `escapeHtml`).
  */
-const SINKS =
-  /dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write|createContextualFragment|\beval\s*\(|new Function\s*\(|\bsrcDoc\b/;
+const SINKS = new RegExp(
+  [
+    'dangerouslySetInnerHTML',
+    'insertAdjacentHTML',
+    'document\\.write',
+    'createContextualFragment',
+    // innerHTML / outerHTML written with any assignment operator (=, +=, ||=, ??=)
+    '\\.(?:inner|outer)HTML\\s*(?:[-+*|&?]{1,2})?=',
+    // ... or through bracket access
+    '\\[\\s*[\'"`](?:inner|outer)HTML[\'"`]\\s*\\]',
+    // eval in any form, including indirect `(0, eval)(x)`
+    '\\beval\\b',
+    // `new Function(x)` and `Function(x)`
+    '\\bFunction\\s*\\(',
+    // string form of the timers is code
+    '\\bset(?:Timeout|Interval)\\s*\\(\\s*[\'"`]',
+    // setAttribute('srcdoc' | 'onclick' | ...)
+    'setAttribute\\s*\\(\\s*[\'"`](?:srcdoc|on)',
+  ].join('|') + '|[sS]rc[dD]oc'
+);
 
 const ALLOWED = new Set([path.join('shared', 'bootstrap', 'createPluginApp.tsx')]);
 
@@ -53,5 +71,38 @@ describe('no raw HTML / code sinks', () => {
     expect(source).toContain('escapeHtml(filePath)');
     expect(source).toContain('escapeHtml(message)');
     expect(source).toContain('escapeHtml(title)');
+  });
+
+  it('the sink pattern catches the spellings a naive regex misses', () => {
+    const bypasses = [
+      'el.innerHTML = x',
+      'el.innerHTML += x',
+      'el.outerHTML += x',
+      'el["innerHTML"] = x',
+      'f.setAttribute("srcdoc", x)',
+      'f.setAttribute("onload", x)',
+      '<iframe srcDoc={x} />',
+      'Function(x)()',
+      'new Function(x)',
+      '(0, eval)(x)',
+      'setTimeout("alert(1)", 0)',
+      'el.insertAdjacentHTML("beforeend", x)',
+    ];
+    for (const snippet of bypasses) {
+      expect(SINKS.test(snippet)).toBe(true);
+    }
+  });
+
+  it('the sink pattern leaves ordinary code alone', () => {
+    const safe = [
+      'el.textContent = x',
+      'setTimeout(() => run(), 0)',
+      'const fn = function () {}',
+      'getFunction(x)',
+      'el.setAttribute("class", x)',
+    ];
+    for (const snippet of safe) {
+      expect(SINKS.test(snippet)).toBe(false);
+    }
   });
 });

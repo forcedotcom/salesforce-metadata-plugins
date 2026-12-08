@@ -26,9 +26,7 @@ import {
   VersionInfo,
   ErrorBuilder,
   ErrorCategory,
-  type SelectableNode,
 } from '@salesforce/metadata-core-sdk';
-import { keyvaluetableSelectableNodes } from './keyvaluetableSelectionGraph.js';
 import {
   KeyValueEntry,
   KeyValueTable,
@@ -395,10 +393,6 @@ export class KeyValueTableParser implements IMetadataParser<KeyValueTableData> {
 
   extractMetadataInfo(data: KeyValueTableData): MetadataFileInfo | null {
     return data.apiName ? { label: data.title } : null;
-  }
-
-  getSelectableNodes(data: KeyValueTableData): SelectableNode[] {
-    return keyvaluetableSelectableNodes(data);
   }
 
   validate(data: KeyValueTableData): ValidationResult {

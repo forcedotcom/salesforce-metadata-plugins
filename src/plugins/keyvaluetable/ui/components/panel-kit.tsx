@@ -338,11 +338,8 @@ export function Section({
   onToggle,
   sectionRef,
   highlighted,
-  mvId,
   children,
 }: {
-  /** vibe-edit selection id (`data-mv-id`) of this section. */
-  mvId?: string;
   title: string;
   count: number;
   open: boolean;
@@ -358,7 +355,6 @@ export function Section({
   return (
     <div
       ref={sectionRef}
-      data-mv-id={mvId}
       style={{
         border: `1px solid ${highlighted ? V.focusBorder : V.borderDefault}`,
         borderRadius: V.radiusLg,

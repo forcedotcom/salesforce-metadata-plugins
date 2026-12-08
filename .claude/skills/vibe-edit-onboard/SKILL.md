@@ -75,19 +75,6 @@ Detect the archetype — it changes where the mount goes:
 - **Direct React plugin** (e.g. `schema`, `agent`) — has its own `ui/components/` and a canvas component. The mount goes in that canvas. This is the straightforward case.
 - **UEM-based plugin** (e.g. `flexipage`) — its `ui/main.tsx` delegates to the **shared** `UEMVisualization` component in `src/shared/uem/ui/`. See **Step 6 (UEM plugins)** — the mount and data-mv-id live in shared UEM components, and the projection walks the `UEMFragment` tree, not a bespoke shape. Confirm with the user before editing shared UEM code, since it affects every UEM plugin.
 
-- **Document / table plugin** (e.g. `keyvaluetable`, `permissionset`) — a **scrolling page** of collapsible sections and tables, not a canvas. Same Emit/Stamp/Mount, but four extra rules apply (see "Document-style plugins" below): the overlay needs a NEW non-scrolling wrapper, row ids must be content-addressed (rows are filtered / paged / lazily mounted), the id-affecting grouping logic must move into a shared PURE module, and nested rows recurse.
-
-**Pre-flight inventory (write this down BEFORE coding — it is the whole design):** a table with one line per selectable kind: `kind | apiName source | parent kind | id formula | React element that gets data-mv-id | is it conditionally/lazily rendered? | can it repeat (needs content key)?`. Every later step is mechanical once this table exists. Rules of thumb for picking kinds: the file/root (1 node), each titled section/card/region, each addressable row/field/param, and nested rows under expandable details. Do NOT emit nodes for pure chrome (headers, chips, search boxes, pagers).
-
-### Document-style plugins (scrolling sections/tables) — extra rules
-
-1. **Shared pure module for parity.** Anything that decides *which* nodes exist or *what scopes them* (visible-entry filter, section keys, grouping order, row identity keys, nested-group splitting) must have ONE copy. Create `src/plugins/<id>/panelModel.ts` (pure: no `react`, no `ui/`), move those helpers there, and have the panel import them back. This is the sanctioned non-additive edit — delete the local copies in the panel and import (a few dozen moved lines, no behavior change). Jest is `node`-env with no DOM tests, so this shared module + the packaging-guard test is how parity is enforced.
-2. **Content-addressed row ids, never positional.** Search filters and paging change row indices, and lazily-mounted nested rows may not exist. Key rows by their cell/field signature plus a duplicate counter (`<sig>#<n>`), computed from the **unfiltered** data, and have the panel compute keys on the full array then look up by item (not by filtered index). For filtered lists compute keys once on the full list and map row→key by identity/signature, never `slice` index.
-3. **Stamp scope props down.** Row components need the parent scope id (section id / parent row id) to compute their own id. Thread `scopeId` (and `apiName` of the root) as props; for recursive components pass the parent row's id as the child table's scope.
-4. **Sections:** add an optional `mvId?: string` prop to the shared `Section` (or equivalent) component that renders `data-mv-id` on its outer element. Stamp the rows' `<tr>`/row root, not cells.
-5. **Overlay + scroller:** the page root usually has `overflow:auto` and IS the scroller. The overlay must NOT live inside it (it would scroll away / hit-test the content box). Wrap: `<div style={{position:'relative',height:'100%',overflow:'hidden'}}> {overlay} <div style={{position:'absolute',top:12,right:24,zIndex:25}}>{toggleButton}</div> <main scroller/> {panel} </div>`. Keep `right` ≥ scrollbar width + gutter so the toggle never hides under the scrollbar or a header status chip; verify visually.
-6. **Large lists:** unbounded row counts all ride every data push — note the scale in the PR; if the panel pages rows (`usePagedCount`), nodes for not-yet-shown rows are still emitted (the engine ignores nodes with no DOM element).
-
 Then **read the plugin's parsed-data type** (`src/plugins/<id>/types/*.ts`) and its **UI element-rendering components** in full. You cannot write a correct projection without knowing the real field names and the tree shape. Identify:
 
 - What are the user-meaningful, selectable elements? (objects, fields, regions, components, nodes, params…)
@@ -252,14 +239,6 @@ Generate a unit test for the projection, modeled on `schemaSelectionGraph.test.t
 - **The acceptance test** (the crux): the emitted ids equal the ids the components render, i.e. `nodes.find(...).id === fieldNodeId(obj, field)`. This is the guard against C4 drift.
 - Edge cases relevant to the plugin: duplicate sibling names (index disambiguation), same name in two places (distinct ids), empty data → empty array.
 
-**Also required (every onboarding — the repo gates fail without them):**
-
-- **Packaging-guard test** `src/plugins/<id>/__tests__/selectionGraphModuleGraph.test.ts`: copy `permissionset/__tests__/selectionGraphModuleGraph.test.ts`, set ROOTS to the parser file; it walks the value-import closure and asserts no `ui/` path and no `react`. Add the shared `panelModel.ts` to the allowed set automatically (it is in the closure and must pass the same check).
-- **Parity unit tests** against the shared id helpers: for every kind, `nodes` contains exactly the ids the panel will stamp (build ids via the same exported helpers and the shared `panelModel` keys); cover search-filtered/duplicate rows (same content twice → distinct ids), empty sections, titles repeated across list+tree, nested tree depth ≥ 2, and `truncated` nodes.
-- **Web e2e**: add `vibeEditSuite(cfg, { idle, active, placeholder, redrawsOnUpdate? })` to `platforms/e2e/playwright/specs/<id>.e2e.ts` (next to `guardSuite/bootstrapSuite/liveUpdateSuite`); `npm run test:e2e:web:coverage` fails a plugin with `getSelectableNodes` but no `@vibe-edit` test.
-- **Docs**: add the plugin's vibe-edit note to the worktree `CLAUDE.md` plugin section.
-- **Formatting**: run `npm run format:check` (Prettier) and fix with `npx prettier --write <changed files>`.
-
 Then run the gates:
 
 ```bash
@@ -322,10 +301,4 @@ Report: files created/modified, the node types emitted, how ids are derived, whe
 - **Scale:** there's no cap on the forwarded node array — every node rides every data push and gets DOM-tagged. For a plugin that can emit thousands of nodes (huge schema), note it in the PR; a future cap belongs in the framework, not the plugin.
 - **Multi-level plugins:** for nested selectables (agent), chain `parentId` up the levels, give same-named-different-place elements distinct ids, model pure-label headings as their own `type: 'heading'` nodes, and use `options.onActivate(nodeId)` for double-click drill-in that stays in select-mode.
 - **"Renders but no hover" is almost never a CSS bug.** core-sdk ships global `[data-mv-hover]`/`[data-mv-selected]` visuals (Step 4), so a wired plugin has hover for free. Invisible hover = the toggle never engaged = **empty `selectableNodes`** (wrong branch / stale framework / closed gate — Step 7 triage), or a missing `data-mv-id`. Chase the data path, not the stylesheet. (This is the exact gap that made `flow` look broken while `schema`/`agent`/`flexipage` worked.)
-- **Filtered / paged / lazy rows (document plugins):** ids must not depend on the rendered index. Use content-addressed keys from the shared `panelModel` computed on the unfiltered data (see "Document-style plugins"). Positional ids silently retarget the wrong row after a search or page-more.
-- **Duplicate-content rows:** identical rows get a `#n` counter in their key so they remain distinct (first-wins `indexNodes` would otherwise drop them).
-- **Same title in two section kinds** (list vs tree): section keys need the `#n` de-dupe from the shared `sectionKeys`; never key a section by bare title.
-- **Conditional header rows:** entries the panel hides because the header card already shows them (title/description/status/license) must be excluded from the node set by the SAME shared filter, or a selectable node exists with no DOM element.
-- **Recursion:** recursive row components pass their own id as the child scope; the SG recurses with the same grouping helper. Test depth ≥ 2.
-- **`context.fileName`:** `PluginAppContext` carries it; pass to `useVibeEdit({ fileName })` when nodes lack `filePath`.
 - **Idempotency:** re-running on an already-onboarded plugin should verify/repair, not duplicate. Detect via the `grep` in Step 1.

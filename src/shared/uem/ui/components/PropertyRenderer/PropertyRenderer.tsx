@@ -6,6 +6,7 @@
  **/
 
 import React, { useState } from 'react';
+import { toSafeHttpHref } from '@shared/utils/safeUrl';
 import './PropertyRenderer.css';
 
 interface PropertyRendererProps {
@@ -221,9 +222,10 @@ function NumberRenderer({ value }: { value: number }) {
 
 function StringRenderer({ value }: { value: string }) {
   // Handle URLs
-  if (value.startsWith('http://') || value.startsWith('https://')) {
+  const href = toSafeHttpHref(value);
+  if (href !== null) {
     return (
-      <a href={value} target="_blank" rel="noopener noreferrer" className="value-url">
+      <a href={href} target="_blank" rel="noopener noreferrer" className="value-url">
         {value}
       </a>
     );

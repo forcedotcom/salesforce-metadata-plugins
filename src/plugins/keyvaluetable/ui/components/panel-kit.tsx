@@ -8,6 +8,7 @@
 import React, { useId, useState } from 'react';
 import { VSCODE_TOKENS as V } from './tokens';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { toSafeHttpHref } from '@shared/utils/safeUrl';
 
 /**
  * Base-visualization panel primitives for the key/value table plugin: status
@@ -467,7 +468,7 @@ const API_NAME_RE = /^[A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)*(?:__[a-z]+)?$/;
 export function classifyValue(raw: string, name = ''): ValueCell {
   if (raw === 'true' || raw === 'false') return { kind: 'bool', value: raw === 'true' };
   if (/^-?\d+(\.\d+)?$/.test(raw)) return { kind: 'number', value: raw };
-  if (/^https?:\/\//i.test(raw)) return { kind: 'url', value: raw };
+  if (toSafeHttpHref(raw) !== null) return { kind: 'url', value: raw };
   if (PROSE_NAME_RE.test(name) && raw.length > 0) return { kind: 'longtext', value: raw };
   if (CODE_NAME_RE.test(name) && (raw.includes('\n') || raw.length > 24 || /[()!=<>&|]/.test(raw)))
     return { kind: 'code', value: raw };
@@ -520,9 +521,9 @@ export function ValueCellView({ cell }: { cell: ValueCell }) {
     case 'url':
       return (
         <a
-          href={cell.value}
+          href={toSafeHttpHref(cell.value) ?? undefined}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           style={{
             display: 'inline-flex',
             alignItems: 'center',

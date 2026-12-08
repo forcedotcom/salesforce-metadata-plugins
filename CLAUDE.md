@@ -95,7 +95,6 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 - Claims 26 file patterns (`filePatterns` in the visualizer). `KeyValueTableParser` has no per-type config: it infers the layout from the XML (root element name → type label; scalar children → `entries`; repeated object children → one table each, columns from the child keys; a wide or repeat-bearing lone object → Field / Value table; deeper nesting → tree). A new type needs only a file pattern. Parses flat metadata files (CustomMetadata `.md-meta.xml`, remote sites, custom permissions, field sets, labels, list views, profiles, folders, ...)
 - UI: overview card, Field / Value table, one table per repeated list
   - Entry point (`ui/main.tsx`) using `runPluginAppWhenReady`; components `KeyValuePanel`, `NestedTable`, `panel-kit`
-- vibe-edit: `keyvaluetableSelectionGraph.ts` emits `metadata` > `section` > `property` / `row` / `treeNode` (tree rows recurse). `panelModel.ts` is the pure module the SelectionGraph and the panel share (section keys, visible entries, content-addressed row keys), so ids match `data-mv-id` byte for byte under search and paging
 
 ## Shared Bootstrap
 

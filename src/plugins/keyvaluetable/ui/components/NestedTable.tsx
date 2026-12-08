@@ -10,43 +10,12 @@ import type { KeyValueTreeNode } from '../../types/KeyValueTableData';
 import { VSCODE_TOKENS as V } from './tokens';
 import { MoreRows, usePagedCount } from './MoreRows';
 import { ValueCellView, classifyValue, humanize, tdStyle, thStyle } from './panel-kit';
-
-/** A child that holds more elements (a nested collection), as opposed to a plain field. */
-const isGroup = (n: KeyValueTreeNode) => (n.children?.length ?? 0) > 0 || n.truncated === true;
-
-/** Nested children grouped by element name, in first-seen order. */
-function groupsOf(item: KeyValueTreeNode): Array<[string, KeyValueTreeNode[]]> {
-  const groups = new Map<string, KeyValueTreeNode[]>();
-  for (const child of item.children ?? []) {
-    if (isGroup(child)) {
-      const list = groups.get(child.key);
-      if (list) {
-        list.push(child);
-      } else {
-        groups.set(child.key, [child]);
-      }
-    }
-  }
-  return [...groups.entries()];
-}
-
-function fieldsOf(item: KeyValueTreeNode): KeyValueTreeNode[] {
-  return (item.children ?? []).filter((c) => !isGroup(c) && c.value !== undefined);
-}
-
-/**
- * Identity of each row that survives a data refresh: its summary and field values, with a
- * counter so identical rows stay distinct. Open state keys off this, not the row number.
- */
-function rowKeys(items: KeyValueTreeNode[]): string[] {
-  const seen = new Map<string, number>();
-  return items.map((item) => {
-    const sig = [item.summary ?? '', ...fieldsOf(item).map((f) => `${f.key}=${f.value}`)].join('|');
-    const n = seen.get(sig) ?? 0;
-    seen.set(sig, n + 1);
-    return `${sig}#${n}`;
-  });
-}
+import {
+  treeFieldsOf as fieldsOf,
+  treeGroupsOf as groupsOf,
+  treeRowKeys as rowKeys,
+} from '../../panelModel';
+import { treeNodeId } from '../../keyvaluetableSelectionGraph';
 
 /**
  * One collection as a table: every item is a row whose own fields stay visible in
@@ -54,7 +23,16 @@ function rowKeys(items: KeyValueTreeNode[]): string[] {
  * collections as nested tables directly under the row, so nothing above or beside it
  * is hidden. Nested rows mount only once opened, which keeps large or recursive data cheap.
  */
-export function NestedTable({ name, items }: { name: string; items: KeyValueTreeNode[] }) {
+export function NestedTable({
+  name,
+  items,
+  scopeId,
+}: {
+  name: string;
+  items: KeyValueTreeNode[];
+  /** vibe-edit id of the owning section (top level) or parent row (nested). */
+  scopeId: string;
+}) {
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   const columns: string[] = [];
   for (const item of items) {
@@ -91,12 +69,13 @@ export function NestedTable({ name, items }: { name: string; items: KeyValueTree
         {items.slice(0, shown).map((item, i) => {
           const groups = groupsOf(item);
           const rowKey = keys[i];
+          const rowId = treeNodeId(scopeId, name, rowKey);
           const hasDetail = groups.length > 0 || item.truncated === true;
           const open = !!openRows[rowKey];
           const fields = new Map(fieldsOf(item).map((f) => [f.key, f.value ?? '']));
           return (
             <React.Fragment key={rowKey}>
-              <tr style={{ borderBottom: `1px solid ${V.separator}` }}>
+              <tr data-mv-id={rowId} style={{ borderBottom: `1px solid ${V.separator}` }}>
                 <td style={{ ...tdStyle, padding: '9px 4px 9px 12px' }}>
                   {hasDetail && (
                     <button
@@ -175,7 +154,7 @@ export function NestedTable({ name, items }: { name: string; items: KeyValueTree
                         >
                           {humanize(key)} ({children.length})
                         </div>
-                        <NestedTable name={key} items={children} />
+                        <NestedTable name={key} items={children} scopeId={rowId} />
                       </div>
                     ))}
                   </td>

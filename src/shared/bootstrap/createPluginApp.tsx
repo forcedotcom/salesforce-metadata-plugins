@@ -14,8 +14,10 @@ import {
   ErrorCategory,
   getPluginData,
   onDataUpdate,
+  requestTranslations,
   setupErrorHandlers,
   type PluginDataContext,
+  type TranslationItem,
 } from '@salesforce/metadata-core-sdk';
 
 let currentRoot: ReactDOM.Root | null = null;
@@ -143,6 +145,29 @@ function reportAndShowError(
 }
 
 /**
+ * Opt-in host-brokered label translation for a plugin.
+ *
+ * The plugin owns WHAT is translatable (`collect`) and HOW a translation lands in
+ * its own data shape (`apply`); the host owns the user's locale and the source of
+ * translations. The bootstrap renders the master-language data immediately, asks
+ * the host for translations, and re-renders with them when they arrive. A host
+ * that cannot translate (VS Code, an older Codey) yields no translations and the
+ * master labels stay on screen.
+ *
+ * @typeParam T - Type of the plugin data.
+ */
+export interface PluginTranslationOptions<T> {
+  /** List the display labels in `data` that should be translated. Must not mutate `data`. */
+  collect: (data: T) => TranslationItem[];
+  /**
+   * Return a copy of `data` with the translated labels applied (keyed by
+   * {@link TranslationItem.key}). Must not mutate `data`; identity fields
+   * (api names, ids) must never change.
+   */
+  apply: (data: T, translations: Record<string, string>) => T;
+}
+
+/**
  * Options for bootstrapping a plugin app via runPluginAppWhenReady or createPluginApp.
  *
  * @typeParam T - Type of the plugin data received from the host (e.g. flow data, flexipage data).
@@ -164,6 +189,8 @@ export interface CreatePluginAppOptions<
    * Use to fail fast with a clear message when required fields or shape are missing.
    */
   validateData?: (data: T) => string | null;
+  /** Optional host-brokered label translation. See {@link PluginTranslationOptions}. */
+  translate?: PluginTranslationOptions<T>;
 }
 
 /**
@@ -195,7 +222,7 @@ export async function createPluginApp<
 >(
   options: CreatePluginAppOptions<T, K>
 ): Promise<void> {
-  const { pluginName, rootClass, expectedSourceKind, render, validateData } = options;
+  const { pluginName, rootClass, expectedSourceKind, render, validateData, translate } = options;
   const logPrefix = `[${pluginName} React App]`;
 
   const rootElement = document.getElementById('root');
@@ -255,6 +282,63 @@ export async function createPluginApp<
         <ErrorBoundary>{render(data, ctx)}</ErrorBoundary>
       </React.StrictMode>
     );
+  };
+
+  // Host-brokered translation state. The cache survives live updates so a file
+  // refresh re-renders already-translated labels immediately (no flash back to the
+  // master language) and only asks the host about labels it has not seen. The
+  // generation counter lets a slow answer for superseded data be dropped.
+  const translationCache = new Map<string, string>();
+  let renderGeneration = 0;
+
+  const applyCachedTranslations = (data: T): T => {
+    if (!translate || translationCache.size === 0) {
+      return data;
+    }
+    try {
+      return translate.apply(data, Object.fromEntries(translationCache));
+    } catch (e) {
+      console.warn(`${logPrefix} Applying translations failed; showing master labels:`, e);
+      return data;
+    }
+  };
+
+  const localizeAfterRender = async (
+    data: T,
+    ctx: PluginAppContext<K>,
+    sourceIdentity: string,
+    generation: number
+  ): Promise<void> => {
+    if (!translate) {
+      return;
+    }
+    let pending: TranslationItem[];
+    try {
+      pending = translate.collect(data).filter((item) => !translationCache.has(item.key));
+    } catch (e) {
+      console.warn(`${logPrefix} Collecting translatable labels failed:`, e);
+      return;
+    }
+    if (pending.length === 0) {
+      return;
+    }
+    const fresh = await requestTranslations(pending);
+    const keys = Object.keys(fresh);
+    if (keys.length === 0) {
+      return;
+    }
+    for (const key of keys) {
+      translationCache.set(key, fresh[key]);
+    }
+    // Drop the answer if the data it was asked for has been replaced or unmounted.
+    if (
+      generation !== renderGeneration ||
+      currentRoot == null ||
+      sourceIdentity !== currentSourceIdentity
+    ) {
+      return;
+    }
+    renderInto(currentRoot, applyCachedTranslations(data), ctx);
   };
 
   // Unmount the current React root before painting an error message via innerHTML.
@@ -381,7 +465,9 @@ export async function createPluginApp<
       currentSourceIdentity = sourceIdentity;
     }
 
-    renderInto(currentRoot, incomingData, ctx);
+    const generation = ++renderGeneration;
+    renderInto(currentRoot, applyCachedTranslations(incomingData), ctx);
+    void localizeAfterRender(incomingData, ctx, sourceIdentity, generation);
   };
 
   const pluginData = await getPluginData();

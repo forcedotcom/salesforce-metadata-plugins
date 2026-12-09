@@ -2,6 +2,16 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.17.0
+
+## Fixed
+
+- We hardened the plugin UIs against cross-site scripting (XSS): values rendered by the **Key/Value Table Visualizer** and the plugin bootstrap error display are now HTML-escaped, and link URLs are restricted to safe schemes. We also added lint and test guards that block raw HTML sinks such as `innerHTML` and `eval`.
+
+## Changed
+
+- We reverted **Select to Edit (vibe-edit)** support in the **Key/Value Table Visualizer** that shipped in 1.16.0.
+
 # 1.16.0
 
 ## Added

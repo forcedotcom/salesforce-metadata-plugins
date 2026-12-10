@@ -10,8 +10,10 @@
 # as integrationTest.yml). So a failure means: these plugins, in the next
 # extension, no longer work in VS Code.
 #
-# The visualizer is private: the checkout needs secrets.IDEE_GH_TOKEN. Callers
-# pass it.
+# The checkout uses secrets.IDEE_GH_TOKEN, which callers pass. The token is
+# required, except on fork PRs (a first step fails the job without it). Fork PRs
+# get none and fall back to github.token, which only reads the visualizer repo
+# while that repo is public.
 #
 # visualizer-ref (empty = `main` HEAD, whether main is green or red). Same rules
 # as webE2E.yml: pinning it is the escape hatch when visualizer main is broken,
@@ -70,8 +72,8 @@ on:
         type: boolean
     secrets:
       IDEE_GH_TOKEN:
-        description: 'Token that can read forcedotcom/salesforce-metadata-visualizer (private)'
-        required: true
+        description: 'Token that can read forcedotcom/salesforce-metadata-visualizer (required unless fork PR; fork PRs fall back to github.token while the repo is public)'
+        required: false
   workflow_dispatch:
     inputs:
       visualizer-ref:
@@ -105,8 +107,18 @@ jobs:
     # Pinned, not -latest: the apt package names below differ across Ubuntu releases.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      HAS_IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN != '' }}
 
     steps:
+      # Required unless this is a fork PR (those get no secrets). The job env holds
+      # only a boolean, so the token itself is never exposed to a step.
+      - name: Require IDEE_GH_TOKEN
+        if: github.event.pull_request.head.repo.fork != true && env.HAS_IDEE_GH_TOKEN != 'true'
+        run: |
+          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Pass it from the caller (secrets: inherit)."
+          exit 1
+
       # -----------------------------------------------------------------------
       # Checkout: this repo, then the visualizer (main HEAD or visualizer-ref)
       # -----------------------------------------------------------------------
@@ -123,7 +135,7 @@ jobs:
           repository: forcedotcom/salesforce-metadata-visualizer
           ref: ${{ inputs.visualizer-ref }}
           path: salesforce-metadata-visualizer
-          token: ${{ secrets.IDEE_GH_TOKEN }}
+          token: ${{ secrets.IDEE_GH_TOKEN || github.token }}
           # The token is only for this clone: do not leave it in .git/config
           # where the build and test steps below could read it.
           persist-credentials: false

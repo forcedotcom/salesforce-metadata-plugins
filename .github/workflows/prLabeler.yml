@@ -3,6 +3,9 @@
 # =============================================================================
 # Applies path-based PR labels defined centrally in .github/labels.mjs:
 #   contract:changed, e2e:tests-changed.
+# Also e2e:skipped-fork (fork PR while the visualizer repo is private,
+# so commit.yml skips the e2e jobs): set from the event payload and one GitHub
+# API read of the visualizer repo, not from the PR's files or code.
 # Matched labels are listed, with their files, in one sticky PR comment.
 # The job never blocks merge (the check is not required) and a match never
 # fails it. A real API error (401, a permission 403, 422, retries used up)
@@ -18,9 +21,8 @@ name: PR Labeler
 
 on:
   pull_request_target:
-    # edited: a PR retargeted to main (filtered to base changes in the job).
+    # edited: a retargeted PR (filtered to base changes in the job).
     types: [opened, reopened, synchronize, edited, ready_for_review]
-    branches: [main]
 
 permissions:
   contents: read

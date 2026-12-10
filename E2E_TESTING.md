@@ -79,7 +79,7 @@ runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the report
 | Retries  | 0                                      | 1                                            |
 | Blocking | n/a                                    | Releases yes; PRs (`commit.yml`) not for now |
 
-The `vscode-e2e` job is skipped on fork PRs (`github.event.pull_request.head.repo.fork != true`). Fork PRs get no secrets, so `IDEE_GH_TOKEN` is empty and the private visualizer checkout (needed to build the VSIX) fails. They get no VS Code E2E check. It still runs for in-repo branches and in `releasePackage.yml`.
+`IDEE_GH_TOKEN` is required, except on fork PRs (the first step of each visualizer job fails without it). Fork PRs get none and the visualizer checkout falls back to `github.token`, which only reads the visualizer repo while that repo is public (a hard dependency). `commit.yml` runs on PRs to any base. If the visualizer is private, a fork PR (any base) skips `integration-test`, `web-e2e` and `vscode-e2e` (preflight job `visualizer-access` in `commit.yml`) and gets the `e2e:skipped-fork` label. `vscode-e2e` still runs for in-repo branches and in `releasePackage.yml`.
 
 The lane never starts from `npm test`, `npm run test:e2e:web`, a git hook or the
 default Playwright config. It has its own config and its own script, and the

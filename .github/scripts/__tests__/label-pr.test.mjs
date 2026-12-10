@@ -300,6 +300,14 @@ test('renderComment shows a rename out of scope as old → new', () => {
 const RUN_URL = 'https://github.com/o/r/actions/runs/1';
 const files = (n) => Array.from({ length: n }, (_, i) => file(`src/plugins/p${i}/types/t.ts`));
 
+test('renderComment: the skipped-fork note is posted even when nothing matched', () => {
+  const none = classify([file('README.md')]);
+  const body = renderComment(none, RUN_URL, { skipped: true });
+  assert.ok(body.includes('<!-- e2e-contract-labeler -->'));
+  assert.match(body, /e2e:skipped-fork.*private/);
+  assert.equal(renderComment(none, RUN_URL, { skipped: false }), null);
+});
+
 test('render: nothing matched gives null', () => {
   const none = classify([file('README.md')]);
   assert.equal(renderComment(none, RUN_URL), null);

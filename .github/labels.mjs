@@ -11,8 +11,8 @@
  * Single source of truth. Each entry defines a label's name, color, and
  * description. An optional `paths` array of glob patterns makes the label
  * auto-applied to a PR when it touches a matching file (and removed when it
- * no longer does). The labeler ignores labels without `paths`: it never
- * applies or removes them.
+ * no longer does). The labeler ignores labels without `paths`, except
+ * `e2e:skipped-fork`, which label-pr.mjs applies and removes by its own rule.
  *
  * Consumed by .github/scripts/label-pr.mjs.
  */
@@ -75,5 +75,11 @@ export const labels = [
       // The label rules themselves: dropping a label here would go unnoticed.
       '.github/labels.mjs',
     ],
+  },
+  {
+    // Not path-driven: label-pr.mjs sets it from the PR (fork PR) and the visualizer repo's visibility.
+    name: 'e2e:skipped-fork',
+    color: 'c5def5',
+    description: 'Fork PR, visualizer repo private: Integration, Web E2E, VS Code E2E skipped',
   },
 ];

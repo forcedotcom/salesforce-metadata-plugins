@@ -36,6 +36,7 @@ import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActi
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
 import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
+import { resolveColorMode } from '../colorMode';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -579,6 +580,8 @@ export function SubagentDetailPanel({
     clearAction,
   ]);
 
+  const colorMode = useMemo(resolveColorMode, []);
+
   if (!subagent) return null;
 
   // Stable key for FitOnChange. Include selection so re-fit runs when the
@@ -628,7 +631,7 @@ export function SubagentDetailPanel({
             nodes={cardNodes}
             edges={[]}
             nodeTypes={nodeTypes}
-            colorMode="system"
+            colorMode={colorMode}
             fitView
             fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: prefersReducedMotion ? 0 : undefined }}
             nodesDraggable={false}

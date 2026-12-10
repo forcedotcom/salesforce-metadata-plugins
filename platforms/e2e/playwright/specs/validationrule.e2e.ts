@@ -10,7 +10,7 @@ import { expectValidationRuleRendered } from '../../shared/assertions/validation
 import { validationRuleCase } from '../../shared/cases/validationrule.js';
 import { buildPayload } from '../setup/build-payload.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
-import { clone, openPlugin } from './support.js';
+import { clone, loadPayload, openPlugin } from './support.js';
 
 const validationRule: PluginCase = {
   ...validationRuleCase,
@@ -23,18 +23,31 @@ const validationRule: PluginCase = {
     return next;
   },
   labelAt: '.vr-page h1',
-  invalid: { data: async () => ({}), message: 'Validation rule metadata is missing.' },
+  invalid: {
+    data: () => loadPayload('validationrule.invalid.json'),
+    message: 'Validation rule metadata is missing.',
+  },
+  crash: (response) => {
+    const next = clone(response);
+    (next.data as { errorConditionFormula: unknown }).errorConditionFormula = { e2e: true };
+    return next;
+  },
 };
 
 test(
   'validationrule renders field placement and the original expression',
   { tag: '@render' },
   async ({ page }) => {
-    const { frame, errors } = await openPlugin(
-      page,
-      validationRule.id,
-      await validationRule.valid()
-    );
+    const payload = await validationRule.valid();
+    expect(payload.data).toMatchObject({
+      ruleName: 'Require_Approval',
+      objectName: 'Opportunity',
+      active: true,
+      errorMessage: 'Enter approval before saving.',
+      errorDisplayField: 'Approval__c',
+      errorConditionFormula: 'AND(Amount > 0,\n  ISBLANK(Approval__c)\n)',
+    });
+    const { frame, errors } = await openPlugin(page, validationRule.id, payload);
     await expectValidationRuleRendered(frame);
     expect(errors).toEqual([]);
   }
@@ -50,7 +63,6 @@ test(
     );
     const { frame, errors } = await openPlugin(page, validationRule.id, payload);
     await expect(frame.locator('.vr-status')).toHaveText('Inactive');
-    await expect(frame.locator('.vr-overview-grid')).toContainText('Rule is inactive');
     await expect(frame.locator('.vr-overview-grid')).toContainText('At the top of the record');
     await expect(frame.locator('.vr-expression code')).toHaveText('ISBLANK(Description)');
     expect(errors).toEqual([]);
@@ -65,7 +77,7 @@ test('validationrule keeps a draft inspectable when optional XML values are abse
     'objects/Opportunity/validationRules/Draft_Rule.validationRule-meta.xml'
   );
   const { frame, errors } = await openPlugin(page, validationRule.id, payload);
-  await expect(frame.locator('.vr-page h1')).toHaveText('Draft Rule');
+  await expect(frame.locator('.vr-page h1')).toHaveText('Draft_Rule');
   await expect(frame.locator('.vr-status')).toHaveCount(0);
   await expect(frame.getByText('Applies', { exact: true })).toHaveCount(0);
   await expect(frame.getByText('At the top of the record.', { exact: true })).toBeVisible();

@@ -5,18 +5,19 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-* {
+.vr-page,
+.vr-page * {
   box-sizing: border-box;
 }
-body {
+body:has(> .validationrule-app) {
   margin: 0;
   background: var(--mv-bg-primary);
 }
 .vr-page {
   color: var(--mv-text-primary);
   display: grid;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--mv-spacing-md);
+  padding: var(--mv-spacing-md);
   font: var(--mv-font-size-sm)/1.5 var(--mv-font-family, system-ui, sans-serif);
 }
 .vr-page .vr-card,
@@ -32,7 +33,7 @@ body {
   min-width: 0;
 }
 .vr-header {
-  padding: 13px 16px;
+  padding: var(--mv-spacing-md) var(--mv-spacing-lg);
 }
 .vr-title {
   display: flex;
@@ -128,7 +129,7 @@ details[open] > .vr-section-heading::before {
   gap: var(--mv-spacing-sm);
 }
 .vr-overview-grid dd {
-  margin: var(--mv-spacing-xs) 0 0 calc(16px + var(--mv-spacing-sm));
+  margin: var(--mv-spacing-xs) 0 0 calc(1rem + var(--mv-spacing-sm));
   overflow-wrap: anywhere;
 }
 .vr-page :focus-visible {
@@ -176,33 +177,18 @@ details[open] > .vr-section-heading::before {
   background: currentColor;
 }
 .vr-settings {
-  padding: 0 var(--mv-spacing-lg) var(--mv-spacing-md);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  column-gap: var(--mv-spacing-sm);
+  margin: 0;
+  padding: var(--mv-spacing-sm) var(--mv-spacing-lg) var(--mv-spacing-md);
 }
-.vr-settings table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-.vr-settings th,
-.vr-settings td {
-  padding: var(--mv-spacing-sm) 0;
-  text-align: start;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-.vr-settings thead {
-  border-block: 1px solid var(--mv-border-default);
-  color: var(--mv-text-secondary);
-}
-.vr-settings th:first-child {
-  width: 30%;
-  padding-inline-end: var(--mv-spacing-sm);
-}
-.vr-settings tbody tr + tr {
-  border-block-start: 1px solid var(--mv-border-default);
-}
-.vr-settings tbody th {
+.vr-settings dt {
   font-weight: var(--mv-font-weight-medium);
+}
+.vr-settings dd {
+  min-width: 0;
+  margin: 0;
 }
 .vr-expression,
 .vr-empty {
@@ -218,16 +204,11 @@ details[open] > .vr-section-heading::before {
   color: var(--mv-accent-data, var(--mv-text-primary));
 }
 .vr-token-logical {
-  display: inline-block;
-  padding: 2px var(--mv-spacing-sm);
   border-radius: var(--mv-radius-full);
-  background: rgba(33, 136, 255, 0.15);
-  font-size: 11px;
-  line-height: 1.2;
-  white-space: nowrap;
+  background: color-mix(in srgb, var(--mv-accent-logic) 15%, transparent);
   color: color-mix(
     in srgb,
-    var(--mv-chip-keyword-text, var(--mv-border-focus, var(--mv-text-primary))) 50%,
+    var(--mv-border-focus, var(--mv-text-primary)) 50%,
     var(--mv-text-primary)
   );
   font-weight: var(--mv-font-weight-semibold);
@@ -259,7 +240,8 @@ details[open] > .vr-section-heading::before {
     border-block-start: 1px solid var(--mv-border-default);
     padding: var(--mv-spacing-md) 0 0;
   }
-  .vr-settings th:first-child {
-    width: 34%;
+  .vr-settings {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--mv-spacing-xs);
   }
 }

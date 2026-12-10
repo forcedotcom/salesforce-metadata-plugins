@@ -10,6 +10,7 @@ import {
   type IPlatformContext,
   type VersionInfo,
 } from '@salesforce/metadata-core-sdk';
+import { getAllVisualizers, ValidationRuleParser } from '../../../index.js';
 import { ValidationRuleVisualizer } from '../ValidationRuleVisualizer.js';
 
 const file =
@@ -21,9 +22,10 @@ async function parse(xml?: string, filePath = file) {
   await visualizer.initialize({
     fileSystem: {
       readFile: async () => (xml === undefined ? { success: false } : { success: true, data: xml }),
+      dirname: (path: string) => path.split(/[\\/]/).slice(0, -1).join('/'),
       basename: (path: string) => path.split(/[\\/]/).at(-1),
     },
-    logger: { createChild: () => ({ info: jest.fn() }) },
+    logger: { createChild: () => ({ info: jest.fn(), warn: jest.fn() }) },
   } as unknown as IPlatformContext);
   return visualizer.parser.parse(filePath, version);
 }
@@ -59,6 +61,16 @@ it.each([
   '<Other/>',
 ])('reports malformed or unexpected metadata as a parsing error (%s)', async (xml) => {
   await expect(parse(xml)).rejects.toMatchObject({ category: ErrorCategory.Parsing });
+});
+
+it('reports the XML location and file without repeating source text', async () => {
+  await expect(
+    parse('<ValidationRule>\n  <privateTag>text</ValidationRule>')
+  ).rejects.toMatchObject({
+    category: ErrorCategory.Parsing,
+    message: expect.stringMatching(/^Unable to parse validation rule XML \(line 2, column \d+\)$/),
+    context: expect.objectContaining({ filePath: file }),
+  });
 });
 
 it('reports an unreadable file as a dependency error', async () => {
@@ -140,4 +152,14 @@ it.each([
   [file + '.bak', false],
 ])('routes %s to the validation rule plugin only when its suffix matches', (path, expected) => {
   expect(new ValidationRuleVisualizer().canHandle(path)).toBe(expected);
+});
+
+it('exports and registers Validation Rule by default and honors the disable setting', () => {
+  const findRule = (settings?: Parameters<typeof getAllVisualizers>[0]) =>
+    getAllVisualizers(settings).find(
+      (plugin) => plugin.getMetadataPluginInfo().id === 'validationrule'
+    );
+  expect(findRule()).toBeInstanceOf(ValidationRuleVisualizer);
+  expect(findRule()?.parser).toBeInstanceOf(ValidationRuleParser);
+  expect(findRule({ pluginSettings: { validationrule: false } })).toBeUndefined();
 });

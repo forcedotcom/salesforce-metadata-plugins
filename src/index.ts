@@ -25,6 +25,9 @@ import { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVi
 import { FlowIntentVisualizer } from './plugins/flowintent/FlowIntentVisualizer.js';
 import { KeyValueTableVisualizer } from './plugins/keyvaluetable/KeyValueTableVisualizer.js';
 import { ValidationRuleVisualizer } from './plugins/validationrule/ValidationRuleVisualizer.js';
+export { ValidationRuleVisualizer };
+export { ValidationRuleParser } from './plugins/validationrule/ValidationRuleParser.js';
+export type { ValidationRuleData } from './plugins/validationrule/types/ValidationRuleData.js';
 
 // Export visualization plugins
 export { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';

@@ -52,6 +52,12 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 
 ## Current Plugins
 
+### validationrule (standalone)
+
+- ID `validationrule` with file pattern `.validationRule-meta.xml`.
+- `ValidationRuleVisualizer` implements `IVisualizationPlugin<ValidationRuleData>` directly.
+- `ValidationRuleParser` reads the rule XML. The React viewer shows status, error message and placement, and highlighted source formula text.
+
 ### flexipage (UEM-based)
 
 - `FlexipageVisualizer` extends `UemBasedVisualizer`

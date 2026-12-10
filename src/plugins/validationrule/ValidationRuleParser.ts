@@ -108,13 +108,16 @@ export class ValidationRuleParser implements IMetadataParser<ValidationRuleData>
       rule = roots.length === 1 ? children(roots, 'ValidationRule') : undefined;
     } catch (error) {
       const location = error instanceof Error && error.message.match(/:(\d+):(\d+)$/);
-      this.logger?.warn('Unable to parse validation rule XML', { filePath });
-      throw ErrorBuilder.fromError(ErrorCategory.Parsing, error, { filePath })
+      const fileName = context.fileSystem.basename(filePath);
+      this.logger?.warn('Unable to parse validation rule XML', { fileName });
+      throw ErrorBuilder.create()
+        .category(ErrorCategory.Parsing)
         .message(
           location
             ? `Unable to parse validation rule XML (line ${location[1]}, column ${location[2]})`
             : 'Unable to parse validation rule XML'
         )
+        .context({ fileName })
         .build();
     }
 

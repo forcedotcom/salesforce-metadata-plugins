@@ -64,13 +64,14 @@ it.each([
 });
 
 it('reports the XML location and file without repeating source text', async () => {
-  await expect(
-    parse('<ValidationRule>\n  <privateTag>text</ValidationRule>')
-  ).rejects.toMatchObject({
+  const result = parse('<ValidationRule>\n  <privateTag>text</ValidationRule>');
+  await expect(result).rejects.toMatchObject({
     category: ErrorCategory.Parsing,
     message: expect.stringMatching(/^Unable to parse validation rule XML \(line 2, column \d+\)$/),
-    context: expect.objectContaining({ filePath: file }),
+    context: { fileName: 'Require_Approval.validationRule-meta.xml' },
   });
+  await expect(result).rejects.not.toHaveProperty('stackTrace');
+  await expect(result).rejects.not.toHaveProperty('context.filePath');
 });
 
 it('reports an unreadable file as a dependency error', async () => {

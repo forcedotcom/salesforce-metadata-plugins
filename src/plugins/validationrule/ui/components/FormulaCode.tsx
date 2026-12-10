@@ -15,9 +15,9 @@ export function FormulaCode({ source }: { source: string }) {
           <span className={`vr-token-${kind}`} key={offset}>
             {commentParts ? (
               <>
-                {commentParts[1]}
-                <span className="vr-token-comment-text">{commentParts[2]}</span>
-                {commentParts[3]}
+                {commentParts[0]}
+                <span className="vr-token-comment-text">{commentParts[1]}</span>
+                {commentParts[2]}
               </>
             ) : (
               text

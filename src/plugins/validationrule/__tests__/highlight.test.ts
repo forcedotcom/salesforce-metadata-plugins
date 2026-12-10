@@ -21,3 +21,15 @@ it.each([
   expect(tokens.map(({ text }) => text).join('')).toBe(source);
   expect(tokens.flatMap(({ kind }) => kind ?? [])).toEqual(expected);
 });
+
+it('keeps the styling boundaries of a long unfinished comment and an escaped terminator', () => {
+  const divider = '-'.repeat(20000);
+  const escaped = String.raw`/* note \*/`;
+  expect(highlightFormula(`/*${divider}`)[0].commentParts).toEqual([`/*${divider}`, '', '']);
+  expect(highlightFormula(escaped)[0].commentParts).toEqual(['/* ', String.raw`note \*/`, '']);
+  expect(highlightFormula('/* -- note -- */')[0].commentParts).toEqual([
+    '/* -- ',
+    'note',
+    ' -- */',
+  ]);
+});

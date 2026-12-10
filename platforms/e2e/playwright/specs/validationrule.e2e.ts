@@ -86,6 +86,14 @@ test('validationrule keeps a draft inspectable when optional XML values are abse
   expect(errors).toEqual([]);
 });
 
+test('validationrule shows the fallback for a whitespace-only error message', async ({ page }) => {
+  const payload = clone(await validationRule.valid());
+  (payload.data as { errorMessage: string }).errorMessage = ' \t ';
+  const { frame, errors } = await openPlugin(page, validationRule.id, payload);
+  await expect(frame.locator('.vr-error dd')).toHaveText('No error message configured.');
+  expect(errors).toEqual([]);
+});
+
 test('validationrule accordions work from the keyboard and long formulas wrap in narrow panels', async ({
   page,
 }) => {

@@ -9,12 +9,24 @@ export interface FormulaToken {
   text: string;
   offset: number;
   kind?: 'comment' | 'literal' | 'logical' | 'operator' | 'identifier';
-  commentParts?: RegExpMatchArray | null;
+  commentParts?: readonly [opening: string, body: string, closing: string];
+}
+
+function splitComment(text: string, closed: boolean): NonNullable<FormulaToken['commentParts']> {
+  const isDivider = (char: string) => char === ' ' || char === '\t' || char === '-';
+  const end = closed ? text.length - 2 : text.length;
+  let start = 2;
+  while (start < end && isDivider(text[start])) start++;
+  let close = end;
+  if (closed) {
+    while (close > start && isDivider(text[close - 1])) close--;
+  }
+  return [text.slice(0, start), text.slice(start, close), text.slice(close)];
 }
 
 export function highlightFormula(source: string): FormulaToken[] {
   const matches = source.matchAll(
-    /(?<comment>\/\*(?:\\\*\/|[^*\\]|\*(?!\/)|\\)*?(?:\*\/|$))|(?<string>"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?)|(?<call>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*(?=\s*\())|(?<identifier>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*)|(?<number>\d+(?:\.\d+)?)|(?<operator><=|>=|!=|<>|==|=>|&&|\|\||[=<>+*/&|!~^-])/g
+    /(?<comment>\/\*(?:\\\*\/|[^*\\]|\*(?!\/)|\\)*?(?:(?<commentEnd>\*\/)|$))|(?<string>"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?)|(?<call>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*(?=\s*\())|(?<identifier>[A-Za-z_$\u0130\u212A][\w$:.#\u0130\u212A]*)|(?<number>\d+(?:\.\d+)?)|(?<operator><=|>=|!=|<>|==|=>|&&|\|\||[=<>+*/&|!~^-])/g
   );
   const tokens: FormulaToken[] = [];
   let offset = 0;
@@ -34,9 +46,7 @@ export function highlightFormula(source: string): FormulaToken[] {
           : groups?.operator || /^NOT$/i.test(text)
             ? 'operator'
             : 'identifier';
-    const commentParts = groups?.comment
-      ? text.match(/^(\/\*[ 	-]*)([\s\S]*?)([ 	-]*\*\/)?$/)
-      : undefined;
+    const commentParts = groups?.comment ? splitComment(text, !!groups.commentEnd) : undefined;
     tokens.push({ text, offset: index, kind, commentParts });
     offset = index + text.length;
   }

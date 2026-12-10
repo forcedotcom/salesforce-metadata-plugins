@@ -36,7 +36,7 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
 }
 
 function RuleView({ data }: { data: ValidationRuleData }) {
-  const errorMessage = data.errorMessage || 'No error message configured.';
+  const errorMessage = data.errorMessage?.trim() || 'No error message configured.';
   return (
     <main className="vr-page">
       <section className="mv-card vr-card vr-header" aria-labelledby="rule-name">

@@ -26,3 +26,7 @@ platforms/e2e/vscode/specs-compiled
 playwright-report/
 blob-report/
 .last-run.json
+
+# Salesforce CLI local state (org metadata catalog, etc.)
+.sf/
+.sfdx/

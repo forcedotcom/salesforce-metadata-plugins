@@ -37,15 +37,24 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
     });
 
-    it('exposes each node as a list item in the Tab order', () => {
+    it('exposes each node as a named group in a list item with keyboard help', () => {
       const html = render(makeIntentFlow());
       // A list wrapper with list items — SR announces "list, N items".
       expect(html).toMatch(/role="list"|<ul/);
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
+      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(makeIntentFlow().nodes.length);
       expect(listItems.every((card) => card.includes('tabindex="0"'))).toBe(true);
-      expect(html).toContain('class="intent-keyboard-help"');
-      expect(html).not.toContain('aria-describedby=');
+      const helpId = html.match(/<p id="([^"]+)" class="intent-keyboard-help">/)?.[1];
+      expect(helpId).toBeDefined();
+      expect(html).toContain('move between cards in the same row');
+      for (const card of listItems) {
+        const labelId = card.match(/aria-labelledby="([^"]+)"/)?.[1];
+        expect(card).toContain('role="group"');
+        expect(card.match(/aria-describedby="([^"]+)"/)?.[1].split(' ')).toContain(helpId);
+        expect(labelId).toBeDefined();
+        expect(html).toContain(`class="node-card__label" id="${labelId}"`);
+      }
+      expect(html).not.toContain('class="node-card__visible" aria-hidden');
     });
 
     it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
@@ -229,7 +238,7 @@ describe('IntentFlowCanvas accessibility', () => {
           groups: [],
         })
       );
-      expect(html.match(/Process step:/g)).toHaveLength(1);
+      expect(html.match(/Process step\./g)).toHaveLength(1);
       expect(html).toMatch(/node-card__icon" aria-hidden="true"/);
       expect(html).not.toContain('role="img"');
     });
@@ -282,7 +291,7 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).not.toContain('bullet one');
       // The only <li> elements are the node cards (the approved list-semantics
       // structure) — never extra list items for summary bullets.
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
+      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(flow.nodes.length);
     });
 
@@ -297,7 +306,7 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('Trigger on won.');
       expect(html).toContain('Notify the owner.');
       // No extra <li> beyond the node cards → the summary is prose, not a list.
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
+      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(flow.nodes.length);
     });
 

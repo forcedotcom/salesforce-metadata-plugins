@@ -3,8 +3,11 @@
 # =============================================================================
 # Builds the full VSIX to ensure plugins don't break the extension.
 # This workflow is designed to be called by other workflows (commit.yml on PRs,
-# releasePackage.yml on a release). The caller passes `secrets: inherit` so
-# IDEE_GH_TOKEN reaches the private visualizer checkout.
+# releasePackage.yml on a release). The caller passes IDEE_GH_TOKEN so
+# it reaches the visualizer checkout. The token is required, except
+# on fork PRs (a first step fails the job without it). Fork PRs get none and fall
+# back to github.token, which only reads the visualizer repo while that repo is
+# public.
 #
 # This is the only plugins workflow that checks out the visualizer repo,
 # because it needs to build the full extension and package it as VSIX.
@@ -30,16 +33,26 @@ on:
         type: string
     secrets:
       IDEE_GH_TOKEN:
-        description: 'Token with read access to forcedotcom/salesforce-metadata-visualizer'
-        required: true
+        description: 'Token with read access to forcedotcom/salesforce-metadata-visualizer (required unless fork PR; fork PRs fall back to github.token while the repo is public)'
+        required: false
 
 jobs:
   integration-test:
     name: VSIX Integration Test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      HAS_IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN != '' }}
 
     steps:
+      # Required unless this is a fork PR (those get no secrets). The job env holds
+      # only a boolean, so the token itself is never exposed to a step.
+      - name: Require IDEE_GH_TOKEN
+        if: github.event.pull_request.head.repo.fork != true && env.HAS_IDEE_GH_TOKEN != 'true'
+        run: |
+          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Pass it from the caller (IDEE_GH_TOKEN under secrets:, or secrets: inherit)."
+          exit 1
+
       # -----------------------------------------------------------------------
       # Checkout repositories
       # -----------------------------------------------------------------------
@@ -55,7 +68,7 @@ jobs:
           repository: forcedotcom/salesforce-metadata-visualizer
           path: salesforce-metadata-visualizer
           ref: ${{ inputs.visualizer-ref }}
-          token: ${{ secrets.IDEE_GH_TOKEN }}
+          token: ${{ secrets.IDEE_GH_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Record the visualizer revision

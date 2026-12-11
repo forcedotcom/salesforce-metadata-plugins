@@ -12,11 +12,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { labels } from '../../labels.mjs';
 import { main } from '../label-pr.mjs';
 
 const MARKER = '<!-- e2e-contract-labeler -->';
 const BOT = { login: 'github-actions[bot]' };
 const PR = '/repos/o/r/issues/7';
+const VISUALIZER = '/repos/forcedotcom/salesforce-metadata-visualizer';
+const SKIPPED = 'e2e:skipped-fork';
+const forkEvent = (fork = true, base = 'main') => ({
+  pull_request: { number: 7, head: { repo: { fork } }, base: { ref: base } },
+});
 const DEFAULT_COLOR = 'ededed'; // what GitHub gives a label created by adding it
 
 /**
@@ -32,6 +38,7 @@ const DEFAULT_COLOR = 'ededed'; // what GitHub gives a label created by adding i
 function fakeGitHub({
   files = [],
   changedFiles,
+  pr = {},
   repoLabels = [],
   prLabels = [],
   comments = [],
@@ -68,9 +75,10 @@ function fakeGitHub({
     };
     const tail = decodeURIComponent(p.split('/').pop());
 
+    if (method === 'GET' && p === VISUALIZER) return reply(200, { private: false });
     if (method === 'GET' && p === '/repos/o/r/pulls/7/files') return page(files);
     if (method === 'GET' && p === '/repos/o/r/pulls/7')
-      return reply(200, { changed_files: changedFiles ?? files.length });
+      return reply(200, { changed_files: changedFiles ?? files.length, ...pr });
     if (method === 'GET' && p === '/repos/o/r/labels') return page(state.repoLabels);
     if (method === 'POST' && p === '/repos/o/r/labels') {
       if (named(state.repoLabels, body.name) >= 0)
@@ -373,10 +381,187 @@ test('main: not a pull_request event: no API call', async (t) => {
   assert.equal(exitCode, 0);
 });
 
+/** Run main() in workflow_run mode: the PR number comes from a file, as the artifact gives it. */
+async function runFromRun(t, gh, { number = '7\n', sha = 'abc', env = {} } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'label-pr-num-'));
+  const file = path.join(dir, 'pr-number.txt');
+  writeFileSync(file, number);
+  try {
+    return await run(t, gh, {
+      event: { workflow_run: {} },
+      env: {
+        LABELER_EVENT: 'workflow_run',
+        PR_NUMBER_FILE: file,
+        WORKFLOW_RUN_HEAD_SHA: sha,
+        ...env,
+      },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const openPr = (extra = {}) => ({
+  state: 'open',
+  head: { sha: 'abc', repo: { fork: false } },
+  ...extra,
+});
+
+test('workflow_run: a PR number that is not a plain integer fails before any API call', async (t) => {
+  for (const number of ['7/../../x', '7 8', '-1', '', '0x7', '7;id']) {
+    const { exitCode, logs } = await runFromRun(t, null, { number });
+    assert.equal(exitCode, 1, JSON.stringify(number));
+    assert.ok(logs.some((l) => l.includes('not a plain integer')));
+  }
+});
+
+test('workflow_run: a head sha that moved is skipped without writes', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  const { exitCode, logs } = await runFromRun(t, gh, { sha: 'older' });
+  assert.equal(exitCode, 0);
+  assert.ok(logs.some((l) => l.includes('PR head moved, skipping')));
+  assert.deepEqual(
+    gh.calls.map((c) => c.path),
+    ['/repos/o/r/pulls/7']
+  );
+});
+
+test('workflow_run: a closed PR is skipped without writes', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr({ state: 'closed' }) });
+  const { exitCode, logs } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.ok(logs.some((l) => l.includes('PR is not open')));
+  assert.deepEqual(gh.writes(), []);
+});
+
+test('workflow_run: a matching head sha labels the PR and posts the comment', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  const { exitCode } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.deepEqual(gh.state.prLabels, [{ name: 'contract:changed' }]);
+  assert.equal(gh.state.comments.length, 1);
+});
+
+test('workflow_run: the PR is fetched once', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  await runFromRun(t, gh);
+  const prGets = gh.calls.filter((c) => c.method === 'GET' && c.path === '/repos/o/r/pulls/7');
+  assert.equal(prGets.length, 1);
+});
+
+test('workflow_run: the fork flag comes from the API, not the artifact or event', async (t) => {
+  const gh = fakeGitHub({
+    files: [],
+    pr: openPr({ head: { sha: 'abc', repo: { fork: true } } }),
+    fail: { [`GET ${VISUALIZER}`]: [404, { message: 'Not Found' }] },
+  });
+  const { exitCode } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+});
+
+test('workflow_run: missing PR_NUMBER_FILE or head sha fails before any API call', async (t) => {
+  const { exitCode, logs } = await runFromRun(t, null, { env: { WORKFLOW_RUN_HEAD_SHA: '' } });
+  assert.equal(exitCode, 1);
+  assert.ok(logs.some((l) => l.includes('Missing PR_NUMBER_FILE')));
+});
+
 test('main: missing environment fails before any API call', async (t) => {
   const { exitCode, logs } = await run(t, null, { env: { GITHUB_TOKEN: '' } });
   assert.equal(exitCode, 1);
   assert.ok(logs.some((l) => l.includes('Missing GITHUB_TOKEN')));
+});
+
+test('main: fork PR with a private visualizer (404): labelled, and the comment says why', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    fail: { [`GET ${VISUALIZER}`]: [404, { message: 'Not Found' }] },
+  });
+  const { exitCode } = await run(t, gh, { event: forkEvent() });
+  assert.equal(exitCode, 0);
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+  assert.equal(gh.state.repoLabels.find((l) => l.name === SKIPPED).color, 'c5def5');
+  assert.equal(gh.state.comments.length, 1);
+  assert.ok(gh.state.comments[0].body.startsWith(MARKER));
+  assert.match(gh.state.comments[0].body, /e2e:skipped-fork/);
+});
+
+test('main: fork PR, visualizer visible but flagged private: labelled', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    fail: { [`GET ${VISUALIZER}`]: [200, { private: true }] },
+  });
+  await run(t, gh, { event: forkEvent() });
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+});
+
+test('main: fork PR with a public visualizer: no label, no comment', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'README.md' }] });
+  const { exitCode } = await run(t, gh, { event: forkEvent() });
+  assert.equal(exitCode, 0);
+  assert.ok(has(gh.calls, 'GET', VISUALIZER));
+  assert.deepEqual(gh.writes(), []);
+});
+
+test('main: the skipped label goes when the visualizer is public again', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    repoLabels: [{ name: SKIPPED, color: 'c5def5' }],
+    prLabels: [{ name: SKIPPED }, { name: 'bug' }],
+    comments: [{ id: 1, user: BOT, body: `${MARKER}\nold` }],
+  });
+  await run(t, gh, { event: forkEvent() });
+  assert.deepEqual(gh.state.prLabels, [{ name: 'bug' }]);
+  assert.deepEqual(gh.state.comments, []);
+});
+
+test('main: a cut-short file list still removes the skipped label', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    changedFiles: 5000,
+    repoLabels: [{ name: SKIPPED, color: 'c5def5' }],
+    prLabels: [{ name: SKIPPED }, { name: 'contract:changed' }],
+  });
+  await run(t, gh, { event: forkEvent() });
+  assert.deepEqual(gh.state.prLabels, [{ name: 'contract:changed' }]);
+});
+
+test('main: not a fork: no probe, no label', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    fail: { [`GET ${VISUALIZER}`]: [404, {}] },
+  });
+  await run(t, gh, { event: forkEvent(false) });
+  assert.ok(!has(gh.calls, 'GET', VISUALIZER));
+  assert.deepEqual(gh.writes(), []);
+});
+
+test('main: the base branch does not matter: a fork PR to another base is labelled too', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    fail: { [`GET ${VISUALIZER}`]: [404, {}] },
+  });
+  await run(t, gh, { event: forkEvent(true, 'staging') });
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+});
+
+test('main: a probe error fails the job, leaves the skipped label as is, still syncs path labels', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'src/index.ts' }],
+    repoLabels: [{ name: SKIPPED, color: 'c5def5' }],
+    prLabels: [{ name: SKIPPED }],
+    fail: { [`GET ${VISUALIZER}`]: [403, { message: 'Forbidden' }] },
+  });
+  const { exitCode, logs } = await run(t, gh, { event: forkEvent() });
+  assert.equal(exitCode, 1);
+  assert.ok(logs.some((l) => l.includes('::error') && l.includes(SKIPPED)));
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }, { name: 'contract:changed' }]);
+});
+
+test('main: without the skipped label defined, the visualizer is not probed', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'README.md' }] });
+  await run(t, gh, { event: forkEvent(), defs: labels.filter((l) => l.name !== SKIPPED) });
+  assert.ok(!has(gh.calls, 'GET', VISUALIZER));
 });
 
 test('main: a file name in the comment cannot inject markdown', async (t) => {

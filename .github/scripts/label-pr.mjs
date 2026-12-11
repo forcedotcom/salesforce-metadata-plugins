@@ -24,8 +24,15 @@
  * are rendered against GitHub's size limits, so long or many paths can't make
  * the API reject them.
  *
- * The PR-files API lists at most 3000 files. When the list is cut short, labels
- * are added but never removed (a label that looks unmatched may not be), and
+ * `e2e:skipped-fork` has no `paths`. It is applied (and removed) when the PR is
+ * from a fork and the visualizer repo is private (any base): the same rule
+ * commit.yml uses to skip the jobs that check the visualizer out. The repo is
+ * read with the workflow token, which cannot see another private repo, so a 404
+ * means private. Any other probe error fails the job and leaves the label as is.
+ * The sticky comment says so. Only the event payload is read, never PR code.
+ *
+ * The PR-files API lists at most 3000 files. When the list is cut short, path
+ * labels are added but never removed (a label that looks unmatched may not be), and
  * the sticky comment says so, even when nothing matched.
  *
  * Errors: a match never fails the job, and the check never blocks merge. Transient API errors (network, 5xx,
@@ -40,6 +47,16 @@
  *   GITHUB_REPOSITORY  — "owner/repo"
  *   GITHUB_EVENT_PATH  — path to the event payload JSON
  *   GITHUB_STEP_SUMMARY, GITHUB_SERVER_URL, GITHUB_RUN_ID — run summary + its URL
+ *
+ * workflow_run mode (prLabeler.yml): with LABELER_EVENT=workflow_run the event
+ * payload is not a pull_request one. The PR number comes from an artifact that
+ * the PR's own workflow run wrote, so it is untrusted: only a plain integer is
+ * accepted from it. The PR is then fetched from the API and must be open, with
+ * a head sha equal to the run's (otherwise the run is skipped; a newer run
+ * labels it). Everything else comes from the API, as in pull_request mode.
+ *   LABELER_EVENT          — "workflow_run" to enable this mode
+ *   PR_NUMBER_FILE         — path to the downloaded file holding the PR number
+ *   WORKFLOW_RUN_HEAD_SHA  — head sha of the triggering run
  */
 
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -54,6 +71,8 @@ const COMMENT_LIMIT = 65_536; // GitHub's max comment body
 const SUMMARY_LIMIT = 1024 * 1024; // GitHub's max step summary (1 MiB)
 const FILES_API_LIMIT = 3000; // the PR-files API lists no more than this
 const BOT_LOGIN = 'github-actions[bot]'; // author of the sticky comment
+const E2E_SKIPPED_LABEL = 'e2e:skipped-fork';
+const VISUALIZER_REPO = 'forcedotcom/salesforce-metadata-visualizer';
 
 /**
  * A changed file name as an inline code span. Names come from the PR (a fork
@@ -188,18 +207,25 @@ function renderLabels(matches, { header = [], max = Infinity, maxPath, limit, mo
  * Sticky comment body. Each label lists up to MAX_COMMENT_FILES files (paths
  * cut to MAX_SHOWN_PATH), then links to the run summary for the rest. With
  * `partial`, notes that GitHub listed only part of the PR's files, and the
- * comment is posted even when nothing matched.
+ * comment is posted even when nothing matched. With `skipped`, says the e2e
+ * jobs were skipped (fork PR, private visualizer); also always posted.
  */
-export function renderComment(matches, runUrl, { partial = false } = {}) {
+export function renderComment(matches, runUrl, { partial = false, skipped = false } = {}) {
   const note = partial
     ? [
-        `> GitHub lists only the first ${FILES_API_LIMIT} changed files. Files past that were not checked, so labels are only added, never removed.`,
+        `> GitHub lists only the first ${FILES_API_LIMIT} changed files. Files past that were not checked, so path labels are only added, never removed.`,
+        '',
+      ]
+    : [];
+  const skipNote = skipped
+    ? [
+        `> \`${E2E_SKIPPED_LABEL}\`: this PR is from a fork and the visualizer repo is private. Integration Test, Web E2E and VS Code E2E are skipped, because they cannot check it out.`,
         '',
       ]
     : [];
   return renderLabels(matches, {
-    header: [MARKER, ...note],
-    always: partial, // the note matters even when nothing matched
+    header: [MARKER, ...note, ...skipNote],
+    always: partial || skipped, // the notes matter even when nothing matched
     max: MAX_COMMENT_FILES,
     maxPath: MAX_SHOWN_PATH,
     limit: COMMENT_LIMIT,
@@ -259,12 +285,27 @@ export async function main({
   }
 
   const [owner, repo] = repository.split('/');
-  const event = JSON.parse(readFileSync(eventPath, 'utf8'));
-  const prNumber = event.pull_request?.number;
-
-  if (!prNumber) {
-    console.log('Not a pull_request event — nothing to do.');
-    return;
+  const fromRun = env.LABELER_EVENT === 'workflow_run';
+  let event;
+  let prNumber;
+  if (fromRun) {
+    // The PR itself is fetched below, once the API helpers exist.
+    if (!env.PR_NUMBER_FILE || !env.WORKFLOW_RUN_HEAD_SHA) {
+      fail('Missing PR_NUMBER_FILE or WORKFLOW_RUN_HEAD_SHA.');
+      return;
+    }
+    prNumber = readFileSync(env.PR_NUMBER_FILE, 'utf8').trim();
+    if (!/^[0-9]+$/.test(prNumber)) {
+      fail('PR number artifact is not a plain integer.');
+      return;
+    }
+  } else {
+    event = JSON.parse(readFileSync(eventPath, 'utf8'));
+    prNumber = event.pull_request?.number;
+    if (!prNumber) {
+      console.log('Not a pull_request event — nothing to do.');
+      return;
+    }
   }
 
   const API = 'https://api.github.com';
@@ -305,6 +346,19 @@ export async function main({
       if (batch.length < 100 || stopWhen?.(batch)) break;
     }
     return items;
+  }
+
+  if (fromRun) {
+    const pr = await (await gh(`/repos/${owner}/${repo}/pulls/${prNumber}`)).json();
+    if (pr.head?.sha !== env.WORKFLOW_RUN_HEAD_SHA) {
+      console.log('PR head moved, skipping. A newer run will label it.');
+      return;
+    }
+    if (pr.state !== 'open') {
+      console.log('PR is not open, skipping.');
+      return;
+    }
+    event = { pull_request: pr };
   }
 
   const repoPath = `/repos/${owner}/${repo}`;
@@ -380,6 +434,17 @@ export async function main({
     }
   }
 
+  /** Fork PR while the visualizer repo is private (commit.yml skips the e2e jobs). */
+  async function e2eSkipped() {
+    if (event.pull_request.head?.repo?.fork !== true) return false;
+    try {
+      return (await (await gh(`/repos/${VISUALIZER_REPO}`)).json()).private === true;
+    } catch (err) {
+      if (err.status === 404) return true; // not visible to the workflow token: private
+      throw err;
+    }
+  }
+
   // previous_filename is set only for renames.
   const changed = (await list(`/repos/${owner}/${repo}/pulls/${prNumber}/files`)).map(
     ({ filename, previous_filename }) => ({ filename, previous_filename })
@@ -394,18 +459,38 @@ export async function main({
 
   // Capped by the API: a label that looks unmatched may match a file past the
   // cap, so nothing is removed then. The count is read fresh: on a re-run the
-  // event payload is the original one and may be out of date.
-  const total = (await (await gh(`/repos/${owner}/${repo}/pulls/${prNumber}`)).json())
-    .changed_files;
+  // event payload is the original one and may be out of date. In workflow_run
+  // mode the PR was just fetched above, so that copy is used.
+  const fresh = fromRun
+    ? event.pull_request
+    : await (await gh(`/repos/${owner}/${repo}/pulls/${prNumber}`)).json();
+  const total = fresh.changed_files;
   const partial =
     changed.length >= FILES_API_LIMIT || (Number.isInteger(total) && changed.length < total);
   if (partial) {
     console.log(
-      `::warning title=PR labeler::Only ${changed.length} of ${total ?? `${FILES_API_LIMIT}+`} changed files listed by GitHub; labels are added but not removed.`
+      `::warning title=PR labeler::Only ${changed.length} of ${total ?? `${FILES_API_LIMIT}+`} changed files listed by GitHub; path labels are added but not removed.`
     );
   }
 
   const matches = classify(changed, defs);
+
+  // null = unknown (no label defined, or the probe failed): the label is left as it is.
+  const skipLabel = defs.find((l) => l.name === E2E_SKIPPED_LABEL);
+  let skipped = null;
+  if (skipLabel) {
+    try {
+      skipped = await e2eSkipped();
+    } catch (err) {
+      fail(`${E2E_SKIPPED_LABEL}: ${err.message}`);
+    }
+  }
+  // planLabels only counts `files`: one placeholder entry marks the label as matched.
+  // `exact`: not file-driven, so a cut-short file list does not stop its removal.
+  const labelMatches =
+    skipped === null
+      ? matches
+      : [...matches, { label: skipLabel, files: skipped ? ['fork'] : [], exact: true }];
 
   // Full file list goes to the run summary; the comment links to it when capped.
   const summary = renderSummary(matches);
@@ -417,8 +502,8 @@ export async function main({
   // Independent steps: one failing must not skip the other. Fail the job after
   // both have run, so a real error (401/403/422, or retries used up) is seen.
   const steps = await Promise.allSettled([
-    syncLabels(matches, { removeUnmatched: !partial }),
-    syncComment(renderComment(matches, runUrl, { partial })),
+    syncLabels(labelMatches, { removeUnmatched: !partial }),
+    syncComment(renderComment(matches, runUrl, { partial, skipped: skipped === true })),
   ]);
   for (const [i, step] of steps.entries()) {
     if (step.status === 'rejected') fail(`${['labels', 'comment'][i]}: ${step.reason?.message}`);
@@ -511,14 +596,14 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * drifted) and label names to add to or remove from the PR. Only touches
  * path-driven labels; anything else on the PR is left alone. Names compare
  * case-insensitively, as GitHub does. With `removeUnmatched: false`, nothing
- * is removed.
+ * is removed, except a match marked `exact`.
  */
 export function planLabels(matches, repoLabels, prLabels, { removeUnmatched = true } = {}) {
   const key = (name) => name.toLowerCase();
   const inRepo = new Map(repoLabels.map((l) => [key(l.name), l]));
   const onPr = new Map(prLabels.map((l) => [key(l.name), l.name]));
   const plan = { create: [], update: [], add: [], remove: [] };
-  for (const { label, files } of matches) {
+  for (const { label, files, exact } of matches) {
     if (files.length) {
       const current = inRepo.get(key(label.name));
       if (!current) plan.create.push(label);
@@ -528,7 +613,7 @@ export function planLabels(matches, repoLabels, prLabels, { removeUnmatched = tr
       )
         plan.update.push(label);
       if (!onPr.has(key(label.name))) plan.add.push(label.name);
-    } else if (removeUnmatched && onPr.has(key(label.name))) {
+    } else if ((removeUnmatched || exact) && onPr.has(key(label.name))) {
       plan.remove.push(onPr.get(key(label.name))); // the PR's spelling, for the DELETE URL
     }
   }

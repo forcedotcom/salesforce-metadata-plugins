@@ -20,7 +20,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 # Cancel in-progress runs for the same branch
 concurrency:
@@ -34,7 +33,6 @@ jobs:
   code-quality:
     name: Code Quality
     uses: ./.github/workflows/codeQuality.yml
-    secrets: inherit
 
   # ===========================================================================
   # Job: Unit Tests
@@ -42,24 +40,64 @@ jobs:
   unit-tests:
     name: Unit Tests
     uses: ./.github/workflows/unitTests.yml
-    secrets: inherit
+
+  # ===========================================================================
+  # Job: Visualizer Access (preflight for the three jobs that check it out)
+  # ===========================================================================
+  # Probes the visualizer repo with no credentials and no secret. Fork PRs have
+  # no IDEE_GH_TOKEN and fall back to github.token, which reads the visualizer
+  # only while it is public. Rule: if the visualizer is private and the PR is
+  # from a fork (any base), skip the jobs below: they cannot check it out.
+  visualizer-access:
+    name: Visualizer Access
+    runs-on: ubuntu-latest
+    outputs:
+      public: ${{ steps.probe.outputs.public }}
+    steps:
+      - id: probe
+        # 200: public. 401/404: private (GitHub answers 401 for a private or
+        # missing repo without credentials). Anything else (network, 5xx, 429
+        # after retries) is unknown: run the jobs anyway, so a private visualizer
+        # shows up as a failed checkout instead of green skipped checks.
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 \
+            'https://github.com/forcedotcom/salesforce-metadata-visualizer.git/info/refs?service=git-upload-pack' || true)
+          case "$code" in
+            200) echo "public=true" >> "$GITHUB_OUTPUT" ;;
+            401|404) echo "public=false" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::warning title=Visualizer Access::Probe got HTTP $code; running the visualizer jobs anyway."
+              echo "public=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   # ===========================================================================
   # Job: Integration Test (VSIX Build)
   # ===========================================================================
+  # `if` on this and the two e2e jobs below: run unless (visualizer not public
+  # AND fork PR). On push there is no pull_request payload, so the fork test is
+  # false and they run. `!cancelled()` replaces the implicit success(): a failed
+  # preflight (output empty, so "not public") must not skip same-repo PRs or
+  # pushes. A fork PR is skipped then, which is safe.
   integration-test:
     name: Integration Test
+    needs: visualizer-access
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
     uses: ./.github/workflows/integrationTest.yml
-    secrets: inherit
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
   # ===========================================================================
   # Job: Web E2E (web-adapter Playwright suite)
   # ===========================================================================
   web-e2e:
     name: Web E2E
+    needs: visualizer-access
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
     uses: ./.github/workflows/webE2E.yml
-    # IDEE_GH_TOKEN: the suite checks out the (private) visualizer repo as its host.
-    secrets: inherit
+    # IDEE_GH_TOKEN: the suite checks out the visualizer repo as its host. Fork
+    # PRs get none and use github.token (works while the visualizer is public).
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
   # ===========================================================================
   # Job: VS Code E2E (Electron Playwright suite, real VS Code under xvfb)
@@ -71,8 +109,8 @@ jobs:
   # when this job goes red for an upstream reason.
   vscode-e2e:
     name: VS Code E2E
+    needs: visualizer-access
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
     uses: ./.github/workflows/vscodeE2E.yml
-    # Fork PRs get no secrets, and the suite needs the private visualizer repo.
-    if: github.event.pull_request.head.repo.fork != true
     secrets:
       IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}

@@ -45,8 +45,21 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/role="list"|<ul/);
       const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(makeIntentFlow().nodes.length);
-      // Non-interactive content must NOT be made focusable.
-      expect(html).not.toContain('tabindex');
+      // The node cards themselves are non-interactive and must NOT be focusable.
+      // (The pannable viewport CONTAINER is separately focusable for keyboard
+      // pan/zoom — asserted below — but the cards inside it are not.)
+      for (const item of listItems) {
+        expect(item).not.toContain('tabindex');
+      }
+    });
+
+    it('wraps the diagram in a focusable pan/zoom viewport (keyboard access, SC 2.1.1)', () => {
+      const html = render(makeIntentFlow());
+      // The CanvasViewport region is reachable by keyboard and names its
+      // pan/zoom affordance, so keyboard users can pan (arrows) and zoom (+/-/0).
+      expect(html).toMatch(
+        /<div class="mv-canvas-viewport" role="application" aria-label="[^"]+" tabindex="0"/
+      );
     });
 
     it('keeps decorative edge SVGs hidden from assistive tech', () => {

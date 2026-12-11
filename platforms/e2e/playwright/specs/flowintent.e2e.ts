@@ -22,7 +22,7 @@ import {
   FLOWINTENT_SUCCESS,
   expectFlowintentRendered,
 } from '../../shared/assertions/flowintent.js';
-import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
+import { clone, loadPayload, openPlugin, payloadContext, pushDataUpdate } from './support.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
@@ -91,9 +91,18 @@ test(
     const before = await readPercent();
     await pill.getByTitle('Zoom in').click();
     await expect.poll(readPercent).toBeGreaterThan(before);
-    await pill.getByTitle('Zoom out').click();
-    await pill.getByTitle('Zoom out').click();
-    await expect.poll(readPercent).toBeLessThan(before);
+    // Zoom out all the way: the percentage saturates at the clampZoom 0.05
+    // floor (5%), so this asserts the exact floor rather than relying on a
+    // relative step size. 30 clicks clears the 2.5→0.05 span at 0.1 per click.
+    for (let i = 0; i < 30; i++) {
+      await pill.getByTitle('Zoom out').click();
+    }
+    await expect.poll(readPercent).toBe(5);
+    // And zoom in all the way: it saturates at the 2.5 ceiling (250%).
+    for (let i = 0; i < 30; i++) {
+      await pill.getByTitle('Zoom in').click();
+    }
+    await expect.poll(readPercent).toBe(250);
     expect(errors).toEqual([]);
   }
 );
@@ -112,6 +121,11 @@ test(
     for (let i = 0; i < 20; i++) {
       await pill.getByTitle('Zoom out').click();
     }
+    // Make the saturation explicit: zoom is pinned at the 0.05 floor (5%).
+    const percent = pill.getByTitle('Reset zoom');
+    await expect
+      .poll(async () => Number((await percent.innerText()).replace('%', '').trim()))
+      .toBe(5);
 
     const region = frame.locator('#intent-root');
     const vp = await region.boundingBox();
@@ -143,6 +157,36 @@ test(
         );
       })
       .toBe(true);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent re-fits the viewport when a live update changes the layout',
+  { tag: '@update' },
+  async ({ page }) => {
+    const valid = await validPayload();
+    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    await expect(pill).toBeVisible();
+    const percent = pill.getByTitle('Reset zoom');
+    const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
+    const fitted = await readPercent();
+    // Manually zoom in so the user's zoom sits clearly above the fitted level.
+    for (let i = 0; i < 3; i++) {
+      await pill.getByTitle('Zoom in').click();
+    }
+    await expect.poll(readPercent).toBeGreaterThan(fitted);
+    const manual = await readPercent();
+    // A real update that changes the layout (a relabeled node → a new layout
+    // signature) re-fits the view, discarding the manual zoom. This is the
+    // intended behavior for the flow-builder preview — it tracks the AI-built
+    // flow as it changes, keeping the whole result in view — so this test pins
+    // it, and a change to the reset policy will fail here.
+    await pushDataUpdate(page, flowintent.relabel(valid, 'E2E Refit Node'));
+    await expect(frame.locator(SUCCESS, { hasText: 'E2E Refit Node' }).first()).toBeVisible();
+    await expect.poll(readPercent).toBeLessThan(manual);
     expect(errors).toEqual([]);
   }
 );

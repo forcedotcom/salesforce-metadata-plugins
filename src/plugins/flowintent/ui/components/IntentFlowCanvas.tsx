@@ -166,15 +166,24 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
         {/*
-         * The diagram is an interactive viewport: drag to pan, modifier-wheel /
-         * pinch to zoom, and it fits the whole flow to view on load. The
-         * `.intent-canvas` box keeps its raw layout dimensions and is scaled /
-         * translated by the viewport's (zoom, pan) — layout coordinates and the
-         * off-screen height measurement are unaffected (the transform is purely
-         * visual). `resetKey` re-fits when the graph's shape or size changes
-         * (new payload / settled node heights) but leaves a manual zoom alone
-         * otherwise. The visually-hidden text alternatives above stay OUTSIDE
-         * the transformed box so screen-reader output is never scaled.
+         * The diagram is an interactive viewport: drag (or arrow keys) to pan,
+         * modifier-wheel / pinch (or +/-) to zoom, 0 to fit, and it fits the
+         * whole flow to view on load. The `.intent-canvas` box keeps its raw
+         * layout dimensions and is scaled / translated by the viewport's
+         * (zoom, pan) — layout coordinates and the off-screen height measurement
+         * are unaffected (the transform is purely visual).
+         *
+         * `resetKey` combines the graph's content signature with its measured
+         * size, so the view re-fits whenever the flow's content OR dimensions
+         * change: every live edit from the flow-builder that alters the graph,
+         * and node heights settling after first paint. A pure re-render with an
+         * identical graph and size leaves the user's manual zoom/pan untouched.
+         * Re-fitting on each real edit is intended for this preview — it tracks
+         * an AI-built flow as it changes, so the whole result stays in view
+         * (pinned by the @update e2e in flowintent.e2e.ts).
+         *
+         * The visually-hidden text alternatives above stay OUTSIDE the
+         * transformed box so screen-reader output is never scaled.
          */}
         <CanvasViewport
           contentWidth={layout.canvasWidth}

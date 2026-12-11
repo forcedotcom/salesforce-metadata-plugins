@@ -6,4 +6,12 @@
  **/
 
 export { CanvasViewport, type CanvasViewportProps } from './CanvasViewport.js';
-export { VIEWPORT_TOKENS, clampZoom } from './viewportTheme.js';
+export {
+  VIEWPORT_TOKENS,
+  clampZoom,
+  clampAxis,
+  clampPan,
+  fitZoom,
+  type ViewportSize,
+  type PanOffset,
+} from './viewportTheme.js';

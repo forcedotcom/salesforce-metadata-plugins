@@ -5,7 +5,17 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { clampZoom, fitZoom, clampAxis, clampPan } from '../viewportTheme.js';
+import {
+  clampZoom,
+  fitZoom,
+  clampAxis,
+  clampPan,
+  resolveKeyAction,
+  wheelDeltaToPixels,
+  KEY_PAN_STEP,
+  KEY_PAN_STEP_LARGE,
+  KEY_ZOOM_STEP,
+} from '../viewportTheme.js';
 
 describe('clampZoom', () => {
   it('passes a value already inside the range through unchanged', () => {
@@ -119,5 +129,61 @@ describe('clampPan', () => {
     expect(clampPan(pan, { width: 500, height: 500 }, { width: 1000, height: 1000 }, 1)).toEqual(
       pan
     );
+  });
+});
+
+describe('resolveKeyAction', () => {
+  it('maps arrow keys to pans (Right/Down negative so content follows)', () => {
+    expect(resolveKeyAction('ArrowLeft', false)).toEqual({ type: 'pan', dx: KEY_PAN_STEP, dy: 0 });
+    expect(resolveKeyAction('ArrowRight', false)).toEqual({
+      type: 'pan',
+      dx: -KEY_PAN_STEP,
+      dy: 0,
+    });
+    expect(resolveKeyAction('ArrowUp', false)).toEqual({ type: 'pan', dx: 0, dy: KEY_PAN_STEP });
+    expect(resolveKeyAction('ArrowDown', false)).toEqual({ type: 'pan', dx: 0, dy: -KEY_PAN_STEP });
+  });
+
+  it('takes the larger stride when Shift is held', () => {
+    expect(resolveKeyAction('ArrowLeft', true)).toEqual({
+      type: 'pan',
+      dx: KEY_PAN_STEP_LARGE,
+      dy: 0,
+    });
+    expect(KEY_PAN_STEP_LARGE).toBeGreaterThan(KEY_PAN_STEP);
+  });
+
+  it('maps +/= to zoom in and -/_ to zoom out', () => {
+    expect(resolveKeyAction('+', false)).toEqual({ type: 'zoom', delta: KEY_ZOOM_STEP });
+    expect(resolveKeyAction('=', false)).toEqual({ type: 'zoom', delta: KEY_ZOOM_STEP });
+    expect(resolveKeyAction('-', false)).toEqual({ type: 'zoom', delta: -KEY_ZOOM_STEP });
+    expect(resolveKeyAction('_', false)).toEqual({ type: 'zoom', delta: -KEY_ZOOM_STEP });
+  });
+
+  it('maps 0 to reset', () => {
+    expect(resolveKeyAction('0', false)).toEqual({ type: 'reset' });
+  });
+
+  it('ignores any other key', () => {
+    expect(resolveKeyAction('a', false)).toBeNull();
+    expect(resolveKeyAction('Enter', true)).toBeNull();
+    expect(resolveKeyAction('Tab', false)).toBeNull();
+  });
+});
+
+describe('wheelDeltaToPixels', () => {
+  it('passes pixel-mode deltas through unchanged', () => {
+    expect(wheelDeltaToPixels(42, 0, 800)).toBe(42);
+    expect(wheelDeltaToPixels(-7.5, 0, 800)).toBe(-7.5);
+  });
+
+  it('scales line-mode notches to a nominal line height', () => {
+    expect(wheelDeltaToPixels(3, 1, 800)).toBe(48); // 3 * 16
+    expect(wheelDeltaToPixels(-1, 1, 800)).toBe(-16);
+  });
+
+  it('scales page-mode deltas by the viewport extent on that axis', () => {
+    expect(wheelDeltaToPixels(1, 2, 800)).toBe(800);
+    expect(wheelDeltaToPixels(-2, 2, 500)).toBe(-1000);
   });
 });

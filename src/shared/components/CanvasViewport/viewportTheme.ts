@@ -60,6 +60,77 @@ export interface PanOffset {
   y: number;
 }
 
+/** Pan step (CSS px) for an arrow-key press; Shift takes the larger stride. */
+export const KEY_PAN_STEP = 48;
+export const KEY_PAN_STEP_LARGE = 160;
+/** Additive zoom delta for a `+`/`-` key press. */
+export const KEY_ZOOM_STEP = 0.1;
+
+/**
+ * The viewport action a keypress maps to, or null for keys the viewport ignores.
+ * Pan deltas are in CSS pixels (Right/Down are negative so content moves the
+ * natural way); `zoom.delta` feeds {@link clampZoom}; `reset` fits to view.
+ */
+export type ViewportKeyAction =
+  | { type: 'pan'; dx: number; dy: number }
+  | { type: 'zoom'; delta: number }
+  | { type: 'reset' };
+
+/**
+ * Pure keyboard map for the viewport (WCAG 2.1.1): arrows pan, `+`/`=` and
+ * `-`/`_` zoom, `0` fits to view. Returns null for any other key. Extracted so
+ * the interaction logic is unit-testable without a DOM; the component just
+ * dispatches the returned action.
+ */
+export function resolveKeyAction(key: string, shiftKey: boolean): ViewportKeyAction | null {
+  const step = shiftKey ? KEY_PAN_STEP_LARGE : KEY_PAN_STEP;
+  switch (key) {
+    case 'ArrowLeft':
+      return { type: 'pan', dx: step, dy: 0 };
+    case 'ArrowRight':
+      return { type: 'pan', dx: -step, dy: 0 };
+    case 'ArrowUp':
+      return { type: 'pan', dx: 0, dy: step };
+    case 'ArrowDown':
+      return { type: 'pan', dx: 0, dy: -step };
+    case '+':
+    case '=':
+      return { type: 'zoom', delta: KEY_ZOOM_STEP };
+    case '-':
+    case '_':
+      return { type: 'zoom', delta: -KEY_ZOOM_STEP };
+    case '0':
+      return { type: 'reset' };
+    default:
+      return null;
+  }
+}
+
+/** WheelEvent.deltaMode values (not all browsers expose the DOM constants). */
+const DOM_DELTA_LINE = 1;
+const DOM_DELTA_PAGE = 2;
+/** Nominal line height (CSS px) for a line-mode wheel notch. */
+const WHEEL_LINE_HEIGHT = 16;
+
+/**
+ * Normalise a wheel delta to CSS pixels. Line-mode mice (`deltaMode === 1`)
+ * report tiny integer deltas; page-mode (`2`) reports whole pages. Without this
+ * a line-mode notch pans only a pixel or two. Pure so it can be unit-tested.
+ *
+ * @param delta    raw `event.deltaX` / `event.deltaY`
+ * @param deltaMode `event.deltaMode` (0 = pixel, 1 = line, 2 = page)
+ * @param pageExtent viewport length on this axis, used for page-mode deltas
+ */
+export function wheelDeltaToPixels(delta: number, deltaMode: number, pageExtent: number): number {
+  if (deltaMode === DOM_DELTA_LINE) {
+    return delta * WHEEL_LINE_HEIGHT;
+  }
+  if (deltaMode === DOM_DELTA_PAGE) {
+    return delta * pageExtent;
+  }
+  return delta;
+}
+
 /**
  * Clamp a zoom factor to the viewport's supported range. The floor is very low
  * so wide/tall diagrams (deeply-nested decisions, hundreds of elements) can

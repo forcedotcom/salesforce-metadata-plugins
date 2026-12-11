@@ -162,7 +162,7 @@ test(
 );
 
 test(
-  'flowintent re-fits the viewport when a live update changes the layout',
+  'flowintent preserves the user zoom across a live update once they have interacted',
   { tag: '@update' },
   async ({ page }) => {
     const valid = await validPayload();
@@ -173,20 +173,20 @@ test(
     const percent = pill.getByTitle('Reset zoom');
     const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
     const fitted = await readPercent();
-    // Manually zoom in so the user's zoom sits clearly above the fitted level.
+    // The user manually zooms in, taking over the view (above the fitted level).
     for (let i = 0; i < 3; i++) {
       await pill.getByTitle('Zoom in').click();
     }
     await expect.poll(readPercent).toBeGreaterThan(fitted);
     const manual = await readPercent();
     // A real update that changes the layout (a relabeled node → a new layout
-    // signature) re-fits the view, discarding the manual zoom. This is the
-    // intended behavior for the flow-builder preview — it tracks the AI-built
-    // flow as it changes, keeping the whole result in view — so this test pins
-    // it, and a change to the reset policy will fail here.
+    // signature) still reaches the view — the new label renders — but the
+    // user's zoom is PRESERVED: auto-fit tracks the AI-built flow only until the
+    // user interacts, after which their view is kept so a live edit can't yank
+    // it. This pins that policy; a regression to always-re-fit fails here.
     await pushDataUpdate(page, flowintent.relabel(valid, 'E2E Refit Node'));
     await expect(frame.locator(SUCCESS, { hasText: 'E2E Refit Node' }).first()).toBeVisible();
-    await expect.poll(readPercent).toBeLessThan(manual);
+    await expect.poll(readPercent).toBe(manual);
     expect(errors).toEqual([]);
   }
 );

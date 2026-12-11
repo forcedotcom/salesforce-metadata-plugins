@@ -5,12 +5,14 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   VIEWPORT_TOKENS as V,
   clampZoom,
   clampPan as clampPanPure,
   fitZoom as fitZoomPure,
+  resolveKeyAction,
+  wheelDeltaToPixels,
   type ViewportSize,
   type PanOffset,
 } from './viewportTheme.js';
@@ -29,8 +31,11 @@ import {
  *   a full-height canvas; a modifier-wheel (⌘/alt) or pinch zooms instead.
  * - Keyboard: the viewport is focusable. Arrow keys pan, `+`/`=` and `-` zoom,
  *   and `0` fits the whole flow to view (WCAG 2.1.1 — every pointer interaction
- *   has a keyboard equivalent).
- * - Fits the whole content to view on load.
+ *   has a keyboard equivalent). The key map is the pure {@link resolveKeyAction}.
+ * - Fits the whole content to view on load, and re-fits when `resetKey` changes
+ *   UNTIL the user first pans or zooms. After any manual interaction the user's
+ *   view is preserved across updates (so a live edit can't yank the view), until
+ *   they press `0` / the reset button, which fits and resumes auto-fit.
  */
 
 /**
@@ -159,9 +164,10 @@ export interface CanvasViewportProps {
    */
   onBackgroundClick?: () => void;
   /**
-   * Accessible name for the focusable viewport region. Keyboard users land on
-   * it (arrows pan, +/- zoom, 0 fits), so it needs a name describing the
-   * diagram. Defaults to a generic label.
+   * Short accessible name for the focusable viewport region (e.g. "Flow
+   * diagram"). The pan/zoom key hints are exposed separately via
+   * `aria-describedby`, so this stays a concise name rather than an instruction
+   * sentence. Defaults to a generic name.
    */
   ariaLabel?: string;
 }
@@ -184,6 +190,34 @@ const FOCUS_RING_CSS = `
 }
 `;
 
+// Standard visually-hidden style: present for assistive tech, off-screen for
+// sighted users. Shared by the key-hint and zoom-level live regions.
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+  border: 0,
+  padding: 0,
+  margin: -1,
+};
+
+// The focus-ring rules are identical for every viewport, so inject a single
+// shared <style> into <head> once per document rather than one per instance.
+// Idempotent and SSR-safe (no-op without a document, e.g. renderToStaticMarkup).
+let focusStyleInjected = false;
+function ensureFocusStyle(): void {
+  if (focusStyleInjected || typeof document === 'undefined') return;
+  focusStyleInjected = true;
+  const style = document.createElement('style');
+  style.dataset.mvCanvasViewport = 'focus-ring';
+  style.textContent = FOCUS_RING_CSS;
+  document.head.appendChild(style);
+}
+
 export function CanvasViewport({
   contentWidth,
   contentHeight,
@@ -195,7 +229,7 @@ export function CanvasViewport({
   legend,
   overlay,
   onBackgroundClick,
-  ariaLabel = 'Diagram canvas. Drag to pan; use arrow keys to pan, plus and minus to zoom, and 0 to fit to view.',
+  ariaLabel = 'Diagram canvas',
 }: CanvasViewportProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -220,6 +254,18 @@ export function CanvasViewport({
   zoomRef.current = zoom;
   const panRef = useRef(pan);
   panRef.current = pan;
+
+  // True once the user has manually panned or zoomed since the last fit. While
+  // false, a resetKey change re-fits (so the view tracks live content). Once
+  // true, the user's view is preserved across updates until they fit again.
+  const userInteractedRef = useRef(false);
+
+  // Id linking the viewport region to its visually-hidden key-hint text via
+  // aria-describedby (the region's name stays a short label — WCAG 2.5.3).
+  const hintsId = useId();
+
+  // One shared <style> for the focus ring, injected once per document.
+  useEffect(ensureFocusStyle, []);
 
   // Latest content dims / center axis, read inside the geometry helpers without
   // making them dependencies — so a layout change (e.g. expand/collapse) doesn't
@@ -273,6 +319,9 @@ export function CanvasViewport({
       const currentZoom = zoomRef.current;
       const nextZoom = clampZoom(currentZoom + delta);
       if (nextZoom === currentZoom) return;
+      // A manual zoom (button, key or focal wheel) pins the user's view against
+      // auto-refit on the next content update.
+      userInteractedRef.current = true;
       if (focal) {
         const scale = nextZoom / currentZoom;
         const currentPan = panRef.current;
@@ -322,15 +371,19 @@ export function CanvasViewport({
   }, [measureViewport]);
 
   const resetView = useCallback(() => {
+    // An explicit "fit" is the user asking to see the whole flow again, so it
+    // clears the interaction flag — auto-fit resumes on the next update.
+    userInteractedRef.current = false;
     const z = fitZoom();
     setZoom(z);
     centerView(z);
   }, [centerView, fitZoom]);
 
-  // Re-center only when resetKey changes (a new file / flow) OR when
-  // contentWidth transitions from undefined → defined (first layout for the
-  // current file has just completed). Expand/collapse keeps the user's pan and
-  // zoom so the canvas doesn't snap.
+  // Re-center only when resetKey changes (new content) OR when contentWidth
+  // transitions from undefined → defined (first layout has just completed), and
+  // only while the user hasn't manually panned/zoomed since the last fit. Once
+  // they have, their view is preserved across updates (the re-clamp effect still
+  // keeps it in bounds). Expand/collapse keeps the user's pan and zoom too.
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;
@@ -342,10 +395,13 @@ export function CanvasViewport({
   useLayoutEffect(() => {
     if (hasCenteredRef.current) return;
     if (!contentWidth) return;
+    // Mark handled either way, so we don't retry; but only re-fit if the user
+    // hasn't taken over the view.
+    hasCenteredRef.current = true;
+    if (userInteractedRef.current) return;
     const z = fitZoom();
     setZoom(z);
     centerView(z);
-    hasCenteredRef.current = true;
     // Intentionally depends only on resetKey + contentWidth; fitZoom/centerView
     // read latest content dims via refs, so they're stable and omitted on purpose.
   }, [resetKey, contentWidth]);
@@ -383,6 +439,7 @@ export function CanvasViewport({
     (event: React.PointerEvent<HTMLDivElement>) => {
       const state = dragRef.current;
       if (!state || state.pointerId !== event.pointerId) return;
+      userInteractedRef.current = true;
       setPan(
         clampPan(
           {
@@ -409,33 +466,20 @@ export function CanvasViewport({
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.target !== event.currentTarget) return;
-      const step = event.shiftKey ? 160 : 48;
-      const panBy = (dx: number, dy: number) => {
-        event.preventDefault();
-        setPan((current) => clampPan({ x: current.x + dx, y: current.y + dy }, zoomRef.current));
-      };
-      switch (event.key) {
-        case 'ArrowLeft':
-          return panBy(step, 0);
-        case 'ArrowRight':
-          return panBy(-step, 0);
-        case 'ArrowUp':
-          return panBy(0, step);
-        case 'ArrowDown':
-          return panBy(0, -step);
-        case '+':
-        case '=':
-          event.preventDefault();
-          return adjustZoom(0.1, viewportCenter());
-        case '-':
-        case '_':
-          event.preventDefault();
-          return adjustZoom(-0.1, viewportCenter());
-        case '0':
-          event.preventDefault();
+      const action = resolveKeyAction(event.key, event.shiftKey);
+      if (!action) return;
+      event.preventDefault();
+      switch (action.type) {
+        case 'pan':
+          userInteractedRef.current = true;
+          return setPan((current) =>
+            clampPan({ x: current.x + action.dx, y: current.y + action.dy }, zoomRef.current)
+          );
+        case 'zoom':
+          // adjustZoom sets the interaction flag and zooms around the viewport centre.
+          return adjustZoom(action.delta, viewportCenter());
+        case 'reset':
           return resetView();
-        default:
-          return undefined;
       }
     },
     [clampPan, adjustZoom, viewportCenter, resetView]
@@ -445,22 +489,26 @@ export function CanvasViewport({
     const target = viewportRef.current;
     if (!target) return;
     const handleWheel = (event: WheelEvent) => {
+      const rect = target.getBoundingClientRect();
+      // Normalise line/page-mode wheels to pixels so a line-mode mouse doesn't
+      // pan or zoom by a hair (see {@link wheelDeltaToPixels}).
+      const dx = wheelDeltaToPixels(event.deltaX, event.deltaMode, rect.width);
+      const dy = wheelDeltaToPixels(event.deltaY, event.deltaMode, rect.height);
       const isPinch = event.ctrlKey;
       const isModifierZoom = event.metaKey || event.altKey;
       if (isPinch || isModifierZoom) {
         event.preventDefault();
-        const rect = target.getBoundingClientRect();
         const focal = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         const sensitivity = isPinch ? 0.01 : 0.0025;
-        adjustZoom(-event.deltaY * sensitivity, focal);
+        adjustZoom(-dy * sensitivity, focal);
         return;
       }
       // An unmodified wheel / trackpad scroll pans the canvas (documented on the
-      // component). preventDefault stops the page scrolling behind the viewport.
+      // component; this matches the flow canvas's prior behaviour). preventDefault
+      // stops the page scrolling behind the viewport.
       event.preventDefault();
-      setPan((current) =>
-        clampPan({ x: current.x - event.deltaX, y: current.y - event.deltaY }, zoomRef.current)
-      );
+      userInteractedRef.current = true;
+      setPan((current) => clampPan({ x: current.x - dx, y: current.y - dy }, zoomRef.current));
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
@@ -481,12 +529,9 @@ export function CanvasViewport({
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
       {/*
-       * Inline styles can't express :focus-visible, so a scoped stylesheet gives
-       * the focusable viewport and the zoom-control buttons a visible focus ring
-       * (keyboard focus only; mouse clicks stay ring-free). Kept here so the
-       * shared component stays self-contained and plugin-agnostic.
+       * The focus ring (which inline styles can't express — :focus-visible) is
+       * injected once per document by ensureFocusStyle, not rendered per instance.
        */}
-      <style>{FOCUS_RING_CSS}</style>
       <div
         style={{
           position: 'absolute',
@@ -500,8 +545,14 @@ export function CanvasViewport({
       <div
         ref={viewportRef}
         className="mv-canvas-viewport"
-        role="application"
+        // role="group" (not "application") keeps screen readers in their normal
+        // reading mode: the diagram's full text alternative lives in the DOM
+        // (outside this box) and must stay reachable in browse mode. The region
+        // carries a short name plus aria-describedby key hints (WCAG 2.5.3); it's
+        // still focusable so keyboard users can pan/zoom.
+        role="group"
         aria-label={ariaLabel}
+        aria-describedby={hintsId}
         tabIndex={0}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -521,23 +572,13 @@ export function CanvasViewport({
       >
         {children({ zoom, pan })}
       </div>
+      {/* Pan/zoom key hints for the viewport region (via aria-describedby). */}
+      <span id={hintsId} style={VISUALLY_HIDDEN}>
+        Drag to pan. Arrow keys pan, plus and minus zoom, and 0 fits the diagram
+        to view.
+      </span>
       {/* Announces the zoom level to screen readers when it changes. */}
-      <span
-        role="status"
-        aria-live="polite"
-        style={{
-          position: 'absolute',
-          width: 1,
-          height: 1,
-          overflow: 'hidden',
-          clip: 'rect(0 0 0 0)',
-          clipPath: 'inset(50%)',
-          whiteSpace: 'nowrap',
-          border: 0,
-          padding: 0,
-          margin: -1,
-        }}
-      >
+      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {`Zoom ${Math.round(zoom * 100)}%`}
       </span>
       {overlayTopRight ? (

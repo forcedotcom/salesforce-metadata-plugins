@@ -55,11 +55,15 @@ describe('IntentFlowCanvas accessibility', () => {
 
     it('wraps the diagram in a focusable pan/zoom viewport (keyboard access, SC 2.1.1)', () => {
       const html = render(makeIntentFlow());
-      // The CanvasViewport region is reachable by keyboard and names its
-      // pan/zoom affordance, so keyboard users can pan (arrows) and zoom (+/-/0).
+      // The CanvasViewport region is focusable (keyboard pan/zoom) and uses
+      // role="group" with a short name — NOT role="application", so the DOM text
+      // alternative stays reachable in the screen reader's browse mode. The key
+      // hints are exposed via aria-describedby (WCAG 2.5.3 Label in Name).
       expect(html).toMatch(
-        /<div class="mv-canvas-viewport" role="application" aria-label="[^"]+" tabindex="0"/
+        /<div class="mv-canvas-viewport" role="group" aria-label="[^"]+" aria-describedby="[^"]+" tabindex="0"/
       );
+      // The described-by target carries the pan/zoom key hints.
+      expect(html).toMatch(/Arrow keys pan, plus and minus zoom/);
     });
 
     it('keeps decorative edge SVGs hidden from assistive tech', () => {

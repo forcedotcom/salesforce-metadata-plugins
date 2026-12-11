@@ -175,12 +175,13 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
          *
          * `resetKey` combines the graph's content signature with its measured
          * size, so the view re-fits whenever the flow's content OR dimensions
-         * change: every live edit from the flow-builder that alters the graph,
-         * and node heights settling after first paint. A pure re-render with an
-         * identical graph and size leaves the user's manual zoom/pan untouched.
-         * Re-fitting on each real edit is intended for this preview — it tracks
-         * an AI-built flow as it changes, so the whole result stays in view
-         * (pinned by the @update e2e in flowintent.e2e.ts).
+         * change — every live edit from the flow-builder that alters the graph,
+         * and node heights settling after first paint — but only until the user
+         * first pans or zooms. While untouched, the preview tracks the AI-built
+         * flow so the whole result stays in view; once the user takes over, their
+         * zoom/pan is preserved across updates (CanvasViewport handles this),
+         * until they hit the fit control. Pinned by the @update e2e in
+         * flowintent.e2e.ts.
          *
          * The visually-hidden text alternatives above stay OUTSIDE the
          * transformed box so screen-reader output is never scaled.

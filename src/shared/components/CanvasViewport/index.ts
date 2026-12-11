@@ -12,6 +12,12 @@ export {
   clampAxis,
   clampPan,
   fitZoom,
+  resolveKeyAction,
+  wheelDeltaToPixels,
+  KEY_PAN_STEP,
+  KEY_PAN_STEP_LARGE,
+  KEY_ZOOM_STEP,
   type ViewportSize,
   type PanOffset,
+  type ViewportKeyAction,
 } from './viewportTheme.js';

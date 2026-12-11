@@ -12,7 +12,7 @@ import { FlowIcon } from '@shared/components/FlowIcons';
 
 /**
  * Human-readable label for each node type. The glyph stays decorative; this
- * value is emitted once as visually-hidden plain text before the visible label.
+ * value is exposed as part of the card description.
  */
 const TYPE_LABEL: Record<IntentNodeType, string> = {
   start: 'Start',
@@ -30,11 +30,17 @@ const FLOW_ICON_KIND = {
   end: 'end',
 } as const;
 
-type NodeCardProps = { node: LayoutedNode };
+type NodeCardProps = {
+  node: LayoutedNode;
+  registerCard: (id: string, element: HTMLDivElement | null) => void;
+  keyboardHelpId: string;
+  branchDescription?: string;
+};
 
 type NodeCardContentProps = {
   node: Pick<IntentFlowNode, 'label' | 'intent' | 'type'>;
-  includeAccessibleType?: boolean;
+  labelId?: string;
+  intentId?: string;
 };
 
 type NodeMeasurementLayerProps = {
@@ -43,24 +49,22 @@ type NodeMeasurementLayerProps = {
 };
 
 /** Shared visible content so measurement clones cannot drift from real cards. */
-function NodeCardContent({
-  node,
-  includeAccessibleType = true,
-}: NodeCardContentProps): React.ReactElement {
+function NodeCardContent({ node, labelId, intentId }: NodeCardContentProps): React.ReactElement {
   return (
     <>
       <div className="node-card__title">
-        {includeAccessibleType ? (
-          <span className="visually-hidden node-card__type">{TYPE_LABEL[node.type]} step: </span>
-        ) : null}
         <span className="node-card__icon" aria-hidden="true">
           <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
         </span>
-        <span className="node-card__label">{node.label}</span>
+        <span className="node-card__label" id={labelId}>
+          {node.label}
+        </span>
       </div>
       {node.intent ? (
         <div className="node-card__body">
-          <div className="node-card__intent">{node.intent}</div>
+          <div className="node-card__intent" id={intentId}>
+            {node.intent}
+          </div>
         </div>
       ) : null}
     </>
@@ -76,28 +80,53 @@ function NodeCardContent({
  * rendered by the approved first-party FlowIcon component, so no untrusted
  * markup is ever injected into the DOM.
  */
-export function NodeCard({ node }: NodeCardProps): React.ReactElement {
+export function NodeCard({
+  node,
+  registerCard,
+  keyboardHelpId,
+  branchDescription,
+}: NodeCardProps): React.ReactElement {
   const left = node.x - node.width / 2;
+  const cardRef = React.useCallback(
+    (card: HTMLDivElement | null) => registerCard(node.id, card),
+    [node.id, registerCard]
+  );
+  const id = React.useId();
+  const labelId = `${id}-label`;
+  const typeId = `${id}-type`;
+  const intentId = node.intent ? `${id}-intent` : undefined;
+  const branchesId = branchDescription ? `${id}-branches` : undefined;
+
   return (
-    // A list item within the diagram's node list (see IntentFlowCanvas). Kept
-    // non-interactive (no tabIndex / handlers): the card conveys information, it
-    // is not a control, so list semantics — not focusability — are the correct
-    // a11y affordance. Absolute positioning is unchanged; `list-style: none` in
-    // CSS drops the marker.
-    <li
-      className={`node-card node-card--${node.type}`}
-      style={{
-        left: `${left}px`,
-        top: `${node.y}px`,
-        width: `${node.width}px`,
-        // Pin the rendered height to the value the layout used to place the
-        // endpoint circles. With `box-sizing: border-box`, the card's outer
-        // border edge lands exactly at node.y (top) and node.y+height (bottom),
-        // so entry/exit dots — drawn at those y's — sit exactly on the border.
-        height: `${node.height}px`,
-      }}
-    >
-      <NodeCardContent node={node} />
+    <li>
+      <div
+        ref={cardRef}
+        className={`node-card node-card--${node.type}`}
+        data-flow-intent-node-id={node.id}
+        role="group"
+        tabIndex={0}
+        aria-labelledby={labelId}
+        aria-describedby={[typeId, intentId, branchesId, keyboardHelpId].filter(Boolean).join(' ')}
+        style={{
+          left: `${left}px`,
+          top: `${node.y}px`,
+          width: `${node.width}px`,
+          // Pin the rendered height to the layout so endpoint dots land on the card border.
+          height: `${node.height}px`,
+        }}
+      >
+        <span className="visually-hidden" id={typeId}>
+          {TYPE_LABEL[node.type]} step.
+        </span>
+        <div className="node-card__visible">
+          <NodeCardContent node={node} labelId={labelId} intentId={intentId} />
+        </div>
+        {branchesId && (
+          <span className="visually-hidden" id={branchesId}>
+            {branchDescription}
+          </span>
+        )}
+      </div>
     </li>
   );
 }
@@ -120,7 +149,7 @@ export function NodeMeasurementLayer({
           data-node-measurement-id={node.id}
           style={{ width: `${CARD_WIDTH}px` }}
         >
-          <NodeCardContent node={node} includeAccessibleType={false} />
+          <NodeCardContent node={node} />
         </div>
       ))}
     </div>

@@ -71,6 +71,118 @@ test(
   }
 );
 
+test('flowintent tabs through branches before their shared continuation', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 360 });
+  const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('large'));
+  const cards = frame.locator(SUCCESS);
+  const firstCard = cards.first();
+  const lastCard = cards.last();
+  const branchOrder = [
+    'Case created',
+    'Get Account details',
+    'Case priority?',
+    'VIP account?',
+    'Page on-call engineer',
+    'Notify support manager',
+    'Assign to senior queue',
+    'Assign to general queue',
+    'Update Case',
+    'SLA at risk?',
+    'Flag SLA risk',
+    'Email customer',
+    'Case routed',
+    'Log lookup failure',
+    'Routing failed',
+  ];
+
+  await expect(cards).toHaveCount(branchOrder.length);
+  await expect(firstCard).toHaveAccessibleName('Case created');
+  await expect(firstCard).toHaveAccessibleDescription(
+    /^Start step\. Fire when a Case is inserted\. Use the Up and Down Arrow keys/
+  );
+  await expect(lastCard).not.toBeInViewport();
+  for (const label of branchOrder) {
+    await page.keyboard.press('Tab');
+    await expect(cards.filter({ has: frame.getByText(label, { exact: true }) })).toBeFocused();
+  }
+  await expect(lastCard).toBeInViewport();
+  await page.keyboard.press('Shift+Tab');
+  await expect(cards.nth(-2)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(lastCard).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(frame.locator(`${SUCCESS}:focus`)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('flowintent arrow keys follow a branch and move sideways between branches', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 560, height: 360 });
+  // Payload IDs need not be representable in a CSS selector.
+  const rightBranchId = 'right\u0000branch';
+  const { frame, errors } = await openPlugin(page, PLUGIN, {
+    ...(await validPayload()),
+    data: {
+      flowLabel: 'Route a case',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        {
+          id: 'decision',
+          label: 'Choose a route',
+          type: 'decision',
+          intent: 'Check the case type.',
+        },
+        { id: 'left', label: 'Left branch', type: 'process' },
+        { id: rightBranchId, label: 'Right branch', type: 'process' },
+        { id: 'left-next', label: 'Continue left', type: 'process' },
+        { id: 'right-next', label: 'Continue right', type: 'process' },
+        { id: 'end', label: 'Finish', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'decision' },
+        { from: 'decision', to: 'left', kind: 'branch', label: 'Left' },
+        { from: 'decision', to: rightBranchId, kind: 'branch', label: 'Right' },
+        { from: 'left', to: 'left-next' },
+        { from: rightBranchId, to: 'right-next' },
+        { from: 'left-next', to: 'end' },
+        { from: 'right-next', to: 'end' },
+      ],
+    },
+  });
+  const card = (label: string) =>
+    frame.locator(SUCCESS).filter({ has: frame.getByText(label, { exact: true }) });
+  const moves = [
+    ['Tab', 'Start'],
+    ['ArrowUp', 'Start'],
+    ['ArrowDown', 'Choose a route'],
+    ['ArrowDown', 'Left branch'],
+    ['ArrowDown', 'Continue left'],
+    ['ArrowUp', 'Left branch'],
+    ['Shift+ArrowRight', 'Left branch'],
+    ['ArrowRight', 'Right branch'],
+    ['ArrowLeft', 'Left branch'],
+    ['ArrowRight', 'Right branch'],
+    ['ArrowDown', 'Continue right'],
+    ['ArrowDown', 'Finish'],
+    ['ArrowUp', 'Continue right'],
+    ['ArrowUp', 'Right branch'],
+  ];
+
+  await expect(card('Start')).toBeVisible();
+  await expect(card('Start')).toHaveAccessibleDescription(/move between cards in the same row/);
+  await expect(card('Choose a route')).toHaveAccessibleName('Choose a route');
+  await expect(card('Choose a route')).toHaveAccessibleDescription(
+    /^Decision step\. Check the case type\. Next steps\. Left leads to Left branch\. Right leads to Right branch\./
+  );
+  for (const [key, label] of moves) {
+    await page.keyboard.press(key);
+    await expect(card(label)).toBeFocused();
+    await expect(card(label)).toBeInViewport();
+  }
+  expect(errors).toEqual([]);
+});
+
 async function variantPayload(variant: string): Promise<MockResponse> {
   return {
     data: await loadPayload(`flowintent.${variant}.json`),
@@ -93,14 +205,20 @@ test(
     await expect(card('decision')).toHaveCount(1);
     await expect(card('loop')).toHaveCount(1);
     await expect(card('end')).toHaveCount(2);
-    // Each card carries its type for assistive tech, then the label and intent.
-    await expect(card('loop')).toContainText('Loop step: Loop over orders');
-    await expect(card('decision')).toContainText('Decision step: Enough stock?');
+    await expect(card('loop')).toHaveAccessibleName('Loop over orders');
+    await expect(card('loop')).toHaveAccessibleDescription(
+      /^Loop step\..*Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
+    );
+    await expect(card('decision')).toHaveAccessibleName('Enough stock?');
     await expect(card('decision')).toContainText(
       'Compare ordered quantity with warehouse inventory.'
     );
     await expect(card('start')).toContainText('Nightly at 02:00');
-    await expect(card('end').filter({ hasText: 'Stopped after error' })).toHaveCount(1);
+    await expect(
+      card('end').filter({
+        has: frame.locator('.node-card__visible', { hasText: 'Stopped after error' }),
+      })
+    ).toHaveCount(1);
     // Header: title, flow-type badge, and no flowDescription so the summary is the prose.
     await expect(app.locator('.intent-title')).toHaveText('Nightly Order Fulfillment');
     await expect(app.locator('.flow-type-badge')).toHaveText('Scheduled');
@@ -212,23 +330,22 @@ test(
       'so nobody has to chase the status by hand.'
     );
     // Long text is kept whole, not truncated.
-    await expect(
+    const visibleCard = (text: string) =>
       frame.locator(SUCCESS, {
-        hasText:
-          'Collect current contract value, usage trend, open support cases and executive sponsor details',
-      })
-    ).toHaveCount(1);
+        has: frame.locator('.node-card__visible', { hasText: text }),
+      });
     await expect(
-      frame.locator(SUCCESS, { hasText: 'without overlapping the next card.' })
+      visibleCard(
+        'Collect current contract value, usage trend, open support cases and executive sponsor details'
+      )
     ).toHaveCount(1);
+    await expect(visibleCard('without overlapping the next card.')).toHaveCount(1);
     // Markup in a payload is escaped: no injected elements, text shown literally.
-    const approve = frame.locator(SUCCESS, { hasText: 'Route amendment to legal and finance' });
+    const approve = visibleCard('Route amendment to legal and finance');
     await expect(approve).toContainText('<b>bold</b> & "quotes"');
     await expect(approve.locator('b')).toHaveCount(0);
     await expect(
-      frame.locator(SUCCESS, {
-        hasText: 'Update Opportunity & notify customer success <csm@example.com>',
-      })
+      visibleCard('Update Opportunity & notify customer success <csm@example.com>')
     ).toHaveCount(1);
     // Long edge labels and group descriptions render in full.
     await expect(

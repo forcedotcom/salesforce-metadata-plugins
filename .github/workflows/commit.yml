@@ -33,7 +33,6 @@ jobs:
   code-quality:
     name: Code Quality
     uses: ./.github/workflows/codeQuality.yml
-    secrets: inherit
 
   # ===========================================================================
   # Job: Unit Tests
@@ -41,7 +40,6 @@ jobs:
   unit-tests:
     name: Unit Tests
     uses: ./.github/workflows/unitTests.yml
-    secrets: inherit
 
   # ===========================================================================
   # Job: Visualizer Access (preflight for the three jobs that check it out)
@@ -78,7 +76,8 @@ jobs:
     needs: visualizer-access
     if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
     uses: ./.github/workflows/integrationTest.yml
-    secrets: inherit
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
   # ===========================================================================
   # Job: Web E2E (web-adapter Playwright suite)
@@ -90,7 +89,8 @@ jobs:
     uses: ./.github/workflows/webE2E.yml
     # IDEE_GH_TOKEN: the suite checks out the visualizer repo as its host. Fork
     # PRs get none and use github.token (works while the visualizer is public).
-    secrets: inherit
+    secrets:
+      IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
 
   # ===========================================================================
   # Job: VS Code E2E (Electron Playwright suite, real VS Code under xvfb)

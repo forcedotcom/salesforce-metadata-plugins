@@ -12,10 +12,10 @@
 #      parent page (per-plugin render, payload-guard, bootstrap, live update,
 #      vibe-edit). No VS Code.
 #
-# The checkout uses secrets.IDEE_GH_TOKEN, which callers pass with
-# `secrets: inherit`. The token is required, except on fork PRs (a first step
-# fails the job without it). Fork PRs get none and fall back to github.token,
-# which only reads the visualizer repo while that repo is public.
+# The checkout uses secrets.IDEE_GH_TOKEN, which callers pass. The token is
+# required, except on fork PRs (a first step fails the job without it). Fork PRs
+# get none and fall back to github.token, which only reads the visualizer repo
+# while that repo is public.
 #
 # visualizer-ref (empty = `main` HEAD, whether main is green or red). Pinning it
 # is the escape hatch when visualizer main is broken, or when a host change and

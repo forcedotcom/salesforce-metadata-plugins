@@ -3,8 +3,8 @@
 # =============================================================================
 # Builds the full VSIX to ensure plugins don't break the extension.
 # This workflow is designed to be called by other workflows (commit.yml on PRs,
-# releasePackage.yml on a release). The caller passes `secrets: inherit` so
-# IDEE_GH_TOKEN reaches the visualizer checkout. The token is required, except
+# releasePackage.yml on a release). The caller passes IDEE_GH_TOKEN so
+# it reaches the visualizer checkout. The token is required, except
 # on fork PRs (a first step fails the job without it). Fork PRs get none and fall
 # back to github.token, which only reads the visualizer repo while that repo is
 # public.

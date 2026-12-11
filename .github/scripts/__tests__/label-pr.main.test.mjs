@@ -415,6 +415,12 @@ test('workflow_run: a PR number that is not a plain integer fails before any API
   }
 });
 
+test('workflow_run: an oversized PR number artifact fails before any API call', async (t) => {
+  const { exitCode, logs } = await runFromRun(t, null, { number: `7${' '.repeat(100)}\n` });
+  assert.equal(exitCode, 1);
+  assert.ok(logs.some((l) => l.includes('PR number artifact is too large')));
+});
+
 test('workflow_run: a head sha that moved is skipped without writes', async (t) => {
   const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
   const { exitCode, logs } = await runFromRun(t, gh, { sha: 'older' });
@@ -534,6 +540,21 @@ test('main: not a fork: no probe, no label', async (t) => {
   await run(t, gh, { event: forkEvent(false) });
   assert.ok(!has(gh.calls, 'GET', VISUALIZER));
   assert.deepEqual(gh.writes(), []);
+});
+
+test('main: a deleted fork (head.repo null) counts as a fork', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    fail: { [`GET ${VISUALIZER}`]: [404, {}] },
+  });
+  await run(t, gh, { event: { pull_request: { number: 7, head: { repo: null } } } });
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+});
+
+test('main: an event without head data is not probed', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'README.md' }] });
+  await run(t, gh);
+  assert.ok(!has(gh.calls, 'GET', VISUALIZER));
 });
 
 test('main: the base branch does not matter: a fork PR to another base is labelled too', async (t) => {

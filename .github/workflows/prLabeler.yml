@@ -41,7 +41,7 @@ permissions:
 jobs:
   label:
     name: Label contract / e2e changes
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
     # The artifact is untrusted, so the group uses the run's own data: one group
     # per PR (the trigger's run-name holds the number; head_branch is shared by
     # stacked PRs). A new push cancels the older run; the script also skips a
@@ -55,12 +55,12 @@ jobs:
     steps:
       # Base branch only. Do not add `ref:` pointing at the PR head.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Download PR number
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: pr-number
           path: ${{ runner.temp }}/pr-number
@@ -68,7 +68,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 

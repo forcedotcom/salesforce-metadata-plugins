@@ -59,7 +59,7 @@
  *   WORKFLOW_RUN_HEAD_SHA  — head sha of the triggering run
  */
 
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { labels } from '../labels.mjs';
@@ -294,6 +294,11 @@ export async function main({
       fail('Missing PR_NUMBER_FILE or WORKFLOW_RUN_HEAD_SHA.');
       return;
     }
+    // Untrusted file: refuse a big one before reading it into memory.
+    if (statSync(env.PR_NUMBER_FILE).size > 64) {
+      fail('PR number artifact is too large.');
+      return;
+    }
     prNumber = readFileSync(env.PR_NUMBER_FILE, 'utf8').trim();
     if (!/^[0-9]+$/.test(prNumber)) {
       fail('PR number artifact is not a plain integer.');
@@ -434,9 +439,13 @@ export async function main({
     }
   }
 
-  /** Fork PR while the visualizer repo is private (commit.yml skips the e2e jobs). */
+  /**
+   * Fork PR while the visualizer repo is private (commit.yml skips the e2e jobs).
+   * A deleted fork (head.repo null) counts as a fork; no head data at all does not.
+   */
   async function e2eSkipped() {
-    if (event.pull_request.head?.repo?.fork !== true) return false;
+    const headRepo = event.pull_request.head?.repo;
+    if (headRepo !== null && headRepo?.fork !== true) return false;
     try {
       return (await (await gh(`/repos/${VISUALIZER_REPO}`)).json()).private === true;
     } catch (err) {

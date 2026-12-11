@@ -26,6 +26,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Checkout, build and tests only. Also caps the reusable workflows below.
+permissions:
+  contents: read
+
 jobs:
   # ===========================================================================
   # Job: Code Quality
@@ -74,14 +78,15 @@ jobs:
   # Job: Integration Test (VSIX Build)
   # ===========================================================================
   # `if` on this and the two e2e jobs below: run unless (visualizer not public
-  # AND fork PR). On push there is no pull_request payload, so the fork test is
-  # false and they run. `!cancelled()` replaces the implicit success(): a failed
+  # AND fork PR; a deleted fork, head.repo null, counts as one). On push there is
+  # no pull_request payload, so the fork test is false and they run.
+  # `!cancelled()` replaces the implicit success(): a failed
   # preflight (output empty, so "not public") must not skip same-repo PRs or
   # pushes. A fork PR is skipped then, which is safe.
   integration-test:
     name: Integration Test
     needs: visualizer-access
-    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && (github.event.pull_request.head.repo.fork == true || (github.event.pull_request && !github.event.pull_request.head.repo))) }}
     uses: ./.github/workflows/integrationTest.yml
     secrets:
       IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}
@@ -92,7 +97,7 @@ jobs:
   web-e2e:
     name: Web E2E
     needs: visualizer-access
-    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && (github.event.pull_request.head.repo.fork == true || (github.event.pull_request && !github.event.pull_request.head.repo))) }}
     uses: ./.github/workflows/webE2E.yml
     # IDEE_GH_TOKEN: the suite checks out the visualizer repo as its host. Fork
     # PRs get none and use github.token (works while the visualizer is public).
@@ -110,7 +115,7 @@ jobs:
   vscode-e2e:
     name: VS Code E2E
     needs: visualizer-access
-    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && github.event.pull_request.head.repo.fork == true) }}
+    if: ${{ !cancelled() && !(needs.visualizer-access.outputs.public != 'true' && (github.event.pull_request.head.repo.fork == true || (github.event.pull_request && !github.event.pull_request.head.repo))) }}
     uses: ./.github/workflows/vscodeE2E.yml
     secrets:
       IDEE_GH_TOKEN: ${{ secrets.IDEE_GH_TOKEN }}

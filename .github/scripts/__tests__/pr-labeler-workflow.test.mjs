@@ -24,11 +24,11 @@ const trigger = parse(
 const jobs = Object.values(workflow.jobs ?? {});
 const steps = jobs.flatMap((job) => job.steps ?? []);
 
-/** Exactly these actions may run in the write-token job. */
+/** Exactly these actions may run in the write-token job, pinned to a full commit SHA. */
 const ALLOWED_USES = [
-  /^actions\/checkout@v\d+$/,
-  /^actions\/download-artifact@v\d+$/,
-  /^actions\/setup-node@v\d+$/,
+  /^actions\/checkout@[0-9a-f]{40}$/,
+  /^actions\/download-artifact@[0-9a-f]{40}$/,
+  /^actions\/setup-node@[0-9a-f]{40}$/,
 ];
 const ALLOWED_CHECKOUT_WITH = ['persist-credentials'];
 
@@ -36,7 +36,10 @@ test('prLabeler: runs on workflow_run of the trigger workflow only', () => {
   assert.deepEqual(Object.keys(workflow.on), ['workflow_run']);
   assert.deepEqual(workflow.on.workflow_run.workflows, [trigger.name]);
   assert.deepEqual(workflow.on.workflow_run.types, ['completed']);
-  assert.equal(jobs[0].if, "github.event.workflow_run.conclusion == 'success'");
+  assert.equal(
+    jobs[0].if,
+    "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
+  );
 });
 
 test('prLabeler: has exactly one job', () => {

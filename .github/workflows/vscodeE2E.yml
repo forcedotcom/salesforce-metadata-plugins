@@ -114,9 +114,9 @@ jobs:
       # Required unless this is a fork PR (those get no secrets). The job env holds
       # only a boolean, so the token itself is never exposed to a step.
       - name: Require IDEE_GH_TOKEN
-        if: github.event.pull_request.head.repo.fork != true && env.HAS_IDEE_GH_TOKEN != 'true'
+        if: github.event.pull_request.head.repo.fork != true && !(github.event.pull_request && !github.event.pull_request.head.repo) && env.HAS_IDEE_GH_TOKEN != 'true'
         run: |
-          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Pass it from the caller (IDEE_GH_TOKEN under secrets:, or secrets: inherit)."
+          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Fork PRs never get this secret, so this check skips them and their checkout uses github.token, which only works while the visualizer repo is public. On this run, pass it from the caller (IDEE_GH_TOKEN under secrets:, or secrets: inherit)."
           exit 1
 
       # -----------------------------------------------------------------------

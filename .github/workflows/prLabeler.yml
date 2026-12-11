@@ -4,38 +4,48 @@
 # Applies path-based PR labels defined centrally in .github/labels.mjs:
 #   contract:changed, e2e:tests-changed.
 # Also e2e:skipped-fork (fork PR while the visualizer repo is private,
-# so commit.yml skips the e2e jobs): set from the event payload and one GitHub
+# so commit.yml skips the e2e jobs): set from the PR data and one GitHub
 # API read of the visualizer repo, not from the PR's files or code.
 # Matched labels are listed, with their files, in one sticky PR comment.
 # The job never blocks merge (the check is not required) and a match never
 # fails it. A real API error (401, a permission 403, 422, retries used up)
 # shows as a red check with an error annotation.
 #
-# Runs on pull_request_target so fork PRs get labels too. The token can write,
-# so this job must only run trusted code from the base branch: the checkout
-# below uses the default (base) ref, and changed files come from the PR API.
-# Never check out the PR head here.
+# Stage 2 of the PR labeler. Stage 1 (prLabelerTrigger.yml) runs on
+# pull_request and uploads the PR number. This runs on workflow_run, from the
+# default branch, with a write token, so fork PRs get labels too. Not
+# pull_request_target: a public repo's default policy can block it
+# (startup_failure). Plain pull_request would give forks a read-only token and
+# run the PR's own labeler code.
+# The token can write, so this job must only run trusted code from the base
+# branch: the checkout below uses the default (base) ref. The artifact is
+# untrusted: label-pr.mjs reads one integer from it, then takes the PR, its
+# files and the fork flag from the API, and skips unless the PR head sha is
+# the one that was tested. Never check out the PR head or put artifact
+# content in a `run:` line.
 # =============================================================================
 
 name: PR Labeler
 
 on:
-  pull_request_target:
-    # edited: a retargeted PR (filtered to base changes in the job).
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+  workflow_run:
+    workflows: ['PR Labeler Trigger']
+    types: [completed]
 
 permissions:
   contents: read
   pull-requests: write
+  # Download the artifact of another run.
+  actions: read
 
 jobs:
   label:
     name: Label contract / e2e changes
-    # Title/body edits don't change files; only a base change needs a rerun.
-    if: github.event.action != 'edited' || github.event.changes.base
-    # Job-level, so a skipped title edit can't cancel a real run.
+    if: github.event.workflow_run.conclusion == 'success'
+    # The artifact is untrusted, so the group uses the run's own data. A new
+    # push cancels the older run; the script also skips a stale head sha.
     concurrency:
-      group: pr-labeler-${{ github.event.pull_request.number }}
+      group: pr-labeler-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     # A hung API call must not hold the write token for hours.
@@ -47,6 +57,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Download PR number
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-number
+          path: ${{ runner.temp }}/pr-number
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -55,4 +73,7 @@ jobs:
       - name: Label PR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LABELER_EVENT: workflow_run
+          PR_NUMBER_FILE: ${{ runner.temp }}/pr-number/pr-number.txt
+          WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node .github/scripts/label-pr.mjs

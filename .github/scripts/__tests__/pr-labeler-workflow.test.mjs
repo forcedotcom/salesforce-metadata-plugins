@@ -5,8 +5,9 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-// Guards for prLabeler.yml. It runs on pull_request_target with a write
-// token, so it must never run code from the PR. Run with `npm run test:scripts`.
+// Guards for prLabeler.yml (workflow_run, write token: must never run code from
+// the PR or trust its artifact) and prLabelerTrigger.yml (pull_request, no
+// token scopes, only uploads the PR number). Run with `npm run test:scripts`.
 // The workflow is parsed as YAML and checked against an allowlist, so quoting,
 // flow style and key order cannot slip past. Anything not listed fails.
 import { test } from 'node:test';
@@ -17,15 +18,25 @@ import { parse } from 'yaml';
 const workflow = parse(
   readFileSync(new URL('../../workflows/prLabeler.yml', import.meta.url), 'utf8')
 );
+const trigger = parse(
+  readFileSync(new URL('../../workflows/prLabelerTrigger.yml', import.meta.url), 'utf8')
+);
 const jobs = Object.values(workflow.jobs ?? {});
 const steps = jobs.flatMap((job) => job.steps ?? []);
 
 /** Exactly these actions may run in the write-token job. */
-const ALLOWED_USES = [/^actions\/checkout@v\d+$/, /^actions\/setup-node@v\d+$/];
+const ALLOWED_USES = [
+  /^actions\/checkout@v\d+$/,
+  /^actions\/download-artifact@v\d+$/,
+  /^actions\/setup-node@v\d+$/,
+];
 const ALLOWED_CHECKOUT_WITH = ['persist-credentials'];
 
-test('prLabeler: runs on pull_request_target only', () => {
-  assert.deepEqual(Object.keys(workflow.on), ['pull_request_target']);
+test('prLabeler: runs on workflow_run of the trigger workflow only', () => {
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_run']);
+  assert.deepEqual(workflow.on.workflow_run.workflows, [trigger.name]);
+  assert.deepEqual(workflow.on.workflow_run.types, ['completed']);
+  assert.equal(jobs[0].if, "github.event.workflow_run.conclusion == 'success'");
 });
 
 test('prLabeler: has exactly one job', () => {
@@ -43,8 +54,11 @@ test('prLabeler: checks out the base branch only', () => {
 
 test('prLabeler: nothing reads the PR head', () => {
   // Whole-file check on the parsed tree (comments are gone), covering env, if, run and with.
+  // workflow_run.head_sha / head_branch / head_repository / id are the run's own
+  // data and are used only for the script's stale check and the concurrency group.
   const text = JSON.stringify(workflow);
   assert.doesNotMatch(text, /pull_request\.head|head_ref|\.head\.sha|merge_commit_sha/);
+  assert.doesNotMatch(text, /workflow_run\.pull_requests|workflow_run\.head_commit/);
 });
 
 test('prLabeler: only allowlisted actions and the labeler script run', () => {
@@ -69,12 +83,49 @@ test('prLabeler: only allowlisted actions and the labeler script run', () => {
   assert.deepEqual(runs, ['node .github/scripts/label-pr.mjs']);
 });
 
+test('prLabeler: no run script interpolates an expression (artifact is untrusted)', () => {
+  for (const step of steps) assert.doesNotMatch(String(step.run ?? ''), /\$\{\{/);
+});
+
+test('prLabeler: the artifact comes from the triggering run only', () => {
+  const download = steps.find((s) => String(s.uses ?? '').startsWith('actions/download-artifact@'));
+  assert.equal(download.with['run-id'], '${{ github.event.workflow_run.id }}');
+  assert.equal(download.with['github-token'], '${{ secrets.GITHUB_TOKEN }}');
+});
+
 test('prLabeler: token scope stays minimal', () => {
-  assert.deepEqual(workflow.permissions, { contents: 'read', 'pull-requests': 'write' });
+  assert.deepEqual(workflow.permissions, {
+    contents: 'read',
+    'pull-requests': 'write',
+    actions: 'read', // download the artifact of another run
+  });
   // No job may widen it.
   for (const job of jobs) assert.equal(job.permissions, undefined);
 });
 
 test('prLabeler: a timeout bounds the write-token job', () => {
   for (const job of jobs) assert.ok(Number.isInteger(job['timeout-minutes']));
+});
+
+const triggerJobs = Object.values(trigger.jobs ?? {});
+const triggerSteps = triggerJobs.flatMap((job) => job.steps ?? []);
+
+test('prLabelerTrigger: runs on pull_request only', () => {
+  assert.deepEqual(Object.keys(trigger.on), ['pull_request']);
+});
+
+test('prLabelerTrigger: no token scopes, no secrets, no checkout', () => {
+  assert.deepEqual(trigger.permissions, {});
+  for (const job of triggerJobs) assert.equal(job.permissions, undefined);
+  const text = JSON.stringify(trigger);
+  assert.doesNotMatch(text, /secrets\./);
+  assert.doesNotMatch(text, /actions\/checkout/);
+});
+
+test('prLabelerTrigger: only uploads the artifact, and no run script interpolates', () => {
+  for (const step of triggerSteps) {
+    if (step.uses !== undefined) assert.match(String(step.uses), /^actions\/upload-artifact@v\d+$/);
+    else assert.doesNotMatch(String(step.run), /\$\{\{/);
+  }
+  assert.equal(triggerSteps.filter((s) => s.uses !== undefined).length, 1);
 });

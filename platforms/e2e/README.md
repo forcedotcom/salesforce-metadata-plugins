@@ -98,8 +98,8 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
   required. `releasePackage.yml` runs both e2e jobs, pins the VS Code, core
   and services extension versions, and blocks the release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
-  `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
-  checkout, so fork PRs get labels too and no PR code runs with the write token:
+  `.github/labels.mjs`). It runs on `workflow_run` (after `prLabelerTrigger.yml`) with a
+  base-branch checkout, so fork PRs get labels too and no PR code runs with the write token:
 
   | Label               | Paths                                                                                                                                                                                                                                                                                                                                                                  |
   | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

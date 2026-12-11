@@ -38,6 +38,7 @@ const DEFAULT_COLOR = 'ededed'; // what GitHub gives a label created by adding i
 function fakeGitHub({
   files = [],
   changedFiles,
+  pr = {},
   repoLabels = [],
   prLabels = [],
   comments = [],
@@ -77,7 +78,7 @@ function fakeGitHub({
     if (method === 'GET' && p === VISUALIZER) return reply(200, { private: false });
     if (method === 'GET' && p === '/repos/o/r/pulls/7/files') return page(files);
     if (method === 'GET' && p === '/repos/o/r/pulls/7')
-      return reply(200, { changed_files: changedFiles ?? files.length });
+      return reply(200, { changed_files: changedFiles ?? files.length, ...pr });
     if (method === 'GET' && p === '/repos/o/r/labels') return page(state.repoLabels);
     if (method === 'POST' && p === '/repos/o/r/labels') {
       if (named(state.repoLabels, body.name) >= 0)
@@ -378,6 +379,84 @@ test('main: bad label definitions fail before any API call', async (t) => {
 test('main: not a pull_request event: no API call', async (t) => {
   const { exitCode } = await run(t, null, { event: { push: {} } });
   assert.equal(exitCode, 0);
+});
+
+/** Run main() in workflow_run mode: the PR number comes from a file, as the artifact gives it. */
+async function runFromRun(t, gh, { number = '7\n', sha = 'abc', env = {} } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'label-pr-num-'));
+  const file = path.join(dir, 'pr-number.txt');
+  writeFileSync(file, number);
+  try {
+    return await run(t, gh, {
+      event: { workflow_run: {} },
+      env: {
+        LABELER_EVENT: 'workflow_run',
+        PR_NUMBER_FILE: file,
+        WORKFLOW_RUN_HEAD_SHA: sha,
+        ...env,
+      },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const openPr = (extra = {}) => ({
+  state: 'open',
+  head: { sha: 'abc', repo: { fork: false } },
+  ...extra,
+});
+
+test('workflow_run: a PR number that is not a plain integer fails before any API call', async (t) => {
+  for (const number of ['7/../../x', '7 8', '-1', '', '0x7', '7;id']) {
+    const { exitCode, logs } = await runFromRun(t, null, { number });
+    assert.equal(exitCode, 1, JSON.stringify(number));
+    assert.ok(logs.some((l) => l.includes('not a plain integer')));
+  }
+});
+
+test('workflow_run: a head sha that moved is skipped without writes', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  const { exitCode, logs } = await runFromRun(t, gh, { sha: 'older' });
+  assert.equal(exitCode, 0);
+  assert.ok(logs.some((l) => l.includes('PR head moved, skipping')));
+  assert.deepEqual(
+    gh.calls.map((c) => c.path),
+    ['/repos/o/r/pulls/7']
+  );
+});
+
+test('workflow_run: a closed PR is skipped without writes', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr({ state: 'closed' }) });
+  const { exitCode, logs } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.ok(logs.some((l) => l.includes('PR is not open')));
+  assert.deepEqual(gh.writes(), []);
+});
+
+test('workflow_run: a matching head sha labels the PR and posts the comment', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  const { exitCode } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.deepEqual(gh.state.prLabels, [{ name: 'contract:changed' }]);
+  assert.equal(gh.state.comments.length, 1);
+});
+
+test('workflow_run: the fork flag comes from the API, not the artifact or event', async (t) => {
+  const gh = fakeGitHub({
+    files: [],
+    pr: openPr({ head: { sha: 'abc', repo: { fork: true } } }),
+    fail: { [`GET ${VISUALIZER}`]: [404, { message: 'Not Found' }] },
+  });
+  const { exitCode } = await runFromRun(t, gh);
+  assert.equal(exitCode, 0);
+  assert.deepEqual(gh.state.prLabels, [{ name: SKIPPED }]);
+});
+
+test('workflow_run: missing PR_NUMBER_FILE or head sha fails before any API call', async (t) => {
+  const { exitCode, logs } = await runFromRun(t, null, { env: { WORKFLOW_RUN_HEAD_SHA: '' } });
+  assert.equal(exitCode, 1);
+  assert.ok(logs.some((l) => l.includes('Missing PR_NUMBER_FILE')));
 });
 
 test('main: missing environment fails before any API call', async (t) => {

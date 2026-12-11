@@ -14,6 +14,7 @@ src/
     flow/         # Flow visualizer — standalone
     keyvaluetable/ # Flat key/value metadata visualizer (custom metadata, remote sites, ...) — standalone
     schema/       # Schema (Object/ERD) visualizer — React Flow-based
+    validationrule/ # Validation Rule visualizer
   shared/
     bootstrap/    # runPluginAppWhenReady, createPluginApp
     components/   # ErrorBoundary (React error boundary)
@@ -51,6 +52,14 @@ Shared abstraction for metadata-to-visualization transformation (`src/shared/uem
 **Adding a UEM plugin:** Extend `UemBasedVisualizer`, implement `ITransformer`, create a parser. See `flexipage/` as reference.
 
 ## Current Plugins
+
+### validationrule (standalone)
+
+- ID `validationrule` with file pattern `.validationRule-meta.xml`.
+- `ValidationRuleVisualizer` implements `IVisualizationPlugin<ValidationRuleData>` directly.
+- `ValidationRuleParser` reads the rule XML.
+- `types/` defines the readonly parsed rule data.
+- `ui/` shows status, error message and placement, and highlighted source formula text.
 
 ### flexipage (UEM-based)
 

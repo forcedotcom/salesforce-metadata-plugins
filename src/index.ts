@@ -24,6 +24,7 @@ import { FlowVisualizer } from './plugins/flow/FlowVisualizer.js';
 import { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVisualizer.js';
 import { FlowIntentVisualizer } from './plugins/flowintent/FlowIntentVisualizer.js';
 import { KeyValueTableVisualizer } from './plugins/keyvaluetable/KeyValueTableVisualizer.js';
+import { ValidationRuleVisualizer } from './plugins/validationrule/ValidationRuleVisualizer.js';
 
 // Export visualization plugins
 export { FlexipageVisualizer } from './plugins/flexipage/FlexipageVisualizer.js';
@@ -33,6 +34,7 @@ export { FlowVisualizer } from './plugins/flow/FlowVisualizer.js';
 export { PermissionSetVisualizer } from './plugins/permissionset/PermissionSetVisualizer.js';
 export { FlowIntentVisualizer } from './plugins/flowintent/FlowIntentVisualizer.js';
 export { KeyValueTableVisualizer } from './plugins/keyvaluetable/KeyValueTableVisualizer.js';
+export { ValidationRuleVisualizer } from './plugins/validationrule/ValidationRuleVisualizer.js';
 
 // Export parsers
 export { FlexipageParser } from './plugins/flexipage/FlexipageParser.js';
@@ -42,6 +44,7 @@ export { FlowParser } from './plugins/flow/FlowParser.js';
 export { PermissionSetParser } from './plugins/permissionset/PermissionSetParser.js';
 export { FlowIntentParser } from './plugins/flowintent/FlowIntentParser.js';
 export { KeyValueTableParser } from './plugins/keyvaluetable/KeyValueTableParser.js';
+export { ValidationRuleParser } from './plugins/validationrule/ValidationRuleParser.js';
 
 // Export types
 export type { FlexipageMetadata } from './plugins/flexipage/types/FlexipageMetadata.js';
@@ -51,6 +54,7 @@ export type { FlowModel } from './plugins/flow/types/FlowData.js';
 export type { PermissionSetData } from './plugins/permissionset/types/PermissionSetData.js';
 export type { IntentFlow } from './plugins/flowintent/types/index.js';
 export type { KeyValueTableData } from './plugins/keyvaluetable/types/KeyValueTableData.js';
+export type { ValidationRuleData } from './plugins/validationrule/types/ValidationRuleData.js';
 
 // Import types for function signature
 import { IVisualizationPlugin, PluginConfig } from '@salesforce/metadata-core-sdk';
@@ -74,6 +78,7 @@ export function getAllVisualizers(config?: PluginConfig): IVisualizationPlugin[]
     new PermissionSetVisualizer(),
     new FlowIntentVisualizer(),
     new KeyValueTableVisualizer(),
+    new ValidationRuleVisualizer(),
   ];
 
   if (!config?.pluginSettings) {

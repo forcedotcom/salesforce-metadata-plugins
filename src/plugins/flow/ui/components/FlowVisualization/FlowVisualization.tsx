@@ -24,7 +24,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { LegendPanel } from '@salesforce/metadata-core-sdk/components';
 import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
 import { type SelectableNode } from '@salesforce/metadata-core-sdk';
-import { CanvasViewport } from './CanvasViewport';
+import { CanvasViewport } from '@shared/components/CanvasViewport';
 import { ChevronRight, Maximize2, Minimize2 } from './ChromeIcons';
 import { FlowInfoSidebar } from './sidebar';
 import { Canvas, ToolbarButton, EmptyState, LoadingState, ErrorState, buildLegend } from './canvas';

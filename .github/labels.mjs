@@ -41,6 +41,10 @@ export const labels = [
       // UI side of the host messages.
       'src/plugins/*/ui/main.tsx',
       'src/shared/bootstrap/createPluginApp.tsx',
+      // Shared UI components rendered inside plugin webviews (e.g. the
+      // CanvasViewport pan/zoom canvas) — a change here affects every plugin
+      // UI the host renders, so flag it for review the same way.
+      'src/shared/components/**',
     ],
   },
   {

@@ -146,6 +146,10 @@ const CASES = {
     'src/shared/utils/uemTreeUtils.ts',
     'src/shared/utils/patternMatcher.ts',
   ],
+  'src/shared/components/**': [
+    'src/shared/components/CanvasViewport/CanvasViewport.tsx',
+    'src/shared/componentsx/a.ts',
+  ],
   'platforms/e2e/playwright/specs/**': [
     'platforms/e2e/playwright/specs/flow.e2e.ts',
     'platforms/e2e/playwright/README.md',

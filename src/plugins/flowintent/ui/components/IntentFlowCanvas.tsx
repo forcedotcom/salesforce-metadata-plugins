@@ -6,6 +6,7 @@
  **/
 
 import React from 'react';
+import { CanvasViewport } from '@shared/components/CanvasViewport';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout, type LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
 import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';
@@ -164,32 +165,71 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
-        <div
-          className="intent-canvas"
-          style={{ width: `${layout.canvasWidth}px`, height: `${layout.canvasHeight}px` }}
+        {/*
+         * The diagram is an interactive viewport: drag (or arrow keys) to pan,
+         * modifier-wheel / pinch (or +/-) to zoom, 0 to fit, and it fits the
+         * whole flow to view on load. The `.intent-canvas` box keeps its raw
+         * layout dimensions and is scaled / translated by the viewport's
+         * (zoom, pan) — layout coordinates and the off-screen height measurement
+         * are unaffected (the transform is purely visual).
+         *
+         * `resetKey` combines the graph's content signature with its measured
+         * size, so the view re-fits whenever the flow's content OR dimensions
+         * change — every live edit from the flow-builder that alters the graph,
+         * and node heights settling after first paint — but only until the user
+         * first pans or zooms. While untouched, the preview tracks the AI-built
+         * flow so the whole result stays in view; once the user takes over, their
+         * zoom/pan is preserved across updates (CanvasViewport handles this),
+         * until they hit the fit control. Pinned by the @update e2e in
+         * flowintent.e2e.ts.
+         *
+         * The visually-hidden text alternatives above stay OUTSIDE the
+         * transformed box so screen-reader output is never scaled.
+         */}
+        <CanvasViewport
+          contentWidth={layout.canvasWidth}
+          contentHeight={layout.canvasHeight}
+          zoomControlsVariant="pill"
+          resetKey={`${layoutSignature}|${layout.canvasWidth}x${layout.canvasHeight}`}
         >
-          {layout.groups.map((g) => (
-            <GroupBox key={g.id} group={g} />
-          ))}
-          <EdgeLayer
-            edges={layout.edges}
-            trunks={layout.trunks}
-            width={layout.canvasWidth}
-            height={layout.canvasHeight}
-          />
-          <ul className="node-card-list" role="list">
-            {layout.nodes.map((n) => (
-              <NodeCard key={n.id} node={n} />
-            ))}
-          </ul>
-          <EndpointLayer
-            edges={layout.edges}
-            ports={layout.ports}
-            trunks={layout.trunks}
-            width={layout.canvasWidth}
-            height={layout.canvasHeight}
-          />
-        </div>
+          {({ zoom, pan }) => (
+            <div
+              className="intent-canvas"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: `${layout.canvasWidth}px`,
+                height: `${layout.canvasHeight}px`,
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transformOrigin: '0 0',
+                willChange: 'transform',
+              }}
+            >
+              {layout.groups.map((g) => (
+                <GroupBox key={g.id} group={g} />
+              ))}
+              <EdgeLayer
+                edges={layout.edges}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
+              <ul className="node-card-list" role="list">
+                {layout.nodes.map((n) => (
+                  <NodeCard key={n.id} node={n} />
+                ))}
+              </ul>
+              <EndpointLayer
+                edges={layout.edges}
+                ports={layout.ports}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
+            </div>
+          )}
+        </CanvasViewport>
       </main>
     </div>
   );

@@ -55,13 +55,20 @@ jobs:
       public: ${{ steps.probe.outputs.public }}
     steps:
       - id: probe
+        # 200: public. 401/404: private (GitHub answers 401 for a private or
+        # missing repo without credentials). Anything else (network, 5xx, 429
+        # after retries) is unknown: run the jobs anyway, so a private visualizer
+        # shows up as a failed checkout instead of green skipped checks.
         run: |
-          if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote \
-            https://github.com/forcedotcom/salesforce-metadata-visualizer.git HEAD > /dev/null; then
-            echo "public=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "public=false" >> "$GITHUB_OUTPUT"
-          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 \
+            'https://github.com/forcedotcom/salesforce-metadata-visualizer.git/info/refs?service=git-upload-pack' || true)
+          case "$code" in
+            200) echo "public=true" >> "$GITHUB_OUTPUT" ;;
+            401|404) echo "public=false" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::warning title=Visualizer Access::Probe got HTTP $code; running the visualizer jobs anyway."
+              echo "public=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   # ===========================================================================
   # Job: Integration Test (VSIX Build)

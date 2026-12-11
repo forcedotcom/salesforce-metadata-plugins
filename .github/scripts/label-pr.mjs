@@ -31,8 +31,8 @@
  * means private. Any other probe error fails the job and leaves the label as is.
  * The sticky comment says so. Only the event payload is read, never PR code.
  *
- * The PR-files API lists at most 3000 files. When the list is cut short, labels
- * are added but never removed (a label that looks unmatched may not be), and
+ * The PR-files API lists at most 3000 files. When the list is cut short, path
+ * labels are added but never removed (a label that looks unmatched may not be), and
  * the sticky comment says so, even when nothing matched.
  *
  * Errors: a match never fails the job, and the check never blocks merge. Transient API errors (network, 5xx,
@@ -213,7 +213,7 @@ function renderLabels(matches, { header = [], max = Infinity, maxPath, limit, mo
 export function renderComment(matches, runUrl, { partial = false, skipped = false } = {}) {
   const note = partial
     ? [
-        `> GitHub lists only the first ${FILES_API_LIMIT} changed files. Files past that were not checked, so labels are only added, never removed.`,
+        `> GitHub lists only the first ${FILES_API_LIMIT} changed files. Files past that were not checked, so path labels are only added, never removed.`,
         '',
       ]
     : [];
@@ -459,14 +459,17 @@ export async function main({
 
   // Capped by the API: a label that looks unmatched may match a file past the
   // cap, so nothing is removed then. The count is read fresh: on a re-run the
-  // event payload is the original one and may be out of date.
-  const total = (await (await gh(`/repos/${owner}/${repo}/pulls/${prNumber}`)).json())
-    .changed_files;
+  // event payload is the original one and may be out of date. In workflow_run
+  // mode the PR was just fetched above, so that copy is used.
+  const fresh = fromRun
+    ? event.pull_request
+    : await (await gh(`/repos/${owner}/${repo}/pulls/${prNumber}`)).json();
+  const total = fresh.changed_files;
   const partial =
     changed.length >= FILES_API_LIMIT || (Number.isInteger(total) && changed.length < total);
   if (partial) {
     console.log(
-      `::warning title=PR labeler::Only ${changed.length} of ${total ?? `${FILES_API_LIMIT}+`} changed files listed by GitHub; labels are added but not removed.`
+      `::warning title=PR labeler::Only ${changed.length} of ${total ?? `${FILES_API_LIMIT}+`} changed files listed by GitHub; path labels are added but not removed.`
     );
   }
 
@@ -483,8 +486,11 @@ export async function main({
     }
   }
   // planLabels only counts `files`: one placeholder entry marks the label as matched.
+  // `exact`: not file-driven, so a cut-short file list does not stop its removal.
   const labelMatches =
-    skipped === null ? matches : [...matches, { label: skipLabel, files: skipped ? ['fork'] : [] }];
+    skipped === null
+      ? matches
+      : [...matches, { label: skipLabel, files: skipped ? ['fork'] : [], exact: true }];
 
   // Full file list goes to the run summary; the comment links to it when capped.
   const summary = renderSummary(matches);
@@ -590,14 +596,14 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * drifted) and label names to add to or remove from the PR. Only touches
  * path-driven labels; anything else on the PR is left alone. Names compare
  * case-insensitively, as GitHub does. With `removeUnmatched: false`, nothing
- * is removed.
+ * is removed, except a match marked `exact`.
  */
 export function planLabels(matches, repoLabels, prLabels, { removeUnmatched = true } = {}) {
   const key = (name) => name.toLowerCase();
   const inRepo = new Map(repoLabels.map((l) => [key(l.name), l]));
   const onPr = new Map(prLabels.map((l) => [key(l.name), l.name]));
   const plan = { create: [], update: [], add: [], remove: [] };
-  for (const { label, files } of matches) {
+  for (const { label, files, exact } of matches) {
     if (files.length) {
       const current = inRepo.get(key(label.name));
       if (!current) plan.create.push(label);
@@ -607,7 +613,7 @@ export function planLabels(matches, repoLabels, prLabels, { removeUnmatched = tr
       )
         plan.update.push(label);
       if (!onPr.has(key(label.name))) plan.add.push(label.name);
-    } else if (removeUnmatched && onPr.has(key(label.name))) {
+    } else if ((removeUnmatched || exact) && onPr.has(key(label.name))) {
       plan.remove.push(onPr.get(key(label.name))); // the PR's spelling, for the DELETE URL
     }
   }

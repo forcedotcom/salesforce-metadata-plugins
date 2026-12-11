@@ -54,7 +54,7 @@ test('prLabeler: checks out the base branch only', () => {
 
 test('prLabeler: nothing reads the PR head', () => {
   // Whole-file check on the parsed tree (comments are gone), covering env, if, run and with.
-  // workflow_run.head_sha / head_branch / head_repository / id are the run's own
+  // workflow_run.head_sha / head_repository / display_title / id are the run's own
   // data and are used only for the script's stale check and the concurrency group.
   const text = JSON.stringify(workflow);
   assert.doesNotMatch(text, /pull_request\.head|head_ref|\.head\.sha|merge_commit_sha/);
@@ -128,4 +128,12 @@ test('prLabelerTrigger: only uploads the artifact, and no run script interpolate
     else assert.doesNotMatch(String(step.run), /\$\{\{/);
   }
   assert.equal(triggerSteps.filter((s) => s.uses !== undefined).length, 1);
+});
+
+test('prLabeler: one concurrency group per PR, not per branch', () => {
+  assert.equal(trigger['run-name'], 'PR Labeler Trigger #${{ github.event.pull_request.number }}');
+  assert.equal(
+    jobs[0].concurrency.group,
+    'pr-labeler-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.display_title }}'
+  );
 });

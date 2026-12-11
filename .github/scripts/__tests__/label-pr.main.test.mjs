@@ -442,6 +442,13 @@ test('workflow_run: a matching head sha labels the PR and posts the comment', as
   assert.equal(gh.state.comments.length, 1);
 });
 
+test('workflow_run: the PR is fetched once', async (t) => {
+  const gh = fakeGitHub({ files: [{ filename: 'src/index.ts' }], pr: openPr() });
+  await runFromRun(t, gh);
+  const prGets = gh.calls.filter((c) => c.method === 'GET' && c.path === '/repos/o/r/pulls/7');
+  assert.equal(prGets.length, 1);
+});
+
 test('workflow_run: the fork flag comes from the API, not the artifact or event', async (t) => {
   const gh = fakeGitHub({
     files: [],
@@ -506,6 +513,17 @@ test('main: the skipped label goes when the visualizer is public again', async (
   await run(t, gh, { event: forkEvent() });
   assert.deepEqual(gh.state.prLabels, [{ name: 'bug' }]);
   assert.deepEqual(gh.state.comments, []);
+});
+
+test('main: a cut-short file list still removes the skipped label', async (t) => {
+  const gh = fakeGitHub({
+    files: [{ filename: 'README.md' }],
+    changedFiles: 5000,
+    repoLabels: [{ name: SKIPPED, color: 'c5def5' }],
+    prLabels: [{ name: SKIPPED }, { name: 'contract:changed' }],
+  });
+  await run(t, gh, { event: forkEvent() });
+  assert.deepEqual(gh.state.prLabels, [{ name: 'contract:changed' }]);
 });
 
 test('main: not a fork: no probe, no label', async (t) => {

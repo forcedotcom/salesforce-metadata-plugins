@@ -460,6 +460,14 @@ test('planLabels: nothing is removed when the file list is partial', () => {
   assert.deepEqual(plan.remove, []);
 });
 
+test('planLabels: an exact match is removed even when the file list is partial', () => {
+  const skip = labels.find((l) => l.name === 'e2e:skipped-fork');
+  const plan = planLabels([{ label: skip, files: [], exact: true }], [], [{ name: skip.name }], {
+    removeUnmatched: false,
+  });
+  assert.deepEqual(plan.remove, ['e2e:skipped-fork']);
+});
+
 test('planLabels: label names compare case-insensitively', () => {
   const repoLabels = [{ ...contract, name: 'Contract:Changed' }];
   const plan = planLabels(hitContract, repoLabels, [{ name: 'Contract:Changed' }]);

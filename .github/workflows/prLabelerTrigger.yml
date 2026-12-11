@@ -9,6 +9,8 @@
 # =============================================================================
 
 name: PR Labeler Trigger
+# The PR number in the title: prLabeler.yml keys its concurrency group on it.
+run-name: 'PR Labeler Trigger #${{ github.event.pull_request.number }}'
 
 on:
   pull_request:

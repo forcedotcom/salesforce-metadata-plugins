@@ -116,7 +116,7 @@ jobs:
       - name: Require IDEE_GH_TOKEN
         if: github.event.pull_request.head.repo.fork != true && env.HAS_IDEE_GH_TOKEN != 'true'
         run: |
-          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Pass it from the caller (secrets: inherit)."
+          echo "::error title=IDEE_GH_TOKEN missing::The visualizer checkout needs secrets.IDEE_GH_TOKEN on every run except fork PRs. Pass it from the caller (IDEE_GH_TOKEN under secrets:, or secrets: inherit)."
           exit 1
 
       # -----------------------------------------------------------------------

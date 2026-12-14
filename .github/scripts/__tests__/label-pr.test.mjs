@@ -300,6 +300,14 @@ test('renderComment shows a rename out of scope as old → new', () => {
 const RUN_URL = 'https://github.com/o/r/actions/runs/1';
 const files = (n) => Array.from({ length: n }, (_, i) => file(`src/plugins/p${i}/types/t.ts`));
 
+test('renderComment: the skipped-fork note is posted even when nothing matched', () => {
+  const none = classify([file('README.md')]);
+  const body = renderComment(none, RUN_URL, { skipped: true });
+  assert.ok(body.includes('<!-- e2e-contract-labeler -->'));
+  assert.match(body, /e2e:skipped-fork.*private/);
+  assert.equal(renderComment(none, RUN_URL, { skipped: false }), null);
+});
+
 test('render: nothing matched gives null', () => {
   const none = classify([file('README.md')]);
   assert.equal(renderComment(none, RUN_URL), null);
@@ -450,6 +458,14 @@ test('planLabels: nothing is removed when the file list is partial', () => {
     removeUnmatched: false,
   });
   assert.deepEqual(plan.remove, []);
+});
+
+test('planLabels: an exact match is removed even when the file list is partial', () => {
+  const skip = labels.find((l) => l.name === 'e2e:skipped-fork');
+  const plan = planLabels([{ label: skip, files: [], exact: true }], [], [{ name: skip.name }], {
+    removeUnmatched: false,
+  });
+  assert.deepEqual(plan.remove, ['e2e:skipped-fork']);
 });
 
 test('planLabels: label names compare case-insensitively', () => {

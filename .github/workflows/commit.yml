@@ -63,6 +63,8 @@ jobs:
         # missing repo without credentials). Anything else (network, 5xx, 429
         # after retries) is unknown: run the jobs anyway, so a private visualizer
         # shows up as a failed checkout instead of green skipped checks.
+        # label-pr.mjs e2eSkipped() treats an unknown result differently on
+        # purpose: it leaves the label as is.
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 \
             'https://github.com/forcedotcom/salesforce-metadata-visualizer.git/info/refs?service=git-upload-pack' || true)

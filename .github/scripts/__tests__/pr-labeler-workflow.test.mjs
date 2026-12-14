@@ -127,7 +127,8 @@ test('prLabelerTrigger: no token scopes, no secrets, no checkout', () => {
 
 test('prLabelerTrigger: only uploads the artifact, and no run script interpolates', () => {
   for (const step of triggerSteps) {
-    if (step.uses !== undefined) assert.match(String(step.uses), /^actions\/upload-artifact@v\d+$/);
+    if (step.uses !== undefined)
+      assert.match(String(step.uses), /^actions\/upload-artifact@[0-9a-f]{40}$/);
     else assert.doesNotMatch(String(step.run), /\$\{\{/);
   }
   assert.equal(triggerSteps.filter((s) => s.uses !== undefined).length, 1);

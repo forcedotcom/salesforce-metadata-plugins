@@ -450,6 +450,9 @@ export async function main({
       return (await (await gh(`/repos/${VISUALIZER_REPO}`)).json()).private === true;
     } catch (err) {
       if (err.status === 404) return true; // not visible to the workflow token: private
+      // Unknown error: the caller fails the job and leaves the label as it is, as a
+      // wrong label is worse than a stale one. commit.yml's probe differs on purpose:
+      // an unknown result runs the e2e jobs, so a real problem fails loudly.
       throw err;
     }
   }

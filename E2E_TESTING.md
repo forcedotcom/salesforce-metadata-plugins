@@ -81,7 +81,7 @@ runner temp dir plus `E2E_KEEP_ARTIFACTS=1`, so the upload step finds the report
 
 `IDEE_GH_TOKEN` is required, except on fork PRs (the first step of each visualizer job fails without it). Fork PRs get none and the visualizer checkout falls back to `github.token`, which only reads the visualizer repo while that repo is public (a hard dependency). `commit.yml` runs on PRs to any base. If the visualizer is private, a fork PR (any base) skips `integration-test`, `web-e2e` and `vscode-e2e` (preflight job `visualizer-access` in `commit.yml`) and gets the `e2e:skipped-fork` label. `vscode-e2e` still runs for in-repo branches and in `releasePackage.yml`.
 
-Fork PRs run these jobs on this repo's runners. To keep outside contributors from using runner time without review, set Settings > Actions > General > "Fork pull request workflows from outside collaborators" to "Require approval for all outside collaborators" (a repo setting, not set here).
+Fork PRs run these jobs on this repo's runners. To keep outside contributors from using runner time without review, set Settings > Actions > General > "Approval for running fork pull request workflows from contributors" to "Require approval for all external contributors" (a repo setting, not set here).
 
 The lane never starts from `npm test`, `npm run test:e2e:web`, a git hook or the
 default Playwright config. It has its own config and its own script, and the

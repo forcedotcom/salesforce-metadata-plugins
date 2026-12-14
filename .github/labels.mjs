@@ -8,7 +8,7 @@
 /**
  * labels.mjs — Central definition of all repository PR labels.
  *
- * Single source of truth. Each entry defines a label's name, color, and
+ * Single source of truth. (smoke test B) Each entry defines a label's name, color, and
  * description. An optional `paths` array of glob patterns makes the label
  * auto-applied to a PR when it touches a matching file (and removed when it
  * no longer does). The labeler ignores labels without `paths`, except

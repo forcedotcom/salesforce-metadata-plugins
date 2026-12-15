@@ -199,12 +199,16 @@ details[open] > .vr-section-heading::before {
 .vr-expression code {
   color: var(--mv-text-primary);
   font-family: var(--mv-font-family-mono, monospace);
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 .vr-token-identifier {
   color: var(--mv-accent-data, var(--mv-text-primary));
 }
 .vr-token-logical {
   border-radius: var(--mv-radius-full);
+  padding: 1px var(--mv-spacing-xs, 4px);
   background: color-mix(
     in srgb,
     var(--mv-accent-logic, var(--mv-border-focus, var(--mv-text-primary))) 15%,

@@ -19,6 +19,7 @@
  * not only on the UI.
  */
 import path from 'node:path';
+import { validationRuleCase } from '../../shared/cases/validationrule.js';
 import { fixtureAbsolutePath } from '../../shared/test-data/fixtures.js';
 import { engineResponse } from '../helpers/host.js';
 import type { MockResponse } from '../helpers/host-contract.js';
@@ -30,7 +31,8 @@ export type FilePluginId =
   | 'agent'
   | 'flow'
   | 'permissionset'
-  | 'keyvaluetable';
+  | 'keyvaluetable'
+  | 'validationrule';
 
 /**
  * Default trigger file per plugin, relative to the plugin's folder in
@@ -44,6 +46,7 @@ const PRIMARY: Record<FilePluginId, string> = {
   flow: 'Route_Support_Case.flow-meta.xml',
   permissionset: 'Sales_Manager.permissionset-meta.xml',
   keyvaluetable: 'customMetadata/Tax_Rate.US_CA.md-meta.xml',
+  validationrule: validationRuleCase.fixture,
 };
 
 /**

@@ -134,6 +134,16 @@ test(
     // The "Missing Subject" outcome jumps back to the first screen as a GoTo chip.
     await expect(goToChips(frame)).toHaveCount(1);
     await expect(goToChips(frame)).toContainText('Missing Subject: Case Details');
+    // Regression guard (round-3 review): a MOUSE click on the GoTo chip must
+    // select its target (Case Details, the first screen it jumps back to). The
+    // chip is role="button" with no tabindex path for the mouse, so without
+    // `data-no-pan` the CanvasViewport pointerdown captures the pointer and
+    // Chromium/Electron delivers the follow-up click to the viewport, not the
+    // chip, so onSelect never fires. A real click (Playwright drives Chromium)
+    // reproduces that; the selected target card carries an inline outline.
+    await expect(card(frame, 'Case_Details')).toHaveCSS('outline-style', 'none');
+    await goToChips(frame).click();
+    await expect(card(frame, 'Case_Details')).toHaveCSS('outline-style', 'solid');
     await expectStartConfig(frame, ['Screen Flow']);
     expect(errors).toEqual([]);
   }

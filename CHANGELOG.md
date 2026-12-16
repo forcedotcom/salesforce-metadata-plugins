@@ -2,6 +2,28 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.17.0
+
+## Fixed
+
+- We hardened the plugin UIs against cross-site scripting (XSS): values rendered by the **Key/Value Table Visualizer** and the plugin bootstrap error display are now HTML-escaped, and link URLs are restricted to safe schemes. We also added lint and test guards that block raw HTML sinks such as `innerHTML` and `eval`.
+
+## Changed
+
+- We reverted **Select to Edit (vibe-edit)** support in the **Key/Value Table Visualizer** that shipped in 1.16.0.
+
+# 1.16.0
+
+## Added
+
+- We added **Select to Edit (vibe-edit)** support to the **Key/Value Table Visualizer**, so you can select the overview card, a section, an individual property, a table row, or a nested list item and describe a change to it. Selection toggle placement was also adjusted so it no longer overlaps the scrollbar.
+
+# 1.15.0
+
+## Changed
+
+- Maintenance release. We updated the `@salesforce/metadata-core-sdk` peer dependency to `^1.10.0` and rebuilt the plugins against it. There are no changes to plugin features or behavior.
+
 # 1.14.0
 
 ## Added

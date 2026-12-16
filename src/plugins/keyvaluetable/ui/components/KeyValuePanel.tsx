@@ -12,7 +12,22 @@ import type {
   KeyValueTable,
   KeyValueTableData,
 } from '../../types/KeyValueTableData';
+import { useVibeEdit } from '@salesforce/metadata-core-sdk/vibe-edit';
+import type { SelectableNode } from '@salesforce/metadata-core-sdk';
+
+// Module-level empty array to avoid re-creating on every render
+const EMPTY_NODES: SelectableNode[] = [];
 import { NestedTable } from './NestedTable';
+import {
+  SETTINGS_KEY,
+  SETTINGS_TITLE,
+  entrySectionKey,
+  entrySectionTitle,
+  listRowKeys,
+  sectionKeys,
+  visibleEntries,
+} from '../../panelModel';
+import { listRowNodeId, propertyNodeId, sectionNodeId } from '../../keyvaluetableSelectionGraph';
 import { VSCODE_TOKENS as V } from './tokens';
 import { MoreRows, usePagedCount } from './MoreRows';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -31,16 +46,6 @@ import {
   thStyle,
 } from './panel-kit';
 
-const SETTINGS_KEY = '__settings__';
-
-/** Same precedence as the parser's header title. */
-const TITLE_KEYS = ['label', 'masterLabel', 'name', 'fullName'];
-
-/** The entry the header card shows as the title, so the Fields table can skip it. */
-function titleKey(entries: KeyValueEntry[], title: string): string | undefined {
-  return TITLE_KEYS.find((k) => entries.some((e) => e.key === k && e.value === title));
-}
-
 /** The search box appears once the file has at least this many rows. */
 export const SEARCH_ROW_THRESHOLD = 13;
 
@@ -57,29 +62,16 @@ function filterNodes(nodes: KeyValueTreeNode[], q: string): KeyValueTreeNode[] {
   });
 }
 
-/**
- * Section keys that stay unique when titles repeat (a list and a tree can share a name):
- * `<prefix>:<title>`, with `#n` appended for the second and later occurrences.
- */
-function sectionKeys(prefix: string, titles: string[]): string[] {
-  const seen = new Map<string, number>();
-  return titles.map((t) => {
-    const n = seen.get(t) ?? 0;
-    seen.set(t, n + 1);
-    return n === 0 ? `${prefix}:${t}` : `${prefix}:${t}#${n}`;
-  });
-}
-
 /** Entries split into the main Settings table and one table per named group, in first-seen order. */
 function entryTables(
   entries: KeyValueEntry[]
 ): Array<{ key: string; title: string; rows: KeyValueEntry[] }> {
   const tables: Array<{ key: string; title: string; rows: KeyValueEntry[] }> = [];
   for (const e of entries) {
-    const key = e.group ? `group:${e.group}` : SETTINGS_KEY;
+    const key = entrySectionKey(e);
     let table = tables.find((t) => t.key === key);
     if (!table) {
-      table = { key, title: e.group ?? 'Properties', rows: [] };
+      table = { key, title: entrySectionTitle(e), rows: [] };
       tables.push(table);
     }
     table.rows.push(e);
@@ -89,7 +81,15 @@ function entryTables(
 }
 
 /** The Property / Value table; rows load a page at a time as the end scrolls into view. */
-function PropertiesTable({ title, rows }: { title: string; rows: KeyValueEntry[] }) {
+function PropertiesTable({
+  title,
+  rows,
+  sectionId,
+}: {
+  title: string;
+  rows: KeyValueEntry[];
+  sectionId: string;
+}) {
   const { shown, more } = usePagedCount(rows.length);
   return (
     <table
@@ -110,6 +110,7 @@ function PropertiesTable({ title, rows }: { title: string; rows: KeyValueEntry[]
         {rows.slice(0, shown).map((e, i) => (
           <tr
             key={e.key}
+            data-mv-id={propertyNodeId(sectionId, e.key)}
             style={{ borderBottom: i === rows.length - 1 ? 'none' : `1px solid ${V.separator}` }}
           >
             <td style={{ ...tdStyle, color: V.textPrimary }} title={e.key}>
@@ -127,7 +128,16 @@ function PropertiesTable({ title, rows }: { title: string; rows: KeyValueEntry[]
 }
 
 /** One repeated list as a table; rows load a page at a time as the end scrolls into view. */
-function ListTable({ list }: { list: KeyValueTable }) {
+function ListTable({
+  list,
+  rowKeys,
+  sectionId,
+}: {
+  list: KeyValueTable;
+  /** Content-addressed key per row of `list.rows` (computed on the unfiltered list). */
+  rowKeys: string[];
+  sectionId: string;
+}) {
   const { shown, more } = usePagedCount(list.rows.length);
   return (
     <table aria-label={list.title} style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -148,6 +158,7 @@ function ListTable({ list }: { list: KeyValueTable }) {
         {list.rows.slice(0, shown).map((row, i) => (
           <tr
             key={i}
+            data-mv-id={listRowNodeId(sectionId, rowKeys[i])}
             style={{
               borderBottom: i === list.rows.length - 1 ? 'none' : `1px solid ${V.separator}`,
             }}
@@ -193,7 +204,24 @@ function ListTable({ list }: { list: KeyValueTable }) {
  * (Field / Value) first, then every repeated list. The "Contains" chips jump
  * to and expand their section.
  */
-export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
+export function KeyValuePanel({
+  data,
+  selectableNodes,
+  fileName,
+}: {
+  data: KeyValueTableData;
+  selectableNodes?: SelectableNode[];
+  fileName?: string;
+}) {
+  const { toggleButton, overlay, panel } = useVibeEdit({
+    nodes: selectableNodes ?? EMPTY_NODES,
+    fileName,
+    options: {
+      selectLabel: 'Select to Edit',
+      selectingLabel: 'Selecting…',
+      placeholder: 'Describe your changes…',
+    },
+  });
   const reducedMotion = usePrefersReducedMotion();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const refs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -220,14 +248,7 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
   };
 
   const [query, setQuery] = useState('');
-  const shownAsTitle = titleKey(data.entries, data.title);
-  // The header card already shows the description, status and license, so the Properties table
-  // skips those rows.
-  const inHeader = (e: KeyValueEntry) =>
-    (e.key === 'description' && e.value === data.description) ||
-    (e.key === 'isActive' && data.status !== undefined) ||
-    ((e.key === 'license' || e.key === 'userLicense') && e.value === data.license);
-  const entries = data.entries.filter((e) => e.key !== shownAsTitle && !inHeader(e));
+  const entries = visibleEntries(data);
   const totalRows =
     entries.length +
     data.lists.reduce((n, l) => n + l.rows.length, 0) +
@@ -251,15 +272,17 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
       : entries
   );
   const lists = data.lists
-    .map((list, i) => ({
-      key: allListKeys[i],
-      list: q
-        ? {
-            ...list,
-            rows: list.rows.filter((r) => r.some((c) => includes(c, q))),
-          }
-        : list,
-    }))
+    .map((list, i) => {
+      const fullKeys = listRowKeys(list.rows);
+      const kept = list.rows
+        .map((r, ri) => ({ r, k: fullKeys[ri] }))
+        .filter(({ r }) => !q || r.some((c) => includes(c, q)));
+      return {
+        key: allListKeys[i],
+        rowKeys: kept.map((x) => x.k),
+        list: q ? { ...list, rows: kept.map((x) => x.r) } : list,
+      };
+    })
     .filter((l) => !q || l.list.rows.length > 0);
   const trees = (data.trees ?? [])
     .map((t, i) => ({
@@ -276,216 +299,240 @@ export function KeyValuePanel({ data }: { data: KeyValueTableData }) {
   const showContains = chips.length > 1;
 
   return (
-    <main
-      style={{
-        position: 'relative',
-        boxSizing: 'border-box',
-        height: '100%',
-        overflow: 'auto',
-        padding: V.spacingLg,
-        background: V.bgPrimary,
-        color: V.textPrimary,
-        fontSize: V.fontSizeBase,
-        fontFamily: FONT,
-      }}
-    >
-      <div
+    <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
+      {overlay}
+      {/* z-index:25 REQUIRED — the marquee overlay is z-index:15. If toggleButton is lower
+          or auto, it sits BENEATH the overlay once select-mode activates, so clicks land on
+          the overlay (swallowed as drag gestures) and the toggle never reaches the button.
+          This placement keeps the toggle clickable even during selection. */}
+      <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 25 }}>{toggleButton}</div>
+      <main
         style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: V.spacingLg,
-          maxWidth: 1400,
-          margin: '0 auto',
+          position: 'relative',
+          boxSizing: 'border-box',
+          height: '100%',
+          overflow: 'auto',
+          padding: V.spacingLg,
+          background: V.bgPrimary,
+          color: V.textPrimary,
+          fontSize: V.fontSizeBase,
+          fontFamily: FONT,
         }}
       >
         <div
           style={{
-            border: `1px solid ${V.borderDefault}`,
-            borderRadius: V.radiusLg,
-            backgroundColor: V.bgSurface,
-            padding: V.spacingLg,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: V.spacingLg,
+            maxWidth: 1400,
+            margin: '0 auto',
           }}
         >
           <div
             style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              justifyContent: 'space-between',
-              gap: V.spacingMd,
-              marginBottom: 4,
+              border: `1px solid ${V.borderDefault}`,
+              borderRadius: V.radiusLg,
+              backgroundColor: V.bgSurface,
+              padding: V.spacingLg,
             }}
           >
-            <div
-              style={{
-                fontSize: V.fontSizeXs,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: 0.6,
-                color: V.textMuted,
-              }}
-            >
-              {data.metadataTypeLabel}
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: V.spacingMd,
-              flexWrap: 'wrap',
-              margin: `0 0 ${data.description || showContains ? V.spacingSm : 0}px`,
-            }}
-          >
-            <h1
-              title={data.apiName}
-              style={{ margin: 0, fontSize: V.fontSize2xl, fontWeight: 700, color: V.textBright }}
-            >
-              {data.title}
-            </h1>
-            {data.objectName && <ObjectChip name={data.objectName} />}
-            {(data.status || data.license) && (
-              <span
-                style={{
-                  marginLeft: 'auto',
-                  alignSelf: 'center',
-                  display: 'inline-flex',
-                  gap: V.spacingSm,
-                }}
-              >
-                {data.license && (
-                  <span style={{ fontSize: V.fontSizeSm, color: V.textSecondary }}>
-                    <span style={{ color: V.textMuted }}>License:</span> {data.license}
-                  </span>
-                )}
-                {data.status && <StatusChip active={data.status.active} />}
-              </span>
-            )}
-          </div>
-          {data.description && (
-            <p
-              style={{
-                margin: `0 0 ${showContains ? V.spacingLg : 0}px`,
-                fontSize: V.fontSizeMd,
-                color: V.textSecondary,
-                lineHeight: 1.5,
-                maxWidth: 900,
-              }}
-            >
-              {data.description}
-            </p>
-          )}
-          {showContains && (
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: V.spacingSm,
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: V.spacingMd,
+                marginBottom: 4,
               }}
             >
-              <span style={{ fontSize: V.fontSizeBase, fontWeight: 700, color: V.textMuted }}>
-                Contains:
-              </span>
-              {chips.map((c) => (
-                <ContainsChip
-                  key={c.key}
-                  count={c.count}
-                  label={c.title}
-                  onClick={() => jump(c.key)}
-                />
-              ))}
+              <div
+                style={{
+                  fontSize: V.fontSizeXs,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.6,
+                  color: V.textMuted,
+                }}
+              >
+                {data.metadataTypeLabel}
+              </div>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                gap: V.spacingMd,
+                flexWrap: 'wrap',
+                margin: `0 0 ${data.description || showContains ? V.spacingSm : 0}px`,
+              }}
+            >
+              <h1
+                title={data.apiName}
+                style={{ margin: 0, fontSize: V.fontSize2xl, fontWeight: 700, color: V.textBright }}
+              >
+                {data.title}
+              </h1>
+              {data.objectName && <ObjectChip name={data.objectName} />}
+              {(data.status || data.license) && (
+                <span
+                  style={{
+                    marginLeft: 'auto',
+                    alignSelf: 'center',
+                    display: 'inline-flex',
+                    gap: V.spacingSm,
+                  }}
+                >
+                  {data.license && (
+                    <span style={{ fontSize: V.fontSizeSm, color: V.textSecondary }}>
+                      <span style={{ color: V.textMuted }}>License:</span> {data.license}
+                    </span>
+                  )}
+                  {data.status && <StatusChip active={data.status.active} />}
+                </span>
+              )}
+            </div>
+            {data.description && (
+              <p
+                style={{
+                  margin: `0 0 ${showContains ? V.spacingLg : 0}px`,
+                  fontSize: V.fontSizeMd,
+                  color: V.textSecondary,
+                  lineHeight: 1.5,
+                  maxWidth: 900,
+                }}
+              >
+                {data.description}
+              </p>
+            )}
+            {showContains && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: V.spacingSm,
+                }}
+              >
+                <span style={{ fontSize: V.fontSizeBase, fontWeight: 700, color: V.textMuted }}>
+                  Contains:
+                </span>
+                {chips.map((c) => (
+                  <ContainsChip
+                    key={c.key}
+                    count={c.count}
+                    label={c.title}
+                    onClick={() => jump(c.key)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {searchable && (
+            <SearchBox value={query} onChange={setQuery} placeholder="Search this file…" />
+          )}
+
+          {tables.map((table) => (
+            <Section
+              mvId={sectionNodeId(data.apiName, table.key)}
+              key={table.key}
+              title={table.title}
+              count={table.rows.length}
+              open={q ? true : !collapsed[table.key]}
+              highlighted={highlighted === table.key}
+              onToggle={() => toggle(table.key)}
+              sectionRef={(el) => {
+                refs.current[table.key] = el;
+              }}
+            >
+              <PropertiesTable
+                title={table.title}
+                rows={table.rows}
+                sectionId={sectionNodeId(data.apiName, table.key)}
+              />
+            </Section>
+          ))}
+
+          {lists.map(({ key, list, rowKeys }) => (
+            <Section
+              mvId={sectionNodeId(data.apiName, key)}
+              key={key}
+              title={list.title}
+              count={list.rows.length}
+              open={q ? true : !collapsed[key]}
+              highlighted={highlighted === key}
+              onToggle={() => toggle(key)}
+              sectionRef={(el) => {
+                refs.current[key] = el;
+              }}
+            >
+              <ListTable
+                list={list}
+                rowKeys={rowKeys}
+                sectionId={sectionNodeId(data.apiName, key)}
+              />
+            </Section>
+          ))}
+
+          {trees.map(({ key, tree }) => (
+            <Section
+              mvId={sectionNodeId(data.apiName, key)}
+              key={key}
+              title={tree.title}
+              count={tree.nodes.length}
+              open={q ? true : !collapsed[key]}
+              highlighted={highlighted === key}
+              onToggle={() => toggle(key)}
+              sectionRef={(el) => {
+                refs.current[key] = el;
+              }}
+            >
+              <NestedTable
+                items={tree.nodes}
+                name={tree.title}
+                scopeId={sectionNodeId(data.apiName, key)}
+              />
+              {tree.truncated && (
+                <div role="status" style={{ padding: V.spacingMd, color: V.textMuted }}>
+                  Showing {tree.nodeCount} elements; some nested or later elements are not displayed
+                  (depth or size limit).
+                </div>
+              )}
+            </Section>
+          ))}
+
+          {q && chips.length === 0 && (
+            <div
+              role="status"
+              style={{
+                padding: V.spacingLg,
+                color: V.textMuted,
+                border: `1px solid ${V.borderDefault}`,
+                borderRadius: V.radiusLg,
+                backgroundColor: V.bgSurface,
+              }}
+            >
+              No matches for “{query.trim()}”.
+            </div>
+          )}
+
+          {entries.length === 0 && data.lists.length === 0 && !data.trees?.length && (
+            <div
+              role="status"
+              style={{
+                padding: V.spacingLg,
+                color: V.textMuted,
+                border: `1px solid ${V.borderDefault}`,
+                borderRadius: V.radiusLg,
+                backgroundColor: V.bgSurface,
+              }}
+            >
+              This file has no fields.
             </div>
           )}
         </div>
-
-        {searchable && (
-          <SearchBox value={query} onChange={setQuery} placeholder="Search this file…" />
-        )}
-
-        {tables.map((table) => (
-          <Section
-            key={table.key}
-            title={table.title}
-            count={table.rows.length}
-            open={q ? true : !collapsed[table.key]}
-            highlighted={highlighted === table.key}
-            onToggle={() => toggle(table.key)}
-            sectionRef={(el) => {
-              refs.current[table.key] = el;
-            }}
-          >
-            <PropertiesTable title={table.title} rows={table.rows} />
-          </Section>
-        ))}
-
-        {lists.map(({ key, list }) => (
-          <Section
-            key={key}
-            title={list.title}
-            count={list.rows.length}
-            open={q ? true : !collapsed[key]}
-            highlighted={highlighted === key}
-            onToggle={() => toggle(key)}
-            sectionRef={(el) => {
-              refs.current[key] = el;
-            }}
-          >
-            <ListTable list={list} />
-          </Section>
-        ))}
-
-        {trees.map(({ key, tree }) => (
-          <Section
-            key={key}
-            title={tree.title}
-            count={tree.nodes.length}
-            open={q ? true : !collapsed[key]}
-            highlighted={highlighted === key}
-            onToggle={() => toggle(key)}
-            sectionRef={(el) => {
-              refs.current[key] = el;
-            }}
-          >
-            <NestedTable items={tree.nodes} name={tree.title} />
-            {tree.truncated && (
-              <div role="status" style={{ padding: V.spacingMd, color: V.textMuted }}>
-                Showing {tree.nodeCount} elements; some nested or later elements are not displayed
-                (depth or size limit).
-              </div>
-            )}
-          </Section>
-        ))}
-
-        {q && chips.length === 0 && (
-          <div
-            role="status"
-            style={{
-              padding: V.spacingLg,
-              color: V.textMuted,
-              border: `1px solid ${V.borderDefault}`,
-              borderRadius: V.radiusLg,
-              backgroundColor: V.bgSurface,
-            }}
-          >
-            No matches for “{query.trim()}”.
-          </div>
-        )}
-
-        {entries.length === 0 && data.lists.length === 0 && !data.trees?.length && (
-          <div
-            role="status"
-            style={{
-              padding: V.spacingLg,
-              color: V.textMuted,
-              border: `1px solid ${V.borderDefault}`,
-              borderRadius: V.radiusLg,
-              backgroundColor: V.bgSurface,
-            }}
-          >
-            This file has no fields.
-          </div>
-        )}
-      </div>
-    </main>
+      </main>
+      {panel}
+    </div>
   );
 }

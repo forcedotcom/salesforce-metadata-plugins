@@ -18,6 +18,7 @@ This package provides metadata visualization plugins that parse Salesforce XML m
 | Agent Script    | `.agent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `agent`         | Agent script visualization                                                                                                          |
 | Flow            | `.flow-meta.xml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `flow`          | Interactive Flow diagram with decisions, loops, and fault paths                                                                     |
 | Permission Set  | `.permissionset-meta.xml`, `.permissionset`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `permissionset` | Permission set overview — object, field, tab, record-type, and named-access grants                                                  |
+| Validation Rule | `.validationRule-meta.xml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `validationrule` | Standalone rule overview, configured error and placement, and highlighted formula text                                              |
 | Key-Value Table | `.md`, `.labels`, `.listView`, `.globalValueSetTranslation`, `.tab`, `.fieldSet`, `.profile`, `.workflowAlert`, `.customPermission`, `.globalValueSet`, `.standardValueSetTranslation`, `.reportFolder`, `.standardValueSet`, `.documentFolder`, `.emailFolder`, `.businessProcess`, `.fieldSrcTrgtRelationship`, `.webLink`, `.workflowFieldUpdate`, `.remoteSite`, `.compactLayout`, `.featureParameterInteger`, `.role`, `.group`, `.featureParameterBoolean`, `.sharingReason` (each followed by `-meta.xml`) | `keyvaluetable` | Overview, setting/value table and list tables for flat metadata such as custom metadata, labels, list views, value sets and folders |
 
 ## Installation
@@ -124,6 +125,7 @@ import {
   FlowVisualizer,
   PermissionSetVisualizer,
   KeyValueTableVisualizer,
+  ValidationRuleVisualizer,
   getAllVisualizers,
 } from '@salesforce/metadata-plugins';
 
@@ -135,6 +137,7 @@ import {
   FlowParser,
   PermissionSetParser,
   KeyValueTableParser,
+  ValidationRuleParser,
 } from '@salesforce/metadata-plugins';
 
 // Types
@@ -145,6 +148,7 @@ import type {
   FlowModel,
   PermissionSetData,
   KeyValueTableData,
+  ValidationRuleData,
 } from '@salesforce/metadata-plugins';
 ```
 

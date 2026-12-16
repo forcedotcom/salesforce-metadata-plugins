@@ -152,6 +152,35 @@ export default tseslint.config(
     },
   },
 
+  // Raw HTML / code sinks: metadata is untrusted, so non-UI source must not parse strings as
+  // HTML or code. (`ui/` is ignored by lint; src/__tests__/noRawHtmlSinks.test.ts scans it.)
+  // createPluginApp.tsx is the one exception: it escapes every value with `escapeHtml`.
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['**/__tests__/**', '**/*.test.ts'],
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
+          message: 'Do not write HTML strings; render through React.',
+        },
+        {
+          selector: 'AssignmentExpression[left.property.value=/^(innerHTML|outerHTML)$/]',
+          message: 'Do not write HTML strings; render through React.',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(srcdoc|on.*)$/i]",
+          message: 'Do not set srcdoc or event-handler attributes from strings.',
+        },
+      ],
+    },
+  },
+
   // Test files with Jest rules
   {
     files: ['**/__tests__/**/*.ts', '**/*.test.ts'],

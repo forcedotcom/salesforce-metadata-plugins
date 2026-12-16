@@ -294,17 +294,22 @@ jobs:
       inputs.dry-run != true &&
       needs.tag-and-release.result == 'success' &&
       vars.NPM_PUBLISHING_ENABLED == 'true'
+    # id-token: write lets the reusable workflow mint a GitHub OIDC token for
+    # npm trusted publishing. The trusted publisher on npmjs.com must name THIS
+    # workflow's filename (releasePackage.yml), not npmPublish.yml.
+    permissions:
+      contents: read
+      id-token: write
     uses: salesforcecli/github-workflows/.github/workflows/npmPublish.yml@main
     with:
       githubTag: v${{ needs.detect.outputs.version }}
       packageManager: npm
+      trustedPublishing: true
       # Node 22+: @salesforce/plugin-release-management's bundled undici calls
       # webidl.util.markAsUncloneable, which only exists in Node 22+. On Node 20
       # sf-release crashes with "webidl.util.markAsUncloneable is not a function".
       nodeVersion: '22'
       prerelease: false
-    secrets:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # ===========================================================================
   # Phase 7: Notify Upstream

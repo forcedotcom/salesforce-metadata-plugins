@@ -48,6 +48,12 @@ export function GoToChip({
     <div
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
+      // When the chip is clickable, opt out of the CanvasViewport pan. Otherwise
+      // the pointerdown starts a pan and captures the pointer, so the following
+      // click is delivered to the viewport, not the chip, and onSelect never
+      // fires (a pointer-capture behaviour in Chromium/Electron). A non-interactive
+      // chip stays pannable (it's just a label).
+      {...(onSelect ? { 'data-no-pan': '' } : {})}
       onClick={onSelect}
       onKeyDown={
         onSelect

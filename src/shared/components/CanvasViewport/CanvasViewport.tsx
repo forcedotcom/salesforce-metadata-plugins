@@ -188,6 +188,31 @@ const FOCUS_RING_CSS = `
   outline-offset: -2px;
   border-radius: 4px;
 }
+/*
+ * Discoverability (WCAG 3.3.2 / 2.1.1): a sighted keyboard user who focuses the
+ * viewport sees the key hints, not just a ring. Shown only for keyboard focus
+ * (:focus-visible), so a mouse pan never flashes it. The same text is exposed to
+ * assistive tech via aria-describedby, so this visible copy is aria-hidden.
+ */
+.mv-canvas-viewport__keyhint {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid ${V.borderDefault};
+  background: ${V.panelBg};
+  color: ${V.textSecondary};
+  font-family: ${V.fontFamily};
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.mv-canvas-viewport:focus-visible ~ .mv-canvas-viewport__keyhint {
+  opacity: 1;
+}
 `;
 
 // Standard visually-hidden style: present for assistive tech, off-screen for
@@ -234,6 +259,11 @@ export function CanvasViewport({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  // Live-region text for the zoom level. Empty at mount and set ONLY from a
+  // user-initiated zoom/fit (button, key, wheel or reset) — never from the
+  // programmatic fit-on-load or a re-fit on a live update — so a screen-reader
+  // user isn't told "Zoom 43%" for a change they didn't make (WCAG 4.1.3).
+  const [zoomAnnouncement, setZoomAnnouncement] = useState('');
   // Legend is hidden until the user clicks the pill's list button.
   const [legendOpen, setLegendOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -320,8 +350,9 @@ export function CanvasViewport({
       const nextZoom = clampZoom(currentZoom + delta);
       if (nextZoom === currentZoom) return;
       // A manual zoom (button, key or focal wheel) pins the user's view against
-      // auto-refit on the next content update.
+      // auto-refit on the next content update, and is announced to screen readers.
       userInteractedRef.current = true;
+      setZoomAnnouncement(`Zoom ${Math.round(nextZoom * 100)}%`);
       if (focal) {
         const scale = nextZoom / currentZoom;
         const currentPan = panRef.current;
@@ -375,6 +406,8 @@ export function CanvasViewport({
     // clears the interaction flag — auto-fit resumes on the next update.
     userInteractedRef.current = false;
     const z = fitZoom();
+    // The reset button / 0 key is user-initiated, so announce the fitted level.
+    setZoomAnnouncement(`Zoom ${Math.round(z * 100)}%`);
     setZoom(z);
     centerView(z);
   }, [centerView, fitZoom]);
@@ -572,14 +605,24 @@ export function CanvasViewport({
       >
         {children({ zoom, pan })}
       </div>
+      {/*
+       * Visible key hint for sighted keyboard users, shown only while the
+       * viewport has keyboard focus (:focus-visible, via the injected CSS). It
+       * follows the viewport in the DOM so the `~` sibling selector can reveal
+       * it, and is aria-hidden because the same text reaches assistive tech
+       * through aria-describedby below.
+       */}
+      <div className="mv-canvas-viewport__keyhint" aria-hidden="true">
+        Arrow keys pan · + / − zoom · 0 fits
+      </div>
       {/* Pan/zoom key hints for the viewport region (via aria-describedby). */}
       <span id={hintsId} style={VISUALLY_HIDDEN}>
-        Drag to pan. Arrow keys pan, plus and minus zoom, and 0 fits the diagram
-        to view.
+        Drag to pan. Arrow keys pan, plus and minus zoom, and 0 fits the diagram to view.
       </span>
-      {/* Announces the zoom level to screen readers when it changes. */}
+      {/* Announces the zoom level to screen readers, but only after a
+          user-initiated zoom/fit (empty until then — see zoomAnnouncement). */}
       <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-        {`Zoom ${Math.round(zoom * 100)}%`}
+        {zoomAnnouncement}
       </span>
       {overlayTopRight ? (
         // zIndex 25 keeps this chrome (the vibe-edit Select/Selecting toggle)

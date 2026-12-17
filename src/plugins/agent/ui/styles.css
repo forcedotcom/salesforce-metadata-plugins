@@ -14,7 +14,7 @@
 
 :root {
   /* Chip/pill color tokens for action types (blue tint) */
-  --mv-chip-action-bg: #032d60;
+  --mv-chip-action-bg: #0176d3;
   --mv-chip-action-text: #ffffff;
 
   /* Chip/pill color tokens for variable types (purple tint) */

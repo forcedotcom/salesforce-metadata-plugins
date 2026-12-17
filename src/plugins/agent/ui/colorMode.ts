@@ -14,7 +14,9 @@ import type { ColorMode } from '@xyflow/react';
  *
  * Order: the root's computed `color-scheme` (set by the core-sdk light/dark
  * theme sheets), then VS Code's `vscode-light` body classes (the VS Code
- * webview sets no `color-scheme`), then the OS `prefers-color-scheme`
+ * webview sets no `color-scheme`), then its `vscode-dark` /
+ * `vscode-high-contrast` body classes (checked after the light ones, since
+ * high-contrast light carries both), then the OS `prefers-color-scheme`
  * (`'dark'` when it is unavailable).
  */
 export function resolveColorMode(): Exclude<ColorMode, 'system'> {
@@ -26,6 +28,9 @@ export function resolveColorMode(): Exclude<ColorMode, 'system'> {
   const body = document.body?.classList;
   if (body?.contains('vscode-light') || body?.contains('vscode-high-contrast-light')) {
     return 'light';
+  }
+  if (body?.contains('vscode-dark') || body?.contains('vscode-high-contrast')) {
+    return 'dark';
   }
   return typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

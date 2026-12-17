@@ -97,6 +97,26 @@ describe('resolveColorMode', () => {
     expect(resolveColorMode()).toBe('light');
   });
 
+  it("maps vscode-dark to 'dark' even when the OS prefers light", () => {
+    stubDom('normal', ['vscode-dark'], true);
+    expect(resolveColorMode()).toBe('dark');
+  });
+
+  it("maps vscode-high-contrast to 'dark' even when the OS prefers light", () => {
+    stubDom('normal', ['vscode-high-contrast'], true);
+    expect(resolveColorMode()).toBe('dark');
+  });
+
+  it('high-contrast-light wins over vscode-high-contrast and a dark OS', () => {
+    stubDom('normal', ['vscode-high-contrast', 'vscode-high-contrast-light'], false);
+    expect(resolveColorMode()).toBe('light');
+  });
+
+  it("maps vscode-light to 'light' even when the OS prefers dark", () => {
+    stubDom('normal', ['vscode-light'], false);
+    expect(resolveColorMode()).toBe('light');
+  });
+
   it("defaults to 'dark' without a DOM", () => {
     expect(resolveColorMode()).toBe('dark');
   });

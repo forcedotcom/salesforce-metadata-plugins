@@ -54,6 +54,10 @@ body:has(> .validationrule-app) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.vr-kicker-sentence {
+  letter-spacing: normal;
+  text-transform: none;
+}
 .vr-object,
 .vr-status {
   border: 1px solid var(--mv-border-default);
@@ -70,7 +74,7 @@ body:has(> .validationrule-app) {
   margin-inline-start: auto;
 }
 .vr-active {
-  color: var(--mv-status-success, var(--mv-text-primary));
+  color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
 }
 .vr-page .vr-description {
   margin-top: 6px;
@@ -163,7 +167,7 @@ details[open] > .vr-section-heading::before {
 }
 .vr-object,
 .vr-status {
-  background: var(--mv-bg-primary);
+  background: var(--mv-bg-elevated);
 }
 .vr-status {
   display: inline-flex;
@@ -177,18 +181,8 @@ details[open] > .vr-section-heading::before {
   background: currentColor;
 }
 .vr-settings {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
-  column-gap: var(--mv-spacing-sm);
   margin: 0;
   padding: var(--mv-spacing-sm) var(--mv-spacing-lg) var(--mv-spacing-md);
-}
-.vr-settings dt {
-  font-weight: var(--mv-font-weight-medium);
-}
-.vr-settings dd {
-  min-width: 0;
-  margin: 0;
 }
 .vr-expression,
 .vr-empty {
@@ -247,9 +241,5 @@ details[open] > .vr-section-heading::before {
     border-inline-start: 0;
     border-block-start: 1px solid var(--mv-border-default);
     padding: var(--mv-spacing-md) 0 0;
-  }
-  .vr-settings {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--mv-spacing-xs);
   }
 }

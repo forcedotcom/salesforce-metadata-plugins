@@ -63,7 +63,7 @@ test(
     );
     const { frame, errors } = await openPlugin(page, validationRule.id, payload);
     await expect(frame.locator('.vr-status')).toHaveText('Inactive');
-    await expect(frame.locator('.vr-overview-grid')).toContainText('At the top of the record');
+    await expect(frame.locator('.vr-overview-grid')).toContainText('Top of page');
     await expect(frame.locator('.vr-expression code')).toHaveText('ISBLANK(Description)');
     expect(errors).toEqual([]);
   }
@@ -80,7 +80,7 @@ test('validationrule keeps a draft inspectable when optional XML values are abse
   await expect(frame.locator('.vr-page h1')).toHaveText('Draft_Rule');
   await expect(frame.locator('.vr-status')).toHaveCount(0);
   await expect(frame.getByText('Applies', { exact: true })).toHaveCount(0);
-  await expect(frame.getByText('At the top of the record.', { exact: true })).toBeVisible();
+  await expect(frame.getByText('Top of page', { exact: true })).toBeVisible();
   await expect(frame.locator('.vr-error dd')).toHaveText('No error message configured.');
   await expect(frame.getByText('No formula provided.', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
@@ -102,8 +102,8 @@ test('validationrule accordions work from the keyboard and long formulas wrap in
   const formula = 'Long_Field__c'.repeat(20);
   (payload.data as { errorConditionFormula: string }).errorConditionFormula = formula;
   const { frame, errors } = await openPlugin(page, validationRule.id, payload);
-  const overview = frame.getByText('Overview', { exact: true });
-  const expression = frame.getByText('Formula', { exact: true });
+  const overview = frame.getByText('Error Details', { exact: true });
+  const expression = frame.getByText('Error Condition Formula', { exact: true });
   const code = frame.locator('.vr-expression code');
   await overview.press('Enter');
   await expect(frame.locator('.vr-error dd')).toBeHidden();

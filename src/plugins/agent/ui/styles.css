@@ -14,7 +14,7 @@
 
 :root {
   /* Chip/pill color tokens for action types (blue tint) */
-  --mv-chip-action-bg: #032d60;
+  --mv-chip-action-bg: #0176d3;
   --mv-chip-action-text: #ffffff;
 
   /* Chip/pill color tokens for variable types (purple tint) */
@@ -642,7 +642,7 @@ body,
   gap: 12px;
   padding: 12px 24px;
   background: var(--mv-surface-elevated, var(--vscode-editor-background, #1e1e1e));
-  border-bottom: 1px solid var(--mv-border-subtle, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--mv-border-subtle, var(--vscode-panel-border, rgba(255, 255, 255, 0.08)));
 }
 
 .agent-detail-overlay__breadcrumb {

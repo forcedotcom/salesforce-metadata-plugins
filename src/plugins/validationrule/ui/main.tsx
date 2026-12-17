@@ -60,29 +60,29 @@ function RuleView({ data }: { data: ValidationRuleData }) {
       </section>
 
       <details className="mv-card vr-card" open>
-        <summary className="vr-section-heading">Overview</summary>
+        <summary className="vr-section-heading">Error Details</summary>
         <div className="vr-overview-grid">
           <dl className="vr-error">
-            <dt className="vr-kicker">
+            <dt className="vr-kicker vr-kicker-sentence">
               <Icon name="error" />
-              Error message
+              Message
             </dt>
             <dd>{errorMessage}</dd>
           </dl>
           <dl className="vr-overview-facts">
             <div className="vr-fact">
-              <dt className="vr-kicker">
+              <dt className="vr-kicker vr-kicker-sentence">
                 <Icon name="shown" />
-                Shown
+                Location
               </dt>
               <dd>
                 {data.errorDisplayField ? (
                   <>
                     Next to the <strong className="vr-reference">{data.errorDisplayField}</strong>{' '}
-                    field.
+                    field
                   </>
                 ) : (
-                  'At the top of the record.'
+                  'Top of page'
                 )}
               </dd>
             </div>
@@ -91,19 +91,16 @@ function RuleView({ data }: { data: ValidationRuleData }) {
       </details>
 
       <details className="mv-card vr-card" open>
-        <summary className="vr-section-heading">Formula</summary>
-        <dl className="vr-settings">
-          <dt>Error Condition Formula</dt>
-          <dd>
-            {data.errorConditionFormula?.trim() ? (
-              <pre className="vr-expression">
-                <FormulaCode source={data.errorConditionFormula} />
-              </pre>
-            ) : (
-              <p className="vr-empty">No formula provided.</p>
-            )}
-          </dd>
-        </dl>
+        <summary className="vr-section-heading">Error Condition Formula</summary>
+        <div className="vr-settings">
+          {data.errorConditionFormula?.trim() ? (
+            <pre className="vr-expression">
+              <FormulaCode source={data.errorConditionFormula} />
+            </pre>
+          ) : (
+            <p className="vr-empty">No formula provided.</p>
+          )}
+        </div>
       </details>
     </main>
   );

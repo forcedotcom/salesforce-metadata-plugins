@@ -6,7 +6,7 @@
  **/
 
 import React from 'react';
-import { CanvasViewport } from '@shared/components/CanvasViewport';
+import { CanvasViewport } from '@shared/ui/components/CanvasViewport';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout, type LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
 import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';

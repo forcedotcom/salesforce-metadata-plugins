@@ -251,8 +251,7 @@ export function CanvasViewport({
     setZoom(z);
     centerView(z);
     hasCenteredRef.current = true;
-    // Intentionally depends only on resetKey + contentWidth; fitZoom/centerView
-    // read latest content dims via refs, so they're stable and omitted on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, contentWidth]);
 
   const handlePanStart = useCallback(

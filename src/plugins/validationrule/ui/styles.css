@@ -177,18 +177,8 @@ details[open] > .vr-section-heading::before {
   background: currentColor;
 }
 .vr-settings {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
-  column-gap: var(--mv-spacing-sm);
   margin: 0;
   padding: var(--mv-spacing-sm) var(--mv-spacing-lg) var(--mv-spacing-md);
-}
-.vr-settings dt {
-  font-weight: var(--mv-font-weight-medium);
-}
-.vr-settings dd {
-  min-width: 0;
-  margin: 0;
 }
 .vr-expression,
 .vr-empty {
@@ -247,9 +237,5 @@ details[open] > .vr-section-heading::before {
     border-inline-start: 0;
     border-block-start: 1px solid var(--mv-border-default);
     padding: var(--mv-spacing-md) 0 0;
-  }
-  .vr-settings {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--mv-spacing-xs);
   }
 }

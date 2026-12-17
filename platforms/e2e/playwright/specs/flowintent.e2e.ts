@@ -22,7 +22,7 @@ import {
   FLOWINTENT_SUCCESS,
   expectFlowintentRendered,
 } from '../../shared/assertions/flowintent.js';
-import { clone, loadPayload, openPlugin, payloadContext, pushDataUpdate } from './support.js';
+import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
@@ -91,48 +91,9 @@ test(
     const before = await readPercent();
     await pill.getByTitle('Zoom in').click();
     await expect.poll(readPercent).toBeGreaterThan(before);
-    // Zoom out all the way: the percentage saturates at the clampZoom 0.05
-    // floor (5%), so this asserts the exact floor rather than relying on a
-    // relative step size. 30 clicks clears the 2.5→0.05 span at 0.1 per click.
-    for (let i = 0; i < 30; i++) {
-      await pill.getByTitle('Zoom out').click();
-    }
-    await expect.poll(readPercent).toBe(5);
-    // And zoom in all the way: it saturates at the 2.5 ceiling (250%).
-    for (let i = 0; i < 30; i++) {
-      await pill.getByTitle('Zoom in').click();
-    }
-    await expect.poll(readPercent).toBe(250);
-    expect(errors).toEqual([]);
-  }
-);
-
-test(
-  'flowintent preserves the user zoom across a live update once they have interacted',
-  { tag: '@update' },
-  async ({ page }) => {
-    const valid = await validPayload();
-    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
-    await expectFlowintentRendered(frame);
-    const pill = frame.locator('.mv-zoom-bar');
-    await expect(pill).toBeVisible();
-    const percent = pill.getByTitle('Reset zoom');
-    const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
-    const fitted = await readPercent();
-    // The user manually zooms in, taking over the view (above the fitted level).
-    for (let i = 0; i < 3; i++) {
-      await pill.getByTitle('Zoom in').click();
-    }
-    await expect.poll(readPercent).toBeGreaterThan(fitted);
-    const manual = await readPercent();
-    // A real update that changes the layout (a relabeled node → a new layout
-    // signature) still reaches the view — the new label renders — but the
-    // user's zoom is PRESERVED: auto-fit tracks the AI-built flow only until the
-    // user interacts, after which their view is kept so a live edit can't yank
-    // it. This pins that policy; a regression to always-re-fit fails here.
-    await pushDataUpdate(page, flowintent.relabel(valid, 'E2E Refit Node'));
-    await expect(frame.locator(SUCCESS, { hasText: 'E2E Refit Node' }).first()).toBeVisible();
-    await expect.poll(readPercent).toBe(manual);
+    await pill.getByTitle('Zoom out').click();
+    await pill.getByTitle('Zoom out').click();
+    await expect.poll(readPercent).toBeLessThan(before);
     expect(errors).toEqual([]);
   }
 );

@@ -5,39 +5,16 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import {
-  VIEWPORT_TOKENS as V,
-  clampZoom,
-  fitZoom as fitZoomPure,
-  resolveKeyAction,
-  wheelDeltaToPixels,
-  type ViewportSize,
-  type PanOffset,
-} from './viewportTheme.js';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
 
 /**
- * Shared interactive canvas viewport. The content is supplied via a render prop
- * and positioned/scaled by the host with
- * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`.
- * Plugin-agnostic — used by the flow and flow-intent canvases.
+ * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
+ * pinch, fits content to view on load, and renders zoom-control chrome. The
+ * content is supplied via a render prop and positioned/scaled by the host with
+ * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
+ * — used by the flow and flow-intent canvases.
  *
- * Interaction:
- * - Drag (mouse, touch or pen — Pointer Events) pans freely. Panning is
- *   unbounded; `0` / the reset control fits the whole content back to view.
- * - An unmodified wheel / trackpad scroll over the viewport also pans (and is
- *   `preventDefault`ed, so the page itself never scrolls behind it). This suits
- *   a full-height canvas; a modifier-wheel (⌘/alt) or pinch zooms instead.
- * - Keyboard: the viewport is focusable. Arrow keys pan, `+`/`=` and `-` zoom,
- *   and `0` fits the whole flow to view (WCAG 2.1.1 — every pointer interaction
- *   has a keyboard equivalent). The key map is the pure {@link resolveKeyAction}.
- * - Fits the whole content to view on load, and re-fits when `resetKey` changes
- *   UNTIL the user first pans or zooms. After any manual interaction the user's
- *   view is preserved across updates (so a live edit can't yank the view), until
- *   they press `0` / the reset button, which fits and resumes auto-fit.
- */
-
-/**
  * Inline chrome icons (no third-party icon dependency). Each is a small
  * stroke-based glyph following the lucide geometry the reference used, sized by
  * the `size` prop and inheriting `currentColor` from the button.
@@ -130,10 +107,8 @@ export interface CanvasViewportProps {
   /**
    * X (in content coordinates) that should sit at the horizontal center of the
    * viewport. When provided, centering aligns THIS axis on screen instead of
-   * centering the full content box — useful when the meaningful axis of the
-   * content is offset from the geometric centre of its bounding box (e.g. a
-   * diagram whose branches extend asymmetrically to one side). Omit it to centre
-   * the full content box.
+   * centering the full content box — so a flow reads centered on its spine even
+   * when branches / a fault lane extend the box asymmetrically to one side.
    */
   contentCenterX?: number;
   children: (state: { zoom: number; pan: { x: number; y: number } }) => React.ReactNode;
@@ -162,84 +137,6 @@ export interface CanvasViewportProps {
    * deselects, mirroring the text-selection clear.
    */
   onBackgroundClick?: () => void;
-  /**
-   * Short accessible name for the focusable viewport region (e.g. "Flow
-   * diagram"). The pan/zoom key hints are exposed separately via
-   * `aria-describedby`, so this stays a concise name rather than an instruction
-   * sentence. Defaults to a generic name.
-   */
-  ariaLabel?: string;
-}
-
-/**
- * Focus ring for the viewport region and the zoom-control buttons. :focus-visible
- * shows the ring for keyboard focus only, so mouse clicks don't flash an outline.
- */
-const FOCUS_RING_CSS = `
-.mv-canvas-viewport:focus { outline: none; }
-.mv-canvas-viewport:focus-visible {
-  outline: 2px solid ${V.interactivePrimary};
-  outline-offset: -2px;
-}
-.mv-zoom-bar button:focus { outline: none; }
-.mv-zoom-bar button:focus-visible {
-  outline: 2px solid ${V.interactivePrimary};
-  outline-offset: -2px;
-  border-radius: 4px;
-}
-/*
- * Discoverability (WCAG 3.3.2 / 2.1.1): a sighted keyboard user who focuses the
- * viewport sees the key hints, not just a ring. Shown only for keyboard focus
- * (:focus-visible), so a mouse pan never flashes it. The same text is exposed to
- * assistive tech via aria-describedby, so this visible copy is aria-hidden.
- */
-.mv-canvas-viewport__keyhint {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  border: 1px solid ${V.borderDefault};
-  background: ${V.panelBg};
-  color: ${V.textSecondary};
-  font-family: ${V.fontFamily};
-  font-size: 11px;
-  line-height: 1.4;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.mv-canvas-viewport:focus-visible ~ .mv-canvas-viewport__keyhint {
-  opacity: 1;
-}
-`;
-
-// Standard visually-hidden style: present for assistive tech, off-screen for
-// sighted users. Shared by the key-hint and zoom-level live regions.
-const VISUALLY_HIDDEN: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-  border: 0,
-  padding: 0,
-  margin: -1,
-};
-
-// The focus-ring rules are identical for every viewport, so inject a single
-// shared <style> into <head> once per document rather than one per instance.
-// Idempotent and SSR-safe (no-op without a document, e.g. renderToStaticMarkup).
-let focusStyleInjected = false;
-function ensureFocusStyle(): void {
-  if (focusStyleInjected || typeof document === 'undefined') return;
-  focusStyleInjected = true;
-  const style = document.createElement('style');
-  style.dataset.mvCanvasViewport = 'focus-ring';
-  style.textContent = FOCUS_RING_CSS;
-  document.head.appendChild(style);
 }
 
 export function CanvasViewport({
@@ -253,52 +150,34 @@ export function CanvasViewport({
   legend,
   overlay,
   onBackgroundClick,
-  ariaLabel = 'Diagram canvas',
 }: CanvasViewportProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  // Live-region text for the zoom level. Empty at mount and set ONLY from a
-  // user-initiated zoom/fit (button, key, wheel or reset) — never from the
-  // programmatic fit-on-load or a re-fit on a live update — so a screen-reader
-  // user isn't told "Zoom 43%" for a change they didn't make (WCAG 4.1.3).
-  const [zoomAnnouncement, setZoomAnnouncement] = useState('');
   // Legend is hidden until the user clicks the pill's list button.
   const [legendOpen, setLegendOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  // Active drag, keyed by the captured pointer so only that pointer moves/ends
-  // the pan. Covers mouse, touch and pen (Pointer Events).
-  const dragRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    panX: number;
-    panY: number;
-  } | null>(null);
+  const panStateRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
+    null
+  );
 
-  // Latest zoom / pan mirrored into refs so event handlers and the zoom maths
-  // can read current values without being re-created on every change — and so
-  // the zoom maths can run OUTSIDE React state updaters, which must stay pure.
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const panRef = useRef(pan);
-  panRef.current = pan;
+  const adjustZoom = useCallback((delta: number, focal?: { x: number; y: number }) => {
+    setZoom((currentZoom) => {
+      const nextZoom = clampZoom(currentZoom + delta);
+      if (focal && nextZoom !== currentZoom) {
+        const scale = nextZoom / currentZoom;
+        setPan((currentPan) => ({
+          x: focal.x - (focal.x - currentPan.x) * scale,
+          y: focal.y - (focal.y - currentPan.y) * scale,
+        }));
+      }
+      return nextZoom;
+    });
+  }, []);
 
-  // True once the user has manually panned or zoomed since the last fit. While
-  // false, a resetKey change re-fits (so the view tracks live content). Once
-  // true, the user's view is preserved across updates until they fit again.
-  const userInteractedRef = useRef(false);
-
-  // Id linking the viewport region to its visually-hidden key-hint text via
-  // aria-describedby (the region's name stays a short label — WCAG 2.5.3).
-  const hintsId = useId();
-
-  // One shared <style> for the focus ring, injected once per document.
-  useEffect(ensureFocusStyle, []);
-
-  // Latest content dims / center axis, read inside the geometry helpers without
-  // making them dependencies — so a layout change (e.g. expand/collapse) doesn't
-  // recreate the helpers and retrigger the centering effect, which would snap
+  // Latest contentWidth / center axis, read inside centerView without making
+  // them dependencies — so a layout change (e.g. expand/collapse) doesn't
+  // recreate centerView and retrigger the centering effect, which would snap
   // the view.
   const contentWidthRef = useRef(contentWidth);
   contentWidthRef.current = contentWidth;
@@ -307,93 +186,56 @@ export function CanvasViewport({
   const contentCenterXRef = useRef(contentCenterX);
   contentCenterXRef.current = contentCenterX;
 
-  // The live viewport size, or null until it's known and non-empty.
-  const measureViewport = useCallback((): ViewportSize | null => {
+  const centerView = useCallback((atZoom = 1) => {
     const viewport = viewportRef.current;
-    if (!viewport) return null;
+    const width = contentWidthRef.current;
+    if (!viewport || !width) {
+      setPan({ x: 0, y: 0 });
+      return;
+    }
     const rect = viewport.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    return { width: rect.width, height: rect.height };
+    // Prefer aligning the spine axis; fall back to centering the content box.
+    // Content is rendered scaled by `atZoom`, so the axis lands at
+    // pan.x + axis*zoom — solve for pan.x that puts it at the viewport midpoint.
+    const axis = contentCenterXRef.current;
+    const x =
+      axis !== undefined
+        ? rect.width / 2 - axis * atZoom
+        : Math.max(0, (rect.width - width * atZoom) / 2);
+    setPan({ x, y: 24 });
   }, []);
 
-  // Viewport centre (viewport coords) — the focal point for the zoom buttons so
-  // they zoom around the middle of what's on screen, not the content's top-left
-  // corner (transformOrigin 0 0).
-  const viewportCenter = useCallback((): PanOffset | undefined => {
-    const viewport = measureViewport();
-    return viewport ? { x: viewport.width / 2, y: viewport.height / 2 } : undefined;
-  }, [measureViewport]);
-
-  const adjustZoom = useCallback(
-    (delta: number, focal?: PanOffset) => {
-      // Computed OUTSIDE any setState updater: updaters must be pure, and React
-      // Strict Mode invokes them twice. Read the current zoom/pan from refs.
-      const currentZoom = zoomRef.current;
-      const nextZoom = clampZoom(currentZoom + delta);
-      if (nextZoom === currentZoom) return;
-      // A manual zoom (button, key or focal wheel) pins the user's view against
-      // auto-refit on the next content update, and is announced to screen readers.
-      userInteractedRef.current = true;
-      setZoomAnnouncement(`Zoom ${Math.round(nextZoom * 100)}%`);
-      if (focal) {
-        const scale = nextZoom / currentZoom;
-        const currentPan = panRef.current;
-        setPan({
-          x: focal.x - (focal.x - currentPan.x) * scale,
-          y: focal.y - (focal.y - currentPan.y) * scale,
-        });
-      }
-      setZoom(nextZoom);
-    },
-    []
-  );
-
-  const centerView = useCallback(
-    (atZoom = 1) => {
-      const viewport = measureViewport();
-      const width = contentWidthRef.current;
-      if (!viewport || !width) {
-        setPan({ x: 0, y: 0 });
-        return;
-      }
-      // Prefer aligning the spine axis; fall back to centering the content box.
-      // Content is rendered scaled by `atZoom`, so the axis lands at
-      // pan.x + axis*zoom — solve for pan.x that puts it at the viewport midpoint.
-      const axis = contentCenterXRef.current;
-      const x =
-        axis !== undefined
-          ? viewport.width / 2 - axis * atZoom
-          : Math.max(0, (viewport.width - width * atZoom) / 2);
-      setPan({ x, y: 24 });
-    },
-    [measureViewport]
-  );
-
-  // Fit the whole content to view (delegates to the pure {@link fitZoomPure}).
+  /**
+   * Pick the zoom that fits the whole content box inside the viewport, capped
+   * at 1× so small flows aren't magnified. Returns 1 when we don't yet know
+   * the viewport size (avoids an initial jitter). ~48 px of padding leaves
+   * room for the toolbar/zoom pill.
+   */
   const fitZoom = useCallback((): number => {
-    const viewport = measureViewport();
+    const viewport = viewportRef.current;
     const width = contentWidthRef.current;
     const height = contentHeightRef.current;
     if (!viewport || !width || !height) return 1;
-    return fitZoomPure(viewport, { width, height });
-  }, [measureViewport]);
+    const rect = viewport.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return 1;
+    const pad = 48;
+    const zx = (rect.width - pad) / width;
+    const zy = (rect.height - pad) / height;
+    return clampZoom(Math.min(1, zx, zy));
+  }, []);
 
   const resetView = useCallback(() => {
-    // An explicit "fit" is the user asking to see the whole flow again, so it
-    // clears the interaction flag — auto-fit resumes on the next update.
-    userInteractedRef.current = false;
     const z = fitZoom();
-    // The reset button / 0 key is user-initiated, so announce the fitted level.
-    setZoomAnnouncement(`Zoom ${Math.round(z * 100)}%`);
     setZoom(z);
     centerView(z);
   }, [centerView, fitZoom]);
 
-  // Re-center only when resetKey changes (new content) OR when contentWidth
-  // transitions from undefined → defined (first layout has just completed), and
-  // only while the user hasn't manually panned/zoomed since the last fit. Once
-  // they have, their view is preserved across updates. Expand/collapse keeps the
-  // user's pan and zoom too.
+  // Re-center only when resetKey changes (a new file is opened) OR when
+  // contentWidth transitions from undefined → defined (first layout for the
+  // current file has just completed). Expand/collapse keeps the user's pan and
+  // zoom so the canvas doesn't snap.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;
@@ -405,113 +247,78 @@ export function CanvasViewport({
   useLayoutEffect(() => {
     if (hasCenteredRef.current) return;
     if (!contentWidth) return;
-    // Mark handled either way, so we don't retry; but only re-fit if the user
-    // hasn't taken over the view.
-    hasCenteredRef.current = true;
-    if (userInteractedRef.current) return;
     const z = fitZoom();
     setZoom(z);
     centerView(z);
+    hasCenteredRef.current = true;
     // Intentionally depends only on resetKey + contentWidth; fitZoom/centerView
     // read latest content dims via refs, so they're stable and omitted on purpose.
   }, [resetKey, contentWidth]);
 
-  // Pan via Pointer Events so mouse, touch and pen all work and the drag is
-  // captured to the viewport (no window-level listeners / mouseleave needed).
-  const handlePointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      // Primary button / primary touch only.
+  const handlePanStart = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
       const target = event.target as HTMLElement;
       if (target.closest('button, a, input, select')) return;
       // Any descendant marked with [data-no-pan] (e.g. draggable cards) opts
       // out of canvas panning so its own drag handler can take over.
       if (target.closest('[data-no-pan]')) return;
-      // Pressing empty canvas clears any lingering text selection (e.g. text
+      // Clicking empty canvas clears any lingering text selection (e.g. text
       // the user drag-selected from a node card) and deselects the active node,
       // so clicking empty space resets selection state.
       window.getSelection()?.removeAllRanges();
       onBackgroundClick?.();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragRef.current = {
-        pointerId: event.pointerId,
+      panStateRef.current = {
         startX: event.clientX,
         startY: event.clientY,
-        panX: panRef.current.x,
-        panY: panRef.current.y,
+        panX: pan.x,
+        panY: pan.y,
       };
       setIsPanning(true);
     },
-    [onBackgroundClick]
+    [pan.x, pan.y, onBackgroundClick]
   );
 
-  const handlePointerMove = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const state = dragRef.current;
-      if (!state || state.pointerId !== event.pointerId) return;
-      userInteractedRef.current = true;
+  useEffect(() => {
+    if (!isPanning) return;
+    const handleMove = (event: MouseEvent) => {
+      const state = panStateRef.current;
+      if (!state) return;
       setPan({
         x: state.panX + (event.clientX - state.startX),
         y: state.panY + (event.clientY - state.startY),
       });
-    },
-    []
-  );
-
-  const handlePointerEnd = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (!state || state.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setIsPanning(false);
-  }, []);
-
-  // Keyboard equivalents for pan/zoom (WCAG 2.1.1): arrows pan, +/- zoom around
-  // the viewport centre, 0 fits to view. Handled only when the viewport (not a
-  // control inside it) has focus.
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.target !== event.currentTarget) return;
-      const action = resolveKeyAction(event.key, event.shiftKey);
-      if (!action) return;
-      event.preventDefault();
-      switch (action.type) {
-        case 'pan':
-          userInteractedRef.current = true;
-          return setPan((current) => ({ x: current.x + action.dx, y: current.y + action.dy }));
-        case 'zoom':
-          // adjustZoom sets the interaction flag and zooms around the viewport centre.
-          return adjustZoom(action.delta, viewportCenter());
-        case 'reset':
-          return resetView();
-      }
-    },
-    [adjustZoom, viewportCenter, resetView]
-  );
+    };
+    const handleEnd = () => {
+      panStateRef.current = null;
+      setIsPanning(false);
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleEnd);
+    window.addEventListener('mouseleave', handleEnd);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleEnd);
+      window.removeEventListener('mouseleave', handleEnd);
+    };
+  }, [isPanning]);
 
   useEffect(() => {
     const target = viewportRef.current;
     if (!target) return;
     const handleWheel = (event: WheelEvent) => {
-      const rect = target.getBoundingClientRect();
-      // Normalise line/page-mode wheels to pixels so a line-mode mouse doesn't
-      // pan or zoom by a hair (see {@link wheelDeltaToPixels}).
-      const dx = wheelDeltaToPixels(event.deltaX, event.deltaMode, rect.width);
-      const dy = wheelDeltaToPixels(event.deltaY, event.deltaMode, rect.height);
       const isPinch = event.ctrlKey;
       const isModifierZoom = event.metaKey || event.altKey;
       if (isPinch || isModifierZoom) {
         event.preventDefault();
+        const rect = target.getBoundingClientRect();
         const focal = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         const sensitivity = isPinch ? 0.01 : 0.0025;
-        adjustZoom(-dy * sensitivity, focal);
+        adjustZoom(-event.deltaY * sensitivity, focal);
         return;
       }
-      // An unmodified wheel / trackpad scroll pans the canvas (documented on the
-      // component; this matches the flow canvas's prior behaviour). preventDefault
-      // stops the page scrolling behind the viewport.
       event.preventDefault();
-      userInteractedRef.current = true;
-      setPan((current) => ({ x: current.x - dx, y: current.y - dy }));
+      setPan((current) => ({ x: current.x - event.deltaX, y: current.y - event.deltaY }));
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
@@ -519,10 +326,6 @@ export function CanvasViewport({
 
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
-      {/*
-       * The focus ring (which inline styles can't express — :focus-visible) is
-       * injected once per document by ensureFocusStyle, not rendered per instance.
-       */}
       <div
         style={{
           position: 'absolute',
@@ -535,70 +338,34 @@ export function CanvasViewport({
       />
       <div
         ref={viewportRef}
-        className="mv-canvas-viewport"
-        // role="group" (not "application") keeps screen readers in their normal
-        // reading mode: the diagram's full text alternative lives in the DOM
-        // (outside this box) and must stay reachable in browse mode. The region
-        // carries a short name plus aria-describedby key hints (WCAG 2.5.3); it's
-        // still focusable so keyboard users can pan/zoom.
-        role="group"
-        aria-label={ariaLabel}
-        aria-describedby={hintsId}
-        tabIndex={0}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-        onKeyDown={handleKeyDown}
+        onMouseDown={handlePanStart}
         style={{
           position: 'relative',
           height: '100%',
           width: '100%',
           overflow: 'hidden',
           overscrollBehavior: 'contain',
-          touchAction: 'none',
           cursor: isPanning ? 'grabbing' : 'grab',
           userSelect: isPanning ? 'none' : 'auto',
         }}
       >
         {children({ zoom, pan })}
       </div>
-      {/*
-       * Visible key hint for sighted keyboard users, shown only while the
-       * viewport has keyboard focus (:focus-visible, via the injected CSS). It
-       * follows the viewport in the DOM so the `~` sibling selector can reveal
-       * it, and is aria-hidden because the same text reaches assistive tech
-       * through aria-describedby below.
-       */}
-      <div className="mv-canvas-viewport__keyhint" aria-hidden="true">
-        Arrow keys pan · + / − zoom · 0 fits
-      </div>
-      {/* Pan/zoom key hints for the viewport region (via aria-describedby). */}
-      <span id={hintsId} style={VISUALLY_HIDDEN}>
-        Drag to pan. Arrow keys pan, plus and minus zoom, and 0 fits the diagram to view.
-      </span>
-      {/* Announces the zoom level to screen readers, but only after a
-          user-initiated zoom/fit (empty until then — see zoomAnnouncement). */}
-      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-        {zoomAnnouncement}
-      </span>
       {overlayTopRight ? (
         // zIndex 25 keeps this chrome (the vibe-edit Select/Selecting toggle)
         // ABOVE the marquee overlay below (.mv-marquee-overlay is position:absolute
         // inset:0 z-index:15 and covers the whole viewport). Without it the overlay's
         // stacking context paints over this auto-z-index sibling regardless of DOM
         // order, intercepting the toggle click so select-mode can't be turned off.
-        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>
-          {overlayTopRight}
-        </div>
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>{overlayTopRight}</div>
       ) : null}
       {overlay}
       {legend && legendOpen ? legend : null}
       {zoomControlsVariant === 'pill' ? (
         <ZoomPill
           zoom={zoom}
-          onZoomIn={() => adjustZoom(0.1, viewportCenter())}
-          onZoomOut={() => adjustZoom(-0.1, viewportCenter())}
+          onZoomIn={() => adjustZoom(0.1)}
+          onZoomOut={() => adjustZoom(-0.1)}
           onReset={resetView}
           onListClick={legend ? () => setLegendOpen((v) => !v) : undefined}
           listActive={legendOpen}
@@ -606,8 +373,8 @@ export function CanvasViewport({
       ) : (
         <ZoomControls
           zoom={zoom}
-          onZoomIn={() => adjustZoom(0.1, viewportCenter())}
-          onZoomOut={() => adjustZoom(-0.1, viewportCenter())}
+          onZoomIn={() => adjustZoom(0.1)}
+          onZoomOut={() => adjustZoom(-0.1)}
           onReset={resetView}
         />
       )}
@@ -682,13 +449,7 @@ function ZoomPill({
           <span style={{ width: 1, height: 20, backgroundColor: V.borderDefault }} />
         </>
       ) : null}
-      <button
-        type="button"
-        onClick={onZoomOut}
-        style={iconButton}
-        title="Zoom out"
-        aria-label="Zoom out"
-      >
+      <button type="button" onClick={onZoomOut} style={iconButton} title="Zoom out">
         <IconZoomOut size={17} />
       </button>
       <button
@@ -705,19 +466,10 @@ function ZoomPill({
           fontVariantNumeric: 'tabular-nums',
         }}
         title="Reset zoom"
-        // The visible label is the percentage, so the accessible name must start
-        // with it (WCAG 2.5.3 Label in Name) before the "reset" affordance.
-        aria-label={`${Math.round(zoom * 100)}%, reset zoom to fit view`}
       >
         {Math.round(zoom * 100)}%
       </button>
-      <button
-        type="button"
-        onClick={onZoomIn}
-        style={iconButton}
-        title="Zoom in"
-        aria-label="Zoom in"
-      >
+      <button type="button" onClick={onZoomIn} style={iconButton} title="Zoom in">
         <IconZoomIn size={17} />
       </button>
     </div>
@@ -768,7 +520,6 @@ function ZoomControls({
         onClick={onZoomIn}
         style={{ ...buttonStyle, borderBottom: `1px solid ${V.borderDefault}` }}
         title={`Zoom in (${Math.round(zoom * 100)}%)`}
-        aria-label="Zoom in"
       >
         <IconPlus size={14} />
       </button>
@@ -777,7 +528,6 @@ function ZoomControls({
         onClick={onZoomOut}
         style={{ ...buttonStyle, borderBottom: `1px solid ${V.borderDefault}` }}
         title="Zoom out"
-        aria-label="Zoom out"
       >
         <IconMinus size={14} />
       </button>
@@ -786,7 +536,6 @@ function ZoomControls({
         onClick={onReset}
         style={buttonStyle}
         title={`Reset zoom (${Math.round(zoom * 100)}%)`}
-        aria-label={`${Math.round(zoom * 100)}%, reset zoom to fit view`}
       >
         <IconMaximize size={14} />
       </button>

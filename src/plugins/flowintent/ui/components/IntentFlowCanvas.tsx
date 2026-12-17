@@ -76,46 +76,6 @@ function Header({ data }: IntentFlowCanvasProps): React.ReactElement {
   );
 }
 
-/**
- * The scaled/translated diagram contents. Split out and memoised so a pan or
- * zoom — which re-runs the CanvasViewport render prop on every pointermove,
- * wheel tick or key press — only updates the wrapper's `transform`, not the
- * whole node/edge subtree. `layout` is referentially stable across pan/zoom
- * (it's a useMemo keyed on the layout signature), so React.memo short-circuits
- * the re-render of the cards and SVG paths.
- */
-const IntentCanvasContent = React.memo(function IntentCanvasContent({
-  layout,
-}: {
-  layout: ReturnType<typeof computeIntentFlowLayout>;
-}): React.ReactElement {
-  return (
-    <>
-      {layout.groups.map((g) => (
-        <GroupBox key={g.id} group={g} />
-      ))}
-      <EdgeLayer
-        edges={layout.edges}
-        trunks={layout.trunks}
-        width={layout.canvasWidth}
-        height={layout.canvasHeight}
-      />
-      <ul className="node-card-list" role="list">
-        {layout.nodes.map((n) => (
-          <NodeCard key={n.id} node={n} />
-        ))}
-      </ul>
-      <EndpointLayer
-        edges={layout.edges}
-        ports={layout.ports}
-        trunks={layout.trunks}
-        width={layout.canvasWidth}
-        height={layout.canvasHeight}
-      />
-    </>
-  );
-});
-
 /** Text alternative for the visual SVG connector layer. */
 function FlowConnections({
   data,
@@ -206,41 +166,23 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
         {/*
-         * The diagram is an interactive viewport: drag (or arrow keys) to pan,
-         * modifier-wheel / pinch (or +/-) to zoom, 0 to fit, and it fits the
-         * whole flow to view on load. The `.intent-canvas` box keeps its raw
-         * layout dimensions and is scaled / translated by the viewport's
-         * (zoom, pan) — layout coordinates and the off-screen height measurement
-         * are unaffected (the transform is purely visual).
-         *
-         * `resetKey` combines the graph's content signature with its measured
-         * size, so the view re-fits whenever the flow's content OR dimensions
-         * change — every live edit from the flow-builder that alters the graph,
-         * and node heights settling after first paint — but only until the user
-         * first pans or zooms. While untouched, the preview tracks the AI-built
-         * flow so the whole result stays in view; once the user takes over, their
-         * zoom/pan is preserved across updates (CanvasViewport handles this),
-         * until they hit the fit control. Pinned by the @update e2e in
-         * flowintent.e2e.ts.
-         *
-         * The visually-hidden text alternatives above stay OUTSIDE the
-         * transformed box so screen-reader output is never scaled.
+         * The diagram is an interactive viewport: drag to pan, modifier-wheel /
+         * pinch to zoom, and it fits the whole flow to view on load. The
+         * `.intent-canvas` box keeps its raw layout dimensions and is scaled /
+         * translated by the viewport's (zoom, pan) — layout coordinates and the
+         * off-screen height measurement are unaffected (the transform is purely
+         * visual). `resetKey` re-fits when the graph's shape or size changes
+         * (new payload / settled node heights) but leaves a manual zoom alone
+         * otherwise. The visually-hidden text alternatives above stay OUTSIDE
+         * the transformed box so screen-reader output is never scaled.
          */}
         <CanvasViewport
           contentWidth={layout.canvasWidth}
           contentHeight={layout.canvasHeight}
           zoomControlsVariant="pill"
-          // Distinct from the <main> name ("Flow diagram: <label>") so the two
-          // are not announced identically (WCAG 2.4.6 Headings and labels).
-          ariaLabel={`Pan and zoom ${data.flowLabel}`}
           resetKey={`${layoutSignature}|${layout.canvasWidth}x${layout.canvasHeight}`}
         >
           {({ zoom, pan }) => (
-            // No `will-change: transform`: on a large layer the browser keeps a
-            // rasterised bitmap and scales it, so text/edges blur when zoomed in
-            // (bad for low-vision users). With the memoised child below, only
-            // this wrapper's transform changes per pan, so compositing stays
-            // cheap without the hint.
             <div
               className="intent-canvas"
               style={{
@@ -251,9 +193,30 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
                 height: `${layout.canvasHeight}px`,
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 transformOrigin: '0 0',
+                willChange: 'transform',
               }}
             >
-              <IntentCanvasContent layout={layout} />
+              {layout.groups.map((g) => (
+                <GroupBox key={g.id} group={g} />
+              ))}
+              <EdgeLayer
+                edges={layout.edges}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
+              <ul className="node-card-list" role="list">
+                {layout.nodes.map((n) => (
+                  <NodeCard key={n.id} node={n} />
+                ))}
+              </ul>
+              <EndpointLayer
+                edges={layout.edges}
+                ports={layout.ports}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
             </div>
           )}
         </CanvasViewport>

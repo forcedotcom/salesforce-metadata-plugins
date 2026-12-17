@@ -70,15 +70,6 @@ body {
   padding: 16px 24px;
   background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
   border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
-  /*
-   * Reflow (WCAG 1.4.4 / 1.4.10): the page itself never scrolls, so on a short
-   * panel or at 200% zoom a long flowDescription could otherwise push the canvas
-   * to nothing and clip the header text with no way to reach it. Cap the header
-   * and let it scroll internally so its text stays reachable, while the canvas
-   * keeps the min-height below.
-   */
-  max-height: 45vh;
-  overflow-y: auto;
 }
 #intent-header h1 {
   font-size: 18px;
@@ -139,13 +130,7 @@ body {
 }
 #intent-root {
   flex: 1;
-  /*
-   * Keep a usable canvas even when the header is tall (long description) on a
-   * short panel: the viewport never collapses below this, so the pan/zoom
-   * controls and some diagram stay reachable (the header scrolls for its own
-   * overflow — see #intent-header). Reflow (WCAG 1.4.4 / 1.4.10).
-   */
-  min-height: 160px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;

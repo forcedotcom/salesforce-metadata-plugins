@@ -54,6 +54,10 @@ body:has(> .validationrule-app) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.vr-kicker-sentence {
+  letter-spacing: normal;
+  text-transform: none;
+}
 .vr-object,
 .vr-status {
   border: 1px solid var(--mv-border-default);

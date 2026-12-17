@@ -63,7 +63,7 @@ function RuleView({ data }: { data: ValidationRuleData }) {
         <summary className="vr-section-heading">Error Details</summary>
         <div className="vr-overview-grid">
           <dl className="vr-error">
-            <dt className="vr-kicker">
+            <dt className="vr-kicker vr-kicker-sentence">
               <Icon name="error" />
               Message
             </dt>
@@ -71,7 +71,7 @@ function RuleView({ data }: { data: ValidationRuleData }) {
           </dl>
           <dl className="vr-overview-facts">
             <div className="vr-fact">
-              <dt className="vr-kicker">
+              <dt className="vr-kicker vr-kicker-sentence">
                 <Icon name="shown" />
                 Location
               </dt>

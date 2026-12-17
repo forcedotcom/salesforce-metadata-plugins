@@ -9,8 +9,6 @@ export { CanvasViewport, type CanvasViewportProps } from './CanvasViewport.js';
 export {
   VIEWPORT_TOKENS,
   clampZoom,
-  clampAxis,
-  clampPan,
   fitZoom,
   resolveKeyAction,
   wheelDeltaToPixels,

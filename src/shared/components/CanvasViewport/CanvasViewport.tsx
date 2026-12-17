@@ -9,7 +9,6 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import {
   VIEWPORT_TOKENS as V,
   clampZoom,
-  clampPan as clampPanPure,
   fitZoom as fitZoomPure,
   resolveKeyAction,
   wheelDeltaToPixels,
@@ -24,8 +23,8 @@ import {
  * Plugin-agnostic — used by the flow and flow-intent canvases.
  *
  * Interaction:
- * - Drag (mouse, touch or pen — Pointer Events) pans. Panning is bounded so the
- *   content can never be dragged fully off-screen (see {@link clampPanPure}).
+ * - Drag (mouse, touch or pen — Pointer Events) pans freely. Panning is
+ *   unbounded; `0` / the reset control fits the whole content back to view.
  * - An unmodified wheel / trackpad scroll over the viewport also pans (and is
  *   `preventDefault`ed, so the page itself never scrolls behind it). This suits
  *   a full-height canvas; a modifier-wheel (⌘/alt) or pinch zooms instead.
@@ -317,26 +316,9 @@ export function CanvasViewport({
     return { width: rect.width, height: rect.height };
   }, []);
 
-  /**
-   * Clamp a pan against the live viewport + content measurements so the scaled
-   * content can't be dragged fully off-screen. A no-op (returns the pan
-   * unchanged) until both are known, so initial centering is free. The maths is
-   * the pure {@link clampPanPure}; this wrapper just supplies the measurements.
-   */
-  const clampPan = useCallback(
-    (p: PanOffset, z: number): PanOffset => {
-      const viewport = measureViewport();
-      const cw = contentWidthRef.current;
-      const ch = contentHeightRef.current;
-      if (!viewport || !cw || !ch) return p;
-      return clampPanPure(p, viewport, { width: cw, height: ch }, z);
-    },
-    [measureViewport]
-  );
-
   // Viewport centre (viewport coords) — the focal point for the zoom buttons so
   // they zoom around the middle of what's on screen, not the content's top-left
-  // corner (transformOrigin 0 0), which the clamp would then pull back.
+  // corner (transformOrigin 0 0).
   const viewportCenter = useCallback((): PanOffset | undefined => {
     const viewport = measureViewport();
     return viewport ? { x: viewport.width / 2, y: viewport.height / 2 } : undefined;
@@ -356,19 +338,14 @@ export function CanvasViewport({
       if (focal) {
         const scale = nextZoom / currentZoom;
         const currentPan = panRef.current;
-        setPan(
-          clampPan(
-            {
-              x: focal.x - (focal.x - currentPan.x) * scale,
-              y: focal.y - (focal.y - currentPan.y) * scale,
-            },
-            nextZoom
-          )
-        );
+        setPan({
+          x: focal.x - (focal.x - currentPan.x) * scale,
+          y: focal.y - (focal.y - currentPan.y) * scale,
+        });
       }
       setZoom(nextZoom);
     },
-    [clampPan]
+    []
   );
 
   const centerView = useCallback(
@@ -415,8 +392,8 @@ export function CanvasViewport({
   // Re-center only when resetKey changes (new content) OR when contentWidth
   // transitions from undefined → defined (first layout has just completed), and
   // only while the user hasn't manually panned/zoomed since the last fit. Once
-  // they have, their view is preserved across updates (the re-clamp effect still
-  // keeps it in bounds). Expand/collapse keeps the user's pan and zoom too.
+  // they have, their view is preserved across updates. Expand/collapse keeps the
+  // user's pan and zoom too.
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;
@@ -473,17 +450,12 @@ export function CanvasViewport({
       const state = dragRef.current;
       if (!state || state.pointerId !== event.pointerId) return;
       userInteractedRef.current = true;
-      setPan(
-        clampPan(
-          {
-            x: state.panX + (event.clientX - state.startX),
-            y: state.panY + (event.clientY - state.startY),
-          },
-          zoomRef.current
-        )
-      );
+      setPan({
+        x: state.panX + (event.clientX - state.startX),
+        y: state.panY + (event.clientY - state.startY),
+      });
     },
-    [clampPan]
+    []
   );
 
   const handlePointerEnd = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -505,9 +477,7 @@ export function CanvasViewport({
       switch (action.type) {
         case 'pan':
           userInteractedRef.current = true;
-          return setPan((current) =>
-            clampPan({ x: current.x + action.dx, y: current.y + action.dy }, zoomRef.current)
-          );
+          return setPan((current) => ({ x: current.x + action.dx, y: current.y + action.dy }));
         case 'zoom':
           // adjustZoom sets the interaction flag and zooms around the viewport centre.
           return adjustZoom(action.delta, viewportCenter());
@@ -515,7 +485,7 @@ export function CanvasViewport({
           return resetView();
       }
     },
-    [clampPan, adjustZoom, viewportCenter, resetView]
+    [adjustZoom, viewportCenter, resetView]
   );
 
   useEffect(() => {
@@ -541,23 +511,11 @@ export function CanvasViewport({
       // stops the page scrolling behind the viewport.
       event.preventDefault();
       userInteractedRef.current = true;
-      setPan((current) => clampPan({ x: current.x - dx, y: current.y - dy }, zoomRef.current));
+      setPan((current) => ({ x: current.x - dx, y: current.y - dy }));
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
-  }, [adjustZoom, clampPan]);
-
-  // Zooming (buttons, keyboard or focal wheel/pinch) changes how much content
-  // covers the viewport, so a pan that was in-bounds can fall outside after a
-  // zoom-out. Re-clamp against the new zoom. useLayoutEffect so there's no
-  // painted frame at the unclamped pan; and when the pan is still valid we
-  // return the SAME object so this doesn't force an extra render on every zoom.
-  useLayoutEffect(() => {
-    setPan((current) => {
-      const next = clampPan(current, zoom);
-      return next.x === current.x && next.y === current.y ? current : next;
-    });
-  }, [zoom, clampPan]);
+  }, [adjustZoom]);
 
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>

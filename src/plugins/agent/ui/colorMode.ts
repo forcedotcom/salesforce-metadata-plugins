@@ -5,6 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
+import { useEffect, useState } from 'react';
 import type { ColorMode } from '@xyflow/react';
 
 /**
@@ -13,7 +14,8 @@ import type { ColorMode } from '@xyflow/react';
  *
  * Order: the root's computed `color-scheme` (set by the core-sdk light/dark
  * theme sheets), then VS Code's `vscode-light` body classes (the VS Code
- * webview sets no `color-scheme`), then `'dark'` — the plugin's default look.
+ * webview sets no `color-scheme`), then the OS `prefers-color-scheme`
+ * (`'dark'` when it is unavailable).
  */
 export function resolveColorMode(): Exclude<ColorMode, 'system'> {
   if (typeof document === 'undefined') return 'dark';
@@ -22,7 +24,37 @@ export function resolveColorMode(): Exclude<ColorMode, 'system'> {
   const dark = /\bdark\b/.test(scheme);
   if (light !== dark) return light ? 'light' : 'dark';
   const body = document.body?.classList;
-  return body?.contains('vscode-light') || body?.contains('vscode-high-contrast-light')
+  if (body?.contains('vscode-light') || body?.contains('vscode-high-contrast-light')) {
+    return 'light';
+  }
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: light)').matches
     ? 'light'
     : 'dark';
+}
+
+/**
+ * `resolveColorMode()` kept live: re-resolves when the host flips its theme
+ * (body class or root style change) so React Flow does not keep a stale mode.
+ */
+export function useHostColorMode(): Exclude<ColorMode, 'system'> {
+  const [mode, setMode] = useState(resolveColorMode);
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    let current = mode;
+    const update = () => {
+      const next = resolveColorMode();
+      if (next === current) return;
+      current = next;
+      setMode(next);
+    };
+    const observer = new MutationObserver(update);
+    const options = { attributes: true, attributeFilter: ['class', 'style'] };
+    observer.observe(document.documentElement, options);
+    if (document.body) observer.observe(document.body, options);
+    update();
+    return () => observer.disconnect();
+  }, []);
+  return mode;
 }

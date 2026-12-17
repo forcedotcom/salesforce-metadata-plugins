@@ -36,7 +36,7 @@ import { SubagentActionsContext, type SubagentActionsMaps } from './subagentActi
 import { actionTargetDecoration, typeKind } from './chips/RefChip';
 import { iconForActionKind, iconForVariableKind } from './icons';
 import { SHARED_VIBE_EDIT_OPTIONS } from './AgentApp';
-import { resolveColorMode } from '../colorMode';
+import { useHostColorMode } from '../colorMode';
 
 export interface SubagentDetailPanelProps {
   /** Sub-agent node data; `null` collapses the overlay. */
@@ -580,7 +580,7 @@ export function SubagentDetailPanel({
     clearAction,
   ]);
 
-  const colorMode = useMemo(resolveColorMode, []);
+  const colorMode = useHostColorMode();
 
   if (!subagent) return null;
 

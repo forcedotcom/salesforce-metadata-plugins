@@ -24,7 +24,7 @@ import { graphEdgeTypes } from './components/edges';
 import { graphNodeTypes } from './components/nodes';
 import { SubagentActivationContext } from './subagentActivationContext';
 import { AgentAvatarGlyph } from './components/nodes/MetaInfoNode';
-import { resolveColorMode } from '../colorMode';
+import { useHostColorMode } from '../colorMode';
 
 /**
  * Live `prefers-reduced-motion` hook — listens for OS-level accessibility
@@ -119,7 +119,7 @@ const defaultEdgeOptions = {
 
 function GraphInner({ graph, emptyMessage, onSubagentClick }: GraphProps) {
   const prefersReducedMotion = usePrefersReducedMotion();
-  const colorMode = useMemo(resolveColorMode, []);
+  const colorMode = useHostColorMode();
 
   const laid = useMemo(() => {
     if (!graph || graph.nodes.length === 0) {

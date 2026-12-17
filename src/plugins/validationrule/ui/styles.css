@@ -70,7 +70,7 @@ body:has(> .validationrule-app) {
   margin-inline-start: auto;
 }
 .vr-active {
-  color: var(--mv-status-success, var(--mv-text-primary));
+  color: var(--mv-status-positive, var(--vscode-charts-green, #34d399));
 }
 .vr-page .vr-description {
   margin-top: 6px;
@@ -163,7 +163,7 @@ details[open] > .vr-section-heading::before {
 }
 .vr-object,
 .vr-status {
-  background: var(--mv-bg-primary);
+  background: var(--mv-bg-elevated);
 }
 .vr-status {
   display: inline-flex;

@@ -91,9 +91,16 @@ test(
     const before = await readPercent();
     await pill.getByTitle('Zoom in').click();
     await expect.poll(readPercent).toBeGreaterThan(before);
+    const zoomedIn = await readPercent();
+    // One zoom-out step drops below the zoomed-in peak — a single click, so the
+    // direction holds regardless of the step size.
     await pill.getByTitle('Zoom out').click();
-    await pill.getByTitle('Zoom out').click();
-    await expect.poll(readPercent).toBeLessThan(before);
+    await expect.poll(readPercent).toBeLessThan(zoomedIn);
+    // The percentage button resets to the exact fit-to-view zoom it started at —
+    // a deterministic value, not a relative comparison or a saturated floor the
+    // test would have to loop many clicks to reach.
+    await pill.getByTitle('Reset zoom').click();
+    await expect.poll(readPercent).toBe(before);
     expect(errors).toEqual([]);
   }
 );

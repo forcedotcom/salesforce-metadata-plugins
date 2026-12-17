@@ -27,8 +27,12 @@ body {
 .flow-intent-app {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  /*
+   * Fill the viewport, but grow past it when the header + the canvas min-height
+   * need more room, so the page (body) scrolls instead of clipping (Reflow —
+   * see the body rule).
+   */
+  min-height: 100%;
 }
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
@@ -52,8 +56,15 @@ body {
   background: var(--vscode-editor-background, #0f172a);
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
-  /* The canvas region manages its own panning; the page itself never scrolls. */
-  overflow: hidden;
+  /*
+   * The canvas owns horizontal panning, so the page never scrolls sideways. The
+   * page MAY scroll vertically: on a short panel or at high zoom the header plus
+   * the canvas's min-height can exceed the viewport, and without a vertical
+   * scroll the header text would be clipped with no way to reach it (WCAG 1.4.4 /
+   * 1.4.10 Reflow). When everything fits (the common case) nothing scrolls.
+   */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .flow-intent-empty-state {
   display: flex;
@@ -70,6 +81,9 @@ body {
   padding: 16px 24px;
   background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
   border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
+  /* Keep the header's full natural height — never shrink/clip its text; the page
+   * scrolls to it instead (Reflow). */
+  flex-shrink: 0;
 }
 #intent-header h1 {
   font-size: 18px;
@@ -130,7 +144,12 @@ body {
 }
 #intent-root {
   flex: 1;
-  min-height: 0;
+  /*
+   * Keep a usable canvas height so it never collapses to nothing on a short
+   * panel; the page scrolls to reveal it rather than hiding it (Reflow, WCAG
+   * 1.4.10).
+   */
+  min-height: 160px;
   display: flex;
   flex-direction: column;
   overflow: hidden;

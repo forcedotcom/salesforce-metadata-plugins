@@ -13,10 +13,42 @@
 html,
 body {
   width: 100%;
-  min-height: 100%;
+  height: 100%;
 }
 #root {
-  min-height: 100vh;
+  height: 100%;
+}
+/*
+ * The diagram fills the viewport as a flex column: the header keeps its natural
+ * height above an interactive canvas region (the shared CanvasViewport) that
+ * owns its own pan/zoom instead of the page scrolling. This class is also on
+ * the mount root (#root), so the empty state still centers in the viewport.
+ */
+.flow-intent-app {
+  display: flex;
+  flex-direction: column;
+  /*
+   * Fill the viewport, but grow past it when the header + the canvas min-height
+   * need more room, so the page (body) scrolls instead of clipping (Reflow —
+   * see the body rule).
+   */
+  min-height: 100%;
+  /*
+   * Theme bridge for the shared CanvasViewport. The viewport chrome (dotted
+   * canvas, zoom pill, borders, text) reads `--mv-*` tokens with hard-coded
+   * Dark+ fallbacks (see shared/ui/components/CanvasViewport/viewportTheme.ts).
+   * flowintent themes from VS Code's `--vscode-*` vars, so map each `--mv-*`
+   * token onto its `--vscode-*` equivalent here: the chrome then adopts the
+   * active editor theme (Dark+, Light+, high-contrast) instead of staying dark.
+   * The fallback on each `--vscode-*` lookup keeps the viewport's original dark
+   * palette in hosts that expose no theme vars (the e2e browser, tests).
+   */
+  --mv-canvas-bg: var(--vscode-editor-background, #1e1e1e);
+  --mv-panel-bg: var(--vscode-editorWidget-background, #252526);
+  --mv-border-default: var(--vscode-editorWidget-border, #454545);
+  --mv-text-primary: var(--vscode-foreground, #cccccc);
+  --mv-text-secondary: var(--vscode-descriptionForeground, #999999);
+  --mv-interactive-primary: var(--vscode-focusBorder, #3794ff);
 }
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the
@@ -40,7 +72,15 @@ body {
   background: var(--vscode-editor-background, #0f172a);
   background-attachment: fixed;
   color: var(--vscode-editor-foreground, #e0e0e0);
-  overflow: auto;
+  /*
+   * The canvas owns horizontal panning, so the page never scrolls sideways. The
+   * page MAY scroll vertically: on a short panel or at high zoom the header plus
+   * the canvas's min-height can exceed the viewport, and without a vertical
+   * scroll the header text would be clipped with no way to reach it (WCAG 1.4.4 /
+   * 1.4.10 Reflow). When everything fits (the common case) nothing scrolls.
+   */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .flow-intent-empty-state {
   display: flex;
@@ -57,6 +97,9 @@ body {
   padding: 16px 24px;
   background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
   border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
+  /* Keep the header's full natural height — never shrink/clip its text; the page
+   * scrolls to it instead (Reflow). */
+  flex-shrink: 0;
 }
 #intent-header h1 {
   font-size: 18px;
@@ -116,12 +159,25 @@ body {
   line-height: 1.5;
 }
 #intent-root {
-  padding: 32px 24px;
-  overflow: auto;
+  flex: 1;
+  /*
+   * Keep a usable canvas height so it never collapses to nothing on a short
+   * panel; the page scrolls to reveal it rather than hiding it (Reflow, WCAG
+   * 1.4.10).
+   */
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
+/*
+ * Raw-dimension content box. Position, size, and the (zoom, pan) transform are
+ * applied inline from the layout by IntentFlowCanvas; the shared CanvasViewport
+ * scales/translates this box while the node cards stay absolutely positioned
+ * against it exactly as before.
+ */
 .intent-canvas {
-  position: relative;
-  margin: 0 auto;
+  position: absolute;
 }
 /* Accessible text that remains in the document and reading order. */
 .visually-hidden {

@@ -6,6 +6,7 @@
  **/
 
 import React from 'react';
+import { CanvasViewport } from '@shared/ui/components/CanvasViewport';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
 import { computeIntentFlowLayout, type LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
 import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';
@@ -25,6 +26,24 @@ const EDGE_KIND_LABEL: Record<EdgeKind, string> = {
 /** Exact fingerprint of every field consumed by the layout engine. */
 export function intentFlowLayoutSignature(data: IntentFlow): string {
   return JSON.stringify({ nodes: data.nodes, edges: data.edges, groups: data.groups ?? [] });
+}
+
+/**
+ * Structural fingerprint of the graph: node identity + type, edge topology, and
+ * group membership — everything that changes the SHAPE of the diagram, and
+ * nothing that is merely text (labels, intents, descriptions) or a measured
+ * dimension. It drives the viewport's `resetKey`, so adding / removing / rewiring
+ * nodes, edges or groups re-fits the view, while editing a label leaves the
+ * user's pan and zoom untouched. Deliberately narrower than
+ * {@link intentFlowLayoutSignature}, which is text-inclusive because the layout
+ * engine reflows on any text change.
+ */
+export function intentFlowStructuralSignature(data: IntentFlow): string {
+  return JSON.stringify({
+    nodes: data.nodes.map((node) => [node.id, node.type]),
+    edges: data.edges.map((edge) => [edge.from, edge.to, edge.kind ?? 'sequence']),
+    groups: (data.groups ?? []).map((group) => [group.id, group.memberNodeIds]),
+  });
 }
 
 /**
@@ -138,6 +157,7 @@ function FlowGroups({ data }: IntentFlowCanvasProps): React.ReactElement | null 
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
   const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
   const layoutSignature = React.useMemo(() => intentFlowLayoutSignature(data), [data]);
+  const structuralSignature = React.useMemo(() => intentFlowStructuralSignature(data), [data]);
   // Host updates deserialize fresh objects even when their layout content is
   // unchanged. The exact signature above lets React retain the prior layout
   // input without treating same-length but differently wrapped text as equal.
@@ -147,6 +167,20 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     () => computeIntentFlowLayout(layoutData, { nodeHeights }),
     [layoutData, nodeHeights]
   );
+  // Fit the whole flow to view once per graph SHAPE, using the REAL measured
+  // card heights. `nodeHeights` is empty until the off-screen measurement pass
+  // runs (and empties again briefly whenever a text edit forces a re-measure),
+  // so latch "heights are known for THIS shape" in a ref. The latch survives a
+  // text edit's transient re-measure — keeping the user's pan/zoom — and only
+  // clears when the shape itself changes (structuralSignature flips), which
+  // re-arms the fit. Until it is set, contentWidth/Height are withheld so the
+  // viewport fits against measured (not estimated) dimensions; the measurement
+  // runs in a layout effect before paint, so there is no unfitted flash.
+  const measuredStructureRef = React.useRef<string | null>(null);
+  if (nodeHeights.size > 0) {
+    measuredStructureRef.current = structuralSignature;
+  }
+  const dimensionsReady = measuredStructureRef.current === structuralSignature;
   return (
     <div className="flow-intent-app">
       <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
@@ -164,32 +198,64 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
-        <div
-          className="intent-canvas"
-          style={{ width: `${layout.canvasWidth}px`, height: `${layout.canvasHeight}px` }}
+        {/*
+         * The diagram is an interactive viewport: drag to pan, modifier-wheel /
+         * pinch to zoom, and it fits the whole flow to view on load. The
+         * `.intent-canvas` box keeps its raw layout dimensions and is scaled /
+         * translated by the viewport's (zoom, pan) — layout coordinates and the
+         * off-screen height measurement are unaffected (the transform is purely
+         * visual). `resetKey` is the STRUCTURAL signature, so the view re-fits
+         * when the graph's shape changes (nodes/edges/groups added, removed or
+         * rewired) but a text edit — which reflows the layout but not the shape —
+         * leaves the user's pan and zoom alone. contentWidth/Height are withheld
+         * until card heights are measured so the one-time fit uses real
+         * dimensions. The visually-hidden text alternatives above stay OUTSIDE
+         * the transformed box so screen-reader output is never scaled.
+         */}
+        <CanvasViewport
+          contentWidth={dimensionsReady ? layout.canvasWidth : undefined}
+          contentHeight={dimensionsReady ? layout.canvasHeight : undefined}
+          zoomControlsVariant="pill"
+          resetKey={structuralSignature}
         >
-          {layout.groups.map((g) => (
-            <GroupBox key={g.id} group={g} />
-          ))}
-          <EdgeLayer
-            edges={layout.edges}
-            trunks={layout.trunks}
-            width={layout.canvasWidth}
-            height={layout.canvasHeight}
-          />
-          <ul className="node-card-list" role="list">
-            {layout.nodes.map((n) => (
-              <NodeCard key={n.id} node={n} />
-            ))}
-          </ul>
-          <EndpointLayer
-            edges={layout.edges}
-            ports={layout.ports}
-            trunks={layout.trunks}
-            width={layout.canvasWidth}
-            height={layout.canvasHeight}
-          />
-        </div>
+          {({ zoom, pan }) => (
+            <div
+              className="intent-canvas"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: `${layout.canvasWidth}px`,
+                height: `${layout.canvasHeight}px`,
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transformOrigin: '0 0',
+                willChange: 'transform',
+              }}
+            >
+              {layout.groups.map((g) => (
+                <GroupBox key={g.id} group={g} />
+              ))}
+              <EdgeLayer
+                edges={layout.edges}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
+              <ul className="node-card-list" role="list">
+                {layout.nodes.map((n) => (
+                  <NodeCard key={n.id} node={n} />
+                ))}
+              </ul>
+              <EndpointLayer
+                edges={layout.edges}
+                ports={layout.ports}
+                trunks={layout.trunks}
+                width={layout.canvasWidth}
+                height={layout.canvasHeight}
+              />
+            </div>
+          )}
+        </CanvasViewport>
       </main>
     </div>
   );

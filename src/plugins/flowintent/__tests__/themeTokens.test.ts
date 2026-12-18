@@ -84,6 +84,31 @@ describe('theme tokens ([6546156] VS Code theme compatibility)', () => {
     expect(body).not.toContain('--vscode-descriptionForeground');
   });
 
+  it.each([
+    ['--mv-canvas-bg', '--vscode-editor-background', '#1e1e1e'],
+    ['--mv-panel-bg', '--vscode-editorWidget-background', '#252526'],
+    ['--mv-border-default', '--vscode-editorWidget-border', '#454545'],
+    ['--mv-text-primary', '--vscode-foreground', '#cccccc'],
+    ['--mv-text-secondary', '--vscode-descriptionForeground', '#999999'],
+    ['--mv-interactive-primary', '--vscode-focusBorder', '#3794ff'],
+  ])(
+    'bridges the shared viewport token %s onto %s so the chrome adopts the editor theme',
+    (mvToken, vscodeToken, darkFallback) => {
+      // The shared CanvasViewport reads `--mv-*` tokens with hard-coded Dark+
+      // fallbacks; flowintent themes from `--vscode-*`. Without this bridge the
+      // pan/zoom chrome would ignore a Light+/high-contrast theme. The `--vscode-*`
+      // lookup keeps the viewport's own dark fallback for non-VS-Code hosts.
+      const body = ruleBody(css, '.flow-intent-app') as string;
+      expect(body).not.toBeNull();
+      expect(body).toMatch(
+        new RegExp(
+          `${mvToken}:\\s*var\\(${vscodeToken},\\s*${darkFallback.replace('#', '#')}\\)`,
+          'i'
+        )
+      );
+    }
+  );
+
   it('the edge stroke and endpoint fill share the same token (dots track lines)', () => {
     const edgePath = ruleBody(css, '.edge-path') as string;
     const endpoint = ruleBody(css, '.edge-endpoint') as string;

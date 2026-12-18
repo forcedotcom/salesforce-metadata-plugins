@@ -5,9 +5,6 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { EndpointLayer } from '../ui/components/Edge.js';
 import type { IntentFlow, IntentFlowNode } from '../types/index.js';
 import { validateIntentFlow } from '../types/index.js';
 import { analyzeFlowBuilderGraph } from '../types/analyzeFlowBuilderGraph.js';
@@ -18,6 +15,7 @@ import {
   CARD_WIDTH,
   COL_WIDTH,
   EDGE_LABEL_GAP,
+  EDGE_NODE_CLEARANCE,
   GROUP_PADDING,
   LOOP_BRANCH_OFFSET,
   LOOP_CONNECTOR_CLEARANCE,
@@ -37,7 +35,36 @@ import {
 function layoutValid(flow: IntentFlow, nodeHeights?: ReadonlyMap<string, number>): LayoutedFlow {
   const result = validateIntentFlow(flow);
   expect(result.errors).toEqual([]);
-  return computeIntentFlowLayout(flow, { nodeHeights });
+  const layout = computeIntentFlowLayout(flow, { nodeHeights });
+  const loopBacks = layout.edges.filter((edge) => edge.kind === 'loop-back');
+  expect(loopBacks).toHaveLength(flow.edges.filter((edge) => edge.kind === 'loop-back').length);
+  for (const edge of loopBacks) {
+    const leftTrunks = layout.trunks.filter(
+      (trunk) => trunk.nodeId === edge.to && trunk.face === 'left'
+    );
+    expect(Number(edge.usesOwnTargetArrow === true) + leftTrunks.length).toBe(1);
+  }
+  // Return lanes, rails, and label backgrounds must remain inside the canvas.
+  const returnPaths = [...loopBacks, ...layout.trunks.filter((trunk) => trunk.face === 'left')];
+  for (const path of returnPaths) {
+    for (const point of pathPoints(path.d)) {
+      expect(point.x).toBeGreaterThanOrEqual(0);
+      expect(point.x).toBeLessThanOrEqual(layout.canvasWidth);
+      expect(point.y).toBeGreaterThanOrEqual(0);
+      expect(point.y).toBeLessThanOrEqual(layout.canvasHeight);
+    }
+  }
+  for (const edge of loopBacks) {
+    if (!edge.label) {
+      continue;
+    }
+    const metrics = measureEdgeLabel(edge.label);
+    expect(edge.labelX - metrics.width / 2).toBeGreaterThanOrEqual(0);
+    expect(edge.labelX + metrics.width / 2).toBeLessThanOrEqual(layout.canvasWidth);
+    expect(edge.labelY - metrics.height / 2).toBeGreaterThanOrEqual(0);
+    expect(edge.labelY + metrics.height / 2).toBeLessThanOrEqual(layout.canvasHeight);
+  }
+  return layout;
 }
 
 function byId(layout: LayoutedFlow) {
@@ -693,101 +720,209 @@ describe('computeIntentFlowLayout — Flow Builder structure', () => {
     expect(nodes.get('done')!.y).toBeGreaterThan(nodes.get('tail')!.y);
   });
 
-  it.each([false, true])('converges multiple returns on one rail (nested: %s)', (nested) => {
-    const flow: IntentFlow = {
-      flowLabel: 'Multiple loop returns',
-      nodes: [
-        { id: 'start', label: 'Start', type: 'start' },
-        { id: 'loop', label: 'Loop', type: 'loop' },
-        { id: 'choose', label: 'Choose', type: 'decision' },
-        { id: 'left', label: 'Left', type: 'process' },
-        { id: 'right', label: 'Right', type: 'process' },
-        { id: 'done', label: 'Done', type: 'end' },
-      ],
-      edges: [
-        { from: 'start', to: 'loop' },
-        { from: 'loop', to: 'choose', label: 'For Each' },
-        { from: 'loop', to: 'done', label: 'After Last' },
-        { from: 'choose', to: 'left', label: 'Yes', kind: 'branch' },
-        { from: 'choose', to: 'right', label: 'No', kind: 'branch' },
-        { from: 'left', to: 'loop', kind: 'loop-back', label: 'Next left' },
-        { from: 'right', to: 'loop', kind: 'loop-back', label: 'Next right' },
-      ],
-    };
-    if (nested) {
-      flow.nodes.push(
-        { id: 'outer', label: 'Outer', type: 'loop' },
-        { id: 'tail', label: 'Tail', type: 'process' },
-        { id: 'other', label: 'Other', type: 'process' },
-        { id: 'outer-choice', label: 'Outer choice', type: 'decision' }
-      );
-      flow.edges[0] = { from: 'start', to: 'outer' };
-      flow.edges[2] = { from: 'loop', to: 'tail', label: 'After Last' };
-      flow.edges.push(
-        { from: 'outer', to: 'outer-choice', label: 'For Each' },
-        { from: 'outer', to: 'done', label: 'After Last' },
-        { from: 'outer-choice', to: 'loop', label: 'Yes', kind: 'branch' },
-        { from: 'outer-choice', to: 'other', label: 'No', kind: 'branch' },
-        { from: 'tail', to: 'outer', kind: 'loop-back' },
-        { from: 'other', to: 'outer', kind: 'loop-back' }
-      );
-    }
-    const layout = layoutValid(
-      flow,
-      new Map([
-        ['left', 200],
-        ['right', 100],
-      ])
-    );
-    const nodes = byId(layout);
-    for (const loopId of nested ? ['loop', 'outer'] : ['loop']) {
-      const returns = layout.edges.filter(
-        (edge) => edge.kind === 'loop-back' && edge.to === loopId
-      );
+  it.each([false, true])(
+    'joins three returns on one rail (different depths: %s)',
+    (differentDepths) => {
+      const flow: IntentFlow = {
+        flowLabel: 'Three returns',
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'choose', label: 'Choose', type: 'decision' },
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'process' },
+          { id: 'c', label: 'C', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'choose', label: 'For Each' },
+          { from: 'loop', to: 'done', label: 'After Last' },
+          { from: 'choose', to: 'a', kind: 'branch', label: 'A' },
+          { from: 'choose', to: 'b', kind: 'branch', label: 'B' },
+          { from: 'choose', to: 'c', kind: 'branch', label: 'C' },
+          { from: 'a', to: 'loop', kind: 'loop-back', label: 'Next A' },
+          { from: 'b', to: 'loop', kind: 'loop-back', label: 'Next B' },
+          { from: 'c', to: 'loop', kind: 'loop-back', label: 'Next C' },
+        ],
+      };
+      if (differentDepths) {
+        flow.nodes.push(
+          { id: 'inner-choice', label: 'Inner choice', type: 'decision' },
+          { id: 'extra', label: 'Extra step', type: 'process' }
+        );
+        flow.edges[4] = { from: 'choose', to: 'inner-choice', kind: 'branch', label: 'Other' };
+        flow.edges[5] = { from: 'inner-choice', to: 'b', kind: 'branch', label: 'B' };
+        flow.edges.push(
+          { from: 'inner-choice', to: 'extra', kind: 'branch', label: 'C' },
+          { from: 'extra', to: 'c' }
+        );
+      }
+      const layout = layoutValid(flow);
+      const nodes = byId(layout);
+      const returns = layout.edges.filter((edge) => edge.kind === 'loop-back');
+      expect(returns).toHaveLength(3);
       const rails = layout.trunks.filter(
-        (trunk) => trunk.nodeId === loopId && trunk.face === 'left'
+        (trunk) => trunk.nodeId === 'loop' && trunk.face === 'left'
       );
       expect(rails).toHaveLength(1);
       const rail = pathPoints(rails[0].d);
-      const target = nodes.get(loopId)!;
-      expect(rail[rail.length - 1]).toEqual({
-        x: target.x - target.width / 2,
-        y: target.y + target.height / 2,
-      });
+      expect(rail[0].x).toBe(Math.max(...returns.map((edge) => nodes.get(edge.from)!.x)));
       for (const edge of returns) {
         const points = pathPoints(edge.d);
         expect(points).toHaveLength(2);
         expect(points[1]).toEqual({ x: nodes.get(edge.from)!.x, y: rail[0].y });
-        expect(rail[0].y).toBeGreaterThan(nodes.get(edge.from)!.y + nodes.get(edge.from)!.height);
+        expect(rail[0].y).toBeGreaterThan(edge.startY);
         expect(edge.usesOwnTargetArrow).toBeFalsy();
         expectOrthogonal(edge.d);
       }
+      if (differentDepths) {
+        expect(nodes.get('a')!.y).toBeLessThan(nodes.get('b')!.y);
+        expect(nodes.get('b')!.y).toBeLessThan(nodes.get('c')!.y);
+      }
       expectOrthogonal(rails[0].d);
-      const arrows = renderToStaticMarkup(
-        React.createElement(EndpointLayer, {
-          edges: returns,
-          trunks: rails,
-          ports: [],
-          width: 1000,
-          height: 1000,
-        })
-      );
-      expect(arrows.match(/class="edge-arrow-anchor"/g)).toHaveLength(1);
-      expect(arrows).toContain(`d="${rails[0].d}"`);
+      expectNodesDoNotOverlap(layout);
+      expectPathsClearUnrelatedCards(layout);
     }
-    if (nested) {
-      const inner = pathPoints(
-        layout.trunks.find((trunk) => trunk.nodeId === 'loop' && trunk.face === 'left')!.d
+  );
+
+  it.each([
+    { nested: false, leftHeight: 200, rightHeight: 100 },
+    { nested: false, leftHeight: 100, rightHeight: 200 },
+    { nested: false, leftHeight: 48, rightHeight: 48 },
+    { nested: true, leftHeight: 200, rightHeight: 100 },
+    { nested: true, leftHeight: 100, rightHeight: 200 },
+    { nested: true, leftHeight: 48, rightHeight: 48 },
+  ])(
+    'keeps the shared rail clear of loop connector horizontals: %j',
+    ({ nested, leftHeight, rightHeight }) => {
+      const flow: IntentFlow = {
+        flowLabel: 'Multiple loop returns',
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'choose', label: 'Choose', type: 'decision' },
+          { id: 'left', label: 'Left', type: 'process' },
+          { id: 'right', label: 'Right', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'choose', label: 'For Each' },
+          { from: 'loop', to: 'done', label: 'After Last' },
+          { from: 'choose', to: 'left', label: 'Yes', kind: 'branch' },
+          { from: 'choose', to: 'right', label: 'No', kind: 'branch' },
+          { from: 'left', to: 'loop', kind: 'loop-back', label: 'Next left' },
+          { from: 'right', to: 'loop', kind: 'loop-back', label: 'Next right' },
+        ],
+      };
+      if (nested) {
+        flow.nodes.push(
+          { id: 'outer', label: 'Outer', type: 'loop' },
+          { id: 'tail', label: 'Tail', type: 'process' },
+          { id: 'other', label: 'Other', type: 'process' },
+          { id: 'outer-choice', label: 'Outer choice', type: 'decision' }
+        );
+        flow.edges[0] = { from: 'start', to: 'outer' };
+        flow.edges[2] = { from: 'loop', to: 'tail', label: 'After Last' };
+        flow.edges.push(
+          { from: 'outer', to: 'outer-choice', label: 'For Each' },
+          { from: 'outer', to: 'done', label: 'After Last' },
+          { from: 'outer-choice', to: 'loop', label: 'Yes', kind: 'branch' },
+          { from: 'outer-choice', to: 'other', label: 'No', kind: 'branch' },
+          { from: 'tail', to: 'outer', kind: 'loop-back', label: 'Next account' },
+          { from: 'other', to: 'outer', kind: 'loop-back', label: 'Skip account' }
+        );
+      }
+      const layout = layoutValid(
+        flow,
+        new Map([
+          ['left', leftHeight],
+          ['right', rightHeight],
+        ])
       );
-      const outer = pathPoints(
-        layout.trunks.find((trunk) => trunk.nodeId === 'outer' && trunk.face === 'left')!.d
-      );
-      expect(outer[1].x).toBeLessThan(inner[1].x);
-      expect(outer[0].y).toBeGreaterThan(inner[0].y);
+      const nodes = byId(layout);
+      for (const loopId of nested ? ['loop', 'outer'] : ['loop']) {
+        const returns = layout.edges.filter(
+          (edge) => edge.kind === 'loop-back' && edge.to === loopId
+        );
+        const rails = layout.trunks.filter(
+          (trunk) => trunk.nodeId === loopId && trunk.face === 'left'
+        );
+        expect(rails).toHaveLength(1);
+        const rail = pathPoints(rails[0].d);
+        const loopIds = new Set(
+          layout.nodes.filter((node) => node.type === 'loop').map((node) => node.id)
+        );
+        const otherConnectors = [
+          ...layout.edges.filter((edge) => loopIds.has(edge.from) || edge.kind === 'loop-back'),
+          ...layout.trunks.filter((trunk) => loopIds.has(trunk.nodeId) && trunk !== rails[0]),
+        ];
+        // Compare connector geometry, not just card clearance. In the nested case
+        // this includes the inner After Last bus entering the outer body's tail.
+        for (const connector of otherConnectors) {
+          const points = pathPoints(connector.d);
+          for (let index = 1; index < points.length; index += 1) {
+            if (
+              points[index - 1].y === points[index].y &&
+              points[index - 1].x !== points[index].x
+            ) {
+              expect(Math.abs(points[index].y - rail[0].y)).toBeGreaterThanOrEqual(
+                EDGE_NODE_CLEARANCE
+              );
+            }
+          }
+        }
+        const target = nodes.get(loopId)!;
+        expect(rail[rail.length - 1]).toEqual({
+          x: target.x - target.width / 2,
+          y: target.y + target.height / 2,
+        });
+        for (const edge of returns) {
+          const points = pathPoints(edge.d);
+          expect(points).toHaveLength(2);
+          expect(points[1]).toEqual({ x: nodes.get(edge.from)!.x, y: rail[0].y });
+          expect(rail[0].y).toBeGreaterThan(nodes.get(edge.from)!.y + nodes.get(edge.from)!.height);
+          expect(edge.usesOwnTargetArrow).toBeFalsy();
+          if (edge.label) {
+            const metrics = measureEdgeLabel(edge.label);
+            const top = edge.labelY - metrics.height / 2;
+            const bottom = edge.labelY + metrics.height / 2;
+            expect(top - edge.startY).toBeGreaterThanOrEqual(EDGE_NODE_CLEARANCE);
+            expect(rail[0].y - bottom).toBeGreaterThanOrEqual(EDGE_NODE_CLEARANCE);
+            for (const node of layout.nodes) {
+              const overlaps =
+                edge.labelX + metrics.width / 2 > node.x - node.width / 2 &&
+                edge.labelX - metrics.width / 2 < node.x + node.width / 2 &&
+                bottom > node.y &&
+                top < node.y + node.height;
+              expect(overlaps).toBe(false);
+            }
+            const afterLast = layout.edges.find(
+              (candidate) => candidate.from === loopId && candidate.label === 'After Last'
+            )!;
+            const afterLastPoints = pathPoints(afterLast.d);
+            const busY = afterLastPoints[afterLastPoints.length - 1].y;
+            expect(busY - bottom).toBeGreaterThanOrEqual(EDGE_NODE_CLEARANCE);
+          }
+          expectOrthogonal(edge.d);
+        }
+        expectOrthogonal(rails[0].d);
+      }
+      if (nested) {
+        const inner = pathPoints(
+          layout.trunks.find((trunk) => trunk.nodeId === 'loop' && trunk.face === 'left')!.d
+        );
+        const outer = pathPoints(
+          layout.trunks.find((trunk) => trunk.nodeId === 'outer' && trunk.face === 'left')!.d
+        );
+        expect(outer[1].x).toBeLessThan(inner[1].x);
+        expect(outer[0].y).toBeGreaterThan(inner[0].y);
+      }
+      expectNodesDoNotOverlap(layout);
+      expectPathsClearUnrelatedCards(layout);
     }
-    expectNodesDoNotOverlap(layout);
-    expectPathsClearUnrelatedCards(layout);
-  });
+  );
 
   it.each([false, true])('styles shared fault returns (loop in fault context: %s)', (allFault) => {
     const flow: IntentFlow = {
@@ -827,17 +962,6 @@ describe('computeIntentFlowLayout — Flow Builder structure', () => {
     const rails = layout.trunks.filter((trunk) => trunk.nodeId === 'loop' && trunk.face === 'left');
     expect(rails).toHaveLength(1);
     expect(rails[0].isFaultPath).toBe(allFault);
-    const arrows = renderToStaticMarkup(
-      React.createElement(EndpointLayer, {
-        edges: returns,
-        trunks: rails,
-        ports: [],
-        width: 1000,
-        height: 1000,
-      })
-    );
-    expect(arrows.match(/class="edge-arrow-anchor"/g)).toHaveLength(1);
-    expect(arrows).toContain(`marker-end="url(#flowintent-${allFault ? 'fault-' : ''}edge-arrow)"`);
   });
 
   it('reserves distinct measured connector envelopes for nested loops', () => {

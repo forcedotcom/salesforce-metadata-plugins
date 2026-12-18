@@ -166,6 +166,7 @@ export interface LayoutedPort {
 /** Neutral connector shared by every edge entering or exiting one node face. */
 export interface LayoutedTrunk {
   nodeId: string;
+  /** 'left' is reserved for shared loop-return rails; 'top' and 'left' receive arrows. */
   face: 'top' | 'bottom' | 'left';
   /** SVG path containing the face stem and, when needed, its horizontal bus. */
   d: string;
@@ -1553,6 +1554,18 @@ function unionRects(a: Rect, b: Rect): Rect {
   };
 }
 
+/** Reserve label height plus clearance from the source endpoint and return rail. */
+function loopReturnGutter(flow: IntentFlow, region: LoopRegion): number {
+  if (region.loopBackEdgeIndexes.length < 2) return NON_LOOP_ROW_GUTTER;
+  return Math.max(
+    NON_LOOP_ROW_GUTTER,
+    ...region.loopBackEdgeIndexes.map((index) => {
+      const label = flow.edges[index].label;
+      return label ? measureEdgeLabel(label).height + EDGE_NODE_CLEARANCE * 2 : 0;
+    })
+  );
+}
+
 /** Include nested loop connector envelopes when measuring an outer loop body. */
 function measureLoopBodyBounds(
   flow: IntentFlow,
@@ -1600,7 +1613,7 @@ function measureLoopBodyBounds(
           nestedBodyEntry.x + bodyLabelHalfWidth
         ),
         top: nestedLoop.y,
-        bottom: nestedBodyBounds.bottom + NON_LOOP_ROW_GUTTER,
+        bottom: nestedBodyBounds.bottom + loopReturnGutter(flow, nested),
       };
       bounds = bounds ? unionRects(bounds, nestedEnvelope) : nestedEnvelope;
     }
@@ -1776,7 +1789,7 @@ function routeLoopRegions(
       return source ? [{ edgeIndex, edge, source }] : [];
     });
     const sharedReturn = returns.length > 1;
-    const convergeY = bodyBounds.bottom + NON_LOOP_ROW_GUTTER;
+    const convergeY = bodyBounds.bottom + loopReturnGutter(flow, region);
     const targetPort = { x: loop.x - loop.width / 2, y: loop.y + loop.height / 2 };
     if (sharedReturn) {
       const sourceXs = returns.map(({ source }) => source.x);
@@ -1789,6 +1802,8 @@ function routeLoopRegions(
           { x: leftLaneX, y: targetPort.y },
           targetPort,
         ]),
+        // Mixed returns share a neutral rail; each return keeps its own fault styling.
+        // Style the rail as a fault path only when every return is a fault path.
         isFaultPath: returns.every(({ edgeIndex }) => faultPathEdgeIndexes.has(edgeIndex)),
       });
     }

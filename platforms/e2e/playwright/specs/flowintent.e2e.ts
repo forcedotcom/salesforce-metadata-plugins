@@ -67,6 +67,45 @@ test(
   async ({ page }) => {
     const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
     await expectFlowintentRendered(frame);
+
+    const list = frame.getByRole('list').and(frame.locator('.node-card-list'));
+    const listItems = list.getByRole('listitem');
+    const cards = listItems.getByRole('group');
+    await expect(listItems).toHaveCount(4);
+    await expect(cards).toHaveCount(4);
+    await expect(cards.and(frame.locator('[tabindex="0"]'))).toHaveCount(4);
+    for (const name of ['Start here', 'Is it ready?', 'Do the thing', 'Done']) {
+      const card = listItems.getByRole('group', { name, exact: true });
+      await expect(card).toHaveAccessibleDescription(/Tab reaches every step\.$/);
+    }
+    const keyboardHelp = frame.getByRole('paragraph').and(frame.locator('.intent-keyboard-help'));
+    await expect(keyboardHelp).toHaveText(
+      'Up and Down follow connections. Left and Right stay on the same row. Tab reaches every step.'
+    );
+    await expect(keyboardHelp).toHaveCSS('position', 'absolute');
+    await expect(keyboardHelp).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
+    await expect(frame.locator('#intent-header ul, #intent-header ol')).toHaveCount(0);
+
+    const processCard = listItems.getByRole('group', { name: 'Do the thing', exact: true });
+    await expect(processCard).toHaveAccessibleDescription(
+      /^Process step\. Perform the work\. Up and Down follow connections\./
+    );
+    await expect(cards.locator('.node-card__visible[aria-hidden="true"]')).toHaveCount(0);
+    await expect(cards.locator('.node-card__icon[aria-hidden="true"]')).toHaveCount(4);
+    await expect(cards.locator('[role="img"]')).toHaveCount(0);
+
+    const measurementLayer = frame.locator('.node-measurement-layer');
+    await expect(measurementLayer).toHaveAttribute('aria-hidden', 'true');
+    const clones = measurementLayer.locator('.node-card--measurement[data-node-measurement-id]');
+    await expect(clones).toHaveCount(4);
+    expect(
+      await clones.evaluateAll((elements) =>
+        elements.every((element) => {
+          const { width, height } = (element as HTMLElement).style;
+          return width === '260px' && height === '';
+        })
+      )
+    ).toBe(true);
     expect(errors).toEqual([]);
   }
 );
@@ -98,7 +137,7 @@ test('flowintent tabs through branches before their shared continuation', async 
   await expect(cards.locator('.node-card__label')).toHaveText(branchOrder);
   await expect(firstCard).toHaveAccessibleName('Case created');
   await expect(firstCard).toHaveAccessibleDescription(
-    /^Start step\. Fire when a Case is inserted\. Use the Up and Down Arrow keys/
+    /^Start step\. Fire when a Case is inserted\. Up and Down follow connections\./
   );
   for (const label of branchOrder) {
     await page.keyboard.press('Tab');
@@ -113,7 +152,9 @@ test('flowintent tabs through branches before their shared continuation', async 
   expect(errors).toEqual([]);
 });
 
-test('flowintent retains card focus when a live update changes Tab order', async ({ page }) => {
+test('flowintent retains focus and resets merge arrival history after a live reorder', async ({
+  page,
+}) => {
   const data = {
     flowLabel: 'Route a case',
     nodes: [
@@ -144,6 +185,13 @@ test('flowintent retains card focus when a live update changes Tab order', async
     'Right branch',
     'Finish',
   ]);
+  // Finish defaults to Left branch. Arriving via Right branch overrides that default.
+  await card('Right branch').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(card('Finish')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(card('Right branch')).toBeFocused();
+
   await card('Left branch').focus();
   await expect(card('Left branch')).toBeFocused();
 
@@ -163,6 +211,8 @@ test('flowintent retains card focus when a live update changes Tab order', async
   await expect(card('Left branch')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(card('Finish')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(card('Left branch')).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -220,7 +270,7 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
   ];
 
   await expect(card('Start')).toBeVisible();
-  await expect(card('Start')).toHaveAccessibleDescription(/move between cards in the same row/);
+  await expect(card('Start')).toHaveAccessibleDescription(/Left and Right stay on the same row/);
   await expect(card('Choose a route')).toHaveAccessibleName('Choose a route');
   await expect(card('Choose a route')).toHaveAccessibleDescription(
     /^Decision step\. Check the case type\. Next steps\. Left leads to Left branch\. Right leads to Right branch\./
@@ -310,6 +360,7 @@ test(
     await expect(app.locator('.intent-description')).toContainText(
       'Run every night and load all orders waiting to ship. Loop over each order'
     );
+    await expect(app.locator('#intent-header ul, #intent-header ol')).toHaveCount(0);
     // Edges: all 11 connections, with their kinds and branch labels.
     await expect(app.locator('.flow-connection')).toHaveCount(11);
     await expect(

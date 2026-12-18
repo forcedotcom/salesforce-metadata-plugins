@@ -117,6 +117,16 @@ describe('IntentFlowCanvas navigation', () => {
     expect(sideways.get('next')).toEqual({});
   });
 
+  it('names a destination once when its branch label matches', () => {
+    const { nodes } = makeIntentFlow();
+    const descriptions = describeBranches(nodes, [
+      { from: 'decide', to: 'act', kind: 'branch', label: ' Do the thing ' },
+      { from: 'decide', to: 'done', kind: 'branch', label: 'No' },
+    ]);
+
+    expect(descriptions.get('decide')).toBe('Next steps. Do the thing. No leads to Done.');
+  });
+
   it.each(['', '   '])('uses readable branch announcements for blank edge labels (%j)', (label) => {
     const { nodes } = makeIntentFlow();
     const descriptions = describeBranches(nodes, [
@@ -140,26 +150,6 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
     });
 
-    it('exposes each node as a named group in a list item with keyboard help', () => {
-      const html = render(makeIntentFlow());
-      // A list wrapper with list items — SR announces "list, N items".
-      expect(html).toMatch(/role="list"|<ul/);
-      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(makeIntentFlow().nodes.length);
-      expect(listItems.every((card) => card.includes('tabindex="0"'))).toBe(true);
-      const helpId = html.match(/<p id="([^"]+)" class="intent-keyboard-help">/)?.[1];
-      expect(helpId).toBeDefined();
-      expect(html).toContain('move between cards in the same row');
-      for (const card of listItems) {
-        const labelId = card.match(/aria-labelledby="([^"]+)"/)?.[1];
-        expect(card).toContain('role="group"');
-        expect(card.match(/aria-describedby="([^"]+)"/)?.[1].split(' ')).toContain(helpId);
-        expect(labelId).toBeDefined();
-        expect(html).toContain(`class="node-card__label" id="${labelId}"`);
-      }
-      expect(html).not.toContain('class="node-card__visible" aria-hidden');
-    });
-
     it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
       const flow = makeIntentFlow({
         nodes: [
@@ -180,21 +170,6 @@ describe('IntentFlowCanvas accessibility', () => {
     it('keeps decorative edge SVGs hidden from assistive tech', () => {
       const html = render(makeIntentFlow());
       expect(html).toContain('aria-hidden="true"');
-    });
-
-    it('keeps natural-height measurement clones hidden from the accessibility tree', () => {
-      const flow = makeIntentFlow();
-      const html = render(flow);
-      expect(html).toContain('class="node-measurement-layer" aria-hidden="true"');
-      expect(html.match(/data-node-measurement-id=/g)).toHaveLength(flow.nodes.length);
-      const measurementCards = html.match(
-        /<div class="node-card [^"]*node-card--measurement"[^>]*>/g
-      );
-      expect(measurementCards).toHaveLength(flow.nodes.length);
-      for (const card of measurementCards ?? []) {
-        expect(card).toContain('width:260px');
-        expect(card).not.toContain('height:');
-      }
     });
 
     it('renders source circles and one target arrow per shared destination trunk', () => {
@@ -329,19 +304,6 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).not.toContain('Flow connections');
       expect(html).toMatch(/class="group-outline" aria-hidden="true"/);
     });
-
-    it('announces each node type once and keeps the glyph subtree decorative', () => {
-      const html = render(
-        makeIntentFlow({
-          nodes: [{ id: 'only', label: 'Only node', type: 'process' }],
-          edges: [],
-          groups: [],
-        })
-      );
-      expect(html.match(/Process step\./g)).toHaveLength(1);
-      expect(html).toMatch(/node-card__icon" aria-hidden="true"/);
-      expect(html).not.toContain('role="img"');
-    });
   });
 
   describe('layout signature', () => {
@@ -389,10 +351,6 @@ describe('IntentFlowCanvas accessibility', () => {
       // The product trim: intentSummary is not surfaced at all when a prose
       // flowDescription exists, and it is never rendered as list bullets.
       expect(html).not.toContain('bullet one');
-      // The only <li> elements are the node cards (the approved list-semantics
-      // structure) — never extra list items for summary bullets.
-      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(flow.nodes.length);
     });
 
     it('falls back to intentSummary rendered as PROSE when flowDescription is absent', () => {
@@ -405,9 +363,6 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('intent-description');
       expect(html).toContain('Trigger on won.');
       expect(html).toContain('Notify the owner.');
-      // No extra <li> beyond the node cards → the summary is prose, not a list.
-      const listItems = html.match(/<li><div class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(flow.nodes.length);
     });
 
     it('renders no description element when both flowDescription and intentSummary are absent', () => {

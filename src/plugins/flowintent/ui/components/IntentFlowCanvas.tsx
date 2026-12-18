@@ -370,10 +370,9 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
       <Header data={data} />
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
-        <p id={keyboardHelpId} className="intent-keyboard-help">
-          Use the Up and Down Arrow keys to follow a branch. Use the Left and Right Arrow keys to
-          move between cards in the same row. Press Tab or Shift+Tab to move through the cards in
-          order.
+        <p id={keyboardHelpId} className="visually-hidden intent-keyboard-help">
+          Up and Down follow connections. Left and Right stay on the same row. Tab reaches every
+          step.
         </p>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />

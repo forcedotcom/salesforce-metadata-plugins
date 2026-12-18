@@ -30,11 +30,14 @@ const FLOW_ICON_KIND = {
   end: 'end',
 } as const;
 
-type NodeCardProps = { node: LayoutedNode };
+type NodeCardProps = {
+  node: LayoutedNode;
+  registerCard: (id: string, element: HTMLLIElement | null) => void;
+  branchDescription?: string;
+};
 
 type NodeCardContentProps = {
   node: Pick<IntentFlowNode, 'label' | 'intent' | 'type'>;
-  includeAccessibleType?: boolean;
 };
 
 type NodeMeasurementLayerProps = {
@@ -43,16 +46,10 @@ type NodeMeasurementLayerProps = {
 };
 
 /** Shared visible content so measurement clones cannot drift from real cards. */
-function NodeCardContent({
-  node,
-  includeAccessibleType = true,
-}: NodeCardContentProps): React.ReactElement {
+function NodeCardContent({ node }: NodeCardContentProps): React.ReactElement {
   return (
     <>
       <div className="node-card__title">
-        {includeAccessibleType ? (
-          <span className="visually-hidden node-card__type">{TYPE_LABEL[node.type]} step: </span>
-        ) : null}
         <span className="node-card__icon" aria-hidden="true">
           <FlowIcon kind={FLOW_ICON_KIND[node.type]} size={28} />
         </span>
@@ -76,16 +73,35 @@ function NodeCardContent({
  * rendered by the approved first-party FlowIcon component, so no untrusted
  * markup is ever injected into the DOM.
  */
-export function NodeCard({ node }: NodeCardProps): React.ReactElement {
+export function NodeCard({
+  node,
+  registerCard,
+  branchDescription,
+}: NodeCardProps): React.ReactElement {
   const left = node.x - node.width / 2;
+  const cardRef = React.useCallback(
+    (card: HTMLLIElement | null) => registerCard(node.id, card),
+    [node.id, registerCard]
+  );
+  // On macOS, Chromium exposes ARIA descriptions through VoiceOver's More Content menu.
+  // Put the short, essential details in the focus announcement so they can be heard together.
+  const accessibleName = [
+    `${TYPE_LABEL[node.type]} step: ${node.label.trim()}`,
+    node.intent?.trim(),
+    branchDescription,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .map((part, index, parts) =>
+      index === parts.length - 1 || /[.!?]$/.test(part) ? part : `${part}.`
+    )
+    .join(' ');
   return (
-    // A list item within the diagram's node list (see IntentFlowCanvas). Kept
-    // non-interactive (no tabIndex / handlers): the card conveys information, it
-    // is not a control, so list semantics — not focusability — are the correct
-    // a11y affordance. Absolute positioning is unchanged; `list-style: none` in
-    // CSS drops the marker.
     <li
+      ref={cardRef}
       className={`node-card node-card--${node.type}`}
+      data-flow-intent-node-id={node.id}
+      tabIndex={0}
+      aria-label={accessibleName}
       style={{
         left: `${left}px`,
         top: `${node.y}px`,
@@ -120,7 +136,7 @@ export function NodeMeasurementLayer({
           data-node-measurement-id={node.id}
           style={{ width: `${CARD_WIDTH}px` }}
         >
-          <NodeCardContent node={node} includeAccessibleType={false} />
+          <NodeCardContent node={node} />
         </div>
       ))}
     </div>

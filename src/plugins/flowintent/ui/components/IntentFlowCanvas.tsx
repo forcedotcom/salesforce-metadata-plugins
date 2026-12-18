@@ -29,6 +29,24 @@ export function intentFlowLayoutSignature(data: IntentFlow): string {
 }
 
 /**
+ * Structural fingerprint of the graph: node identity + type, edge topology, and
+ * group membership — everything that changes the SHAPE of the diagram, and
+ * nothing that is merely text (labels, intents, descriptions) or a measured
+ * dimension. It drives the viewport's `resetKey`, so adding / removing / rewiring
+ * nodes, edges or groups re-fits the view, while editing a label leaves the
+ * user's pan and zoom untouched. Deliberately narrower than
+ * {@link intentFlowLayoutSignature}, which is text-inclusive because the layout
+ * engine reflows on any text change.
+ */
+export function intentFlowStructuralSignature(data: IntentFlow): string {
+  return JSON.stringify({
+    nodes: data.nodes.map((node) => [node.id, node.type]),
+    edges: data.edges.map((edge) => [edge.from, edge.to, edge.kind ?? 'sequence']),
+    groups: (data.groups ?? []).map((group) => [group.id, group.memberNodeIds]),
+  });
+}
+
+/**
  * Flow-level text alternative to the diagram. Screen-reader users get only a
  * flat sequence of per-node card texts from the graph itself, with no holistic
  * narrative — this prose supplies that narrative (PR#45 [6546411]).
@@ -139,6 +157,7 @@ function FlowGroups({ data }: IntentFlowCanvasProps): React.ReactElement | null 
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
   const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
   const layoutSignature = React.useMemo(() => intentFlowLayoutSignature(data), [data]);
+  const structuralSignature = React.useMemo(() => intentFlowStructuralSignature(data), [data]);
   // Host updates deserialize fresh objects even when their layout content is
   // unchanged. The exact signature above lets React retain the prior layout
   // input without treating same-length but differently wrapped text as equal.
@@ -148,6 +167,20 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     () => computeIntentFlowLayout(layoutData, { nodeHeights }),
     [layoutData, nodeHeights]
   );
+  // Fit the whole flow to view once per graph SHAPE, using the REAL measured
+  // card heights. `nodeHeights` is empty until the off-screen measurement pass
+  // runs (and empties again briefly whenever a text edit forces a re-measure),
+  // so latch "heights are known for THIS shape" in a ref. The latch survives a
+  // text edit's transient re-measure — keeping the user's pan/zoom — and only
+  // clears when the shape itself changes (structuralSignature flips), which
+  // re-arms the fit. Until it is set, contentWidth/Height are withheld so the
+  // viewport fits against measured (not estimated) dimensions; the measurement
+  // runs in a layout effect before paint, so there is no unfitted flash.
+  const measuredStructureRef = React.useRef<string | null>(null);
+  if (nodeHeights.size > 0) {
+    measuredStructureRef.current = structuralSignature;
+  }
+  const dimensionsReady = measuredStructureRef.current === structuralSignature;
   return (
     <div className="flow-intent-app">
       <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
@@ -171,16 +204,19 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
          * `.intent-canvas` box keeps its raw layout dimensions and is scaled /
          * translated by the viewport's (zoom, pan) — layout coordinates and the
          * off-screen height measurement are unaffected (the transform is purely
-         * visual). `resetKey` re-fits when the graph's shape or size changes
-         * (new payload / settled node heights) but leaves a manual zoom alone
-         * otherwise. The visually-hidden text alternatives above stay OUTSIDE
+         * visual). `resetKey` is the STRUCTURAL signature, so the view re-fits
+         * when the graph's shape changes (nodes/edges/groups added, removed or
+         * rewired) but a text edit — which reflows the layout but not the shape —
+         * leaves the user's pan and zoom alone. contentWidth/Height are withheld
+         * until card heights are measured so the one-time fit uses real
+         * dimensions. The visually-hidden text alternatives above stay OUTSIDE
          * the transformed box so screen-reader output is never scaled.
          */}
         <CanvasViewport
-          contentWidth={layout.canvasWidth}
-          contentHeight={layout.canvasHeight}
+          contentWidth={dimensionsReady ? layout.canvasWidth : undefined}
+          contentHeight={dimensionsReady ? layout.canvasHeight : undefined}
           zoomControlsVariant="pill"
-          resetKey={`${layoutSignature}|${layout.canvasWidth}x${layout.canvasHeight}`}
+          resetKey={structuralSignature}
         >
           {({ zoom, pan }) => (
             <div

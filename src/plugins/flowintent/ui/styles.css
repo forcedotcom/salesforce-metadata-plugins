@@ -33,6 +33,22 @@ body {
    * see the body rule).
    */
   min-height: 100%;
+  /*
+   * Theme bridge for the shared CanvasViewport. The viewport chrome (dotted
+   * canvas, zoom pill, borders, text) reads `--mv-*` tokens with hard-coded
+   * Dark+ fallbacks (see shared/ui/components/CanvasViewport/viewportTheme.ts).
+   * flowintent themes from VS Code's `--vscode-*` vars, so map each `--mv-*`
+   * token onto its `--vscode-*` equivalent here: the chrome then adopts the
+   * active editor theme (Dark+, Light+, high-contrast) instead of staying dark.
+   * The fallback on each `--vscode-*` lookup keeps the viewport's original dark
+   * palette in hosts that expose no theme vars (the e2e browser, tests).
+   */
+  --mv-canvas-bg: var(--vscode-editor-background, #1e1e1e);
+  --mv-panel-bg: var(--vscode-editorWidget-background, #252526);
+  --mv-border-default: var(--vscode-editorWidget-border, #454545);
+  --mv-text-primary: var(--vscode-foreground, #cccccc);
+  --mv-text-secondary: var(--vscode-descriptionForeground, #999999);
+  --mv-interactive-primary: var(--vscode-focusBorder, #3794ff);
 }
 /*
  * Chrome tokens read from VS Code's `--vscode-*` theme variables so the

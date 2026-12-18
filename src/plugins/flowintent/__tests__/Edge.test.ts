@@ -6,7 +6,6 @@
  **/
 
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { EdgeLayer, EndpointLayer } from '../ui/components/Edge.js';
 import type { LayoutedEdge, LayoutedTrunk } from '../ui/layout/computeIntentFlowLayout.js';
 
@@ -26,15 +25,44 @@ function returnEdge(from: string, isFaultPath: boolean): LayoutedEdge {
   };
 }
 
-function renderArrows(edges: LayoutedEdge[], trunks: LayoutedTrunk[]): string {
-  return renderToStaticMarkup(
-    React.createElement(EndpointLayer, {
-      edges,
-      trunks,
-      ports: [],
-      width: 1000,
-      height: 1000,
-    })
+/** Collect elements in a React element tree (layers are hook-free, so they can be called directly). */
+function collectElements(
+  node: React.ReactNode,
+  predicate: (props: Record<string, unknown>) => boolean,
+  found: Array<Record<string, unknown>> = []
+): Array<Record<string, unknown>> {
+  if (Array.isArray(node)) {
+    node.forEach((child) => collectElements(child, predicate, found));
+  } else if (React.isValidElement(node)) {
+    const props = node.props as Record<string, unknown>;
+    if (predicate(props)) {
+      found.push(props);
+    }
+    collectElements(props.children as React.ReactNode, predicate, found);
+  }
+  return found;
+}
+
+function classNamesOf(props: Record<string, unknown>): string[] {
+  return typeof props.className === 'string' ? props.className.split(/\s+/) : [];
+}
+
+function arrowAnchors(edges: LayoutedEdge[], trunks: LayoutedTrunk[]) {
+  const tree = EndpointLayer({ edges, trunks, ports: [], width: 1000, height: 1000 });
+  return collectElements(tree, (props) => classNamesOf(props).includes('edge-arrow-anchor'));
+}
+
+function expectedArrowCount(edges: LayoutedEdge[], trunks: LayoutedTrunk[]): number {
+  return (
+    trunks.filter((trunk) => trunk.face === 'top' || trunk.face === 'left').length +
+    edges.filter((edge) => edge.usesOwnTargetArrow).length
+  );
+}
+
+function pathClasses(edges: LayoutedEdge[], trunks: LayoutedTrunk[]): string[][] {
+  const tree = EdgeLayer({ edges, trunks, width: 1000, height: 1000 });
+  return collectElements(tree, (props) => classNamesOf(props).includes('edge-path')).map(
+    classNamesOf
   );
 }
 
@@ -52,43 +80,27 @@ describe('loop return rendering', () => {
       isFaultPath: railFault,
     };
     for (const [index, edge] of edges.entries()) {
-      const svg = renderToStaticMarkup(
-        React.createElement(EdgeLayer, {
-          edges: [edge],
-          trunks: [],
-          width: 1000,
-          height: 1000,
-        })
-      );
-      expect(svg).toContain(
-        `class="edge-path edge-path--loop-back${faults[index] ? ' edge-path--fault' : ''}"`
-      );
+      const [classes] = pathClasses([edge], []);
+      expect(classes).toContain('edge-path--loop-back');
+      expect(classes.includes('edge-path--fault')).toBe(faults[index]);
     }
-    const railSvg = renderToStaticMarkup(
-      React.createElement(EdgeLayer, {
-        edges: [],
-        trunks: [rail],
-        width: 1000,
-        height: 1000,
-      })
-    );
-    expect(railSvg).toContain(
-      `class="edge-path edge-trunk${railFault ? ' edge-path--fault' : ''}"`
-    );
-    const arrows = renderArrows(edges, [rail]);
-    expect(arrows.match(/class="edge-arrow-anchor"/g)).toHaveLength(1);
-    expect(arrows).toContain(`d="${rail.d}"`);
-    expect(arrows).toContain(
-      `marker-end="url(#flowintent-${railFault ? 'fault-' : ''}edge-arrow)"`
-    );
+    const [railClasses] = pathClasses([], [rail]);
+    expect(railClasses).toContain('edge-trunk');
+    expect(railClasses.includes('edge-path--fault')).toBe(railFault);
+    const arrows = arrowAnchors(edges, [rail]);
+    expect(arrows).toHaveLength(expectedArrowCount(edges, [rail]));
+    expect(arrows).toHaveLength(1);
+    expect(arrows[0].d).toBe(rail.d);
+    expect(arrows[0].markerEnd).toBe(`url(#flowintent-${railFault ? 'fault-' : ''}edge-arrow)`);
   });
 
   it.each([false, true])('renders an owned arrow for a single return (fault: %s)', (fault) => {
     const edge = { ...returnEdge('source', fault), usesOwnTargetArrow: true };
-    const arrows = renderArrows([edge], []);
-    expect(arrows.match(/class="edge-arrow-anchor"/g)).toHaveLength(1);
-    expect(arrows).toContain(`d="${edge.d}"`);
-    expect(arrows).toContain(`marker-end="url(#flowintent-${fault ? 'fault-' : ''}edge-arrow)"`);
+    const arrows = arrowAnchors([edge], []);
+    expect(arrows).toHaveLength(expectedArrowCount([edge], []));
+    expect(arrows).toHaveLength(1);
+    expect(arrows[0].d).toBe(edge.d);
+    expect(arrows[0].markerEnd).toBe(`url(#flowintent-${fault ? 'fault-' : ''}edge-arrow)`);
   });
 
   it('renders a separate shared arrow for each nested loop', () => {
@@ -98,10 +110,9 @@ describe('loop return rendering', () => {
       { nodeId: 'loop', face: 'left', d: 'M200,140 L20,140 L20,20 L40,20', isFaultPath: false },
       { nodeId: 'outer', face: 'left', d: 'M300,240 L0,240 L0,0 L40,0', isFaultPath: false },
     ];
-    const arrows = renderArrows([inner, outer], trunks);
-    expect(arrows.match(/class="edge-arrow-anchor"/g)).toHaveLength(2);
-    for (const trunk of trunks) {
-      expect(arrows).toContain(`d="${trunk.d}"`);
-    }
+    const arrows = arrowAnchors([inner, outer], trunks);
+    expect(arrows).toHaveLength(expectedArrowCount([inner, outer], trunks));
+    expect(arrows).toHaveLength(2);
+    expect(arrows.map((arrow) => arrow.d)).toEqual(trunks.map((trunk) => trunk.d));
   });
 });

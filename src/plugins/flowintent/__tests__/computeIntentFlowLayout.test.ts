@@ -119,6 +119,81 @@ function expectPathsClearUnrelatedCards(layout: LayoutedFlow): void {
   }
 }
 
+function segmentHitsNode(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  node: { x: number; y: number; width: number; height: number }
+): boolean {
+  const left = node.x - node.width / 2;
+  const right = node.x + node.width / 2;
+  const top = node.y;
+  const bottom = node.y + node.height;
+  return a.x === b.x
+    ? a.x > left &&
+        a.x < right &&
+        Math.max(Math.min(a.y, b.y), top) < Math.min(Math.max(a.y, b.y), bottom)
+    : a.y > top &&
+        a.y < bottom &&
+        Math.max(Math.min(a.x, b.x), left) < Math.min(Math.max(a.x, b.x), right);
+}
+
+/** Shared-rail return stubs and rails must not run through any card (except their own source/target). */
+function expectReturnStubsAndRailsClearCards(layout: LayoutedFlow): void {
+  const paths = [
+    ...layout.edges
+      .filter((edge) => edge.kind === 'loop-back')
+      .map((edge) => ({
+        d: edge.d,
+        exclude: new Set([edge.from, edge.to]),
+        name: `${edge.from}->${edge.to}`,
+      })),
+    ...layout.trunks
+      .filter((trunk) => trunk.face === 'left')
+      .map((trunk) => ({
+        d: trunk.d,
+        exclude: new Set([trunk.nodeId]),
+        name: `rail ${trunk.nodeId}`,
+      })),
+  ];
+  for (const path of paths) {
+    const points = pathPoints(path.d);
+    for (const node of layout.nodes.filter((candidate) => !path.exclude.has(candidate.id))) {
+      for (let index = 1; index < points.length; index += 1) {
+        if (segmentHitsNode(points[index - 1], points[index], node)) {
+          throw new Error(
+            `Return path ${path.name} (${path.d}) intersects node ${node.id} at ${node.x},${node.y}.`
+          );
+        }
+      }
+    }
+  }
+}
+
+/** Loop-back labels (each centered on its own stub) must not overlap one another. */
+function expectReturnLabelsDoNotOverlap(layout: LayoutedFlow): void {
+  const labeled = layout.edges.filter((edge) => edge.kind === 'loop-back' && edge.label);
+  const rects = labeled.map((edge) => {
+    const { width, height } = measureEdgeLabel(edge.label!);
+    return {
+      name: `${edge.from}->${edge.to}`,
+      left: edge.labelX - width / 2,
+      right: edge.labelX + width / 2,
+      top: edge.labelY - height / 2,
+      bottom: edge.labelY + height / 2,
+    };
+  });
+  for (let i = 0; i < rects.length; i += 1) {
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const a = rects[i];
+      const b = rects[j];
+      const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      if (overlaps) {
+        throw new Error(`Return labels ${a.name} and ${b.name} overlap.`);
+      }
+    }
+  }
+}
+
 function expectNodesDoNotOverlap(layout: LayoutedFlow): void {
   for (let leftIndex = 0; leftIndex < layout.nodes.length; leftIndex += 1) {
     const left = layout.nodes[leftIndex];
@@ -783,6 +858,7 @@ describe('computeIntentFlowLayout — Flow Builder structure', () => {
       expectOrthogonal(rails[0].d);
       expectNodesDoNotOverlap(layout);
       expectPathsClearUnrelatedCards(layout);
+      expectReturnStubsAndRailsClearCards(layout);
     }
   );
 
@@ -921,8 +997,79 @@ describe('computeIntentFlowLayout — Flow Builder structure', () => {
       }
       expectNodesDoNotOverlap(layout);
       expectPathsClearUnrelatedCards(layout);
+      expectReturnStubsAndRailsClearCards(layout);
     }
   );
+
+  it('keeps return stubs and the rail clear of cards in sibling decision columns', () => {
+    // Returns from upper rows (early, p) drop to the shared rail below a lower merge/late chain.
+    const flow: IntentFlow = {
+      flowLabel: 'Stub vs lower merge',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'choose', label: 'Choose', type: 'decision' },
+        { id: 'early', label: 'Early', type: 'process' },
+        { id: 'inner', label: 'Inner', type: 'decision' },
+        { id: 'p', label: 'P', type: 'process' },
+        { id: 'q', label: 'Q', type: 'process' },
+        { id: 'mid', label: 'Mid', type: 'process' },
+        { id: 'merge', label: 'Merge', type: 'process' },
+        { id: 'late', label: 'Late', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'choose', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'choose', to: 'early', kind: 'branch', label: 'A' },
+        { from: 'choose', to: 'inner', kind: 'branch', label: 'B' },
+        { from: 'inner', to: 'p', kind: 'branch', label: 'P' },
+        { from: 'inner', to: 'mid', kind: 'branch', label: 'M' },
+        { from: 'inner', to: 'q', kind: 'branch', label: 'Q' },
+        { from: 'early', to: 'loop', kind: 'loop-back', label: 'Next early' },
+        { from: 'p', to: 'loop', kind: 'loop-back', label: 'Next P' },
+        { from: 'mid', to: 'merge' },
+        { from: 'q', to: 'merge' },
+        { from: 'merge', to: 'late' },
+        { from: 'late', to: 'loop', kind: 'loop-back', label: 'Next late' },
+      ],
+    };
+    const layout = layoutValid(flow);
+    expectNodesDoNotOverlap(layout);
+    expectReturnStubsAndRailsClearCards(layout);
+  });
+
+  it.each([2, 3, 4])('keeps long return labels on adjacent stubs apart (%i returns)', (count) => {
+    const longLabel = (name: string) => `${name} `.padEnd(60, 'x');
+    const ids = Array.from({ length: count }, (_, index) => `r${index}`);
+    const flow: IntentFlow = {
+      flowLabel: 'Long return labels',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'choose', label: 'Choose', type: 'decision' },
+        ...ids.map((id) => ({ id, label: id, type: 'process' as const })),
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'choose', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        ...ids.map((id) => ({ from: 'choose', to: id, kind: 'branch' as const, label: id })),
+        ...ids.map((id) => ({
+          from: id,
+          to: 'loop',
+          kind: 'loop-back' as const,
+          label: longLabel(id),
+        })),
+      ],
+    };
+    const layout = layoutValid(flow);
+    expect(layout.edges.filter((edge) => edge.kind === 'loop-back')).toHaveLength(count);
+    expectReturnLabelsDoNotOverlap(layout);
+    expectReturnStubsAndRailsClearCards(layout);
+  });
 
   it.each([false, true])('styles shared fault returns (loop in fault context: %s)', (allFault) => {
     const flow: IntentFlow = {

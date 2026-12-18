@@ -1555,11 +1555,19 @@ function unionRects(a: Rect, b: Rect): Rect {
 }
 
 /** Reserve label height plus clearance from the source endpoint and return rail. */
-function loopReturnGutter(flow: IntentFlow, region: LoopRegion): number {
-  if (region.loopBackEdgeIndexes.length < 2) return NON_LOOP_ROW_GUTTER;
+function loopReturnGutter(
+  flow: IntentFlow,
+  region: LoopRegion,
+  nodesById: ReadonlyMap<string, LayoutedNode>
+): number {
+  // Count only returns routeLoopRegions actually draws (source node present).
+  const returnIndexes = region.loopBackEdgeIndexes.filter((index) =>
+    nodesById.has(flow.edges[index].from)
+  );
+  if (returnIndexes.length < 2) return NON_LOOP_ROW_GUTTER;
   return Math.max(
     NON_LOOP_ROW_GUTTER,
-    ...region.loopBackEdgeIndexes.map((index) => {
+    ...returnIndexes.map((index) => {
       const label = flow.edges[index].label;
       return label ? measureEdgeLabel(label).height + EDGE_NODE_CLEARANCE * 2 : 0;
     })
@@ -1613,7 +1621,7 @@ function measureLoopBodyBounds(
           nestedBodyEntry.x + bodyLabelHalfWidth
         ),
         top: nestedLoop.y,
-        bottom: nestedBodyBounds.bottom + loopReturnGutter(flow, nested),
+        bottom: nestedBodyBounds.bottom + loopReturnGutter(flow, nested, nodesById),
       };
       bounds = bounds ? unionRects(bounds, nestedEnvelope) : nestedEnvelope;
     }
@@ -1789,7 +1797,7 @@ function routeLoopRegions(
       return source ? [{ edgeIndex, edge, source }] : [];
     });
     const sharedReturn = returns.length > 1;
-    const convergeY = bodyBounds.bottom + loopReturnGutter(flow, region);
+    const convergeY = bodyBounds.bottom + loopReturnGutter(flow, region, nodesById);
     const targetPort = { x: loop.x - loop.width / 2, y: loop.y + loop.height / 2 };
     if (sharedReturn) {
       const sourceXs = returns.map(({ source }) => source.x);

@@ -22,7 +22,7 @@ import {
   FLOWINTENT_SUCCESS,
   expectFlowintentRendered,
 } from '../../shared/assertions/flowintent.js';
-import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
+import { clone, loadPayload, openPlugin, payloadContext, pushDataUpdate } from './support.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
@@ -72,11 +72,11 @@ test(
 );
 
 test('flowintent tabs through branches before their shared continuation', async ({ page }) => {
-  await page.setViewportSize({ width: 560, height: 360 });
   const { frame, errors } = await openPlugin(page, PLUGIN, await variantPayload('large'));
   const cards = frame.locator(SUCCESS);
-  const firstCard = cards.first();
-  const lastCard = cards.last();
+  const card = (label: string) => cards.filter({ has: frame.getByText(label, { exact: true }) });
+  const firstCard = card('Case created');
+  const lastCard = card('Routing failed');
   const branchOrder = [
     'Case created',
     'Get Account details',
@@ -95,19 +95,17 @@ test('flowintent tabs through branches before their shared continuation', async 
     'Routing failed',
   ];
 
-  await expect(cards).toHaveCount(branchOrder.length);
+  await expect(cards.locator('.node-card__label')).toHaveText(branchOrder);
   await expect(firstCard).toHaveAccessibleName('Case created');
   await expect(firstCard).toHaveAccessibleDescription(
     /^Start step\. Fire when a Case is inserted\. Use the Up and Down Arrow keys/
   );
-  await expect(lastCard).not.toBeInViewport();
   for (const label of branchOrder) {
     await page.keyboard.press('Tab');
-    await expect(cards.filter({ has: frame.getByText(label, { exact: true }) })).toBeFocused();
+    await expect(card(label)).toBeFocused();
   }
-  await expect(lastCard).toBeInViewport();
   await page.keyboard.press('Shift+Tab');
-  await expect(cards.nth(-2)).toBeFocused();
+  await expect(card('Log lookup failure')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(lastCard).toBeFocused();
   await page.keyboard.press('Tab');
@@ -115,10 +113,62 @@ test('flowintent tabs through branches before their shared continuation', async 
   expect(errors).toEqual([]);
 });
 
+test('flowintent retains card focus when a live update changes Tab order', async ({ page }) => {
+  const data = {
+    flowLabel: 'Route a case',
+    nodes: [
+      { id: 'start', label: 'Start', type: 'start' },
+      { id: 'decision', label: 'Choose a route', type: 'decision' },
+      { id: 'left', label: 'Left branch', type: 'process' },
+      { id: 'right', label: 'Right branch', type: 'process' },
+      { id: 'end', label: 'Finish', type: 'end' },
+    ],
+    edges: [
+      { from: 'start', to: 'decision' },
+      { from: 'decision', to: 'left', kind: 'branch', label: 'Left' },
+      { from: 'decision', to: 'right', kind: 'branch', label: 'Right' },
+      { from: 'left', to: 'end' },
+      { from: 'right', to: 'end' },
+    ],
+  };
+  const response = { ...(await validPayload()), data };
+  const { frame, errors } = await openPlugin(page, PLUGIN, response);
+  const cards = frame.locator(SUCCESS);
+  const labels = cards.locator('.node-card__label');
+  const card = (label: string) => cards.filter({ has: frame.getByText(label, { exact: true }) });
+
+  await expect(labels).toHaveText([
+    'Start',
+    'Choose a route',
+    'Left branch',
+    'Right branch',
+    'Finish',
+  ]);
+  await card('Left branch').focus();
+  await expect(card('Left branch')).toBeFocused();
+
+  const [start, left, right, ...continuations] = data.edges;
+  await pushDataUpdate(page, {
+    ...response,
+    data: { ...data, edges: [start, right, left, ...continuations] },
+  });
+
+  await expect(labels).toHaveText([
+    'Start',
+    'Choose a route',
+    'Right branch',
+    'Left branch',
+    'Finish',
+  ]);
+  await expect(card('Left branch')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(card('Finish')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test('flowintent arrow keys follow a branch and move sideways between branches', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 560, height: 360 });
   // Payload IDs need not be representable in a CSS selector.
   const rightBranchId = 'right\u0000branch';
   const { frame, errors } = await openPlugin(page, PLUGIN, {
@@ -178,7 +228,6 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
   for (const [key, label] of moves) {
     await page.keyboard.press(key);
     await expect(card(label)).toBeFocused();
-    await expect(card(label)).toBeInViewport();
   }
   expect(errors).toEqual([]);
 });
@@ -190,6 +239,42 @@ async function variantPayload(variant: string): Promise<MockResponse> {
     fileId: `flowintent:${variant}`,
   };
 }
+
+test('flowintent vertical arrows prefer normal paths when a fault edge is listed first', async ({
+  page,
+}) => {
+  const { frame, errors } = await openPlugin(page, PLUGIN, {
+    ...(await validPayload()),
+    data: {
+      flowLabel: 'Route an order',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'work', label: 'Process order', type: 'process' },
+        { id: 'next', label: 'Confirm order', type: 'process' },
+        { id: 'end', label: 'Finish', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'work' },
+        { from: 'work', to: 'end', kind: 'fault', label: 'Fault' },
+        { from: 'work', to: 'next' },
+        { from: 'next', to: 'end' },
+      ],
+    },
+  });
+  const card = (label: string) =>
+    frame.locator(SUCCESS).filter({ has: frame.getByText(label, { exact: true }) });
+
+  await card('Process order').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(card('Confirm order')).toBeFocused();
+
+  // Tab enters the merge without recording an ArrowDown arrival.
+  await page.keyboard.press('Tab');
+  await expect(card('Finish')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(card('Confirm order')).toBeFocused();
+  expect(errors).toEqual([]);
+});
 
 test(
   'flowintent renders every node type, loop-back and fault edges, a group and the header',

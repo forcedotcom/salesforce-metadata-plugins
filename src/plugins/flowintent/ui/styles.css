@@ -111,7 +111,7 @@ body {
 .intent-description {
   margin-top: 8px;
   max-width: 70ch;
-  color: var(--vscode-descriptionForeground, #cbd5e1);
+  color: var(--vscode-descriptionForeground);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -121,7 +121,7 @@ body {
 }
 .intent-keyboard-help {
   margin-bottom: 8px;
-  color: var(--vscode-descriptionForeground, #cbd5e1);
+  color: var(--vscode-descriptionForeground);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -228,7 +228,7 @@ body {
   flex: 1 0 auto;
 }
 .node-card__intent {
-  color: var(--vscode-descriptionForeground, #cbd5e1);
+  color: var(--vscode-descriptionForeground);
   font-size: 12px;
   line-height: 1.4;
   word-break: break-word;
@@ -290,7 +290,7 @@ body {
   fill: var(--vscode-editor-background, #0f172a);
 }
 .edge-label {
-  fill: var(--vscode-descriptionForeground, #cbd5e1);
+  fill: var(--vscode-descriptionForeground);
   font:
     500 11px 'Segoe UI',
     sans-serif;

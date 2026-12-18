@@ -7,7 +7,14 @@
 
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { IntentFlowCanvas, intentFlowLayoutSignature } from '../ui/components/IntentFlowCanvas';
+import {
+  IntentFlowCanvas,
+  describeBranches,
+  indexBranchNavigation,
+  indexCanvasRows,
+  intentFlowLayoutSignature,
+  resolveArrowUpTarget,
+} from '../ui/components/IntentFlowCanvas';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow } from '../types';
 
@@ -17,7 +24,7 @@ import type { IntentFlow } from '../types';
  * output is server-renderable and jest runs in a `node` env (no jsdom), matching
  * the existing `renderToString` test idiom in this package.
  *
- * Design (resolved with the a11y_expert skill + user, Session 14):
+ * Accessibility behavior covered here:
  *   - diagram wrapped in a `<main>` landmark with an accessible name;
  *   - node cards retain list semantics and are individually reachable by Tab;
  *   - the flow-level `flowDescription` prose is restored in the header as the
@@ -27,6 +34,102 @@ import type { IntentFlow } from '../types';
 function render(data: IntentFlow): string {
   return renderToStaticMarkup(React.createElement(IntentFlowCanvas, { data }));
 }
+
+describe('IntentFlowCanvas navigation', () => {
+  it('prefers normal edges for vertical arrows even when the fault edge comes first', () => {
+    const { up, down } = indexBranchNavigation(
+      makeIntentFlow({
+        edges: [
+          { from: 'start', to: 'decide' },
+          { from: 'decide', to: 'done', kind: 'fault' },
+          { from: 'decide', to: 'act' },
+          { from: 'act', to: 'done' },
+        ],
+      })
+    );
+
+    expect(down.get('decide')?.to).toBe('act');
+    expect(up.get('done')?.from).toBe('act');
+  });
+
+  it('tabs through branches before a merge and prefers the recorded arrival for ArrowUp', () => {
+    const flow = makeIntentFlow();
+    const navigation = indexBranchNavigation({
+      ...flow,
+      nodes: [...flow.nodes, { id: 'review', label: 'Review', type: 'process' }],
+      edges: [
+        { from: 'start', to: 'decide' },
+        { from: 'decide', to: 'act' },
+        { from: 'decide', to: 'review' },
+        { from: 'act', to: 'done' },
+        { from: 'review', to: 'done' },
+      ],
+    });
+    const arrivals = new Map<string, string>();
+
+    expect(navigation.order).toEqual(['start', 'decide', 'act', 'review', 'done']);
+    expect(resolveArrowUpTarget('done', navigation, arrivals)).toBe('act');
+    arrivals.set('done', 'review');
+    expect(resolveArrowUpTarget('done', navigation, arrivals)).toBe('review');
+  });
+
+  it('excludes loop-backs from Tab order and vertical arrow destinations', () => {
+    const flow = makeIntentFlow();
+    const { order, up, down } = indexBranchNavigation({
+      ...flow,
+      nodes: flow.nodes.map((node) => (node.id === 'decide' ? { ...node, type: 'loop' } : node)),
+      edges: [
+        { from: 'act', to: 'decide', kind: 'loop-back' },
+        { from: 'start', to: 'decide' },
+        { from: 'decide', to: 'act' },
+        { from: 'decide', to: 'done' },
+      ],
+    });
+
+    expect(order).toEqual(['start', 'decide', 'act', 'done']);
+    expect(up.get('decide')?.from).toBe('start');
+    expect(down.has('act')).toBe(false);
+  });
+
+  it('uses layout rows for sideways moves and skips cards at the same x position', () => {
+    const card = { type: 'process' as const, width: 100, height: 50 };
+    const { orderedNodes, sideways } = indexCanvasRows(
+      [
+        { ...card, id: 'right', label: 'Right', rowIndex: 1, x: 300, y: 120.6 },
+        { ...card, id: 'middle-a', label: 'Middle A', rowIndex: 1, x: 200, y: 120.3 },
+        { ...card, id: 'middle-b', label: 'Middle B', rowIndex: 1, x: 200, y: 120.5 },
+        { ...card, id: 'left', label: 'Left', rowIndex: 1, x: 100, y: 120.4 },
+        { ...card, id: 'next', label: 'Next row', rowIndex: 2, x: 200, y: 240.4 },
+      ],
+      ['left', 'middle-b', 'middle-a', 'right', 'next']
+    );
+    expect(orderedNodes.map(({ id }) => id)).toEqual([
+      'left',
+      'middle-b',
+      'middle-a',
+      'right',
+      'next',
+    ]);
+    expect(sideways.get('left')).toEqual({ right: 'middle-a' });
+    expect(sideways.get('middle-a')).toEqual({ left: 'left', right: 'right' });
+    expect(sideways.get('middle-b')).toEqual({ left: 'left', right: 'right' });
+    expect(sideways.get('right')).toEqual({ left: 'middle-a' });
+    expect(sideways.get('next')).toEqual({});
+  });
+
+  it.each(['', '   '])('uses readable branch announcements for blank edge labels (%j)', (label) => {
+    const { nodes } = makeIntentFlow();
+    const descriptions = describeBranches(nodes, [
+      { from: 'decide', to: 'act', kind: 'branch', label },
+      { from: 'decide', to: 'done', kind: 'fault', label },
+      { from: 'act', to: 'done', kind: 'sequence' },
+      { from: 'act', to: 'decide', kind: 'loop-back' },
+    ]);
+
+    expect(descriptions.get('decide')).toBe('Next steps. Do the thing. Fault leads to Done.');
+    expect(descriptions.has('act')).toBe(false);
+  });
+});
 
 describe('IntentFlowCanvas accessibility', () => {
   describe('[6546415] diagram landmark + list semantics', () => {
@@ -58,9 +161,6 @@ describe('IntentFlowCanvas accessibility', () => {
     });
 
     it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
-      // a -> b -> c -> b is not a loop-back: the layout engine refuses it, so the
-      // Tab-order fallback for unreached nodes only guards against bad input that
-      // never reaches the canvas.
       const flow = makeIntentFlow({
         nodes: [
           { id: 'a', label: 'Entry', type: 'start' },

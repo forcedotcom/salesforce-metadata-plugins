@@ -138,10 +138,10 @@ function FlowGroups({ data }: IntentFlowCanvasProps): React.ReactElement | null 
  * A merge becomes available after all of its incoming paths have been visited.
  * Loop-back edges revisit an earlier step and do not affect Tab order.
  */
-function indexBranchNavigation(data: IntentFlow) {
+export function indexBranchNavigation(data: IntentFlow) {
   const graph = new Map(data.nodes.map(({ id }) => [id, { targets: [] as string[], incoming: 0 }]));
-  const up = new Map<string, string>();
-  const down = new Map<string, string>();
+  const up = new Map<string, IntentFlow['edges'][number]>();
+  const down = new Map<string, IntentFlow['edges'][number]>();
   for (const edge of data.edges) {
     if (edge.kind === 'loop-back') {
       continue;
@@ -150,11 +150,14 @@ function indexBranchNavigation(data: IntentFlow) {
     const to = graph.get(edge.to)!;
     from.targets.push(edge.to);
     to.incoming += 1;
-    if (!up.has(edge.to)) {
-      up.set(edge.to, edge.from);
+    // Keep payload order among equally preferred paths, with fault paths as fallbacks.
+    const incoming = up.get(edge.to);
+    if (!incoming || (incoming.kind === 'fault' && edge.kind !== 'fault')) {
+      up.set(edge.to, edge);
     }
-    if (!down.has(edge.from)) {
-      down.set(edge.from, edge.to);
+    const outgoing = down.get(edge.from);
+    if (!outgoing || (outgoing.kind === 'fault' && edge.kind !== 'fault')) {
+      down.set(edge.from, edge);
     }
   }
 
@@ -182,16 +185,26 @@ function indexBranchNavigation(data: IntentFlow) {
 
 type BranchNavigation = ReturnType<typeof indexBranchNavigation>;
 
-function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
+/** Tab and sideways arrows leave the last ArrowDown arrival at a merge intact. */
+export function resolveArrowUpTarget(
+  id: string,
+  navigation: BranchNavigation,
+  arrivals: ReadonlyMap<string, string>
+): string | undefined {
+  // Without a recorded arrival, prefer the first non-fault parent in payload order.
+  return arrivals.get(id) ?? navigation.up.get(id)?.from;
+}
+
+export function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
   const nodesById = new Map<string, LayoutedNode>();
   const rows = new Map<number, LayoutedNode[]>();
   for (const node of nodes) {
     nodesById.set(node.id, node);
-    const row = rows.get(node.y);
+    const row = rows.get(node.rowIndex);
     if (row) {
       row.push(node);
     } else {
-      rows.set(node.y, [node]);
+      rows.set(node.rowIndex, [node]);
     }
   }
 
@@ -215,19 +228,13 @@ function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
     }
   }
 
-  // Nodes behind a cycle that has no loop-back edge never reach zero incoming
-  // edges, so they are missing from tabOrder. Append them in layout order so
-  // every card still renders and stays reachable with Tab.
-  const visited = tabOrder
-    .map((id) => nodesById.get(id))
-    .filter((node): node is LayoutedNode => node !== undefined);
-  const reached = new Set(visited.map((node) => node.id));
-  const orderedNodes = [...visited, ...nodes.filter((node) => !reached.has(node.id))];
-
-  return { orderedNodes, sideways };
+  return { orderedNodes: tabOrder.map((id) => nodesById.get(id)!), sideways };
 }
 
-function describeBranches(nodes: LayoutedNode[], edges: LayoutedEdge[]) {
+export function describeBranches(
+  nodes: readonly Pick<LayoutedNode, 'id' | 'label'>[],
+  edges: readonly Pick<LayoutedEdge, 'from' | 'to' | 'kind' | 'label'>[]
+) {
   const labelsById = new Map(nodes.map(({ id, label }) => [id, label]));
   const pathsById = new Map<string, string[]>();
   for (const edge of edges) {
@@ -331,11 +338,10 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     let nextId: string | undefined;
     switch (key) {
       case 'ArrowUp':
-        // Reversing at a merge returns to the branch you came down.
-        nextId = arrivalsFor(branchNavigation).get(id) ?? branchNavigation.up.get(id);
+        nextId = resolveArrowUpTarget(id, branchNavigation, arrivalsFor(branchNavigation));
         break;
       case 'ArrowDown':
-        nextId = branchNavigation.down.get(id);
+        nextId = branchNavigation.down.get(id)?.to;
         break;
       case 'ArrowLeft':
         nextId = sideways.get(id)?.left;

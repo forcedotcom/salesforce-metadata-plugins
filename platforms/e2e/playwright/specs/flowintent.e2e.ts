@@ -53,12 +53,12 @@ const flowintent: PluginCase = {
   },
   labelAt: SUCCESS,
   invalid: { data: () => loadPayload('flowintent.invalid.json'), message: INVALID_MESSAGE },
-  // Passes validation, then throws while rendering (caught by the ErrorBoundary).
-  crash: (response) => {
-    const next = clone(response);
-    (next.data as { edges: unknown }).edges = {};
-    return next;
-  },
+  // No `crash`: validateData runs validateIntentFlow, whose rules mirror every
+  // throw in the render path (unknown endpoints, non-loop cycles, bad loop-backs,
+  // unmeasured fault regions). A payload that passes validation cannot throw while
+  // rendering, so the invalid-data block is the only reachable failure and the
+  // `guard` case covers it. The ErrorBoundary crash path stays covered by the other
+  // plugins' `crash` cases.
 };
 
 test(

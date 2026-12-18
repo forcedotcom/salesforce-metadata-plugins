@@ -7,7 +7,11 @@
 
 import React from 'react';
 import type { EdgeKind, IntentFlow } from '../../types/index.js';
-import { computeIntentFlowLayout, type LayoutedEdge } from '../layout/computeIntentFlowLayout.js';
+import {
+  computeIntentFlowLayout,
+  type LayoutedEdge,
+  type LayoutedNode,
+} from '../layout/computeIntentFlowLayout.js';
 import { useMeasuredNodeHeights } from '../useMeasuredNodeHeights.js';
 import { NodeCard, NodeMeasurementLayer } from './NodeCard.js';
 import { EdgeLayer, EndpointLayer } from './Edge.js';
@@ -130,12 +134,158 @@ function FlowGroups({ data }: IntentFlowCanvasProps): React.ReactElement | null 
 }
 
 /**
+ * Visit forward paths in edge order, finishing a branch before its siblings.
+ * A merge becomes available after all of its incoming paths have been visited.
+ * Loop-back edges revisit an earlier step and do not affect Tab order.
+ */
+export function indexBranchNavigation(data: IntentFlow) {
+  const graph = new Map(data.nodes.map(({ id }) => [id, { targets: [] as string[], incoming: 0 }]));
+  const up = new Map<string, IntentFlow['edges'][number]>();
+  const down = new Map<string, IntentFlow['edges'][number]>();
+  for (const edge of data.edges) {
+    if (edge.kind === 'loop-back') {
+      continue;
+    }
+    const from = graph.get(edge.from);
+    const to = graph.get(edge.to);
+    if (!from || !to) {
+      throw new Error(`Flow Intent edge ${edge.from} -> ${edge.to} references an unknown node.`);
+    }
+    from.targets.push(edge.to);
+    to.incoming += 1;
+    // Keep payload order among equally preferred paths, with fault paths as fallbacks.
+    const incoming = up.get(edge.to);
+    if (!incoming || (incoming.kind === 'fault' && edge.kind !== 'fault')) {
+      up.set(edge.to, edge);
+    }
+    const outgoing = down.get(edge.from);
+    if (!outgoing || (outgoing.kind === 'fault' && edge.kind !== 'fault')) {
+      down.set(edge.from, edge);
+    }
+  }
+
+  const ready = data.nodes
+    .filter(({ id }) => graph.get(id)?.incoming === 0)
+    .map(({ id }) => id)
+    .reverse();
+  const order: string[] = [];
+  while (ready.length > 0) {
+    const id = ready.pop()!;
+    order.push(id);
+    // Push in reverse so the first available branch is visited next.
+    const { targets } = graph.get(id) ?? { targets: [] };
+    for (let index = targets.length - 1; index >= 0; index -= 1) {
+      const target = targets[index];
+      const node = graph.get(target);
+      if (node && (node.incoming -= 1) === 0) {
+        ready.push(target);
+      }
+    }
+  }
+  if (order.length !== data.nodes.length) {
+    // A non-loop cycle leaves nodes unvisited; fail loudly rather than drop their cards.
+    throw new Error('Flow Intent edges contain a cycle that is not a loop-back.');
+  }
+  return { order, up, down };
+}
+
+type BranchNavigation = ReturnType<typeof indexBranchNavigation>;
+
+/** Tab and sideways arrows leave the last ArrowDown arrival at a merge intact. */
+export function resolveArrowUpTarget(
+  id: string,
+  navigation: BranchNavigation,
+  arrivals: ReadonlyMap<string, string>
+): string | undefined {
+  // Without a recorded arrival, prefer the first non-fault parent in payload order.
+  return arrivals.get(id) ?? navigation.up.get(id)?.from;
+}
+
+export function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
+  const nodesById = new Map<string, LayoutedNode>();
+  const rows = new Map<number, LayoutedNode[]>();
+  for (const node of nodes) {
+    nodesById.set(node.id, node);
+    const row = rows.get(node.rowIndex);
+    if (row) {
+      row.push(node);
+    } else {
+      rows.set(node.rowIndex, [node]);
+    }
+  }
+
+  const sideways = new Map<string, { left?: string; right?: string }>();
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.x - b.x);
+    let left: string | undefined;
+    for (let first = 0; first < row.length; ) {
+      const { x, id } = row[first];
+      let next = first + 1;
+      // Cards sharing a horizontal position have the same left and right neighbors.
+      while (row[next]?.x === x) {
+        next += 1;
+      }
+      const right = row[next]?.id;
+      for (let index = first; index < next; index += 1) {
+        sideways.set(row[index].id, { left, right });
+      }
+      left = id;
+      first = next;
+    }
+  }
+
+  const orderedNodes = tabOrder.map((id) => {
+    const node = nodesById.get(id);
+    if (!node) {
+      throw new Error(`Flow Intent step ${id} is missing from the layout.`);
+    }
+    return node;
+  });
+  return { orderedNodes, sideways };
+}
+
+export function describeBranches(
+  nodes: readonly Pick<LayoutedNode, 'id' | 'label'>[],
+  edges: readonly Pick<LayoutedEdge, 'from' | 'to' | 'kind' | 'label'>[]
+) {
+  const labelsById = new Map(nodes.map(({ id, label }) => [id, label]));
+  const pathsById = new Map<string, string[]>();
+  for (const edge of edges) {
+    if (edge.kind === 'loop-back') {
+      continue;
+    }
+    const destination = labelsById.get(edge.to);
+    if (destination === undefined) {
+      throw new Error(`Flow Intent edge ${edge.from} -> ${edge.to} references an unknown node.`);
+    }
+    const label = edge.label?.trim() || (edge.kind === 'fault' ? 'Fault' : undefined);
+    const path = label && label !== destination ? `${label} leads to ${destination}` : destination;
+    const sentence = /[.!?]$/.test(path) ? path : `${path}.`;
+    const paths = pathsById.get(edge.from);
+    if (paths) {
+      paths.push(sentence);
+    } else {
+      pathsById.set(edge.from, [sentence]);
+    }
+  }
+
+  const descriptions = new Map<string, string>();
+  for (const [id, paths] of pathsById) {
+    if (paths.length > 1) {
+      descriptions.set(id, `Next steps. ${paths.join(' ')}`);
+    }
+  }
+  return descriptions;
+}
+
+/**
  * The full FlowIntent read-only diagram: a header plus an absolutely-positioned
  * canvas. Layout is computed client-side here (the parser emits typed data
  * only). Paint order matches z-index intent: group outlines (back), connector
  * lines, node cards, then endpoint dots (front) so dots are never clipped.
  */
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
+  const keyboardHelpId = React.useId();
   const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
   const layoutSignature = React.useMemo(() => intentFlowLayoutSignature(data), [data]);
   // Host updates deserialize fresh objects even when their layout content is
@@ -147,21 +297,106 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     () => computeIntentFlowLayout(layoutData, { nodeHeights }),
     [layoutData, nodeHeights]
   );
+  const branchNavigation = React.useMemo(() => indexBranchNavigation(layoutData), [layoutData]);
+  const { orderedNodes, sideways } = React.useMemo(
+    () => indexCanvasRows(layout.nodes, branchNavigation.order),
+    [layout.nodes, branchNavigation.order]
+  );
+  const branchDescriptions = React.useMemo(
+    () => describeBranches(layout.nodes, layout.edges),
+    [layout.nodes, layout.edges]
+  );
+  const cardsById = React.useRef(new Map<string, HTMLDivElement>());
+  // Remembers which card an ArrowDown came from, per destination, so ArrowUp at
+  // a merge returns to the branch you came down. Tied to the navigation index it
+  // was recorded for, so a data update starts with a clean slate.
+  const arrivals = React.useRef<{ navigation: BranchNavigation; from: Map<string, string> } | null>(
+    null
+  );
+  // Called from event handlers only, never during render.
+  const arrivalsFor = (navigation: BranchNavigation): Map<string, string> => {
+    const current = arrivals.current;
+    if (current && current.navigation === navigation) {
+      return current.from;
+    }
+    const fresh = { navigation, from: new Map<string, string>() };
+    arrivals.current = fresh;
+    return fresh.from;
+  };
+
+  const registerCard = React.useCallback((id: string, card: HTMLDivElement | null) => {
+    if (card) {
+      cardsById.current.set(id, card);
+    } else {
+      cardsById.current.delete(id);
+    }
+  }, []);
+
+  function navigateNodes(event: React.KeyboardEvent<HTMLUListElement>): void {
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
+    const { key, target } = event;
+    if (!(target instanceof HTMLDivElement)) {
+      return;
+    }
+    const id = target.dataset.flowIntentNodeId;
+    if (id === undefined) {
+      return;
+    }
+
+    let nextId: string | undefined;
+    switch (key) {
+      case 'ArrowUp':
+        nextId = resolveArrowUpTarget(id, branchNavigation, arrivalsFor(branchNavigation));
+        break;
+      case 'ArrowDown':
+        nextId = branchNavigation.down.get(id)?.to;
+        break;
+      case 'ArrowLeft':
+        nextId = sideways.get(id)?.left;
+        break;
+      case 'ArrowRight':
+        nextId = sideways.get(id)?.right;
+        break;
+      case 'Home':
+        nextId = branchNavigation.order[0];
+        break;
+      case 'End':
+        nextId = branchNavigation.order[branchNavigation.order.length - 1];
+        break;
+      default:
+        return;
+    }
+
+    const next = nextId === undefined ? undefined : cardsById.current.get(nextId);
+    if (!next) {
+      // Nothing to move to: leave the key alone so the list can still scroll.
+      return;
+    }
+    event.preventDefault();
+    if (key === 'ArrowDown') {
+      arrivalsFor(branchNavigation).set(next.dataset.flowIntentNodeId!, id);
+    }
+    next.focus();
+  }
+
   return (
     <div className="flow-intent-app">
       <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
       <Header data={data} />
-      {/*
-       * `<main>` names the diagram as the primary content region (SC 1.3.1) with
-       * an accessible name derived from the flow label. The node cards are a
-       * LIST: the cards are non-interactive (no handlers), so nothing needs to be
-       * focusable (SC 2.1.1 is about interactive functionality); list semantics
-       * make the node sequence perceivable and navigable to screen readers. Edge
-       * / endpoint SVGs stay `aria-hidden`; the adjacent visually-hidden
-       * connection list exposes the same source, destination, label, and kind
-       * semantics without duplicating the SVG geometry.
-       */}
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
+        <p id={keyboardHelpId} className="visually-hidden intent-keyboard-help">
+          Up and Down follow connections. Left and Right stay on the same row. Home and End jump to
+          the first and last step. Tab reaches every step and follows each branch to its end before
+          the next branch.
+        </p>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
         <div
@@ -177,9 +412,19 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
             width={layout.canvasWidth}
             height={layout.canvasHeight}
           />
-          <ul className="node-card-list" role="list">
-            {layout.nodes.map((n) => (
-              <NodeCard key={n.id} node={n} />
+          <ul
+            className="node-card-list"
+            role="list"
+            aria-describedby={keyboardHelpId}
+            onKeyDown={navigateNodes}
+          >
+            {orderedNodes.map((node) => (
+              <NodeCard
+                key={node.id}
+                node={node}
+                registerCard={registerCard}
+                branchDescription={branchDescriptions.get(node.id)}
+              />
             ))}
           </ul>
           <EndpointLayer

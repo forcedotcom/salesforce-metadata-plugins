@@ -126,6 +126,8 @@ export interface LayoutedNode {
   x: number;
   /** Top y of the card. */
   y: number;
+  /** Zero-based layout row, independent of the card's painted y coordinate. */
+  rowIndex: number;
   width: number;
   height: number;
 }
@@ -469,6 +471,7 @@ export function computeIntentFlowLayout(
         type: node.type,
         x,
         y: rowTopY,
+        rowIndex: d,
         width: CARD_WIDTH,
         height,
       };

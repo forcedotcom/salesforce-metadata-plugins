@@ -144,6 +144,10 @@ body {
   display: contents;
   list-style: none;
 }
+/* The `<li>` wrappers must not paint a marker either; cards inside are absolute. */
+.node-card-list > li {
+  list-style: none;
+}
 /*
  * Natural-height card clones used by the browser measurement pass. Fixed
  * positioning keeps them out of document flow and scroll bounds while
@@ -160,12 +164,26 @@ body {
   position: absolute;
   display: flex;
   flex-direction: column;
-  /* `<li>`: drop the list marker; positioning/paint are unchanged. */
-  list-style: none;
   background: var(--vscode-editorWidget-background, rgba(30, 41, 59, 0.6));
   border: 1px solid var(--vscode-widget-border, rgba(148, 163, 184, 0.2));
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.node-card:focus-visible {
+  /*
+   * Fallback for hosts without --vscode-focusBorder (the web adapter). The
+   * ring sits on an unknown page background, so #3b82f6 is chosen for
+   * mid luminance: about 3.7:1 against white and 5.7:1 against black (WCAG 1.4.11 needs 3:1).
+   */
+  outline: 2px solid var(--vscode-focusBorder, #3b82f6);
+  outline-offset: 2px;
+}
+/* Keep the body stretched to the pinned card height. */
+.node-card__visible {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 .node-card--measurement {
   position: relative;

@@ -180,6 +180,8 @@ function indexBranchNavigation(data: IntentFlow) {
   return { order, up, down };
 }
 
+type BranchNavigation = ReturnType<typeof indexBranchNavigation>;
+
 function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
   const nodesById = new Map<string, LayoutedNode>();
   const rows = new Map<number, LayoutedNode[]>();
@@ -213,7 +215,16 @@ function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
     }
   }
 
-  return { orderedNodes: tabOrder.map((id) => nodesById.get(id)!), sideways };
+  // Nodes behind a cycle that has no loop-back edge never reach zero incoming
+  // edges, so they are missing from tabOrder. Append them in layout order so
+  // every card still renders and stays reachable with Tab.
+  const visited = tabOrder
+    .map((id) => nodesById.get(id))
+    .filter((node): node is LayoutedNode => node !== undefined);
+  const reached = new Set(visited.map((node) => node.id));
+  const orderedNodes = [...visited, ...nodes.filter((node) => !reached.has(node.id))];
+
+  return { orderedNodes, sideways };
 }
 
 function describeBranches(nodes: LayoutedNode[], edges: LayoutedEdge[]) {
@@ -271,9 +282,23 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     () => describeBranches(layout.nodes, layout.edges),
     [layout.nodes, layout.edges]
   );
-  const previousByNode = React.useRef(new Map<string, string>());
   const cardsById = React.useRef(new Map<string, HTMLLIElement>());
-  React.useEffect(() => previousByNode.current.clear(), [branchNavigation]);
+  // Remembers which card an ArrowDown came from, per destination, so ArrowUp at
+  // a merge returns to the branch you came down. Tied to the navigation index it
+  // was recorded for, so a data update starts with a clean slate.
+  const arrivals = React.useRef<{ navigation: BranchNavigation; from: Map<string, string> } | null>(
+    null
+  );
+  // Called from event handlers only, never during render.
+  const arrivalsFor = (navigation: BranchNavigation): Map<string, string> => {
+    const current = arrivals.current;
+    if (current && current.navigation === navigation) {
+      return current.from;
+    }
+    const fresh = { navigation, from: new Map<string, string>() };
+    arrivals.current = fresh;
+    return fresh.from;
+  };
 
   const registerCard = React.useCallback((id: string, card: HTMLLIElement | null) => {
     if (card) {
@@ -306,7 +331,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     switch (key) {
       case 'ArrowUp':
         // Reversing at a merge returns to the branch you came down.
-        nextId = previousByNode.current.get(id) ?? branchNavigation.up.get(id);
+        nextId = arrivalsFor(branchNavigation).get(id) ?? branchNavigation.up.get(id);
         break;
       case 'ArrowDown':
         nextId = branchNavigation.down.get(id);
@@ -321,15 +346,16 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
         return;
     }
 
-    event.preventDefault();
-    if (nextId === undefined) {
+    const next = nextId === undefined ? undefined : cardsById.current.get(nextId);
+    if (!next) {
+      // Nothing to move to: leave the key alone so the list can still scroll.
       return;
     }
-    const next = cardsById.current.get(nextId);
-    if (next && key === 'ArrowDown') {
-      previousByNode.current.set(nextId, id);
+    event.preventDefault();
+    if (key === 'ArrowDown') {
+      arrivalsFor(branchNavigation).set(next.dataset.flowIntentNodeId!, id);
     }
-    next?.focus();
+    next.focus();
   }
 
   return (

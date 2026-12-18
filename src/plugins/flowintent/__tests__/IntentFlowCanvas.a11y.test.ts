@@ -48,6 +48,26 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).not.toContain('aria-describedby=');
     });
 
+    it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
+      // a -> b -> c -> b is not a loop-back: the layout engine refuses it, so the
+      // Tab-order fallback for unreached nodes only guards against bad input that
+      // never reaches the canvas.
+      const flow = makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'Entry', type: 'start' },
+          { id: 'b', label: 'Stuck one', type: 'process' },
+          { id: 'c', label: 'Stuck two', type: 'process' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'c' },
+          { from: 'c', to: 'b' },
+        ],
+        groups: [],
+      });
+      expect(() => render(flow)).toThrow('non-loop edges contain a cycle');
+    });
+
     it('keeps decorative edge SVGs hidden from assistive tech', () => {
       const html = render(makeIntentFlow());
       expect(html).toContain('aria-hidden="true"');

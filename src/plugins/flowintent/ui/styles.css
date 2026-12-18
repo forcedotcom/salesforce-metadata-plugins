@@ -177,6 +177,17 @@ body {
   outline: 2px solid var(--vscode-focusBorder, #67e8f9);
   outline-offset: 2px;
 }
+/*
+ * Wrapper around the visible card content (hidden from assistive tech; the
+ * spoken summary lives in `.node-card__announcement`). It keeps the card's
+ * column layout so the body still stretches to the pinned card height.
+ */
+.node-card__visible {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
 .node-card--measurement {
   position: relative;
   left: auto;

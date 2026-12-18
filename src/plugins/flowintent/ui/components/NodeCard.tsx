@@ -83,9 +83,10 @@ export function NodeCard({
     (card: HTMLLIElement | null) => registerCard(node.id, card),
     [node.id, registerCard]
   );
-  // On macOS, Chromium exposes ARIA descriptions through VoiceOver's More Content menu.
-  // Put the short, essential details in the focus announcement so they can be heard together.
-  const accessibleName = [
+  // `listitem` does not take an author-supplied accessible name (ARIA), so the
+  // spoken summary is real text inside the card instead of an aria-label. The
+  // visible content is hidden from assistive tech so the card is announced once.
+  const announcement = [
     `${TYPE_LABEL[node.type]} step: ${node.label.trim()}`,
     node.intent?.trim(),
     branchDescription,
@@ -101,7 +102,6 @@ export function NodeCard({
       className={`node-card node-card--${node.type}`}
       data-flow-intent-node-id={node.id}
       tabIndex={0}
-      aria-label={accessibleName}
       style={{
         left: `${left}px`,
         top: `${node.y}px`,
@@ -113,7 +113,10 @@ export function NodeCard({
         height: `${node.height}px`,
       }}
     >
-      <NodeCardContent node={node} />
+      <span className="visually-hidden node-card__announcement">{announcement}</span>
+      <div className="node-card__visible" aria-hidden="true">
+        <NodeCardContent node={node} />
+      </div>
     </li>
   );
 }

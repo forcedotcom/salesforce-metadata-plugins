@@ -262,6 +262,7 @@ function describeBranches(nodes: LayoutedNode[], edges: LayoutedEdge[]) {
  * lines, node cards, then endpoint dots (front) so dots are never clipped.
  */
 export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactElement {
+  const keyboardHelpId = React.useId();
   const { nodeHeights, registerNode } = useMeasuredNodeHeights(data.nodes);
   const layoutSignature = React.useMemo(() => intentFlowLayoutSignature(data), [data]);
   // Host updates deserialize fresh objects even when their layout content is
@@ -282,7 +283,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     () => describeBranches(layout.nodes, layout.edges),
     [layout.nodes, layout.edges]
   );
-  const cardsById = React.useRef(new Map<string, HTMLLIElement>());
+  const cardsById = React.useRef(new Map<string, HTMLDivElement>());
   // Remembers which card an ArrowDown came from, per destination, so ArrowUp at
   // a merge returns to the branch you came down. Tied to the navigation index it
   // was recorded for, so a data update starts with a clean slate.
@@ -300,7 +301,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
     return fresh.from;
   };
 
-  const registerCard = React.useCallback((id: string, card: HTMLLIElement | null) => {
+  const registerCard = React.useCallback((id: string, card: HTMLDivElement | null) => {
     if (card) {
       cardsById.current.set(id, card);
     } else {
@@ -319,7 +320,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       return;
     }
     const { key, target } = event;
-    if (!(target instanceof HTMLLIElement)) {
+    if (!(target instanceof HTMLDivElement)) {
       return;
     }
     const id = target.dataset.flowIntentNodeId;
@@ -363,9 +364,10 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       <NodeMeasurementLayer nodes={data.nodes} registerNode={registerNode} />
       <Header data={data} />
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
-        <p className="intent-keyboard-help">
-          Use Up and Down to follow a branch, and Left and Right to move between branches. Press Tab
-          or Shift+Tab to move through the cards in order.
+        <p id={keyboardHelpId} className="intent-keyboard-help">
+          Use the Up and Down Arrow keys to follow a branch. Use the Left and Right Arrow keys to
+          move between cards in the same row. Press Tab or Shift+Tab to move through the cards in
+          order.
         </p>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
@@ -388,6 +390,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
                 key={node.id}
                 node={node}
                 registerCard={registerCard}
+                keyboardHelpId={keyboardHelpId}
                 branchDescription={branchDescriptions.get(node.id)}
               />
             ))}

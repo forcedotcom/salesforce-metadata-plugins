@@ -96,8 +96,9 @@ test('flowintent tabs through branches before their shared continuation', async 
   ];
 
   await expect(cards).toHaveCount(branchOrder.length);
-  await expect(firstCard.locator('.node-card__announcement')).toHaveText(
-    'Start step: Case created. Fire when a Case is inserted.'
+  await expect(firstCard).toHaveAccessibleName('Case created');
+  await expect(firstCard).toHaveAccessibleDescription(
+    /^Start step\. Fire when a Case is inserted\. Use the Up and Down Arrow keys/
   );
   await expect(lastCard).not.toBeInViewport();
   for (const label of branchOrder) {
@@ -169,9 +170,10 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
   ];
 
   await expect(card('Start')).toBeVisible();
-  await expect(card('Start')).not.toHaveAttribute('aria-describedby');
-  await expect(card('Choose a route').locator('.node-card__announcement')).toHaveText(
-    'Decision step: Choose a route. Check the case type. Next steps. Left leads to Left branch. Right leads to Right branch.'
+  await expect(card('Start')).toHaveAccessibleDescription(/move between cards in the same row/);
+  await expect(card('Choose a route')).toHaveAccessibleName('Choose a route');
+  await expect(card('Choose a route')).toHaveAccessibleDescription(
+    /^Decision step\. Check the case type\. Next steps\. Left leads to Left branch\. Right leads to Right branch\./
   );
   for (const [key, label] of moves) {
     await page.keyboard.press(key);
@@ -203,13 +205,11 @@ test(
     await expect(card('decision')).toHaveCount(1);
     await expect(card('loop')).toHaveCount(1);
     await expect(card('end')).toHaveCount(2);
-    // Each card carries its type for assistive tech, then the label and intent.
-    await expect(card('loop').locator('.node-card__announcement')).toHaveText(
-      /Loop step: Loop over orders\..*Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
+    await expect(card('loop')).toHaveAccessibleName('Loop over orders');
+    await expect(card('loop')).toHaveAccessibleDescription(
+      /^Loop step\..*Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
     );
-    await expect(card('decision').locator('.node-card__announcement')).toHaveText(
-      /^Decision step: Enough stock\?/
-    );
+    await expect(card('decision')).toHaveAccessibleName('Enough stock?');
     await expect(card('decision')).toContainText(
       'Compare ordered quantity with warehouse inventory.'
     );

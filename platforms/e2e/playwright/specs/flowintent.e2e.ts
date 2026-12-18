@@ -70,26 +70,36 @@ test(
 
     const list = frame.getByRole('list').and(frame.locator('.node-card-list'));
     const listItems = list.getByRole('listitem');
+    await expect(listItems.first()).toHaveCSS('list-style-type', 'none');
     const cards = listItems.getByRole('group');
     await expect(listItems).toHaveCount(4);
     await expect(cards).toHaveCount(4);
     await expect(cards.and(frame.locator('[tabindex="0"]'))).toHaveCount(4);
-    for (const name of ['Start here', 'Is it ready?', 'Do the thing', 'Done']) {
+    for (const name of [
+      'Start: Start here',
+      'Decision: Is it ready?',
+      'Process: Do the thing',
+      'End: Done',
+    ]) {
       const card = listItems.getByRole('group', { name, exact: true });
-      await expect(card).toHaveAccessibleDescription(/Tab reaches every step\.$/);
+      await expect(card).not.toHaveAccessibleDescription(/Up and Down/);
     }
+    await expect(list).toHaveAccessibleDescription(
+      /^Up and Down follow connections\..*Home and End jump to the first and last step. Tab reaches every step and follows each branch to its end before the next branch\.$/
+    );
     const keyboardHelp = frame.getByRole('paragraph').and(frame.locator('.intent-keyboard-help'));
     await expect(keyboardHelp).toHaveText(
-      'Up and Down follow connections. Left and Right stay on the same row. Tab reaches every step.'
+      'Up and Down follow connections. Left and Right stay on the same row. Home and End jump to the first and last step. Tab reaches every step and follows each branch to its end before the next branch.'
     );
     await expect(keyboardHelp).toHaveCSS('position', 'absolute');
     await expect(keyboardHelp).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     await expect(frame.locator('#intent-header ul, #intent-header ol')).toHaveCount(0);
 
-    const processCard = listItems.getByRole('group', { name: 'Do the thing', exact: true });
-    await expect(processCard).toHaveAccessibleDescription(
-      /^Process step\. Perform the work\. Up and Down follow connections\./
-    );
+    const processCard = listItems.getByRole('group', {
+      name: 'Process: Do the thing',
+      exact: true,
+    });
+    await expect(processCard).toHaveAccessibleDescription('Perform the work.');
     await expect(cards.locator('.node-card__visible[aria-hidden="true"]')).toHaveCount(0);
     await expect(cards.locator('.node-card__icon[aria-hidden="true"]')).toHaveCount(4);
     await expect(cards.locator('[role="img"]')).toHaveCount(0);
@@ -135,10 +145,8 @@ test('flowintent tabs through branches before their shared continuation', async 
   ];
 
   await expect(cards.locator('.node-card__label')).toHaveText(branchOrder);
-  await expect(firstCard).toHaveAccessibleName('Case created');
-  await expect(firstCard).toHaveAccessibleDescription(
-    /^Start step\. Fire when a Case is inserted\. Up and Down follow connections\./
-  );
+  await expect(firstCard).toHaveAccessibleName('Start: Case created');
+  await expect(firstCard).toHaveAccessibleDescription(/^Fire when a Case is inserted\./);
   for (const label of branchOrder) {
     await page.keyboard.press('Tab');
     await expect(card(label)).toBeFocused();
@@ -267,13 +275,18 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
     ['ArrowDown', 'Finish'],
     ['ArrowUp', 'Continue right'],
     ['ArrowUp', 'Right branch'],
+    ['End', 'Finish'],
+    ['Home', 'Start'],
+    ['End', 'Finish'],
   ];
 
   await expect(card('Start')).toBeVisible();
-  await expect(card('Start')).toHaveAccessibleDescription(/Left and Right stay on the same row/);
-  await expect(card('Choose a route')).toHaveAccessibleName('Choose a route');
+  await expect(frame.locator('.node-card-list')).toHaveAccessibleDescription(
+    /Left and Right stay on the same row/
+  );
+  await expect(card('Choose a route')).toHaveAccessibleName('Decision: Choose a route');
   await expect(card('Choose a route')).toHaveAccessibleDescription(
-    /^Decision step\. Check the case type\. Next steps\. Left leads to Left branch\. Right leads to Right branch\./
+    /^Check the case type\. Next steps\. Left leads to Left branch\. Right leads to Right branch\./
   );
   for (const [key, label] of moves) {
     await page.keyboard.press(key);
@@ -340,11 +353,11 @@ test(
     await expect(card('decision')).toHaveCount(1);
     await expect(card('loop')).toHaveCount(1);
     await expect(card('end')).toHaveCount(2);
-    await expect(card('loop')).toHaveAccessibleName('Loop over orders');
+    await expect(card('loop')).toHaveAccessibleName('Loop: Loop over orders');
     await expect(card('loop')).toHaveAccessibleDescription(
-      /^Loop step\..*Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
+      /Next steps\. For Each leads to Enough stock\? After Last leads to Email fulfillment summary\./
     );
-    await expect(card('decision')).toHaveAccessibleName('Enough stock?');
+    await expect(card('decision')).toHaveAccessibleName('Decision: Enough stock?');
     await expect(card('decision')).toContainText(
       'Compare ordered quantity with warehouse inventory.'
     );

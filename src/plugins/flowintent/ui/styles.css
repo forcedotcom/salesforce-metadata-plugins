@@ -111,7 +111,7 @@ body {
 .intent-description {
   margin-top: 8px;
   max-width: 70ch;
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-descriptionForeground, #cbd5e1);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -144,6 +144,10 @@ body {
   display: contents;
   list-style: none;
 }
+/* The `<li>` wrappers must not paint a marker either; cards inside are absolute. */
+.node-card-list > li {
+  list-style: none;
+}
 /*
  * Natural-height card clones used by the browser measurement pass. Fixed
  * positioning keeps them out of document flow and scroll bounds while
@@ -166,7 +170,12 @@ body {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 .node-card:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #67e8f9);
+  /*
+   * Fallback for hosts without --vscode-focusBorder (the web adapter). The
+   * ring sits on an unknown page background, so #3b82f6 is chosen for
+   * mid luminance: about 3.7:1 against white and 5.7:1 against black (WCAG 1.4.11 needs 3:1).
+   */
+  outline: 2px solid var(--vscode-focusBorder, #3b82f6);
   outline-offset: 2px;
 }
 /* Keep the body stretched to the pinned card height. */
@@ -222,7 +231,7 @@ body {
   flex: 1 0 auto;
 }
 .node-card__intent {
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-descriptionForeground, #cbd5e1);
   font-size: 12px;
   line-height: 1.4;
   word-break: break-word;
@@ -284,7 +293,7 @@ body {
   fill: var(--vscode-editor-background, #0f172a);
 }
 .edge-label {
-  fill: var(--vscode-descriptionForeground);
+  fill: var(--vscode-descriptionForeground, #cbd5e1);
   font:
     500 11px 'Segoe UI',
     sans-serif;

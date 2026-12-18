@@ -141,6 +141,35 @@ describe('IntentFlowCanvas navigation', () => {
   });
 });
 
+describe('IntentFlowCanvas invalid graphs', () => {
+  it('throws on a dangling edge instead of a non-null crash', () => {
+    const flow = makeIntentFlow();
+    expect(() =>
+      indexBranchNavigation({ ...flow, edges: [...flow.edges, { from: 'start', to: 'ghost' }] })
+    ).toThrow(/unknown node/);
+    expect(() => describeBranches([{ id: 'a', label: 'A' }], [{ from: 'a', to: 'ghost' }])).toThrow(
+      /unknown node/
+    );
+  });
+
+  it('throws on a non-loop cycle instead of silently dropping cards', () => {
+    const flow = makeIntentFlow();
+    expect(() =>
+      indexBranchNavigation({
+        ...flow,
+        nodes: [
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'process' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'a' },
+        ],
+      })
+    ).toThrow(/cycle/);
+  });
+});
+
 describe('IntentFlowCanvas accessibility', () => {
   describe('[6546415] diagram landmark + list semantics', () => {
     it('wraps the diagram in a <main> landmark with an accessible name', () => {

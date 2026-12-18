@@ -33,7 +33,6 @@ const FLOW_ICON_KIND = {
 type NodeCardProps = {
   node: LayoutedNode;
   registerCard: (id: string, element: HTMLDivElement | null) => void;
-  keyboardHelpId: string;
   branchDescription?: string;
 };
 
@@ -83,7 +82,6 @@ function NodeCardContent({ node, labelId, intentId }: NodeCardContentProps): Rea
 export function NodeCard({
   node,
   registerCard,
-  keyboardHelpId,
   branchDescription,
 }: NodeCardProps): React.ReactElement {
   const left = node.x - node.width / 2;
@@ -105,8 +103,8 @@ export function NodeCard({
         data-flow-intent-node-id={node.id}
         role="group"
         tabIndex={0}
-        aria-labelledby={labelId}
-        aria-describedby={[typeId, intentId, branchesId, keyboardHelpId].filter(Boolean).join(' ')}
+        aria-labelledby={`${typeId} ${labelId}`}
+        aria-describedby={[intentId, branchesId].filter(Boolean).join(' ')}
         style={{
           left: `${left}px`,
           top: `${node.y}px`,
@@ -116,7 +114,7 @@ export function NodeCard({
         }}
       >
         <span className="visually-hidden" id={typeId}>
-          {TYPE_LABEL[node.type]} step.
+          {TYPE_LABEL[node.type]}:
         </span>
         <div className="node-card__visible">
           <NodeCardContent node={node} labelId={labelId} intentId={intentId} />

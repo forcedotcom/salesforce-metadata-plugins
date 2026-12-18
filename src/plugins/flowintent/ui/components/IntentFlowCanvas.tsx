@@ -146,8 +146,11 @@ export function indexBranchNavigation(data: IntentFlow) {
     if (edge.kind === 'loop-back') {
       continue;
     }
-    const from = graph.get(edge.from)!;
-    const to = graph.get(edge.to)!;
+    const from = graph.get(edge.from);
+    const to = graph.get(edge.to);
+    if (!from || !to) {
+      throw new Error(`Flow Intent edge ${edge.from} -> ${edge.to} references an unknown node.`);
+    }
     from.targets.push(edge.to);
     to.incoming += 1;
     // Keep payload order among equally preferred paths, with fault paths as fallbacks.
@@ -162,7 +165,7 @@ export function indexBranchNavigation(data: IntentFlow) {
   }
 
   const ready = data.nodes
-    .filter(({ id }) => graph.get(id)!.incoming === 0)
+    .filter(({ id }) => graph.get(id)?.incoming === 0)
     .map(({ id }) => id)
     .reverse();
   const order: string[] = [];
@@ -170,15 +173,18 @@ export function indexBranchNavigation(data: IntentFlow) {
     const id = ready.pop()!;
     order.push(id);
     // Push in reverse so the first available branch is visited next.
-    const { targets } = graph.get(id)!;
+    const { targets } = graph.get(id) ?? { targets: [] };
     for (let index = targets.length - 1; index >= 0; index -= 1) {
       const target = targets[index];
-      const node = graph.get(target)!;
-      node.incoming -= 1;
-      if (node.incoming === 0) {
+      const node = graph.get(target);
+      if (node && (node.incoming -= 1) === 0) {
         ready.push(target);
       }
     }
+  }
+  if (order.length !== data.nodes.length) {
+    // A non-loop cycle leaves nodes unvisited; fail loudly rather than drop their cards.
+    throw new Error('Flow Intent edges contain a cycle that is not a loop-back.');
   }
   return { order, up, down };
 }
@@ -228,7 +234,14 @@ export function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
     }
   }
 
-  return { orderedNodes: tabOrder.map((id) => nodesById.get(id)!), sideways };
+  const orderedNodes = tabOrder.map((id) => {
+    const node = nodesById.get(id);
+    if (!node) {
+      throw new Error(`Flow Intent step ${id} is missing from the layout.`);
+    }
+    return node;
+  });
+  return { orderedNodes, sideways };
 }
 
 export function describeBranches(
@@ -241,7 +254,10 @@ export function describeBranches(
     if (edge.kind === 'loop-back') {
       continue;
     }
-    const destination = labelsById.get(edge.to)!;
+    const destination = labelsById.get(edge.to);
+    if (destination === undefined) {
+      throw new Error(`Flow Intent edge ${edge.from} -> ${edge.to} references an unknown node.`);
+    }
     const label = edge.label?.trim() || (edge.kind === 'fault' ? 'Fault' : undefined);
     const path = label && label !== destination ? `${label} leads to ${destination}` : destination;
     const sentence = /[.!?]$/.test(path) ? path : `${path}.`;
@@ -349,6 +365,12 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       case 'ArrowRight':
         nextId = sideways.get(id)?.right;
         break;
+      case 'Home':
+        nextId = branchNavigation.order[0];
+        break;
+      case 'End':
+        nextId = branchNavigation.order[branchNavigation.order.length - 1];
+        break;
       default:
         return;
     }
@@ -371,8 +393,9 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       <Header data={data} />
       <main id="intent-root" aria-label={`Flow diagram: ${data.flowLabel}`}>
         <p id={keyboardHelpId} className="visually-hidden intent-keyboard-help">
-          Up and Down follow connections. Left and Right stay on the same row. Tab reaches every
-          step.
+          Up and Down follow connections. Left and Right stay on the same row. Home and End jump to
+          the first and last step. Tab reaches every step and follows each branch to its end before
+          the next branch.
         </p>
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
@@ -389,13 +412,17 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
             width={layout.canvasWidth}
             height={layout.canvasHeight}
           />
-          <ul className="node-card-list" role="list" onKeyDown={navigateNodes}>
+          <ul
+            className="node-card-list"
+            role="list"
+            aria-describedby={keyboardHelpId}
+            onKeyDown={navigateNodes}
+          >
             {orderedNodes.map((node) => (
               <NodeCard
                 key={node.id}
                 node={node}
                 registerCard={registerCard}
-                keyboardHelpId={keyboardHelpId}
                 branchDescription={branchDescriptions.get(node.id)}
               />
             ))}

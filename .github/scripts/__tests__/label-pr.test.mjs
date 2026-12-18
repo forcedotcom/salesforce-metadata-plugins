@@ -147,8 +147,12 @@ const CASES = {
     'src/shared/utils/patternMatcher.ts',
   ],
   'src/shared/components/**': [
-    'src/shared/components/CanvasViewport/CanvasViewport.tsx',
+    'src/shared/components/ErrorBoundary.tsx',
     'src/shared/componentsx/a.ts',
+  ],
+  'src/shared/ui/components/**': [
+    'src/shared/ui/components/CanvasViewport/CanvasViewport.tsx',
+    'src/shared/ui/componentsx/a.ts',
   ],
   'platforms/e2e/playwright/specs/**': [
     'platforms/e2e/playwright/specs/flow.e2e.ts',

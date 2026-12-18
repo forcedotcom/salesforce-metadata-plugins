@@ -9,12 +9,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
 
 /**
- * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
- * pinch, fits content to view on load, and renders zoom-control chrome. The
- * content is supplied via a render prop and positioned/scaled by the host with
- * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
- * — used by the flow and flow-intent canvases.
- *
  * Inline chrome icons (no third-party icon dependency). Each is a small
  * stroke-based glyph following the lucide geometry the reference used, sized by
  * the `size` prop and inheriting `currentColor` from the button.
@@ -139,6 +133,13 @@ export interface CanvasViewportProps {
   onBackgroundClick?: () => void;
 }
 
+/**
+ * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
+ * pinch, fits content to view on load, and renders zoom-control chrome. The
+ * content is supplied via a render prop and positioned/scaled by the host with
+ * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
+ * — used by the flow and flow-intent canvases.
+ */
 export function CanvasViewport({
   contentWidth,
   contentHeight,

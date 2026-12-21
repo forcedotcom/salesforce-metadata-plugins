@@ -212,7 +212,10 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
          * rewired) but a text edit — which reflows the layout but not the shape —
          * leaves the user's pan and zoom alone. contentWidth/Height are withheld
          * until card heights are measured so the one-time fit uses real
-         * dimensions. The visually-hidden text alternatives above stay OUTSIDE
+         * dimensions; `refitOnContentResize` then re-fits once more if those
+         * heights settle later (the webview font loading after first paint
+         * changes measured card heights), but only until the user first pans or
+         * zooms. The visually-hidden text alternatives above stay OUTSIDE
          * the transformed box so screen-reader output is never scaled.
          */}
         <CanvasViewport
@@ -221,6 +224,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
           zoomControlsVariant="pill"
           resetKey={structuralSignature}
           ariaLabel={`Flow diagram: ${data.flowLabel}`}
+          refitOnContentResize
         >
           {({ zoom, pan }) => (
             <div

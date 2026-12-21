@@ -137,6 +137,18 @@ export interface CanvasViewportProps {
    * flow name). The keyboard interaction hint is appended automatically.
    */
   ariaLabel?: string;
+  /**
+   * Re-run the fit-to-view when the content's measured size changes *after* the
+   * initial fit, but only until the user first pans or zooms. Off by default so
+   * the flow canvas keeps its "expand/collapse never snaps the view" behavior.
+   * flowintent opts in: its card heights are measured asynchronously and settle
+   * a frame (or several) later when the webview font finishes loading, so the
+   * one-time fit would otherwise be computed against fallback-font heights and
+   * leave the diagram slightly clipped or off-center. Re-fitting only while the
+   * user has not taken manual control keeps a later text edit from snapping a
+   * pan/zoom the user has already set.
+   */
+  refitOnContentResize?: boolean;
 }
 
 // Distance (in screen px) a single arrow-key press pans the canvas. Shift
@@ -184,6 +196,7 @@ export function CanvasViewport({
   overlay,
   onBackgroundClick,
   ariaLabel,
+  refitOnContentResize = false,
 }: CanvasViewportProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -194,20 +207,33 @@ export function CanvasViewport({
   const panStateRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
     null
   );
-
-  const adjustZoom = useCallback((delta: number, focal?: { x: number; y: number }) => {
-    setZoom((currentZoom) => {
-      const nextZoom = clampZoom(currentZoom + delta);
-      if (focal && nextZoom !== currentZoom) {
-        const scale = nextZoom / currentZoom;
-        setPan((currentPan) => ({
-          x: focal.x - (focal.x - currentPan.x) * scale,
-          y: focal.y - (focal.y - currentPan.y) * scale,
-        }));
-      }
-      return nextZoom;
-    });
+  // Set the first time the user pans or zooms by hand. Gates the
+  // `refitOnContentResize` re-fit so an automatic re-fit never overrides a
+  // view the user has deliberately adjusted. A fit-to-view (reset button / `0`)
+  // is NOT a manual adjustment and leaves this clear, so a later content-size
+  // settle can still re-fit.
+  const userInteractedRef = useRef(false);
+  const markInteracted = useCallback(() => {
+    userInteractedRef.current = true;
   }, []);
+
+  const adjustZoom = useCallback(
+    (delta: number, focal?: { x: number; y: number }) => {
+      markInteracted();
+      setZoom((currentZoom) => {
+        const nextZoom = clampZoom(currentZoom + delta);
+        if (focal && nextZoom !== currentZoom) {
+          const scale = nextZoom / currentZoom;
+          setPan((currentPan) => ({
+            x: focal.x - (focal.x - currentPan.x) * scale,
+            y: focal.y - (focal.y - currentPan.y) * scale,
+          }));
+        }
+        return nextZoom;
+      });
+    },
+    [markInteracted]
+  );
 
   // Latest contentWidth / center axis, read inside centerView without making
   // them dependencies — so a layout change (e.g. expand/collapse) doesn't
@@ -273,20 +299,31 @@ export function CanvasViewport({
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;
+    // A new file (or a structural change) re-arms both the one-time fit and the
+    // content-resize re-fit: the view belongs to the new graph, not to whatever
+    // the user had panned/zoomed on the old one.
+    userInteractedRef.current = false;
   }, [resetKey]);
   // useLayoutEffect (not useEffect) so the fit-to-view runs BEFORE the browser
   // paints the first frame with the new layout. With plain useEffect, large
   // flows briefly flash at zoom=1/pan=(0,0) before snapping to the fitted view
   // one frame later.
   useLayoutEffect(() => {
-    if (hasCenteredRef.current) return;
     if (!contentWidth) return;
+    // After the one-time fit, only re-fit when the host opts in AND the user
+    // has not yet taken manual control — this catches an asynchronous
+    // content-size settle (e.g. web-font load changing measured card heights)
+    // without snapping a view the user has panned or zoomed. `contentHeight` is
+    // in the dep list so a height-only change (same width) still re-fits.
+    const alreadyFitted = hasCenteredRef.current;
+    const autoRefit = refitOnContentResize && !userInteractedRef.current;
+    if (alreadyFitted && !autoRefit) return;
     const z = fitZoom();
     setZoom(z);
     centerView(z);
     hasCenteredRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey, contentWidth]);
+  }, [resetKey, contentWidth, contentHeight, refitOnContentResize]);
 
   const handlePanStart = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -301,6 +338,7 @@ export function CanvasViewport({
       // so clicking empty space resets selection state.
       window.getSelection()?.removeAllRanges();
       onBackgroundClick?.();
+      markInteracted();
       panStateRef.current = {
         startX: event.clientX,
         startY: event.clientY,
@@ -309,7 +347,7 @@ export function CanvasViewport({
       };
       setIsPanning(true);
     },
-    [pan.x, pan.y, onBackgroundClick]
+    [pan.x, pan.y, onBackgroundClick, markInteracted]
   );
 
   useEffect(() => {
@@ -351,11 +389,12 @@ export function CanvasViewport({
         return;
       }
       event.preventDefault();
+      markInteracted();
       setPan((current) => ({ x: current.x - event.deltaX, y: current.y - event.deltaY }));
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
-  }, [adjustZoom]);
+  }, [adjustZoom, markInteracted]);
 
   // Inject the keyboard focus-ring rule once (see ensureViewportFocusStyle).
   useEffect(ensureViewportFocusStyle, []);
@@ -376,15 +415,19 @@ export function CanvasViewport({
         : undefined;
       switch (event.key) {
         case 'ArrowUp':
+          markInteracted();
           setPan((p) => ({ ...p, y: p.y + step }));
           break;
         case 'ArrowDown':
+          markInteracted();
           setPan((p) => ({ ...p, y: p.y - step }));
           break;
         case 'ArrowLeft':
+          markInteracted();
           setPan((p) => ({ ...p, x: p.x + step }));
           break;
         case 'ArrowRight':
+          markInteracted();
           setPan((p) => ({ ...p, x: p.x - step }));
           break;
         case '+':
@@ -403,7 +446,7 @@ export function CanvasViewport({
       }
       event.preventDefault();
     },
-    [adjustZoom, resetView]
+    [adjustZoom, resetView, markInteracted]
   );
 
   return (

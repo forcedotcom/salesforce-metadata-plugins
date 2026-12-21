@@ -39,14 +39,22 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
     });
 
-    it('exposes node cards as a list, not focusable divs', () => {
+    it('exposes node cards as a non-focusable list; only the interactive viewport is tabbable', () => {
       const html = render(makeIntentFlow());
       // A list wrapper with list items — SR announces "list, N items".
       expect(html).toMatch(/role="list"|<ul/);
       const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
       expect(listItems.length).toBe(makeIntentFlow().nodes.length);
-      // Non-interactive content must NOT be made focusable.
-      expect(html).not.toContain('tabindex');
+      // The non-interactive node cards must NOT be focusable (SC 2.1.1 is about
+      // interactive functionality). The only focusable element is the shared
+      // pan/zoom viewport, which is keyboard-operable by design (arrows pan,
+      // +/-/0 zoom and fit) so keyboard users can reach off-screen content.
+      for (const li of listItems) {
+        expect(li).not.toContain('tabindex');
+      }
+      expect(html.match(/tabindex="0"/g) ?? []).toHaveLength(1);
+      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*tabindex="0"/);
+      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*role="application"/);
     });
 
     it('keeps decorative edge SVGs hidden from assistive tech', () => {

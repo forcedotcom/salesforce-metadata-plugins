@@ -131,6 +131,38 @@ export interface CanvasViewportProps {
    * deselects, mirroring the text-selection clear.
    */
   onBackgroundClick?: () => void;
+  /**
+   * Accessible name for the focusable canvas. Screen readers announce this when
+   * the viewport receives focus, so give it the diagram's identity (e.g. the
+   * flow name). The keyboard interaction hint is appended automatically.
+   */
+  ariaLabel?: string;
+}
+
+// Distance (in screen px) a single arrow-key press pans the canvas. Shift
+// multiplies it for coarse movement across large diagrams.
+const KEYBOARD_PAN_STEP = 64;
+const KEYBOARD_PAN_SHIFT_MULTIPLIER = 3;
+// Appended to `ariaLabel` so a screen-reader user hears how to drive the canvas
+// from the keyboard the moment it gains focus.
+const KEYBOARD_HINT =
+  'Use the arrow keys to pan, the plus and minus keys to zoom, and 0 to fit the diagram to the view.';
+
+// Keyboard access (WCAG 2.1.1) is provided by the shared component, so a
+// focus-visible ring must show for keyboard users without appearing on a mouse
+// click-drag. Inline styles can't target :focus-visible, so inject one scoped
+// rule once per document. It reads the same --mv-interactive-primary token the
+// chrome uses (Dark+ fallback), so it follows the host theme.
+const VIEWPORT_STYLE_ID = 'mv-canvas-viewport-style';
+function ensureViewportFocusStyle(): void {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById(VIEWPORT_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = VIEWPORT_STYLE_ID;
+  style.textContent =
+    '.mv-canvas-viewport:focus{outline:none;}' +
+    '.mv-canvas-viewport:focus-visible{outline:2px solid var(--mv-interactive-primary,#3794ff);outline-offset:-2px;}';
+  document.head.appendChild(style);
 }
 
 /**
@@ -151,6 +183,7 @@ export function CanvasViewport({
   legend,
   overlay,
   onBackgroundClick,
+  ariaLabel,
 }: CanvasViewportProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -324,6 +357,55 @@ export function CanvasViewport({
     return () => target.removeEventListener('wheel', handleWheel);
   }, [adjustZoom]);
 
+  // Inject the keyboard focus-ring rule once (see ensureViewportFocusStyle).
+  useEffect(ensureViewportFocusStyle, []);
+
+  // Keyboard operation (WCAG 2.1.1): with the canvas focused, arrow keys pan and
+  // +/-/0 zoom and fit — the only way to reach off-screen content without a
+  // mouse or wheel. Zoom keys focus on the viewport center so the view doesn't
+  // drift. preventDefault stops the keypress from also scrolling the page.
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const step = KEYBOARD_PAN_STEP * (event.shiftKey ? KEYBOARD_PAN_SHIFT_MULTIPLIER : 1);
+      const viewport = viewportRef.current;
+      const center = viewport
+        ? (() => {
+            const rect = viewport.getBoundingClientRect();
+            return { x: rect.width / 2, y: rect.height / 2 };
+          })()
+        : undefined;
+      switch (event.key) {
+        case 'ArrowUp':
+          setPan((p) => ({ ...p, y: p.y + step }));
+          break;
+        case 'ArrowDown':
+          setPan((p) => ({ ...p, y: p.y - step }));
+          break;
+        case 'ArrowLeft':
+          setPan((p) => ({ ...p, x: p.x + step }));
+          break;
+        case 'ArrowRight':
+          setPan((p) => ({ ...p, x: p.x - step }));
+          break;
+        case '+':
+        case '=':
+          adjustZoom(0.1, center);
+          break;
+        case '-':
+        case '_':
+          adjustZoom(-0.1, center);
+          break;
+        case '0':
+          resetView();
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+    },
+    [adjustZoom, resetView]
+  );
+
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
       <div
@@ -338,7 +420,12 @@ export function CanvasViewport({
       />
       <div
         ref={viewportRef}
+        className="mv-canvas-viewport"
         onMouseDown={handlePanStart}
+        onKeyDown={handleKeyDown}
+        tabIndex={0}
+        role="application"
+        aria-label={ariaLabel ? `${ariaLabel}. ${KEYBOARD_HINT}` : KEYBOARD_HINT}
         style={{
           position: 'relative',
           height: '100%',
@@ -357,7 +444,9 @@ export function CanvasViewport({
         // inset:0 z-index:15 and covers the whole viewport). Without it the overlay's
         // stacking context paints over this auto-z-index sibling regardless of DOM
         // order, intercepting the toggle click so select-mode can't be turned off.
-        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>{overlayTopRight}</div>
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>
+          {overlayTopRight}
+        </div>
       ) : null}
       {overlay}
       {legend && legendOpen ? legend : null}

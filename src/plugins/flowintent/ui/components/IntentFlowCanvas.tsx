@@ -199,8 +199,11 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
         <FlowGroups data={data} />
         <FlowConnections data={data} edges={layout.edges} />
         {/*
-         * The diagram is an interactive viewport: drag to pan, modifier-wheel /
-         * pinch to zoom, and it fits the whole flow to view on load. The
+         * The diagram is an interactive viewport: drag or arrow-key to pan,
+         * modifier-wheel / pinch or +/- to zoom, 0 to fit, and it fits the whole
+         * flow to view on load. The focusable viewport gives keyboard-only users
+         * a way to reach off-screen content (WCAG 2.1.1) now that the page itself
+         * no longer scrolls. The
          * `.intent-canvas` box keeps its raw layout dimensions and is scaled /
          * translated by the viewport's (zoom, pan) — layout coordinates and the
          * off-screen height measurement are unaffected (the transform is purely
@@ -217,6 +220,7 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
           contentHeight={dimensionsReady ? layout.canvasHeight : undefined}
           zoomControlsVariant="pill"
           resetKey={structuralSignature}
+          ariaLabel={`Flow diagram: ${data.flowLabel}`}
         >
           {({ zoom, pan }) => (
             <div

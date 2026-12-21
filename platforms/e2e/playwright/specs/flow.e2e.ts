@@ -284,6 +284,37 @@ test(
   }
 );
 
+test('flow pans and zooms the canvas from the keyboard', { tag: '@render' }, async ({ page }) => {
+  const { frame, errors } = await openPlugin(page, PLUGIN, await buildPayload(PLUGIN));
+  await expectFlowRendered(frame);
+  // The shared CanvasViewport transforms its single child box; read its translate.
+  const canvas = frame.locator('.mv-canvas-viewport > div[style*="translate"]').first();
+  const translate = async (): Promise<{ x: number; y: number }> => {
+    const style = (await canvas.getAttribute('style')) ?? '';
+    const match = style.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/);
+    if (!match) {
+      throw new Error(`no translate in style: ${style}`);
+    }
+    return { x: Number(match[1]), y: Number(match[2]) };
+  };
+  const pill = frame.locator('.mv-zoom-bar');
+  const readPercent = async () =>
+    Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+  // Focus the focusable application region (WCAG 2.1.1) and drive it by keyboard.
+  await frame.locator('.mv-canvas-viewport').focus();
+  const fitted = await readPercent();
+  const before = await translate();
+  // ArrowRight reveals content to the right, so the canvas translate moves left.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await translate()).x).toBeLessThan(before.x);
+  // '+' zooms in past the fit; '0' fits the diagram back to the view.
+  await page.keyboard.press('+');
+  await expect.poll(readPercent).toBeGreaterThan(fitted);
+  await page.keyboard.press('0');
+  await expect.poll(readPercent).toBe(fitted);
+  expect(errors).toEqual([]);
+});
+
 guardSuite(flow);
 bootstrapSuite(flow);
 liveUpdateSuite(flow);

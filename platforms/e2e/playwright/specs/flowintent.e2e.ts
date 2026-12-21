@@ -158,6 +158,45 @@ test(
 );
 
 test(
+  'flowintent pans and zooms the canvas from the keyboard',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    const canvas = frame.locator('.intent-canvas');
+    const translate = async (): Promise<{ x: number; y: number }> => {
+      const style = (await canvas.getAttribute('style')) ?? '';
+      const match = style.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/);
+      if (!match) {
+        throw new Error(`no translate in style: ${style}`);
+      }
+      return { x: Number(match[1]), y: Number(match[2]) };
+    };
+    const pill = frame.locator('.mv-zoom-bar');
+    const readPercent = async () =>
+      Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+    // The viewport is a focusable application region (WCAG 2.1.1). Focus it
+    // directly — a click would start a drag-pan — then drive it from the keyboard.
+    await frame.locator('.mv-canvas-viewport').focus();
+    const fitted = await readPercent();
+    const before = await translate();
+    // ArrowRight reveals content to the right, so the canvas translate moves left.
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await translate()).x).toBeLessThan(before.x);
+    // ArrowDown reveals content below, so the translate moves up.
+    const afterRight = await translate();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await translate()).y).toBeLessThan(afterRight.y);
+    // '+' zooms in past the fit; '0' fits the diagram back to the view.
+    await page.keyboard.press('+');
+    await expect.poll(readPercent).toBeGreaterThan(fitted);
+    await page.keyboard.press('0');
+    await expect.poll(readPercent).toBe(fitted);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
   'flowintent keeps the manual zoom across a text-only live update',
   { tag: '@update' },
   async ({ page }) => {

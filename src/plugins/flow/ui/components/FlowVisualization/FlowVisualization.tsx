@@ -300,6 +300,7 @@ export function FlowVisualization({
             contentHeight={layout?.height}
             contentCenterX={layout?.spineCenterX}
             resetKey={model?.sourcePath ?? ''}
+            ariaLabel={model ? `Flow diagram: ${model.label || model.flowName}` : 'Flow diagram'}
             overlayTopRight={toolbar}
             overlay={vibeOverlay}
             zoomControlsVariant="pill"

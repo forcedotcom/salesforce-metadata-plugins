@@ -19,7 +19,7 @@ src/
     bootstrap/    # runPluginAppWhenReady, createPluginApp
     components/   # ErrorBoundary (React error boundary) — lint-covered shared components
     ui/           # Vite-built webview UI, eslint-ignored like plugin ui/ (see eslint.config.js **/ui/**)
-      components/ # CanvasViewport (shared pan/zoom canvas: drag-pan, wheel/modifier-wheel/pinch zoom, fit-to-view, zoom chrome)
+      components/ # CanvasViewport (shared pan/zoom canvas: drag-pan, wheel/modifier-wheel/pinch zoom, keyboard pan/zoom (arrows + -/0, WCAG 2.1.1), fit-to-view, zoom chrome)
     uem/
       types/      # UemMetadata, UEMFragment, Block, Region, Field
       transformer/ # ITransformer, TransformerRegistry, UemBasedVisualizer base class

@@ -393,7 +393,21 @@
   color: var(--mv-text-secondary);
   font: inherit;
   font-size: var(--mv-font-size-xs);
-  cursor: not-allowed;
+  cursor: pointer;
+}
+
+.devopscenter-stage-promote:hover:not(:disabled) {
+  background: var(--mv-bg-secondary);
+  color: var(--mv-text-primary);
+}
+
+.devopscenter-stage-promote:focus-visible {
+  outline: 2px solid var(--mv-border-focus);
+  outline-offset: 2px;
+}
+
+.devopscenter-stage-promote:disabled {
+  cursor: default;
 }
 
 .devopscenter-stage-body {

@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { WorkItemCard } from '../workItemBoard';
 import {
   LATEST_PROMOTIONS_LABEL,
@@ -15,6 +15,50 @@ import {
   type PipelineViewModel,
   type PromotionBundle,
 } from '../pipelineView';
+import {
+  PROMOTE_SENT_FEEDBACK_MS,
+  promoteLabel,
+  sendPromoteStage,
+  type PromoteStageParams,
+} from '../promoteAction';
+
+export const PROMOTE_SENT_LABEL = 'Sent to chat';
+
+/**
+ * Asks the host (Codey Studio) to promote a lane. After a click it reads
+ * "Sent to chat" and stays disabled for a moment so a double click can't send twice.
+ */
+function PromoteButton({ params }: { params: PromoteStageParams }): React.ReactElement {
+  const [sent, setSent] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const { text, ariaLabel } = promoteLabel(params);
+  const onClick = (): void => {
+    if (sent) {
+      return;
+    }
+    sendPromoteStage(params);
+    setSent(true);
+    timer.current = setTimeout(() => setSent(false), PROMOTE_SENT_FEEDBACK_MS);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="devopscenter-stage-promote"
+        aria-label={ariaLabel}
+        disabled={sent}
+        onClick={onClick}
+      >
+        {sent ? PROMOTE_SENT_LABEL : text}
+        {sent ? null : <span aria-hidden="true"> →</span>}
+      </button>
+      <span className="visually-hidden" role="status">
+        {sent ? PROMOTE_SENT_LABEL : ''}
+      </span>
+    </>
+  );
+}
 
 /** A pipeline in a filled circle, like the object icon on core's pipeline header. */
 function PipelineIcon(): React.ReactElement {
@@ -144,18 +188,7 @@ function StageColumn({
               {column.testStatus}
             </p>
           ) : null}
-          {column.promote ? (
-            // Promotion stays in Lifecycle Center; the button shows where it is.
-            <button
-              type="button"
-              className="devopscenter-stage-promote"
-              disabled
-              title="Promote in Lifecycle Center"
-            >
-              {column.promote}
-              <span aria-hidden="true"> →</span>
-            </button>
-          ) : null}
+          {column.promote ? <PromoteButton params={column.promote} /> : null}
         </header>
         <div className="devopscenter-stage-body">{body}</div>
       </section>

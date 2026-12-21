@@ -160,11 +160,16 @@ describe('DevOpsCenterView with view: pipeline', () => {
     expect(html).toMatch(/<p class="devopscenter-bundle-label">Promoted: [^<]+<\/p>/);
   });
 
-  it('shows the Promote buttons disabled', () => {
+  it('shows an enabled Promote button on every lane that can promote', () => {
     const html = render(loadPipelineSample());
 
-    expect(count(html, 'class="devopscenter-stage-promote" disabled=""')).toBe(3);
-    expect(html).toContain('Promote Stage<span aria-hidden="true"> →</span>');
+    // Approved -> UAT, UAT -> Staging, Staging -> Production; none on Production.
+    expect(count(html, 'class="devopscenter-stage-promote"')).toBe(3);
+    expect(html).not.toContain('disabled=""');
+    expect(html).toContain('aria-label="Promote from Approved work items to UAT"');
+    expect(html).toContain('aria-label="Promote from UAT to Staging"');
+    expect(html).toContain('aria-label="Promote from Staging to Production"');
+    expect(html).toContain('Promote to Production<span aria-hidden="true"> →</span>');
   });
 
   it('says so when a stage has no work items', () => {
@@ -177,7 +182,7 @@ describe('DevOpsCenterView with view: pipeline', () => {
     expect(html).toContain('<p class="devopscenter-stage-empty">No Work Items in UAT</p>');
     expect(html).toContain('<p class="devopscenter-stage-empty">No Work Items in Production</p>');
     // Like core, an empty approved column has no button; the stages keep theirs.
-    expect(count(html, 'class="devopscenter-stage-promote" disabled=""')).toBe(2);
+    expect(count(html, 'class="devopscenter-stage-promote"')).toBe(2);
   });
 
   it('escapes text from the payload', () => {

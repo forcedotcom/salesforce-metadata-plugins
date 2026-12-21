@@ -12,8 +12,8 @@
  * The page mirrors the Pipeline Stages tab of a pipeline in core's DevOps
  * Center: an Approved Work Items column, then one column per stage in
  * `NextStageId` order. Each stage shows its environment and test status; the
- * final stage shows its latest promotions. Read-only: promotion stays in
- * Lifecycle Center, so the Promote buttons are shown disabled.
+ * final stage shows its latest promotions. Each lane that can promote carries
+ * a {@link PromoteStageParams}; the page turns a click into a host message.
  */
 
 import type {
@@ -25,6 +25,7 @@ import type {
   DevOpsCenterViewData,
   DevOpsCenterWorkItem,
 } from '../types/index.js';
+import { APPROVED_SOURCE_NAME, type PromoteStageParams } from './promoteAction.js';
 import { compareNewestFirst, formatTimestamp, toCard, type WorkItemCard } from './workItemBoard.js';
 
 /** Core's `PipelineStageLabels` and pipeline header labels, in English. */
@@ -52,8 +53,6 @@ const TEST_STATUS_LABELS = new Map<string, string>([
   ['Passed', 'Tests Passed'],
 ]);
 
-export type PromoteLabel = 'Promote Stage' | 'Promote Selected';
-
 /** A finished promotion, shown as one card with its work items. */
 export interface PromotionBundle {
   id: string;
@@ -70,8 +69,8 @@ export interface PipelineColumn {
   detail: string;
   /** `null` on the approved column, or when the host can't read tests. */
   testStatus: string | null;
-  /** The Promote button core shows, always disabled here. */
-  promote: PromoteLabel | null;
+  /** What the Promote button sends. `null` on the final stage, or when there is nothing to promote. */
+  promote: PromoteStageParams | null;
   /** A bundled stage shows all its work items on one card. */
   bundled: boolean;
   cards: WorkItemCard[];
@@ -88,6 +87,7 @@ export interface PipelineSummaryField {
 }
 
 export interface PipelineViewModel {
+  id: string;
   name: string;
   fields: PipelineSummaryField[];
   /** The approved column first, then the stages. */
@@ -209,6 +209,8 @@ export function buildPipelineView(data: DevOpsCenterViewData): PipelineViewModel
   const firstBundled = stages.findIndex((stage) => stage.isBundled === true);
 
   const approvedCards = sortedItems.filter((item) => item.status === APPROVED_STATUS).map(toCard);
+  const pipelineName = pipeline?.name || UNNAMED_PIPELINE;
+  const firstStage = stages.at(0);
   const approved: PipelineColumn = {
     key: 'approved',
     name: APPROVED_COLUMN_NAME,
@@ -218,7 +220,18 @@ export function buildPipelineView(data: DevOpsCenterViewData): PipelineViewModel
       'Development Environments'
     ),
     testStatus: null,
-    promote: approvedCards.length > 0 ? 'Promote Selected' : null,
+    // Like core, an empty approved lane has no button.
+    promote:
+      approvedCards.length > 0 && firstStage
+        ? {
+            pipelineId,
+            pipelineName,
+            sourceStageId: null,
+            sourceStageName: APPROVED_SOURCE_NAME,
+            targetStageId: firstStage.id,
+            targetStageName: firstStage.name,
+          }
+        : null,
     bundled: false,
     cards: approvedCards,
     latestPromotions: null,
@@ -229,6 +242,8 @@ export function buildPipelineView(data: DevOpsCenterViewData): PipelineViewModel
     const isFinal = index === stages.length - 1;
     // Core bundles every stage from the first bundled one on.
     const bundled = firstBundled !== -1 && index >= firstBundled;
+    const nextStage =
+      stage.nextStageId === null ? undefined : stages.find((s) => s.id === stage.nextStageId);
     const environmentName =
       stage.environmentId === null ? undefined : environmentNames.get(stage.environmentId);
     return {
@@ -236,7 +251,17 @@ export function buildPipelineView(data: DevOpsCenterViewData): PipelineViewModel
       name: stage.name,
       detail: environmentName || `${stage.name} Environment`,
       testStatus: stageTestStatus(stage.id, details.stageTests),
-      promote: isFinal ? null : bundled ? 'Promote Stage' : 'Promote Selected',
+      promote:
+        isFinal || !nextStage
+          ? null
+          : {
+              pipelineId,
+              pipelineName,
+              sourceStageId: stage.id,
+              sourceStageName: stage.name,
+              targetStageId: nextStage.id,
+              targetStageName: nextStage.name,
+            },
       bundled,
       cards: isFinal
         ? []
@@ -260,7 +285,8 @@ export function buildPipelineView(data: DevOpsCenterViewData): PipelineViewModel
     finalStage?.environmentId == null ? null : environmentNames.get(finalStage.environmentId);
 
   return {
-    name: pipeline?.name || UNNAMED_PIPELINE,
+    id: pipelineId,
+    name: pipelineName,
     fields: [
       summaryField('Project', projectValue),
       summaryField('Release Environment', releaseEnvironment ?? null),

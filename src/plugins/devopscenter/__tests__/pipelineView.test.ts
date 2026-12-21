@@ -161,19 +161,27 @@ describe('buildPipelineView', () => {
     expect(approved).toMatchObject({
       detail: '0 Development Environments',
       testStatus: null,
-      promote: 'Promote Selected',
+      promote: expect.objectContaining({
+        sourceStageId: null,
+        sourceStageName: 'Approved work items',
+        targetStageName: 'UAT',
+      }),
       cards: [expect.objectContaining({ name: 'WI-000011' })],
     });
     expect(uat).toMatchObject({
       detail: 'integration',
       testStatus: NO_TEST_PLAN_LABEL,
-      promote: 'Promote Selected',
+      promote: expect.objectContaining({ sourceStageName: 'UAT', targetStageName: 'Staging' }),
       bundled: false,
       latestPromotions: null,
       emptyMessage: 'No Work Items in UAT',
     });
     expect(uat.cards.map((card) => card.name)).toEqual(['WI-000012']);
-    expect(staging).toMatchObject({ detail: 'staging', promote: 'Promote Stage', bundled: true });
+    expect(staging).toMatchObject({ detail: 'staging', bundled: true });
+    expect(staging.promote).toMatchObject({
+      sourceStageName: 'Staging',
+      targetStageName: 'Production',
+    });
     expect(staging.cards.map((card) => card.name)).toEqual(['WI-000013']);
     expect(production).toMatchObject({ detail: 'prod', promote: null, cards: [] });
   });

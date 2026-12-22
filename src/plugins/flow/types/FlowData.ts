@@ -297,6 +297,8 @@ export interface FlowModel {
    */
   hasDesignerCoordinates: boolean;
   sourcePath: string;
+  /** Original Flow XML consumed by the production reusable canvas. */
+  sourceXml: string;
   metadata: {
     nodeCount: number;
     edgeCount: number;

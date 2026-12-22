@@ -9,7 +9,7 @@ export default {
   preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
-  testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
+  testMatch: ['**/__tests__/**/*.test.ts?(x)', '**/?(*.)+(spec|test).ts?(x)'],
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.d.ts',
@@ -25,6 +25,7 @@ export default {
   moduleNameMapper: {
     '^@shared/(.*)$': '<rootDir>/src/shared/$1',
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
+    '^@salesforce/flow-canvas$': '<rootDir>/src/__mocks__/flowCanvas.ts',
     '\\?raw$': '<rootDir>/src/__mocks__/rawAsset.ts',
     '\\.css$': '<rootDir>/src/__mocks__/styleMock.ts',
     '^@salesforce/metadata-core-sdk/test-helpers$':

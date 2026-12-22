@@ -14,6 +14,7 @@ import {
   indexCanvasRows,
   intentFlowLayoutSignature,
   resolveArrowUpTarget,
+  resolveNavigationTarget,
 } from '../ui/components/IntentFlowCanvas';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow } from '../types';
@@ -127,6 +128,54 @@ describe('IntentFlowCanvas navigation', () => {
     expect(descriptions.get('decide')).toBe('Next steps. Do the thing. No leads to Done.');
   });
 
+  describe('describeBranches', () => {
+    const nodes = [
+      { id: 'decide', label: 'Decide' },
+      { id: 'a', label: 'Approve' },
+      { id: 'b', label: 'Reject' },
+      { id: 'c', label: 'Wait!' },
+    ];
+
+    it('gives no description to a node with a single outgoing edge', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a', kind: 'branch', label: 'Yes' },
+      ]);
+      expect(descriptions.has('decide')).toBe(false);
+      expect(descriptions.size).toBe(0);
+    });
+
+    it('labels an unlabeled fault edge "Fault" and ignores blank labels', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a' },
+        { from: 'decide', to: 'b', kind: 'fault' },
+        { from: 'decide', to: 'c', kind: 'fault', label: '   ' },
+      ]);
+      expect(descriptions.get('decide')).toBe(
+        'Next steps. Approve. Fault leads to Reject. Fault leads to Wait!'
+      );
+    });
+
+    it('does not add a second period when the sentence already ends in punctuation', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a', kind: 'branch', label: 'Is it ok?' },
+        { from: 'decide', to: 'c' },
+      ]);
+      expect(descriptions.get('decide')).toBe('Next steps. Is it ok? leads to Approve. Wait!');
+    });
+
+    it('skips loop-backs and throws on an unknown destination', () => {
+      expect(
+        describeBranches(nodes, [
+          { from: 'decide', to: 'a' },
+          { from: 'decide', to: 'b', kind: 'loop-back' },
+        ]).size
+      ).toBe(0);
+      expect(() => describeBranches(nodes, [{ from: 'decide', to: 'zzz' }])).toThrow(
+        /unknown node/
+      );
+    });
+  });
+
   it.each(['', '   '])('uses readable branch announcements for blank edge labels (%j)', (label) => {
     const { nodes } = makeIntentFlow();
     const descriptions = describeBranches(nodes, [
@@ -138,6 +187,49 @@ describe('IntentFlowCanvas navigation', () => {
 
     expect(descriptions.get('decide')).toBe('Next steps. Do the thing. Fault leads to Done.');
     expect(descriptions.has('act')).toBe(false);
+  });
+});
+
+describe('resolveNavigationTarget', () => {
+  const flow = makeIntentFlow();
+  const nav = indexBranchNavigation(flow);
+  const first = nav.order[0];
+  const last = nav.order[nav.order.length - 1];
+  const none = new Map<string, string>();
+
+  it('Home and End jump to the first and last step in tab order', () => {
+    const mid = nav.order[1];
+    expect(resolveNavigationTarget('Home', mid, nav, none, new Map())).toBe(first);
+    expect(resolveNavigationTarget('End', mid, nav, none, new Map())).toBe(last);
+  });
+
+  it('Home and End on the first and last step resolve to themselves', () => {
+    expect(resolveNavigationTarget('Home', first, nav, none, new Map())).toBe(first);
+    expect(resolveNavigationTarget('End', last, nav, none, new Map())).toBe(last);
+  });
+
+  it('Left and Right resolve neighbours and leave the key alone with none', () => {
+    const sideways = new Map([
+      ['a', { right: 'b' }],
+      ['b', { left: 'a' }],
+      ['c', {}],
+    ]);
+    expect(resolveNavigationTarget('ArrowRight', 'a', nav, none, sideways)).toBe('b');
+    expect(resolveNavigationTarget('ArrowLeft', 'b', nav, none, sideways)).toBe('a');
+    expect(resolveNavigationTarget('ArrowLeft', 'a', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'b', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'c', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'unknown', nav, none, sideways)).toBeUndefined();
+  });
+
+  it('ArrowUp on the first step and ArrowDown on the last have no target', () => {
+    expect(resolveNavigationTarget('ArrowUp', first, nav, none, new Map())).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowDown', last, nav, none, new Map())).toBeUndefined();
+  });
+
+  it('ignores keys it does not handle', () => {
+    expect(resolveNavigationTarget('a', first, nav, none, new Map())).toBeUndefined();
+    expect(resolveNavigationTarget('PageDown', first, nav, none, new Map())).toBeUndefined();
   });
 });
 

@@ -201,6 +201,32 @@ export function resolveArrowUpTarget(
   return arrivals.get(id) ?? navigation.up.get(id)?.from;
 }
 
+/** Destination card id for a navigation key, or undefined when the key should be left alone. */
+export function resolveNavigationTarget(
+  key: string,
+  id: string,
+  navigation: BranchNavigation,
+  arrivals: ReadonlyMap<string, string>,
+  sideways: ReadonlyMap<string, { left?: string; right?: string }>
+): string | undefined {
+  switch (key) {
+    case 'ArrowUp':
+      return resolveArrowUpTarget(id, navigation, arrivals);
+    case 'ArrowDown':
+      return navigation.down.get(id)?.to;
+    case 'ArrowLeft':
+      return sideways.get(id)?.left;
+    case 'ArrowRight':
+      return sideways.get(id)?.right;
+    case 'Home':
+      return navigation.order[0];
+    case 'End':
+      return navigation.order[navigation.order.length - 1];
+    default:
+      return undefined;
+  }
+}
+
 export function indexCanvasRows(nodes: LayoutedNode[], tabOrder: string[]) {
   const nodesById = new Map<string, LayoutedNode>();
   const rows = new Map<number, LayoutedNode[]>();
@@ -351,29 +377,13 @@ export function IntentFlowCanvas({ data }: IntentFlowCanvasProps): React.ReactEl
       return;
     }
 
-    let nextId: string | undefined;
-    switch (key) {
-      case 'ArrowUp':
-        nextId = resolveArrowUpTarget(id, branchNavigation, arrivalsFor(branchNavigation));
-        break;
-      case 'ArrowDown':
-        nextId = branchNavigation.down.get(id)?.to;
-        break;
-      case 'ArrowLeft':
-        nextId = sideways.get(id)?.left;
-        break;
-      case 'ArrowRight':
-        nextId = sideways.get(id)?.right;
-        break;
-      case 'Home':
-        nextId = branchNavigation.order[0];
-        break;
-      case 'End':
-        nextId = branchNavigation.order[branchNavigation.order.length - 1];
-        break;
-      default:
-        return;
-    }
+    const nextId = resolveNavigationTarget(
+      key,
+      id,
+      branchNavigation,
+      arrivalsFor(branchNavigation),
+      sideways
+    );
 
     const next = nextId === undefined ? undefined : cardsById.current.get(nextId);
     if (!next) {

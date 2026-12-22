@@ -5,6 +5,25 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  */
 
+/*
+ * Register the bridged border token as a <color> so it survives an EMPTY
+ * `--vscode-editorWidget-border`. VS Code emits `--vscode-*` color vars as empty
+ * strings for colors a theme leaves unset, and for an UNREGISTERED custom
+ * property `--mv-border-default: var(--vscode-editorWidget-border, #454545)`
+ * substitutes that empty value (empty is valid, so the #454545 fallback is NOT
+ * used) — then `border: 1px solid var(--mv-border-default)` collapses to
+ * `1px solid`, i.e. `currentColor` (the text color), not the intended subtle
+ * divider. Registering the property makes the empty value invalid at
+ * computed-value time, so it falls back to `initial-value` on every theme. A
+ * var() fallback cannot cure this; only registration (or a non-var mechanism)
+ * can. Scoped to this bundle, so the shared viewport in the flow plugin is
+ * unaffected.
+ */
+@property --mv-border-default {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #454545;
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -96,7 +115,13 @@ body {
 #intent-header {
   padding: 16px 24px;
   background: var(--vscode-editorWidget-background, rgba(15, 23, 42, 0.95));
-  border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(34, 211, 238, 0.25));
+  /*
+   * Route through the registered `--mv-border-default` token (not the raw
+   * `--vscode-*` var) so an empty editorWidget-border degrades to the token's
+   * initial-value instead of `currentColor`. The token is bridged from
+   * `--vscode-editorWidget-border` on `.flow-intent-app` and inherits here.
+   */
+  border-bottom: 1px solid var(--mv-border-default);
   /* Keep the header's full natural height — never shrink/clip its text; the page
    * scrolls to it instead (Reflow). */
   flex-shrink: 0;

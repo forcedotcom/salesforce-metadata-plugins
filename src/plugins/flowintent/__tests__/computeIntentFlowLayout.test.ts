@@ -1040,6 +1040,68 @@ describe('computeIntentFlowLayout — Flow Builder structure', () => {
     expectReturnStubsAndRailsClearCards(layout);
   });
 
+  it('keeps a stub clear of a same-column fault successor below its source', () => {
+    // `gate` returns to the loop AND has a fault path continuing down to `handler -> after`,
+    // which also return. A return source's normal next path is not part of the loop body
+    // (the body ends at a return source), so a fault path is the supported same-column shape.
+    const layout = layoutValid({
+      flowLabel: 'Same-column fault successor',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'gate', label: 'Gate', type: 'process' },
+        { id: 'handler', label: 'Handler', type: 'process' },
+        { id: 'after', label: 'After', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'gate', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'gate', to: 'handler', kind: 'fault' },
+        { from: 'handler', to: 'after' },
+        { from: 'gate', to: 'loop', kind: 'loop-back', label: 'Next gate' },
+        { from: 'after', to: 'loop', kind: 'loop-back', label: 'Next after' },
+      ],
+    });
+    expectNodesDoNotOverlap(layout);
+    expectReturnStubsAndRailsClearCards(layout);
+  });
+
+  it('keeps stubs clear when two returning sources share an x at different rows', () => {
+    // `first` returns and also flows into `second` directly below it, which returns too.
+    const layout = layoutValid({
+      flowLabel: 'Shared x, different rows',
+      nodes: [
+        { id: 'start', label: 'Start', type: 'start' },
+        { id: 'loop', label: 'Loop', type: 'loop' },
+        { id: 'first', label: 'First', type: 'decision' },
+        { id: 'first-ret', label: 'First return', type: 'process' },
+        { id: 'second', label: 'Second', type: 'process' },
+        { id: 'third', label: 'Third', type: 'process' },
+        { id: 'done', label: 'Done', type: 'end' },
+      ],
+      edges: [
+        { from: 'start', to: 'loop' },
+        { from: 'loop', to: 'first', label: 'For Each' },
+        { from: 'loop', to: 'done', label: 'After Last' },
+        { from: 'first', to: 'first-ret', kind: 'branch', label: 'A' },
+        { from: 'first', to: 'second', kind: 'branch', label: 'B' },
+        { from: 'second', to: 'third' },
+        { from: 'first-ret', to: 'loop', kind: 'loop-back', label: 'Next A' },
+        { from: 'second', to: 'loop', kind: 'loop-back', label: 'Next B' },
+        { from: 'third', to: 'loop', kind: 'loop-back', label: 'Next C' },
+      ],
+    });
+    const nodes = byId(layout);
+    const stubXs = layout.edges
+      .filter((edge) => edge.kind === 'loop-back')
+      .map((edge) => nodes.get(edge.from)!.x);
+    expect(new Set(stubXs).size).toBeLessThan(stubXs.length);
+    expectNodesDoNotOverlap(layout);
+    expectReturnStubsAndRailsClearCards(layout);
+  });
+
   it.each([2, 3, 4])('keeps long return labels on adjacent stubs apart (%i returns)', (count) => {
     const longLabel = (name: string) => `${name} `.padEnd(60, 'x');
     const ids = Array.from({ length: count }, (_, index) => `r${index}`);
@@ -1412,5 +1474,87 @@ describe('computeIntentFlowLayout — card measurement', () => {
     ]) {
       expect(value).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('computeIntentFlowLayout — shared return edge cases', () => {
+  const loopNodes: IntentFlow['nodes'] = [
+    { id: 'start', label: 'Start', type: 'start' },
+    { id: 'loop', label: 'Loop', type: 'loop' },
+    { id: 'a', label: 'A', type: 'process' },
+    { id: 'b', label: 'B', type: 'process' },
+    { id: 'handler', label: 'Handler', type: 'process' },
+    { id: 'done', label: 'Done', type: 'end' },
+  ];
+
+  it('rejects a return whose source node is missing before gutter or routing run', () => {
+    // assignDepths throws first, so loopReturnGutter and routeLoopRegions never see a
+    // missing source through the public entry; their source filters are defensive.
+    expect(() =>
+      computeIntentFlowLayout({
+        flowLabel: 'Ghost return',
+        nodes: loopNodes.filter(
+          (node) =>
+            node.id === 'start' || node.id === 'loop' || node.id === 'a' || node.id === 'done'
+        ),
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'a', label: 'For Each' },
+          { from: 'loop', to: 'done', label: 'After Last' },
+          { from: 'a', to: 'loop', kind: 'loop-back' },
+          { from: 'ghost', to: 'loop', kind: 'loop-back' },
+        ],
+      })
+    ).toThrow('invalid collection loop-back edge');
+  });
+
+  function faultReturnsFlow(allFault: boolean): IntentFlow {
+    const extra: IntentFlow['nodes'] = allFault
+      ? [{ id: 'handler2', label: 'Handler 2', type: 'process' }]
+      : [];
+    return {
+      flowLabel: 'Fault returns',
+      nodes: [...loopNodes.filter((node) => (allFault ? node.id !== 'b' : true)), ...extra],
+      edges: allFault
+        ? [
+            { from: 'start', to: 'loop' },
+            { from: 'loop', to: 'a', label: 'For Each' },
+            { from: 'loop', to: 'done', label: 'After Last' },
+            { from: 'a', to: 'handler', kind: 'fault' },
+            { from: 'handler', to: 'handler2' },
+            { from: 'handler', to: 'loop', kind: 'loop-back' },
+            { from: 'handler2', to: 'loop', kind: 'loop-back' },
+          ]
+        : [
+            { from: 'start', to: 'loop' },
+            { from: 'loop', to: 'a', label: 'For Each' },
+            { from: 'loop', to: 'done', label: 'After Last' },
+            { from: 'a', to: 'handler', kind: 'fault' },
+            { from: 'a', to: 'b' },
+            { from: 'b', to: 'loop', kind: 'loop-back' },
+            { from: 'handler', to: 'loop', kind: 'loop-back' },
+          ],
+    };
+  }
+
+  it('keeps the rail neutral while each stub keeps its own fault styling', () => {
+    const layout = layoutValid(faultReturnsFlow(false));
+    const rail = layout.trunks.find((trunk) => trunk.nodeId === 'loop' && trunk.face === 'left')!;
+    const stubs = new Map(
+      layout.edges.filter((edge) => edge.kind === 'loop-back').map((edge) => [edge.from, edge])
+    );
+    expect(stubs.size).toBe(2);
+    expect(stubs.get('handler')!.isFaultPath).toBe(true);
+    expect(stubs.get('b')!.isFaultPath).toBe(false);
+    expect(rail.isFaultPath).toBe(false);
+  });
+
+  it('styles the rail as a fault path when every return is a fault path', () => {
+    const layout = layoutValid(faultReturnsFlow(true));
+    const rail = layout.trunks.find((trunk) => trunk.nodeId === 'loop' && trunk.face === 'left')!;
+    const stubs = layout.edges.filter((edge) => edge.kind === 'loop-back');
+    expect(stubs).toHaveLength(2);
+    expect(stubs.every((edge) => edge.isFaultPath)).toBe(true);
+    expect(rail.isFaultPath).toBe(true);
   });
 });

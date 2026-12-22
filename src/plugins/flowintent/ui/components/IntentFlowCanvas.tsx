@@ -96,6 +96,7 @@ function FlowConnections({
             <li className="flow-connection" key={`${edge.from}-${edge.to}-${index}`}>
               {source} connects to {destination}
               {edge.label ? ` via ${edge.label}` : ''}. Connection type: {kind}.
+              {edge.isFaultPath && edge.kind !== 'fault' ? ' On a fault path.' : ''}
             </li>
           );
         })}

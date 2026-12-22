@@ -124,6 +124,12 @@ test(
       })
     ).toHaveCount(1);
     await expect(app.locator('path.edge-path--loop-back')).toHaveCount(2);
+    // Both returns converge on one shared rail into the loop's left face: a single
+    // arrowhead there, and no per-return arrowheads.
+    const leftArrow = app.locator('path.edge-arrow-anchor[data-arrow-face="left"]');
+    await expect(leftArrow).toHaveCount(1);
+    await expect(leftArrow).toHaveAttribute('data-arrow-node-id', 'loop_orders');
+    await expect(app.locator('path.edge-arrow-anchor:not([data-arrow-face])')).toHaveCount(0);
     await expect(app.locator('path.edge-path--fault').first()).toBeAttached();
     for (const label of ['For Each', 'After Last', 'In stock', 'Out of stock', 'Fault']) {
       await expect(app.locator('.edge-label', { hasText: label })).toHaveCount(1);

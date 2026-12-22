@@ -122,6 +122,7 @@ describe('FlowParser', () => {
     const data = await parser.parse('/tmp/OrderIntake.flow-meta.xml', VERSION);
 
     expect(data.sourcePath).toBe('/tmp/OrderIntake.flow-meta.xml');
+    expect(data.sourceXml).toBe(SAMPLE_FLOW);
     expect(data.label).toBe('Order Intake');
     expect(data.processType).toBe('Flow');
 

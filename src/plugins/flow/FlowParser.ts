@@ -314,6 +314,7 @@ function buildModel(source: string, filePath: string, versionInfo: VersionInfo):
     groups,
     hasDesignerCoordinates: sawCoordinates,
     sourcePath: filePath,
+    sourceXml: source,
     metadata: {
       nodeCount: nodes.length,
       edgeCount: edges.length,

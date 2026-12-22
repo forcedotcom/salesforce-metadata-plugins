@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>64.0</apiVersion>
+    <description>This flow helps agents creating new properties in just a few clicks. It calculates the geocoded address calling out to a 3rd party service.</description>
+    <interviewLabel>Create Property {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Create Property</label>
+    <processType>Flow</processType>
+    <status>Active</status>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>FREE_FORM_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+
+    <start>
+        <locationX>176</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>New_Property</targetReference>
+        </connector>
+    </start>
+
+    <!-- Screens -->
+    <screens>
+        <name>New_Property</name>
+        <label>New Property</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <allowBack>true</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>true</allowPause>
+        <connector>
+            <targetReference>Address</targetReference>
+        </connector>
+        <fields>
+            <name>Property_Name</name>
+            <fieldText>Property Name</fieldText>
+            <fieldType>InputField</fieldType>
+            <dataType>String</dataType>
+            <isRequired>true</isRequired>
+        </fields>
+        <fields>
+            <name>Property_Type</name>
+            <fieldText>Property Type</fieldText>
+            <fieldType>DropdownBox</fieldType>
+            <dataType>String</dataType>
+            <isRequired>true</isRequired>
+        </fields>
+        <fields>
+            <name>List_Price</name>
+            <fieldText>List Price</fieldText>
+            <fieldType>InputField</fieldType>
+            <dataType>Currency</dataType>
+            <isRequired>false</isRequired>
+        </fields>
+    </screens>
+    <screens>
+        <name>Address</name>
+        <label>Address</label>
+        <locationX>176</locationX>
+        <locationY>266</locationY>
+        <allowBack>true</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>true</allowPause>
+        <connector>
+            <targetReference>Geocode_Address</targetReference>
+        </connector>
+        <fields>
+            <name>Street</name>
+            <fieldText>Street</fieldText>
+            <fieldType>InputField</fieldType>
+            <dataType>String</dataType>
+            <isRequired>true</isRequired>
+        </fields>
+        <fields>
+            <name>City</name>
+            <fieldText>City</fieldText>
+            <fieldType>InputField</fieldType>
+            <dataType>String</dataType>
+            <isRequired>true</isRequired>
+        </fields>
+        <fields>
+            <name>State</name>
+            <fieldText>State</fieldText>
+            <fieldType>InputField</fieldType>
+            <dataType>String</dataType>
+            <isRequired>true</isRequired>
+        </fields>
+    </screens>
+
+    <!-- Action with fault path -->
+    <actionCalls>
+        <name>Geocode_Address</name>
+        <label>Geocode Address</label>
+        <locationX>176</locationX>
+        <locationY>398</locationY>
+        <actionName>GeocodingService</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Property_Details</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Error1</targetReference>
+        </faultConnector>
+        <inputParameters>
+            <name>street</name>
+            <value>
+                <elementReference>New_Property.Street__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>city</name>
+            <value>
+                <elementReference>New_Property.City__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>country</name>
+            <value>
+                <stringValue>USA</stringValue>
+            </value>
+        </inputParameters>
+        <outputParameters>
+            <name>location</name>
+            <assignToReference>property_geocode</assignToReference>
+        </outputParameters>
+    </actionCalls>
+
+    <screens>
+        <name>Property_Details</name>
+        <label>Property Details</label>
+        <locationX>176</locationX>
+        <locationY>530</locationY>
+        <connector>
+            <targetReference>Create_Property</targetReference>
+        </connector>
+    </screens>
+
+    <!-- Record Create with fault -->
+    <recordCreates>
+        <name>Create_Property</name>
+        <label>Create Property</label>
+        <locationX>176</locationX>
+        <locationY>662</locationY>
+        <object>Property__c</object>
+        <connector>
+            <targetReference>Upload_Picture</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Error2</targetReference>
+        </faultConnector>
+        <inputAssignments>
+            <field>Name</field>
+            <value>
+                <elementReference>New_Property.Property_Name</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Street__c</field>
+            <value>
+                <elementReference>Address.Street</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>City__c</field>
+            <value>
+                <elementReference>Address.City</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Geolocation__c</field>
+            <value>
+                <elementReference>property_geocode</elementReference>
+            </value>
+        </inputAssignments>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordCreates>
+
+    <screens>
+        <name>Upload_Picture</name>
+        <label>Upload Picture</label>
+        <locationX>176</locationX>
+        <locationY>794</locationY>
+        <connector>
+            <targetReference>Get_Main_Content_Document</targetReference>
+        </connector>
+    </screens>
+
+    <!-- Record Lookup with fault -->
+    <recordLookups>
+        <name>Get_Main_Content_Document</name>
+        <label>Get Main Content Document</label>
+        <locationX>176</locationX>
+        <locationY>926</locationY>
+        <object>ContentDocumentLink</object>
+        <connector>
+            <targetReference>If_content_document_found</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Error3</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>LinkedEntityId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>Create_Property</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <queriedFields>ContentDocumentId</queriedFields>
+        <queriedFields>LinkedEntityId</queriedFields>
+    </recordLookups>
+
+    <!-- Decision: content document found? -->
+    <decisions>
+        <name>If_content_document_found</name>
+        <label>If Content Document found</label>
+        <locationX>176</locationX>
+        <locationY>1058</locationY>
+        <defaultConnector>
+            <targetReference>Navigate_to_Record</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Default Outcome</defaultConnectorLabel>
+        <rules>
+            <name>Content_Document_Found</name>
+            <label>Content Document Found</label>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Main_Content_Document</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Main_Content_Version</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <!-- Record Lookup with fault -->
+    <recordLookups>
+        <name>Get_Main_Content_Version</name>
+        <label>Get Main Content Version</label>
+        <locationX>50</locationX>
+        <locationY>1190</locationY>
+        <object>ContentVersion</object>
+        <connector>
+            <targetReference>If_content_version_found</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Error4</targetReference>
+        </faultConnector>
+    </recordLookups>
+
+    <!-- Decision: content version found? -->
+    <decisions>
+        <name>If_content_version_found</name>
+        <label>If Content Version found</label>
+        <locationX>50</locationX>
+        <locationY>1322</locationY>
+        <defaultConnector>
+            <targetReference>Navigate_to_Record</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Default Outcome</defaultConnectorLabel>
+        <rules>
+            <name>Picture_Found</name>
+            <label>Picture Found</label>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Main_Content_Version</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Set_Property_Main_Picture_Thumbnail</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <!-- Record Update with fault -->
+    <recordUpdates>
+        <name>Set_Property_Main_Picture_Thumbnail</name>
+        <label>Set Property Main Picture &amp; Thumbnail</label>
+        <locationX>50</locationX>
+        <locationY>1454</locationY>
+        <object>Property__c</object>
+        <connector>
+            <targetReference>Navigate_to_Record</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Error5</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>Create_Property</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>Main_Picture__c</field>
+            <value>
+                <elementReference>Get_Main_Content_Version.Id</elementReference>
+            </value>
+        </inputAssignments>
+    </recordUpdates>
+
+    <!-- Terminal success screen -->
+    <screens>
+        <name>Navigate_to_Record</name>
+        <label>Navigate to Record</label>
+        <locationX>176</locationX>
+        <locationY>1718</locationY>
+    </screens>
+
+    <!-- Error screens (fault destinations) -->
+    <screens>
+        <name>Error1</name>
+        <label>Error</label>
+        <locationX>500</locationX>
+        <locationY>398</locationY>
+    </screens>
+    <screens>
+        <name>Error2</name>
+        <label>Error</label>
+        <locationX>440</locationX>
+        <locationY>662</locationY>
+    </screens>
+    <screens>
+        <name>Error3</name>
+        <label>Error</label>
+        <locationX>440</locationX>
+        <locationY>926</locationY>
+    </screens>
+    <screens>
+        <name>Error4</name>
+        <label>Error</label>
+        <locationX>314</locationX>
+        <locationY>1190</locationY>
+    </screens>
+    <screens>
+        <name>Error5</name>
+        <label>Error</label>
+        <locationX>314</locationX>
+        <locationY>1454</locationY>
+    </screens>
+
+    <!-- Resources -->
+    <formulas>
+        <name>CurrentDateTime</name>
+        <dataType>DateTime</dataType>
+        <expression>NOW()</expression>
+    </formulas>
+
+    <variables>
+        <name>recordId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>property_city</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

@@ -16,6 +16,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run build:react-apps",
     "build:react-apps": "node scripts/build-react-apps.js",
+    "vendor:flow-canvas": "node scripts/pack-flow-canvas.mjs",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "rm -rf dist && node scripts/vscode-platform.js clean",
     "test": "jest --coverage",
@@ -69,6 +70,7 @@
     "@dagrejs/dagre": "^2.0.4",
     "@eslint/js": "^9.15.0",
     "@playwright/test": "^1.63.0",
+    "@salesforce/flow-canvas": "file:vendor/flow-canvas/salesforce-flow-canvas-0.0.1-0af5bba.tgz",
     "@salesforce/metadata-core-sdk": "^1.11.0",
     "@tony.ganchev/eslint-plugin-header": "^3.1.6",
     "@types/dagre": "^0.7.54",

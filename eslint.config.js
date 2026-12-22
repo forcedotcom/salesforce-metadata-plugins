@@ -35,6 +35,7 @@ export default tseslint.config(
       'dist/**',
       'node_modules/**',
       'coverage/**',
+      'vendor/**',
       '.vscode-test/**',
       '**/webview/**',
       '**/ui/**', // Ignore React UI directories (compiled by Vite)

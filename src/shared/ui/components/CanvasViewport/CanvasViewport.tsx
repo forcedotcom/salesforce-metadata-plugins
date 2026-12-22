@@ -5,8 +5,9 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
+import { resolveKeyAction } from './viewportKeys.js';
 
 /**
  * Inline chrome icons (no third-party icon dependency). Each is a small
@@ -155,8 +156,9 @@ export interface CanvasViewportProps {
 // multiplies it for coarse movement across large diagrams.
 const KEYBOARD_PAN_STEP = 64;
 const KEYBOARD_PAN_SHIFT_MULTIPLIER = 3;
-// Appended to `ariaLabel` so a screen-reader user hears how to drive the canvas
-// from the keyboard the moment it gains focus.
+// Referenced by the viewport's `aria-describedby` so a screen-reader user hears
+// how to drive the canvas from the keyboard the moment it gains focus. Kept out
+// of `aria-label` (the name) so the name stays the plugin's own label.
 const KEYBOARD_HINT =
   'Use the arrow keys to pan, the plus and minus keys to zoom, and 0 to fit the diagram to the view.';
 
@@ -204,6 +206,8 @@ export function CanvasViewport({
   // Legend is hidden until the user clicks the pill's list button.
   const [legendOpen, setLegendOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  // Stable id tying the keyboard-hint text to the viewport via aria-describedby.
+  const hintId = useId();
   const panStateRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
     null
   );
@@ -402,47 +406,38 @@ export function CanvasViewport({
   // Keyboard operation (WCAG 2.1.1): with the canvas focused, arrow keys pan and
   // +/-/0 zoom and fit — the only way to reach off-screen content without a
   // mouse or wheel. Zoom keys focus on the viewport center so the view doesn't
-  // drift. preventDefault stops the keypress from also scrolling the page.
+  // drift. The key policy (incl. leaving Ctrl/Cmd/Alt combos to the host, so
+  // the webview's own zoom is not hijacked) lives in the pure resolveKeyAction;
+  // when it returns null we return early WITHOUT preventDefault.
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const step = KEYBOARD_PAN_STEP * (event.shiftKey ? KEYBOARD_PAN_SHIFT_MULTIPLIER : 1);
-      const viewport = viewportRef.current;
-      const center = viewport
-        ? (() => {
-            const rect = viewport.getBoundingClientRect();
-            return { x: rect.width / 2, y: rect.height / 2 };
-          })()
-        : undefined;
-      switch (event.key) {
-        case 'ArrowUp':
+      const action = resolveKeyAction(event.key, event);
+      if (!action) return;
+      switch (action.type) {
+        case 'pan': {
+          const step = KEYBOARD_PAN_STEP * (action.coarse ? KEYBOARD_PAN_SHIFT_MULTIPLIER : 1);
+          const delta = action.direction * step;
           markInteracted();
-          setPan((p) => ({ ...p, y: p.y + step }));
+          setPan((p) =>
+            action.axis === 'y' ? { ...p, y: p.y + delta } : { ...p, x: p.x + delta }
+          );
           break;
-        case 'ArrowDown':
-          markInteracted();
-          setPan((p) => ({ ...p, y: p.y - step }));
+        }
+        case 'zoom': {
+          const viewport = viewportRef.current;
+          const center = viewport
+            ? (() => {
+                const rect = viewport.getBoundingClientRect();
+                return { x: rect.width / 2, y: rect.height / 2 };
+              })()
+            : undefined;
+          // adjustZoom marks the interaction internally.
+          adjustZoom(action.direction * 0.1, center);
           break;
-        case 'ArrowLeft':
-          markInteracted();
-          setPan((p) => ({ ...p, x: p.x + step }));
-          break;
-        case 'ArrowRight':
-          markInteracted();
-          setPan((p) => ({ ...p, x: p.x - step }));
-          break;
-        case '+':
-        case '=':
-          adjustZoom(0.1, center);
-          break;
-        case '-':
-        case '_':
-          adjustZoom(-0.1, center);
-          break;
-        case '0':
+        }
+        case 'fit':
           resetView();
           break;
-        default:
-          return;
       }
       event.preventDefault();
     },
@@ -467,8 +462,16 @@ export function CanvasViewport({
         onMouseDown={handlePanStart}
         onKeyDown={handleKeyDown}
         tabIndex={0}
-        role="application"
-        aria-label={ariaLabel ? `${ariaLabel}. ${KEYBOARD_HINT}` : KEYBOARD_HINT}
+        // `role="group"` (not "application") keeps the screen reader in its
+        // normal browse mode, so the interactive controls inside the canvas
+        // (collapse chevrons, group-expand buttons, GoTo chips) stay reachable
+        // and named. `aria-roledescription` tells the user this group is a
+        // pannable/zoomable canvas; the keyboard hint rides on
+        // `aria-describedby` instead of the name.
+        role="group"
+        aria-roledescription="Pan and zoom canvas"
+        aria-label={ariaLabel || undefined}
+        aria-describedby={hintId}
         style={{
           position: 'relative',
           height: '100%',
@@ -479,6 +482,22 @@ export function CanvasViewport({
           userSelect: isPanning ? 'none' : 'auto',
         }}
       >
+        <span
+          id={hintId}
+          style={{
+            position: 'absolute',
+            width: 1,
+            height: 1,
+            padding: 0,
+            margin: -1,
+            overflow: 'hidden',
+            clip: 'rect(0, 0, 0, 0)',
+            whiteSpace: 'nowrap',
+            border: 0,
+          }}
+        >
+          {KEYBOARD_HINT}
+        </span>
         {children({ zoom, pan })}
       </div>
       {overlayTopRight ? (

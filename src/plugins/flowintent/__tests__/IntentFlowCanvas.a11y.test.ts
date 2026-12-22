@@ -54,7 +54,22 @@ describe('IntentFlowCanvas accessibility', () => {
       }
       expect(html.match(/tabindex="0"/g) ?? []).toHaveLength(1);
       expect(html).toMatch(/class="mv-canvas-viewport"[^>]*tabindex="0"/);
-      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*role="application"/);
+      // The viewport is a `role="group"` (not "application"): this keeps the
+      // screen reader in browse mode so the interactive controls inside the
+      // canvas stay reachable and named. `aria-roledescription` names it as a
+      // pan/zoom canvas, and the keyboard hint rides on `aria-describedby`
+      // (a visually-hidden span) rather than on the accessible name.
+      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*role="group"/);
+      expect(html).not.toContain('role="application"');
+      expect(html).toMatch(
+        /class="mv-canvas-viewport"[^>]*aria-roledescription="Pan and zoom canvas"/
+      );
+      const describedBy = html.match(/class="mv-canvas-viewport"[^>]*aria-describedby="([^"]+)"/);
+      expect(describedBy).not.toBeNull();
+      const hintId = describedBy![1];
+      // The referenced element exists and carries the keyboard hint text.
+      expect(html).toContain(`id="${hintId}"`);
+      expect(html).toMatch(new RegExp(`id="${hintId}"[^>]*>[^<]*arrow keys`));
     });
 
     it('keeps decorative edge SVGs hidden from assistive tech', () => {

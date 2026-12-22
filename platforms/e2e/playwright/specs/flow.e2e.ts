@@ -300,7 +300,7 @@ test('flow pans and zooms the canvas from the keyboard', { tag: '@render' }, asy
   const pill = frame.locator('.mv-zoom-bar');
   const readPercent = async () =>
     Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
-  // Focus the focusable application region (WCAG 2.1.1) and drive it by keyboard.
+  // Focus the focusable canvas region (WCAG 2.1.1) and drive it by keyboard.
   await frame.locator('.mv-canvas-viewport').focus();
   const fitted = await readPercent();
   const before = await translate();

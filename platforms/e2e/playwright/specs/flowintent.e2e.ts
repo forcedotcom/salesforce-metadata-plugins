@@ -183,7 +183,7 @@ test(
     const pill = frame.locator('.mv-zoom-bar');
     const readPercent = async () =>
       Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
-    // The viewport is a focusable application region (WCAG 2.1.1). Focus it
+    // The viewport is a focusable canvas region (WCAG 2.1.1). Focus it
     // directly — a click would start a drag-pan — then drive it from the keyboard.
     await frame.locator('.mv-canvas-viewport').focus();
     const fitted = await readPercent();
@@ -200,6 +200,17 @@ test(
     await expect.poll(readPercent).toBeGreaterThan(fitted);
     await page.keyboard.press('0');
     await expect.poll(readPercent).toBe(fitted);
+    // Modifier combos belong to the host (webview/browser zoom, history nav), so
+    // the viewport must NOT act on them: Ctrl/Cmd +, -, 0 and Alt+Arrow leave the
+    // canvas transform untouched (regression — the handler used to swallow these).
+    const restZoom = await readPercent();
+    const restTranslate = await translate();
+    await page.keyboard.press('Control+Equal'); // Ctrl + '+' (zoom in) — host's
+    await page.keyboard.press('Control+Minus'); // Ctrl + '-' (zoom out) — host's
+    await page.keyboard.press('Control+Digit0'); // Ctrl + '0' (reset zoom) — host's
+    await page.keyboard.press('Alt+ArrowRight'); // Alt + Arrow (history) — host's
+    expect(await readPercent()).toBe(restZoom);
+    expect(await translate()).toEqual(restTranslate);
     expect(errors).toEqual([]);
   }
 );

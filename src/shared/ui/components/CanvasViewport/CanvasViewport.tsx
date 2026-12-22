@@ -221,20 +221,30 @@ export function CanvasViewport({
     userInteractedRef.current = true;
   }, []);
 
+  // Latest committed zoom, read synchronously by adjustZoom so it can compute
+  // the next zoom (and the focal-pan scale) WITHOUT nesting a setState inside
+  // another's updater. Kept current on every render below.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
   const adjustZoom = useCallback(
     (delta: number, focal?: { x: number; y: number }) => {
       markInteracted();
-      setZoom((currentZoom) => {
-        const nextZoom = clampZoom(currentZoom + delta);
-        if (focal && nextZoom !== currentZoom) {
-          const scale = nextZoom / currentZoom;
-          setPan((currentPan) => ({
-            x: focal.x - (focal.x - currentPan.x) * scale,
-            y: focal.y - (focal.y - currentPan.y) * scale,
-          }));
-        }
-        return nextZoom;
-      });
+      const currentZoom = zoomRef.current;
+      const nextZoom = clampZoom(currentZoom + delta);
+      if (nextZoom === currentZoom) return;
+      setZoom(nextZoom);
+      // Keep the focal point fixed on screen while zooming. Issued as a separate
+      // top-level update with a PURE updater (it only reads currentPan + the
+      // already-computed scale), so StrictMode's double-invoke is idempotent —
+      // unlike calling setPan inside the setZoom updater, which applied twice.
+      if (focal) {
+        const scale = nextZoom / currentZoom;
+        setPan((currentPan) => ({
+          x: focal.x - (focal.x - currentPan.x) * scale,
+          y: focal.y - (focal.y - currentPan.y) * scale,
+        }));
+      }
     },
     [markInteracted]
   );
@@ -298,8 +308,6 @@ export function CanvasViewport({
   // contentWidth transitions from undefined → defined (first layout for the
   // current file has just completed). Expand/collapse keeps the user's pan and
   // zoom so the canvas doesn't snap.
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;

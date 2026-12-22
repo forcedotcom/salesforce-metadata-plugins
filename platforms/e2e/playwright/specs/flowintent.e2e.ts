@@ -287,6 +287,42 @@ test(
   }
 );
 
+test(
+  'flowintent re-fits when measured heights grow after the first fit and the user has not interacted',
+  { tag: '@update' },
+  async ({ page }) => {
+    const valid = await validPayload();
+    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    const readPercent = async () =>
+      Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+    // The one-time fit has run. The user does NOT pan or zoom — this is exactly
+    // the font-load case: card heights settle AFTER the first fit, with no
+    // interaction in between. Here it is simulated deterministically by a
+    // text-only relabel that wraps the first card to many lines (a real font
+    // swap re-measures the cards the same way).
+    const fitted = await readPercent();
+    // A long label wraps the first card over many lines, so its measured height
+    // — and the whole canvas height — grows well past the viewport. The graph's
+    // SHAPE is unchanged (same nodes, edges and groups), so the structural
+    // `resetKey` does NOT change: unlike the add-node test, the re-fit here is
+    // driven purely by `contentHeight` changing while `refitOnContentResize` is
+    // on and the user has not yet interacted. A taller canvas fits at a smaller
+    // zoom, so the fit percentage drops below the initial fit. (Contrast the
+    // "keeps the manual zoom" test: there the user HAS interacted, so the same
+    // kind of reflow does NOT re-fit.)
+    const longLabel = Array.from({ length: 120 }, (_, i) => `line${i}`).join(' ');
+    await pushDataUpdate(page, {
+      ...flowintent.relabel(valid, longLabel),
+      fileId: `${valid.fileId}:tall`,
+    });
+    await expect(frame.locator(SUCCESS, { hasText: 'line0 line1' }).first()).toBeVisible();
+    await expect.poll(readPercent).toBeLessThan(fitted);
+    expect(errors).toEqual([]);
+  }
+);
+
 async function variantPayload(variant: string): Promise<MockResponse> {
   return {
     data: await loadPayload(`flowintent.${variant}.json`),

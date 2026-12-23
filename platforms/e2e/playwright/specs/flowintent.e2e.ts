@@ -327,7 +327,7 @@ test(
     await pill.getByTitle('Zoom in').click();
     await expect.poll(readPercent).toBeGreaterThan(fitted);
     const zoomed = await readPercent();
-    // Add a node (and an edge reaching it): this changes the graph's SHAPE, so
+    // Add a node (spliced into an existing path): this changes the graph's SHAPE, so
     // the structural `resetKey` changes and the viewport must re-fit — a taller
     // diagram fits at a smaller zoom, so the percentage drops below the manual
     // zoom. A re-fit also clears the "user interacted" latch, so it re-fits even
@@ -338,7 +338,15 @@ test(
       edges: { from: string; to: string; kind?: string }[];
     };
     graph.nodes.push({ id: 'e2e_added', label: 'E2E Added Node', type: 'process' });
-    graph.edges.push({ from: 'act', to: 'e2e_added', kind: 'sequence' });
+    // Splice it into the chain (act -> added -> done): a process node may have
+    // only one next path, so a second edge out of `act` fails validateData.
+    const actToDone = graph.edges.findIndex((e) => e.from === 'act' && e.to === 'done');
+    graph.edges.splice(
+      actToDone,
+      1,
+      { from: 'act', to: 'e2e_added', kind: 'sequence' },
+      { from: 'e2e_added', to: 'done', kind: 'sequence' }
+    );
     await pushDataUpdate(page, { ...added, fileId: `${valid.fileId}:added` });
     // The new node renders, and the view has re-fitted below the manual zoom.
     await expect(frame.locator(SUCCESS, { hasText: 'E2E Added Node' }).first()).toBeVisible();

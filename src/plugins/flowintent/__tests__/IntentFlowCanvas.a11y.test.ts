@@ -205,6 +205,33 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html.indexOf('flow-connections')).toBeLessThan(html.indexOf('intent-canvas'));
     });
 
+    it('reports which loop return is a fault path even though a mixed rail is neutral', () => {
+      const html = render({
+        flowLabel: 'Mixed returns',
+        nodes: [
+          { id: 'start', label: 'Start', type: 'start' },
+          { id: 'loop', label: 'Loop', type: 'loop' },
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'process' },
+          { id: 'handler', label: 'Handler', type: 'process' },
+          { id: 'done', label: 'Done', type: 'end' },
+        ],
+        edges: [
+          { from: 'start', to: 'loop' },
+          { from: 'loop', to: 'a', label: 'For Each' },
+          { from: 'loop', to: 'done', label: 'After Last' },
+          { from: 'a', to: 'handler', kind: 'fault' },
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'loop', kind: 'loop-back' },
+          { from: 'handler', to: 'loop', kind: 'loop-back' },
+        ],
+      });
+      expect(html).toContain(
+        'Handler connects to Loop. Connection type: loop back. On a fault path.'
+      );
+      expect(html).toContain('B connects to Loop. Connection type: loop back.<');
+    });
+
     it('exposes group membership even when the flow has no edges', () => {
       const html = render(
         makeIntentFlow({

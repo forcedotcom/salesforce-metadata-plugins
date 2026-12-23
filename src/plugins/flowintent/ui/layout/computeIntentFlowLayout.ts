@@ -147,7 +147,7 @@ export interface LayoutedEdge {
   labelY: number;
   /** True for every connector rendered inside an inherited Flow Builder fault context. */
   isFaultPath: boolean;
-  /** True when this edge owns its destination arrow instead of using a shared top trunk. */
+  /** Whether this edge owns its destination arrow instead of using a shared trunk. */
   usesOwnTargetArrow?: boolean;
 }
 
@@ -166,7 +166,8 @@ export interface LayoutedPort {
 /** Neutral connector shared by every edge entering or exiting one node face. */
 export interface LayoutedTrunk {
   nodeId: string;
-  face: 'top' | 'bottom';
+  /** 'left' is reserved for shared loop-return rails; 'top' and 'left' receive arrows. */
+  face: 'top' | 'bottom' | 'left';
   /** SVG path containing the face stem and, when needed, its horizontal bus. */
   d: string;
   /** Whether this connector segment belongs exclusively to a fault context. */
@@ -1553,6 +1554,26 @@ function unionRects(a: Rect, b: Rect): Rect {
   };
 }
 
+/** Reserve label height plus clearance from the source endpoint and return rail. */
+function loopReturnGutter(
+  flow: IntentFlow,
+  region: LoopRegion,
+  nodesById: ReadonlyMap<string, LayoutedNode>
+): number {
+  // Count only returns routeLoopRegions actually draws (source node present).
+  const returnIndexes = region.loopBackEdgeIndexes.filter((index) =>
+    nodesById.has(flow.edges[index].from)
+  );
+  if (returnIndexes.length < 2) return NON_LOOP_ROW_GUTTER;
+  return Math.max(
+    NON_LOOP_ROW_GUTTER,
+    ...returnIndexes.map((index) => {
+      const label = flow.edges[index].label;
+      return label ? measureEdgeLabel(label).height + EDGE_NODE_CLEARANCE * 2 : 0;
+    })
+  );
+}
+
 /** Include nested loop connector envelopes when measuring an outer loop body. */
 function measureLoopBodyBounds(
   flow: IntentFlow,
@@ -1600,7 +1621,7 @@ function measureLoopBodyBounds(
           nestedBodyEntry.x + bodyLabelHalfWidth
         ),
         top: nestedLoop.y,
-        bottom: nestedBodyBounds.bottom + NON_LOOP_ROW_GUTTER,
+        bottom: nestedBodyBounds.bottom + loopReturnGutter(flow, nested, nodesById),
       };
       bounds = bounds ? unionRects(bounds, nestedEnvelope) : nestedEnvelope;
     }
@@ -1618,7 +1639,8 @@ function createStructuralLoopEdge(
   sourcePort: Point,
   targetPort: Point,
   labelPosition: Point,
-  isFaultPath: boolean
+  isFaultPath: boolean,
+  usesOwnTargetArrow = false
 ): InternalLayoutedEdge {
   const metrics = edge.label === undefined ? undefined : measureEdgeLabel(edge.label);
   const compact = compactPolyline(points);
@@ -1637,6 +1659,7 @@ function createStructuralLoopEdge(
     labelWidth: metrics?.width ?? 0,
     labelHeight: metrics?.height ?? 0,
     isFaultPath,
+    usesOwnTargetArrow,
   };
 }
 
@@ -1766,34 +1789,64 @@ function routeLoopRegions(
       afterLastIsFaultPath
     );
 
-    region.loopBackEdgeIndexes.forEach((edgeIndex, position) => {
+    // Merge below the entire measured body, including nested loop envelopes.
+    // Only the shared left trunk owns the destination arrow.
+    const returns = region.loopBackEdgeIndexes.flatMap((edgeIndex) => {
       const edge = flow.edges[edgeIndex];
       const source = nodesById.get(edge.from);
-      if (!source) return;
+      return source ? [{ edgeIndex, edge, source }] : [];
+    });
+    const sharedReturn = returns.length > 1;
+    const convergeY = bodyBounds.bottom + loopReturnGutter(flow, region, nodesById);
+    const targetPort = { x: loop.x - loop.width / 2, y: loop.y + loop.height / 2 };
+    if (sharedReturn) {
+      const sourceXs = returns.map(({ source }) => source.x);
+      trunks.push({
+        nodeId: loop.id,
+        face: 'left',
+        commands: commandsForPolyline([
+          { x: Math.max(...sourceXs), y: convergeY },
+          { x: leftLaneX, y: convergeY },
+          { x: leftLaneX, y: targetPort.y },
+          targetPort,
+        ]),
+        // Mixed returns share a neutral rail; each return keeps its own fault styling.
+        // Style the rail as a fault path only when every return is a fault path.
+        isFaultPath: returns.every(({ edgeIndex }) => faultPathEdgeIndexes.has(edgeIndex)),
+      });
+    }
+    returns.forEach(({ edgeIndex, edge, source }) => {
       const sourcePort = { x: source.x, y: source.y + source.height };
-      const sourceEscapeY = sourcePort.y + NON_LOOP_ROW_GUTTER;
-      const targetPort = { x: loop.x - loop.width / 2, y: loop.y + loop.height / 2 };
-      const laneX = leftLaneX - position * LOOP_CONNECTOR_CLEARANCE;
-      const metrics = edge.label === undefined ? undefined : measureEdgeLabel(edge.label);
-      const points = [
-        sourcePort,
-        { x: source.x, y: sourceEscapeY },
-        { x: laneX, y: sourceEscapeY },
-        { x: laneX, y: targetPort.y },
-        targetPort,
-      ];
+      let points: Point[];
+      let labelPosition: Point;
+      if (sharedReturn) {
+        points = [sourcePort, { x: source.x, y: convergeY }];
+        labelPosition = { x: source.x, y: (sourcePort.y + convergeY) / 2 };
+      } else {
+        const sourceEscapeY = sourcePort.y + NON_LOOP_ROW_GUTTER;
+        const metrics = edge.label === undefined ? undefined : measureEdgeLabel(edge.label);
+        points = [
+          sourcePort,
+          { x: source.x, y: sourceEscapeY },
+          { x: leftLaneX, y: sourceEscapeY },
+          { x: leftLaneX, y: targetPort.y },
+          targetPort,
+        ];
+        labelPosition = {
+          x:
+            leftLaneX -
+            (edge.label === undefined ? 0 : LOOP_BACK_LABEL_GAP + (metrics?.width ?? 0) / 2),
+          y: (sourceEscapeY + targetPort.y) / 2,
+        };
+      }
       internalEdges[edgeIndex] = createStructuralLoopEdge(
         edge,
         points,
         sourcePort,
         targetPort,
-        {
-          x:
-            laneX -
-            (edge.label === undefined ? 0 : LOOP_BACK_LABEL_GAP + (metrics?.width ?? 0) / 2),
-          y: (sourceEscapeY + targetPort.y) / 2,
-        },
-        faultPathEdgeIndexes.has(edgeIndex)
+        labelPosition,
+        faultPathEdgeIndexes.has(edgeIndex),
+        !sharedReturn
       );
       const isFaultPath = faultPathEdgeIndexes.has(edgeIndex);
       setPort(portsByIdentity, source.id, 'bottom', sourcePort, isFaultPath);

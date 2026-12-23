@@ -167,11 +167,13 @@ export function EndpointLayer({
         </marker>
       </defs>
       {trunks
-        .filter((trunk) => trunk.face === 'top')
+        .filter((trunk) => trunk.face === 'top' || trunk.face === 'left')
         .map((trunk) => (
           <path
-            key={`target-arrow-${trunk.nodeId}`}
+            key={`target-arrow-${trunk.nodeId}-${trunk.face}`}
             className="edge-arrow-anchor"
+            data-arrow-node-id={trunk.nodeId}
+            data-arrow-face={trunk.face}
             d={trunk.d}
             markerEnd={`url(#${
               trunk.isFaultPath ? FAULT_EDGE_ARROW_MARKER_ID : EDGE_ARROW_MARKER_ID
@@ -179,7 +181,7 @@ export function EndpointLayer({
           />
         ))}
       {edges
-        .filter((edge) => edge.kind === 'loop-back' || edge.usesOwnTargetArrow)
+        .filter((edge) => edge.usesOwnTargetArrow)
         .map((edge, index) => (
           <path
             key={`loop-arrow-${index}`}

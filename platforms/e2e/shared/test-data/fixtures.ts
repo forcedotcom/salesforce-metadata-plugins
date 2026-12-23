@@ -41,6 +41,7 @@ function pluginFolder(pluginId: string, fixture: string): string {
     // Fixtures are paths relative to the package directory (`objects/<Name>/...`, `customMetadata/...`).
     case 'schema':
     case 'keyvaluetable':
+    case 'validationrule':
       return '';
     default:
       throw new Error(`no fixture folder for plugin "${pluginId}"`);

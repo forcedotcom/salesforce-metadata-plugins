@@ -8,6 +8,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ErrorBoundary } from '@shared/components/ErrorBoundary';
+import { escapeHtml } from '@shared/utils/escapeHtml';
 import {
   ErrorBuilder,
   ErrorCategory,
@@ -85,12 +86,14 @@ function showErrorInDOM(
   }
 ): void {
   const { rootClass, title, message, filePath } = options;
-  const fileLine = filePath ? `<p>File: ${filePath}</p>` : '';
+  // Every value is escaped: filePath comes from the workspace (file and folder names are
+  // attacker-influenced) and the rest are one edit away from carrying metadata-derived text.
+  const fileLine = filePath ? `<p>File: ${escapeHtml(filePath)}</p>` : '';
   rootElement.innerHTML = `
-    <div class="${rootClass}">
+    <div class="${escapeHtml(rootClass)}">
       <div class="error-message">
-        <h2>${title}</h2>
-        <p>${message}</p>
+        <h2>${escapeHtml(title)}</h2>
+        <p>${escapeHtml(message)}</p>
         ${fileLine}
       </div>
     </div>

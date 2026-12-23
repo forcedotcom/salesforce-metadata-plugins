@@ -2,6 +2,32 @@
 
 All notable changes to `@salesforce/metadata-plugins` will be documented in this file.
 
+# 1.18.0
+
+## Added
+
+- We added the **Validation Rule Visualizer**, which shows a rule's status, error message and placement, and its highlighted formula source for `.validationRule-meta.xml` files.
+- We re-added **Select to Edit (vibe-edit)** support to the **Key/Value Table Visualizer**, so you can select sections, properties, and rows in the table.
+
+## Fixed
+
+- We fixed the **Agent Visualizer** so its flow canvas follows the host light or dark theme, and aligned the validation rule chips with it.
+- We fixed **Validation Rule Visualizer** UI text and styling issues found in review.
+
+## Changed
+
+- We renamed the key-value table plugin to **Salesforce Key-Value Table Visualizer**.
+
+# 1.17.0
+
+## Fixed
+
+- We hardened the plugin UIs against cross-site scripting (XSS): values rendered by the **Key/Value Table Visualizer** and the plugin bootstrap error display are now HTML-escaped, and link URLs are restricted to safe schemes. We also added lint and test guards that block raw HTML sinks such as `innerHTML` and `eval`.
+
+## Changed
+
+- We reverted **Select to Edit (vibe-edit)** support in the **Key/Value Table Visualizer** that shipped in 1.16.0.
+
 # 1.16.0
 
 ## Added

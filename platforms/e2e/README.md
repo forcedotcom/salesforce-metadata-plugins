@@ -87,24 +87,27 @@ failure. Details: [E2E_TESTING.md](../../E2E_TESTING.md).
 - `commit.yml` runs the **Web E2E** job (`webE2E.yml`) on every PR. It
   runs the Playwright lane only: coverage gate, lint and typecheck of
   `playwright/`, build, check out the visualizer (`main` HEAD, or the
-  `visualizer-ref` input; needs `IDEE_GH_TOKEN`), unpack this PR's `npm pack`
+  `visualizer-ref` input; `IDEE_GH_TOKEN`, or `github.token` on fork PRs only, while the visualizer is public), unpack this PR's `npm pack`
   over its plugins, build its web host, then the suite. The visualizer SHA is
   in the job summary.
 - `commit.yml` also runs the **VS Code E2E** job (`vscodeE2E.yml`). It builds a
   VSIX from the visualizer (`main` HEAD, or the `visualizer-ref` input) with this
-  PR's plugins, then runs the Electron suite under `xvfb-run`. Skipped on fork PRs
-  (no secrets). Unpinned (VS Code `stable`, latest core extension) as an
+  PR's plugins, then runs the Electron suite under `xvfb-run`. Fork PRs (any base) skip it
+  while the visualizer is private (see the `visualizer-access` job). Unpinned (VS Code `stable`, latest core extension) as an
   early warning: a red job does not block merge, because the check is not
   required. `releasePackage.yml` runs both e2e jobs, pins the VS Code, core
   and services extension versions, and blocks the release if either fails.
 - `prLabeler.yml` labels PRs by the paths they touch (rules in
-  `.github/labels.mjs`). It runs on `pull_request_target` with a base-branch
-  checkout, so fork PRs get labels too and no PR code runs with the write token:
+  `.github/labels.mjs`). It runs on `workflow_run` (after `prLabelerTrigger.yml`) with a
+  base-branch checkout, so fork PRs get labels too and no PR code runs with the write token:
 
   | Label               | Paths                                                                                                                                                                                                                                                                                                                                                                  |
   | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `contract:changed`  | `*Visualizer.ts`, `src/index.ts`, plugin `types/`, `src/shared/uem/types/`, `src/shared/uem/transformer/`, `*SelectionGraph.ts`, `ui/main.tsx`, `createPluginApp.tsx`, `*Parser.ts`, `uemTreeUtils.ts`                                                                                                                                                                 |
   | `e2e:tests-changed` | `playwright/specs`, `setup`, `helpers`, `mock-seam`, `playwright/__tests__`; `shared/cases`, `shared/assertions`, `shared/test-data/fixtures.ts`; `electron/specs`, `electron/support`, `electron/setup`, `electron/payload-caller`, `electron/__tests__`; `.github/labels.mjs`. Not the rest of `shared/test-data`, `shared/payloads`, config, CI or the gate scripts |
+
+  `e2e:skipped-fork` is not path-driven: it marks a fork PR while the
+  visualizer repo is private (the e2e jobs are skipped).
 
   The job also leaves one sticky comment listing the matched labels and their
   files. A match never fails it, and the check does not block merge. Transient API

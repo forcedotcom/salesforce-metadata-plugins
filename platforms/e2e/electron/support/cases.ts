@@ -15,6 +15,8 @@ import { expectFlexipageRendered } from '../../shared/assertions/flexipage.js';
 import { expectFlowRendered } from '../../shared/assertions/flow.js';
 import { expectKeyValueTableRendered } from '../../shared/assertions/keyvaluetable.js';
 import { expectPermissionsetRendered } from '../../shared/assertions/permissionset.js';
+import { expectValidationRuleRendered } from '../../shared/assertions/validationrule.js';
+import { validationRuleCase } from '../../shared/cases/validationrule.js';
 import type { Root } from '../../shared/assertions/root.js';
 import { expectSchemaRendered } from '../../shared/assertions/schema.js';
 import { agentCase } from '../../shared/cases/agent.js';
@@ -34,6 +36,7 @@ export const RENDER_CASES: readonly RenderCase[] = [
   keyValueTableCase,
   permissionsetCase,
   schemaCase,
+  validationRuleCase,
 ];
 
 /** How the user starts the visualization: the editor title button, or the command palette. */
@@ -66,6 +69,7 @@ export const EXPECT_RENDERED: Record<RenderCase['id'], (root: Root) => Promise<v
   keyvaluetable: expectKeyValueTableRendered,
   permissionset: expectPermissionsetRendered,
   schema: expectSchemaRendered,
+  validationrule: expectValidationRuleRendered,
 };
 
 /** Open the plugin's primary fixture, visualize it, and wait for the plugin's own output. */

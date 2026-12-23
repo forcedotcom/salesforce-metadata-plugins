@@ -87,6 +87,29 @@ describe('createPluginApp source contracts', () => {
     expect(rootElement.innerHTML).not.toContain('File: Unknown');
   });
 
+  it('escapes a hostile file path in the validation error view', async () => {
+    const hostile = '/force-app/<img src=x onerror=alert(1)>.flow-meta.xml';
+    mockGetPluginData.mockResolvedValue({
+      data: { nodes: [] },
+      context: { kind: 'file', filePath: hostile, fileName: 'x.flow-meta.xml' },
+      fileId: 'file-1',
+    });
+    const { createPluginApp } = await import('../createPluginApp');
+
+    await createPluginApp({
+      pluginName: 'File Plugin',
+      rootClass: 'file-plugin',
+      expectedSourceKind: 'file',
+      validateData: () => 'Flow <b>has</b> no elements',
+      render: () => null,
+    });
+
+    expect(rootElement.innerHTML).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(rootElement.innerHTML).toContain('Flow &lt;b&gt;has&lt;/b&gt; no elements');
+    expect(rootElement.innerHTML).not.toContain('<img');
+    expect(rootElement.innerHTML).not.toContain('<b>');
+  });
+
   it('normalizes legacy file contexts for initial data and live updates', async () => {
     const renderPlugin = jest.fn(() => null);
     mockGetPluginData.mockResolvedValue({

@@ -288,6 +288,39 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(() => render(flow)).toThrow('non-loop edges contain a cycle');
     });
 
+    it('makes each node card a tab stop inside a focusable pan/zoom viewport', () => {
+      const html = render(makeIntentFlow());
+      // A list wrapper with list items — SR announces "list, N items".
+      expect(html).toMatch(/role="list"|<ul/);
+      const nodeCount = makeIntentFlow().nodes.length;
+      const listItems = html.match(/<li>/g) ?? [];
+      expect(listItems.length).toBe(nodeCount);
+      // List items are not focusable themselves; each card inside is a tab stop
+      // (branch-ordered Tab + arrow navigation), and the shared pan/zoom viewport
+      // is one more, so keyboard users can also pan and zoom.
+      for (const li of listItems) {
+        expect(li).not.toContain('tabindex');
+      }
+      expect(html.match(/tabindex="0"/g) ?? []).toHaveLength(nodeCount + 1);
+      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*tabindex="0"/);
+      // The viewport is a `role="group"` (not "application"): this keeps the
+      // screen reader in browse mode so the interactive controls inside the
+      // canvas stay reachable and named. `aria-roledescription` names it as a
+      // pan/zoom canvas, and the keyboard hint rides on `aria-describedby`
+      // (a visually-hidden span) rather than on the accessible name.
+      expect(html).toMatch(/class="mv-canvas-viewport"[^>]*role="group"/);
+      expect(html).not.toContain('role="application"');
+      expect(html).toMatch(
+        /class="mv-canvas-viewport"[^>]*aria-roledescription="Pan and zoom canvas"/
+      );
+      const describedBy = html.match(/class="mv-canvas-viewport"[^>]*aria-describedby="([^"]+)"/);
+      expect(describedBy).not.toBeNull();
+      const hintId = describedBy![1];
+      // The referenced element exists and carries the keyboard hint text.
+      expect(html).toContain(`id="${hintId}"`);
+      expect(html).toMatch(new RegExp(`id="${hintId}"[^>]*>[^<]*arrow keys`));
+    });
+
     it('keeps decorative edge SVGs hidden from assistive tech', () => {
       const html = render(makeIntentFlow());
       expect(html).toContain('aria-hidden="true"');

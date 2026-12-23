@@ -526,7 +526,7 @@ test('flowintent arrow keys follow a branch and move sideways between branches',
   });
   const card = (label: string) =>
     frame.locator(SUCCESS).filter({ has: frame.getByText(label, { exact: true }) });
-  const moves = [
+  const moves: [string, string | null][] = [
     ['Tab', null], // the pan/zoom viewport is the first tab stop
     ['Tab', 'Start'],
     ['ArrowUp', 'Start'],

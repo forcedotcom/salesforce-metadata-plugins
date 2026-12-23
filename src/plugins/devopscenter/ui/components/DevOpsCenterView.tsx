@@ -23,6 +23,25 @@ import {
 } from '../pipelineView';
 import { PipelinePage } from './PipelinePage';
 import { WorkItemBoard } from './WorkItemBoard';
+import { ViewActionButton } from '../viewActions';
+
+/** Asks the host to fetch the board again through chat, scoped to its one project if it has one. */
+function WorkItemsRefreshButton({ data }: DevOpsCenterViewProps): React.ReactElement {
+  const project = data.projects.length === 1 ? data.projects[0] : null;
+  return (
+    <ViewActionButton
+      action="refreshView"
+      params={
+        project
+          ? { view: 'work-items', projectId: project.id, projectName: project.name }
+          : { view: 'work-items' }
+      }
+      text="Refresh"
+      ariaLabel={project ? `Refresh work items in ${project.name}` : 'Refresh work items'}
+      className="devopscenter-refresh"
+    />
+  );
+}
 
 export const PAGE_TITLE = 'Work Items';
 export const EMPTY_STATE_MESSAGE = 'No DevOps Center data to show yet.';
@@ -105,6 +124,9 @@ function WorkItemsPage({
               </>
             ) : null}
           </p>
+        </div>
+        <div className="devopscenter-header-actions">
+          <WorkItemsRefreshButton data={data} />
         </div>
       </header>
       {data.viewState === 'error' ? (

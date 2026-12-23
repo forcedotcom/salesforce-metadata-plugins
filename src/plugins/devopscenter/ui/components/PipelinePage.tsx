@@ -5,7 +5,7 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import type { WorkItemCard } from '../workItemBoard';
 import {
   LATEST_PROMOTIONS_LABEL,
@@ -15,48 +15,45 @@ import {
   type PipelineViewModel,
   type PromotionBundle,
 } from '../pipelineView';
-import {
-  PROMOTE_SENT_FEEDBACK_MS,
-  promoteLabel,
-  sendPromoteStage,
-  type PromoteStageParams,
-} from '../promoteAction';
+import { promoteLabel, promoteStageMessage, type PromoteStageParams } from '../promoteAction';
+import { VIEW_ACTION_LABELS, ViewActionButton } from '../viewActions';
 
-export const PROMOTE_SENT_LABEL = 'Sent to chat';
+export const PROMOTE_SENT_LABEL = VIEW_ACTION_LABELS.sent;
 
 /**
- * Asks the host (Codey Studio) to promote a lane. After a click it reads
- * "Sent to chat" and stays disabled for a moment so a double click can't send twice.
+ * Asks the host (Codey Studio) to promote a lane through chat. While the host
+ * reports the action as in flight, the button shows its state and stays disabled.
  */
 function PromoteButton({ params }: { params: PromoteStageParams }): React.ReactElement {
-  const [sent, setSent] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
   const { text, ariaLabel } = promoteLabel(params);
-  const onClick = (): void => {
-    if (sent) {
-      return;
-    }
-    sendPromoteStage(params);
-    setSent(true);
-    timer.current = setTimeout(() => setSent(false), PROMOTE_SENT_FEEDBACK_MS);
-  };
   return (
-    <>
-      <button
-        type="button"
-        className="devopscenter-stage-promote"
-        aria-label={ariaLabel}
-        disabled={sent}
-        onClick={onClick}
-      >
-        {sent ? PROMOTE_SENT_LABEL : text}
-        {sent ? null : <span aria-hidden="true"> →</span>}
-      </button>
-      <span className="visually-hidden" role="status">
-        {sent ? PROMOTE_SENT_LABEL : ''}
-      </span>
-    </>
+    <ViewActionButton
+      action="promoteStage"
+      params={{ ...promoteStageMessage(params).params }}
+      text={text}
+      ariaLabel={ariaLabel}
+      className="devopscenter-stage-promote"
+      suffix={<span aria-hidden="true"> →</span>}
+    />
+  );
+}
+
+/** Asks the host to fetch this pipeline again through chat. */
+export function PipelineRefreshButton({
+  pipelineId,
+  pipelineName,
+}: {
+  pipelineId: string;
+  pipelineName: string;
+}): React.ReactElement {
+  return (
+    <ViewActionButton
+      action="refreshView"
+      params={{ view: 'pipeline', pipelineId, pipelineName }}
+      text="Refresh"
+      ariaLabel={`Refresh pipeline ${pipelineName}`}
+      className="devopscenter-refresh"
+    />
   );
 }
 
@@ -221,6 +218,9 @@ export function PipelinePage({
             {pipeline.name}
           </h1>
           <p className="mv-header-subtitle">{status}</p>
+        </div>
+        <div className="devopscenter-header-actions">
+          <PipelineRefreshButton pipelineId={pipeline.id} pipelineName={pipeline.name} />
         </div>
       </header>
       <dl className="devopscenter-summary">

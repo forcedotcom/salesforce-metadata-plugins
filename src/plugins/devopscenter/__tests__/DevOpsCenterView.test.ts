@@ -68,7 +68,7 @@ describe('DevOpsCenterView', () => {
       expect(count(html, '<ul ')).toBe(1);
     });
 
-    it('shows only the name and the subject on each card', () => {
+    it('shows the name, the subject and the status move on each card', () => {
       const html = render(
         makeViewData({
           workItems: [
@@ -79,7 +79,9 @@ describe('DevOpsCenterView', () => {
 
       expect(html).toContain(
         `${CARD}<h3 class="devopscenter-card-name">WI-000042</h3>` +
-          '<p class="devopscenter-card-subject" title="Fix login">Fix login</p></li>'
+          '<p class="devopscenter-card-subject" title="Fix login">Fix login</p>' +
+          '<div class="devopscenter-card-actions"><button type="button" class="devopscenter-card-action" ' +
+          'aria-label="Move WI-000042 to Ready to Promote" data-state="idle">Ready to Promote</button>'
       );
       expect(html).not.toContain('Sam');
     });

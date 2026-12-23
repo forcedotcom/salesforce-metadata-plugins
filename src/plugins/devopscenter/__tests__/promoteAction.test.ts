@@ -36,7 +36,8 @@ function findAll(node: unknown, match: (el: Node) => boolean, out: Node[] = []):
   return out;
 }
 
-const isPromote = (el: Node): boolean => el.props.className === 'devopscenter-stage-promote';
+const isPromote = (el: Node): boolean =>
+  el.type === 'button' && el.props.className === 'devopscenter-stage-promote';
 
 function tree(): unknown {
   const pipeline = buildPipelineView(loadPipelineSample())!;
@@ -44,19 +45,22 @@ function tree(): unknown {
 }
 
 describe('Promote button', () => {
-  let sent: boolean;
-  const setSent = jest.fn((value: boolean) => {
-    sent = value;
+  let snapshot: { requestId: string | null; state: string; message?: string };
+  const setSnapshot = jest.fn((next: unknown) => {
+    snapshot =
+      typeof next === 'function'
+        ? (next as (s: typeof snapshot) => typeof snapshot)(snapshot)
+        : (next as typeof snapshot);
   });
 
   beforeEach(() => {
     jest.useFakeTimers();
     sendMock.mockClear();
-    setSent.mockClear();
-    sent = false;
+    setSnapshot.mockClear();
+    snapshot = { requestId: null, state: 'idle' };
     jest
       .spyOn(React, 'useState')
-      .mockImplementation((() => [sent, setSent]) as unknown as typeof React.useState);
+      .mockImplementation((() => [snapshot, setSnapshot]) as unknown as typeof React.useState);
     jest.spyOn(React, 'useRef').mockImplementation((() => ({ current: undefined })) as never);
     jest.spyOn(React, 'useEffect').mockImplementation(() => undefined);
   });
@@ -76,7 +80,7 @@ describe('Promote button', () => {
     ]);
   });
 
-  it('sends exactly the PLUGIN_ACTION contract for a stage', () => {
+  it('sends exactly the PLUGIN_ACTION contract for a stage, with a request id', () => {
     const [, uat] = findAll(tree(), isPromote);
 
     (uat.props.onClick as () => void)();
@@ -86,10 +90,12 @@ describe('Promote button', () => {
     const uatStage = stages.find((s) => s.name === 'UAT')!;
     const staging = stages.find((s) => s.id === uatStage.nextStageId)!;
     expect(sendMock).toHaveBeenCalledTimes(1);
-    expect(sendMock.mock.calls[0][0]).toStrictEqual({
+    const message = sendMock.mock.calls[0][0];
+    expect(message).toStrictEqual({
       type: 'PLUGIN_ACTION',
       pluginId: 'devopscenter',
       action: 'promoteStage',
+      requestId: expect.stringMatching(/^r[0-9a-z]+$/),
       params: {
         pipelineId: pipeline.id,
         pipelineName: pipeline.name,
@@ -122,28 +128,41 @@ describe('Promote button', () => {
     ]);
   });
 
-  it('shows "Sent to chat" and disables itself, then resets after about 2 seconds', () => {
+  it('shows "Sent to chat" and disables itself, then resets when the host never replies', () => {
     const [, uat] = findAll(tree(), isPromote);
     (uat.props.onClick as () => void)();
 
-    expect(setSent).toHaveBeenLastCalledWith(true);
-    jest.advanceTimersByTime(PROMOTE_SENT_FEEDBACK_MS);
-    expect(setSent).toHaveBeenLastCalledWith(false);
-
-    sent = true;
-    const [, sentUat] = findAll(tree(), isPromote);
+    expect(snapshot.state).toBe('sent');
+    const [sentUat] = findAll(tree(), isPromote).slice(1);
     expect(sentUat.props.disabled).toBe(true);
     expect(PROMOTE_SENT_LABEL).toBe('Sent to chat');
+    jest.advanceTimersByTime(PROMOTE_SENT_FEEDBACK_MS);
+    expect(snapshot.state).toBe('idle');
     expect(PROMOTE_SENT_FEEDBACK_MS).toBe(2000);
   });
 
-  it('does not send a second time while disabled', () => {
-    sent = true;
+  it('stays in the host state after a reply, past the sent window', () => {
+    const [, uat] = findAll(tree(), isPromote);
+    (uat.props.onClick as () => void)();
+    snapshot = { ...snapshot, state: 'running' };
+    jest.advanceTimersByTime(PROMOTE_SENT_FEEDBACK_MS);
+    expect(snapshot.state).toBe('running');
+  });
+
+  it('does not send a second time while busy', () => {
+    snapshot = { requestId: 'r1', state: 'pending' };
     const [, uat] = findAll(tree(), isPromote);
 
     (uat.props.onClick as () => void)();
 
     expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('shows rejected when there is no host channel', () => {
+    sendMock.mockReturnValueOnce(false);
+    const [, uat] = findAll(tree(), isPromote);
+    (uat.props.onClick as () => void)();
+    expect(snapshot.state).toBe('rejected');
   });
 });
 

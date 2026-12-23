@@ -516,3 +516,49 @@
   white-space: nowrap !important;
   border: 0 !important;
 }
+
+/* View actions: Refresh in the headers, status moves on cards, and the outcome line. */
+.devopscenter-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-spacing-sm);
+  margin-left: auto;
+}
+
+.devopscenter-refresh,
+.devopscenter-card-action {
+  padding: var(--mv-spacing-xs) var(--mv-spacing-md);
+  border: 1px solid var(--mv-border-default);
+  border-radius: var(--mv-radius-full);
+  background: var(--mv-bg-primary);
+  color: var(--mv-interactive-primary);
+  font: inherit;
+  font-size: var(--mv-font-size-xs);
+  cursor: pointer;
+}
+
+.devopscenter-refresh:disabled,
+.devopscenter-card-action:disabled {
+  color: var(--mv-text-secondary);
+  cursor: default;
+}
+
+.devopscenter-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-spacing-xs);
+}
+
+.devopscenter-action-outcome {
+  font-size: var(--mv-font-size-xs);
+  color: var(--mv-text-secondary);
+}
+
+.devopscenter-action-failed,
+.devopscenter-action-rejected {
+  color: var(--mv-status-error, #ba0517);
+}
+
+.devopscenter-action-succeeded {
+  color: var(--mv-status-success, #2e844a);
+}

@@ -5,8 +5,8 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import { sendToHost, type WebviewMessage } from '@salesforce/metadata-core-sdk';
 import { DEVOPS_CENTER_PLUGIN_ID } from '../types';
+import { sendViewAction } from './viewActions';
 
 /** How long a Promote button reads "Sent to chat" (and stays disabled) after a click. */
 export const PROMOTE_SENT_FEEDBACK_MS = 2000;
@@ -51,14 +51,9 @@ export function promoteStageMessage(params: PromoteStageParams): PluginActionMes
   };
 }
 
-/**
- * Posts the action to the host page. `sendToHost` does not filter by type (the
- * host's `VALID_MESSAGE_TYPES` allow-list is receiver-side), but its TypeScript
- * signature only admits the SDK's own message types and a `payload` envelope,
- * so the flat PLUGIN_ACTION shape needs a cast. Returns false when no channel exists.
- */
-export function sendPromoteStage(params: PromoteStageParams): boolean {
-  return sendToHost(promoteStageMessage(params) as unknown as WebviewMessage);
+/** Posts the action to the host page. Returns its request id, or null when no channel exists. */
+export function sendPromoteStage(params: PromoteStageParams): string | null {
+  return sendViewAction('promoteStage', { ...promoteStageMessage(params).params });
 }
 
 /** The accessible name and visible text for a Promote button. */

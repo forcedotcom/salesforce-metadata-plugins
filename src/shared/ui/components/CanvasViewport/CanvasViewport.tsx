@@ -5,8 +5,9 @@
  * For full license text, see LICENSE.txt file in the repo root or https://opensource.org/licenses/BSD-3-Clause
  **/
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { COLORS, VSCODE_TOKENS as V, clampZoom } from './theme';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { VIEWPORT_TOKENS as V, clampZoom } from './viewportTheme.js';
+import { resolveKeyAction } from './viewportKeys.js';
 
 /**
  * Inline chrome icons (no third-party icon dependency). Each is a small
@@ -131,8 +132,60 @@ export interface CanvasViewportProps {
    * deselects, mirroring the text-selection clear.
    */
   onBackgroundClick?: () => void;
+  /**
+   * Accessible name for the focusable canvas. Screen readers announce this when
+   * the viewport receives focus, so give it the diagram's identity (e.g. the
+   * flow name). The keyboard interaction hint is appended automatically.
+   */
+  ariaLabel?: string;
+  /**
+   * Re-run the fit-to-view when the content's measured size changes *after* the
+   * initial fit, but only until the user first pans or zooms. Off by default so
+   * the flow canvas keeps its "expand/collapse never snaps the view" behavior.
+   * flowintent opts in: its card heights are measured asynchronously and settle
+   * a frame (or several) later when the webview font finishes loading, so the
+   * one-time fit would otherwise be computed against fallback-font heights and
+   * leave the diagram slightly clipped or off-center. Re-fitting only while the
+   * user has not taken manual control keeps a later text edit from snapping a
+   * pan/zoom the user has already set.
+   */
+  refitOnContentResize?: boolean;
 }
 
+// Distance (in screen px) a single arrow-key press pans the canvas. Shift
+// multiplies it for coarse movement across large diagrams.
+const KEYBOARD_PAN_STEP = 64;
+const KEYBOARD_PAN_SHIFT_MULTIPLIER = 3;
+// Referenced by the viewport's `aria-describedby` so a screen-reader user hears
+// how to drive the canvas from the keyboard the moment it gains focus. Kept out
+// of `aria-label` (the name) so the name stays the plugin's own label.
+const KEYBOARD_HINT =
+  'Use the arrow keys to pan, the plus and minus keys to zoom, and 0 to fit the diagram to the view.';
+
+// Keyboard access (WCAG 2.1.1) is provided by the shared component, so a
+// focus-visible ring must show for keyboard users without appearing on a mouse
+// click-drag. Inline styles can't target :focus-visible, so inject one scoped
+// rule once per document. It reads the same --mv-interactive-primary token the
+// chrome uses (Dark+ fallback), so it follows the host theme.
+const VIEWPORT_STYLE_ID = 'mv-canvas-viewport-style';
+function ensureViewportFocusStyle(): void {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById(VIEWPORT_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = VIEWPORT_STYLE_ID;
+  style.textContent =
+    '.mv-canvas-viewport:focus{outline:none;}' +
+    '.mv-canvas-viewport:focus-visible{outline:2px solid var(--mv-interactive-primary,#3794ff);outline-offset:-2px;}';
+  document.head.appendChild(style);
+}
+
+/**
+ * Shared interactive canvas viewport: pans on drag, zooms on modifier-wheel /
+ * pinch, fits content to view on load, and renders zoom-control chrome. The
+ * content is supplied via a render prop and positioned/scaled by the host with
+ * `transform: translate(pan) scale(zoom); transformOrigin: 0 0`. Plugin-agnostic
+ * — used by the flow and flow-intent canvases.
+ */
 export function CanvasViewport({
   contentWidth,
   contentHeight,
@@ -144,6 +197,8 @@ export function CanvasViewport({
   legend,
   overlay,
   onBackgroundClick,
+  ariaLabel,
+  refitOnContentResize = false,
 }: CanvasViewportProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -151,23 +206,48 @@ export function CanvasViewport({
   // Legend is hidden until the user clicks the pill's list button.
   const [legendOpen, setLegendOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  // Stable id tying the keyboard-hint text to the viewport via aria-describedby.
+  const hintId = useId();
   const panStateRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
     null
   );
+  // Set the first time the user pans or zooms by hand. Gates the
+  // `refitOnContentResize` re-fit so an automatic re-fit never overrides a
+  // view the user has deliberately adjusted. A fit-to-view (reset button / `0`)
+  // is NOT a manual adjustment and leaves this clear, so a later content-size
+  // settle can still re-fit.
+  const userInteractedRef = useRef(false);
+  const markInteracted = useCallback(() => {
+    userInteractedRef.current = true;
+  }, []);
 
-  const adjustZoom = useCallback((delta: number, focal?: { x: number; y: number }) => {
-    setZoom((currentZoom) => {
+  // Latest committed zoom, read synchronously by adjustZoom so it can compute
+  // the next zoom (and the focal-pan scale) WITHOUT nesting a setState inside
+  // another's updater. Kept current on every render below.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  const adjustZoom = useCallback(
+    (delta: number, focal?: { x: number; y: number }) => {
+      markInteracted();
+      const currentZoom = zoomRef.current;
       const nextZoom = clampZoom(currentZoom + delta);
-      if (focal && nextZoom !== currentZoom) {
+      if (nextZoom === currentZoom) return;
+      setZoom(nextZoom);
+      // Keep the focal point fixed on screen while zooming. Issued as a separate
+      // top-level update with a PURE updater (it only reads currentPan + the
+      // already-computed scale), so StrictMode's double-invoke is idempotent —
+      // unlike calling setPan inside the setZoom updater, which applied twice.
+      if (focal) {
         const scale = nextZoom / currentZoom;
         setPan((currentPan) => ({
           x: focal.x - (focal.x - currentPan.x) * scale,
           y: focal.y - (focal.y - currentPan.y) * scale,
         }));
       }
-      return nextZoom;
-    });
-  }, []);
+    },
+    [markInteracted]
+  );
 
   // Latest contentWidth / center axis, read inside centerView without making
   // them dependencies — so a layout change (e.g. expand/collapse) doesn't
@@ -228,25 +308,34 @@ export function CanvasViewport({
   // contentWidth transitions from undefined → defined (first layout for the
   // current file has just completed). Expand/collapse keeps the user's pan and
   // zoom so the canvas doesn't snap.
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
   const hasCenteredRef = useRef(false);
   useEffect(() => {
     hasCenteredRef.current = false;
+    // A new file (or a structural change) re-arms both the one-time fit and the
+    // content-resize re-fit: the view belongs to the new graph, not to whatever
+    // the user had panned/zoomed on the old one.
+    userInteractedRef.current = false;
   }, [resetKey]);
   // useLayoutEffect (not useEffect) so the fit-to-view runs BEFORE the browser
   // paints the first frame with the new layout. With plain useEffect, large
   // flows briefly flash at zoom=1/pan=(0,0) before snapping to the fitted view
   // one frame later.
   useLayoutEffect(() => {
-    if (hasCenteredRef.current) return;
     if (!contentWidth) return;
+    // After the one-time fit, only re-fit when the host opts in AND the user
+    // has not yet taken manual control — this catches an asynchronous
+    // content-size settle (e.g. web-font load changing measured card heights)
+    // without snapping a view the user has panned or zoomed. `contentHeight` is
+    // in the dep list so a height-only change (same width) still re-fits.
+    const alreadyFitted = hasCenteredRef.current;
+    const autoRefit = refitOnContentResize && !userInteractedRef.current;
+    if (alreadyFitted && !autoRefit) return;
     const z = fitZoom();
     setZoom(z);
     centerView(z);
     hasCenteredRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey, contentWidth]);
+  }, [resetKey, contentWidth, contentHeight, refitOnContentResize]);
 
   const handlePanStart = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -261,6 +350,7 @@ export function CanvasViewport({
       // so clicking empty space resets selection state.
       window.getSelection()?.removeAllRanges();
       onBackgroundClick?.();
+      markInteracted();
       panStateRef.current = {
         startX: event.clientX,
         startY: event.clientY,
@@ -269,7 +359,7 @@ export function CanvasViewport({
       };
       setIsPanning(true);
     },
-    [pan.x, pan.y, onBackgroundClick]
+    [pan.x, pan.y, onBackgroundClick, markInteracted]
   );
 
   useEffect(() => {
@@ -311,11 +401,56 @@ export function CanvasViewport({
         return;
       }
       event.preventDefault();
+      markInteracted();
       setPan((current) => ({ x: current.x - event.deltaX, y: current.y - event.deltaY }));
     };
     target.addEventListener('wheel', handleWheel, { passive: false });
     return () => target.removeEventListener('wheel', handleWheel);
-  }, [adjustZoom]);
+  }, [adjustZoom, markInteracted]);
+
+  // Inject the keyboard focus-ring rule once (see ensureViewportFocusStyle).
+  useEffect(ensureViewportFocusStyle, []);
+
+  // Keyboard operation (WCAG 2.1.1): with the canvas focused, arrow keys pan and
+  // +/-/0 zoom and fit — the only way to reach off-screen content without a
+  // mouse or wheel. Zoom keys focus on the viewport center so the view doesn't
+  // drift. The key policy (incl. leaving Ctrl/Cmd/Alt combos to the host, so
+  // the webview's own zoom is not hijacked) lives in the pure resolveKeyAction;
+  // when it returns null we return early WITHOUT preventDefault.
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const action = resolveKeyAction(event.key, event);
+      if (!action) return;
+      switch (action.type) {
+        case 'pan': {
+          const step = KEYBOARD_PAN_STEP * (action.coarse ? KEYBOARD_PAN_SHIFT_MULTIPLIER : 1);
+          const delta = action.direction * step;
+          markInteracted();
+          setPan((p) =>
+            action.axis === 'y' ? { ...p, y: p.y + delta } : { ...p, x: p.x + delta }
+          );
+          break;
+        }
+        case 'zoom': {
+          const viewport = viewportRef.current;
+          const center = viewport
+            ? (() => {
+                const rect = viewport.getBoundingClientRect();
+                return { x: rect.width / 2, y: rect.height / 2 };
+              })()
+            : undefined;
+          // adjustZoom marks the interaction internally.
+          adjustZoom(action.direction * 0.1, center);
+          break;
+        }
+        case 'fit':
+          resetView();
+          break;
+      }
+      event.preventDefault();
+    },
+    [adjustZoom, resetView, markInteracted]
+  );
 
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
@@ -323,15 +458,28 @@ export function CanvasViewport({
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundColor: COLORS.canvasBg,
-          backgroundImage: `radial-gradient(circle, ${COLORS.dotsColor} 1px, transparent 1.5px)`,
+          backgroundColor: V.canvasBg,
+          backgroundImage: `radial-gradient(circle, ${V.dotsColor} 1px, transparent 1.5px)`,
           backgroundSize: '22px 22px',
           pointerEvents: 'none',
         }}
       />
       <div
         ref={viewportRef}
+        className="mv-canvas-viewport"
         onMouseDown={handlePanStart}
+        onKeyDown={handleKeyDown}
+        tabIndex={0}
+        // `role="group"` (not "application") keeps the screen reader in its
+        // normal browse mode, so the interactive controls inside the canvas
+        // (collapse chevrons, group-expand buttons, GoTo chips) stay reachable
+        // and named. `aria-roledescription` tells the user this group is a
+        // pannable/zoomable canvas; the keyboard hint rides on
+        // `aria-describedby` instead of the name.
+        role="group"
+        aria-roledescription="Pan and zoom canvas"
+        aria-label={ariaLabel || undefined}
+        aria-describedby={hintId}
         style={{
           position: 'relative',
           height: '100%',
@@ -342,6 +490,22 @@ export function CanvasViewport({
           userSelect: isPanning ? 'none' : 'auto',
         }}
       >
+        <span
+          id={hintId}
+          style={{
+            position: 'absolute',
+            width: 1,
+            height: 1,
+            padding: 0,
+            margin: -1,
+            overflow: 'hidden',
+            clip: 'rect(0, 0, 0, 0)',
+            whiteSpace: 'nowrap',
+            border: 0,
+          }}
+        >
+          {KEYBOARD_HINT}
+        </span>
         {children({ zoom, pan })}
       </div>
       {overlayTopRight ? (
@@ -350,7 +514,9 @@ export function CanvasViewport({
         // inset:0 z-index:15 and covers the whole viewport). Without it the overlay's
         // stacking context paints over this auto-z-index sibling regardless of DOM
         // order, intercepting the toggle click so select-mode can't be turned off.
-        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>{overlayTopRight}</div>
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 25 }}>
+          {overlayTopRight}
+        </div>
       ) : null}
       {overlay}
       {legend && legendOpen ? legend : null}

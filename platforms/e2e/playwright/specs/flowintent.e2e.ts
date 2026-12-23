@@ -22,7 +22,14 @@ import {
   FLOWINTENT_SUCCESS,
   expectFlowintentRendered,
 } from '../../shared/assertions/flowintent.js';
-import { clone, loadPayload, openPlugin, payloadContext } from './support.js';
+import {
+  clone,
+  loadPayload,
+  openPlugin,
+  payloadContext,
+  pushDataUpdate,
+  settle,
+} from './support.js';
 import { bootstrapSuite, guardSuite, liveUpdateSuite, type PluginCase } from './suites.js';
 
 const PLUGIN = 'flowintent';
@@ -67,6 +74,262 @@ test(
   async ({ page }) => {
     const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
     await expectFlowintentRendered(frame);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent wraps the diagram in a zoom/pan viewport whose controls change the zoom',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    // The shared CanvasViewport chrome is present: the bottom-right zoom pill
+    // with a percentage reset button, and the canvas is a scaled/translated box.
+    const pill = frame.locator('.mv-zoom-bar');
+    await expect(pill).toBeVisible();
+    const percent = pill.getByTitle('Reset zoom');
+    const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
+    // Fit-to-view has run, so the canvas carries a transform on load.
+    await expect(frame.locator('.intent-canvas')).toHaveAttribute(
+      'style',
+      /transform:\s*translate\(.*\)\s*scale\(/
+    );
+    const before = await readPercent();
+    await pill.getByTitle('Zoom in').click();
+    await expect.poll(readPercent).toBeGreaterThan(before);
+    const zoomedIn = await readPercent();
+    // One zoom-out step drops below the zoomed-in peak — a single click, so the
+    // direction holds regardless of the step size.
+    await pill.getByTitle('Zoom out').click();
+    await expect.poll(readPercent).toBeLessThan(zoomedIn);
+    // The percentage button resets to the exact fit-to-view zoom it started at —
+    // a deterministic value, not a relative comparison or a saturated floor the
+    // test would have to loop many clicks to reach.
+    await pill.getByTitle('Reset zoom').click();
+    await expect.poll(readPercent).toBe(before);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent pans the canvas on drag and on wheel scroll',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    const canvas = frame.locator('.intent-canvas');
+    // The canvas carries `transform: translate(Xpx, Ypx) scale(Z)`; pan moves the
+    // translate, zoom the scale. Read the translate so we can assert it moved.
+    const translate = async (): Promise<{ x: number; y: number }> => {
+      const style = (await canvas.getAttribute('style')) ?? '';
+      const match = style.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/);
+      if (!match) {
+        throw new Error(`no translate in style: ${style}`);
+      }
+      return { x: Number(match[1]), y: Number(match[2]) };
+    };
+    // Drag-pan: press on the bare canvas (node cards are non-interactive and opt
+    // into panning too; only the zoom pill buttons are excluded) and move. The
+    // viewport adds the pointer delta to the pan, so a down-right drag moves the
+    // translate down and right.
+    const root = frame.locator('#intent-root');
+    const box = await root.boundingBox();
+    if (!box) {
+      throw new Error('intent viewport has no box');
+    }
+    const before = await translate();
+    const startX = box.x + box.width * 0.3;
+    const startY = box.y + box.height * 0.3;
+    const dx = 140;
+    const dy = 90;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + dx, startY + dy, { steps: 10 });
+    await page.mouse.up();
+    // The viewport adds the pointer delta straight to the pan (pan is in screen
+    // space, 1:1 with the translate), so the translate must move by EXACTLY the
+    // drag delta — not merely "more than 50px". 1px tolerance for rounding.
+    await expect.poll(async () => (await translate()).x).toBeGreaterThan(before.x + 50);
+    const afterDrag = await translate();
+    expect(afterDrag.x).toBeGreaterThanOrEqual(before.x + dx - 1);
+    expect(afterDrag.x).toBeLessThanOrEqual(before.x + dx + 1);
+    expect(afterDrag.y).toBeGreaterThanOrEqual(before.y + dy - 1);
+    expect(afterDrag.y).toBeLessThanOrEqual(before.y + dy + 1);
+    // Wheel-pan: a plain wheel (no modifier) scrolls the canvas rather than the
+    // page — the viewport subtracts the wheel delta from the pan.
+    await page.mouse.move(startX, startY);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => (await translate()).y).toBeLessThan(afterDrag.y - 50);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent pans and zooms the canvas from the keyboard',
+  { tag: '@render' },
+  async ({ page }) => {
+    const { frame, errors } = await openPlugin(page, PLUGIN, await validPayload());
+    await expectFlowintentRendered(frame);
+    const canvas = frame.locator('.intent-canvas');
+    const translate = async (): Promise<{ x: number; y: number }> => {
+      const style = (await canvas.getAttribute('style')) ?? '';
+      const match = style.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/);
+      if (!match) {
+        throw new Error(`no translate in style: ${style}`);
+      }
+      return { x: Number(match[1]), y: Number(match[2]) };
+    };
+    const pill = frame.locator('.mv-zoom-bar');
+    const readPercent = async () =>
+      Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+    // The viewport is a focusable canvas region (WCAG 2.1.1). Focus it
+    // directly — a click would start a drag-pan — then drive it from the keyboard.
+    await frame.locator('.mv-canvas-viewport').focus();
+    const fitted = await readPercent();
+    const before = await translate();
+    // ArrowRight reveals content to the right, so the canvas translate moves left.
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await translate()).x).toBeLessThan(before.x);
+    // ArrowDown reveals content below, so the translate moves up.
+    const afterRight = await translate();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await translate()).y).toBeLessThan(afterRight.y);
+    // '+' zooms in past the fit; '0' fits the diagram back to the view.
+    await page.keyboard.press('+');
+    await expect.poll(readPercent).toBeGreaterThan(fitted);
+    await page.keyboard.press('0');
+    await expect.poll(readPercent).toBe(fitted);
+    // Modifier combos belong to the host (webview/browser zoom, history nav), so
+    // the viewport must NOT act on them: Ctrl/Cmd +, -, 0 and Alt+Arrow leave the
+    // canvas transform untouched (regression — the handler used to swallow these).
+    const restZoom = await readPercent();
+    const restTranslate = await translate();
+    await page.keyboard.press('Control+Equal'); // Ctrl + '+' (zoom in) — host's
+    await page.keyboard.press('Control+Minus'); // Ctrl + '-' (zoom out) — host's
+    await page.keyboard.press('Control+Digit0'); // Ctrl + '0' (reset zoom) — host's
+    await page.keyboard.press('Alt+ArrowRight'); // Alt + Arrow (history) — host's
+    expect(await readPercent()).toBe(restZoom);
+    expect(await translate()).toEqual(restTranslate);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent keeps the manual zoom across a text-only live update',
+  { tag: '@update' },
+  async ({ page }) => {
+    const valid = await validPayload();
+    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    const percent = pill.getByTitle('Reset zoom');
+    const readPercent = async () => Number((await percent.innerText()).replace('%', '').trim());
+    const canvas = frame.locator('.intent-canvas');
+    const translate = async (): Promise<{ x: number; y: number }> => {
+      const style = (await canvas.getAttribute('style')) ?? '';
+      const match = style.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/);
+      if (!match) {
+        throw new Error(`no translate in style: ${style}`);
+      }
+      return { x: Number(match[1]), y: Number(match[2]) };
+    };
+    const fitted = await readPercent();
+    // Zoom in past the fit, so a re-fit on update would be observable as a drop
+    // back to `fitted`. Zooming also moves the pan (focal zoom about the center),
+    // so capture the resulting translate too — it must survive the update.
+    await pill.getByTitle('Zoom in').click();
+    await pill.getByTitle('Zoom in').click();
+    await expect.poll(readPercent).toBeGreaterThan(fitted);
+    const zoomed = await readPercent();
+    const pannedTo = await translate();
+    // A text-only update (relabel one node) reflows the layout but does not change
+    // the graph's SHAPE, so the structural `resetKey` is unchanged and the
+    // viewport must NOT re-fit — the user's manual zoom AND pan both survive
+    // (the reflow changes measured heights, but `refitOnContentResize` only
+    // re-fits while the user has not interacted, and here they have).
+    await pushDataUpdate(page, {
+      ...flowintent.relabel(valid, 'E2E Preserved Zoom'),
+      fileId: `${valid.fileId}:v2`,
+    });
+    await expect(frame.locator(SUCCESS, { hasText: 'E2E Preserved Zoom' }).first()).toBeVisible();
+    await settle(frame);
+    expect(await readPercent()).toBe(zoomed);
+    const pannedAfter = await translate();
+    expect(pannedAfter).toEqual(pannedTo);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent re-fits the view when a structural update adds a node',
+  { tag: '@update' },
+  async ({ page }) => {
+    const valid = await validPayload();
+    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    const readPercent = async () =>
+      Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+    const fitted = await readPercent();
+    // Zoom in past the fit so a re-fit is observable as the percentage dropping
+    // back off the manual zoom.
+    await pill.getByTitle('Zoom in').click();
+    await pill.getByTitle('Zoom in').click();
+    await expect.poll(readPercent).toBeGreaterThan(fitted);
+    const zoomed = await readPercent();
+    // Add a node (and an edge reaching it): this changes the graph's SHAPE, so
+    // the structural `resetKey` changes and the viewport must re-fit — a taller
+    // diagram fits at a smaller zoom, so the percentage drops below the manual
+    // zoom. A re-fit also clears the "user interacted" latch, so it re-fits even
+    // though the user had zoomed.
+    const added = clone(valid);
+    const graph = added.data as {
+      nodes: { id: string; label: string; type: string }[];
+      edges: { from: string; to: string; kind?: string }[];
+    };
+    graph.nodes.push({ id: 'e2e_added', label: 'E2E Added Node', type: 'process' });
+    graph.edges.push({ from: 'act', to: 'e2e_added', kind: 'sequence' });
+    await pushDataUpdate(page, { ...added, fileId: `${valid.fileId}:added` });
+    // The new node renders, and the view has re-fitted below the manual zoom.
+    await expect(frame.locator(SUCCESS, { hasText: 'E2E Added Node' }).first()).toBeVisible();
+    await expect.poll(readPercent).toBeLessThan(zoomed);
+    expect(errors).toEqual([]);
+  }
+);
+
+test(
+  'flowintent re-fits when measured heights grow after the first fit and the user has not interacted',
+  { tag: '@update' },
+  async ({ page }) => {
+    const valid = await validPayload();
+    const { frame, errors } = await openPlugin(page, PLUGIN, valid);
+    await expectFlowintentRendered(frame);
+    const pill = frame.locator('.mv-zoom-bar');
+    const readPercent = async () =>
+      Number((await pill.getByTitle('Reset zoom').innerText()).replace('%', '').trim());
+    // The one-time fit has run. The user does NOT pan or zoom — this is exactly
+    // the font-load case: card heights settle AFTER the first fit, with no
+    // interaction in between. Here it is simulated deterministically by a
+    // text-only relabel that wraps the first card to many lines (a real font
+    // swap re-measures the cards the same way).
+    const fitted = await readPercent();
+    // A long label wraps the first card over many lines, so its measured height
+    // — and the whole canvas height — grows well past the viewport. The graph's
+    // SHAPE is unchanged (same nodes, edges and groups), so the structural
+    // `resetKey` does NOT change: unlike the add-node test, the re-fit here is
+    // driven purely by `contentHeight` changing while `refitOnContentResize` is
+    // on and the user has not yet interacted. A taller canvas fits at a smaller
+    // zoom, so the fit percentage drops below the initial fit. (Contrast the
+    // "keeps the manual zoom" test: there the user HAS interacted, so the same
+    // kind of reflow does NOT re-fit.)
+    const longLabel = Array.from({ length: 120 }, (_, i) => `line${i}`).join(' ');
+    await pushDataUpdate(page, {
+      ...flowintent.relabel(valid, longLabel),
+      fileId: `${valid.fileId}:tall`,
+    });
+    await expect(frame.locator(SUCCESS, { hasText: 'line0 line1' }).first()).toBeVisible();
+    await expect.poll(readPercent).toBeLessThan(fitted);
     expect(errors).toEqual([]);
   }
 );

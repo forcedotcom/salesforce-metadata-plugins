@@ -218,11 +218,15 @@ body {
 }
 /*
  * The node-card list is a semantic wrapper only (role="list" for screen
- * readers). `display: contents` removes its own box from the layout so its
- * `<li>` cards position absolutely against `.intent-canvas` exactly as before.
+ * readers). It fills `.intent-canvas` so it has a real box (assistive tech
+ * reports a wrong frame for a `display: contents` element, e.g. the VoiceOver
+ * cursor), and its `<li>` cards position absolutely against that same origin.
  */
 .node-card-list {
-  display: contents;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 /* The `<li>` wrappers must not paint a marker either; cards inside are absolute. */

@@ -13,11 +13,15 @@ export const FLOWINTENT_ROOT_CLASS = 'flow-intent-app';
 // The plugin renders an aria-hidden measurement layer (`.node-card--measurement`)
 // to size nodes before layout; target the real, visible canvas nodes only.
 export const FLOWINTENT_SUCCESS = '.flow-intent-app .node-card:not(.node-card--measurement)';
+// The visible text of each card (branch descriptions are excluded).
+export const VISIBLE_CONTENT = `${FLOWINTENT_SUCCESS} .node-card__visible`;
 
 export async function expectFlowintentRendered(root: Root): Promise<void> {
   // One visible node card per payload node, labelled from the payload...
   await expect(find(root, FLOWINTENT_SUCCESS)).toHaveCount(4);
-  await expect(find(root, FLOWINTENT_SUCCESS, { hasText: 'Start here' })).toHaveCount(1);
-  await expect(find(root, FLOWINTENT_SUCCESS, { hasText: 'Done' })).toHaveCount(1);
+  // Match the visible wrapper: a card's branch description can also name its
+  // branch targets, so matching the whole card would count neighbours too.
+  await expect(find(root, VISIBLE_CONTENT, { hasText: 'Start here' })).toHaveCount(1);
+  await expect(find(root, VISIBLE_CONTENT, { hasText: 'Done' })).toHaveCount(1);
   await expectNoErrorBlock(root, FLOWINTENT_ROOT_CLASS);
 }

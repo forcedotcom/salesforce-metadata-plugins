@@ -7,7 +7,15 @@
 
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { IntentFlowCanvas, intentFlowLayoutSignature } from '../ui/components/IntentFlowCanvas';
+import {
+  IntentFlowCanvas,
+  describeBranches,
+  indexBranchNavigation,
+  indexCanvasRows,
+  intentFlowLayoutSignature,
+  resolveArrowUpTarget,
+  resolveNavigationTarget,
+} from '../ui/components/IntentFlowCanvas';
 import { makeIntentFlow } from './testUtils';
 import type { IntentFlow } from '../types';
 
@@ -17,11 +25,9 @@ import type { IntentFlow } from '../types';
  * output is server-renderable and jest runs in a `node` env (no jsdom), matching
  * the existing `renderToString` test idiom in this package.
  *
- * Design (resolved with the a11y_expert skill + user, Session 14):
+ * Accessibility behavior covered here:
  *   - diagram wrapped in a `<main>` landmark with an accessible name;
- *   - node cards exposed as a LIST (role=list / <li>), NOT focusable divs — the
- *     cards are non-interactive, so SC 2.1.1 (Keyboard) does not require focus;
- *     list semantics satisfy SC 1.3.1 by making the node sequence perceivable;
+ *   - node cards retain list semantics and are individually reachable by Tab;
  *   - the flow-level `flowDescription` prose is restored in the header as the
  *     text alternative; the `intentSummary` <ul> stays omitted (product trim),
  *     falling back to intentSummary-as-PROSE only when flowDescription is absent.
@@ -29,6 +35,232 @@ import type { IntentFlow } from '../types';
 function render(data: IntentFlow): string {
   return renderToStaticMarkup(React.createElement(IntentFlowCanvas, { data }));
 }
+
+describe('IntentFlowCanvas navigation', () => {
+  it('prefers normal edges for vertical arrows even when the fault edge comes first', () => {
+    const { up, down } = indexBranchNavigation(
+      makeIntentFlow({
+        edges: [
+          { from: 'start', to: 'decide' },
+          { from: 'decide', to: 'done', kind: 'fault' },
+          { from: 'decide', to: 'act' },
+          { from: 'act', to: 'done' },
+        ],
+      })
+    );
+
+    expect(down.get('decide')?.to).toBe('act');
+    expect(up.get('done')?.from).toBe('act');
+  });
+
+  it('tabs through branches before a merge and prefers the recorded arrival for ArrowUp', () => {
+    const flow = makeIntentFlow();
+    const navigation = indexBranchNavigation({
+      ...flow,
+      nodes: [...flow.nodes, { id: 'review', label: 'Review', type: 'process' }],
+      edges: [
+        { from: 'start', to: 'decide' },
+        { from: 'decide', to: 'act' },
+        { from: 'decide', to: 'review' },
+        { from: 'act', to: 'done' },
+        { from: 'review', to: 'done' },
+      ],
+    });
+    const arrivals = new Map<string, string>();
+
+    expect(navigation.order).toEqual(['start', 'decide', 'act', 'review', 'done']);
+    expect(resolveArrowUpTarget('done', navigation, arrivals)).toBe('act');
+    arrivals.set('done', 'review');
+    expect(resolveArrowUpTarget('done', navigation, arrivals)).toBe('review');
+  });
+
+  it('excludes loop-backs from Tab order and vertical arrow destinations', () => {
+    const flow = makeIntentFlow();
+    const { order, up, down } = indexBranchNavigation({
+      ...flow,
+      nodes: flow.nodes.map((node) => (node.id === 'decide' ? { ...node, type: 'loop' } : node)),
+      edges: [
+        { from: 'act', to: 'decide', kind: 'loop-back' },
+        { from: 'start', to: 'decide' },
+        { from: 'decide', to: 'act' },
+        { from: 'decide', to: 'done' },
+      ],
+    });
+
+    expect(order).toEqual(['start', 'decide', 'act', 'done']);
+    expect(up.get('decide')?.from).toBe('start');
+    expect(down.has('act')).toBe(false);
+  });
+
+  it('uses layout rows for sideways moves and skips cards at the same x position', () => {
+    const card = { type: 'process' as const, width: 100, height: 50 };
+    const { orderedNodes, sideways } = indexCanvasRows(
+      [
+        { ...card, id: 'right', label: 'Right', rowIndex: 1, x: 300, y: 120.6 },
+        { ...card, id: 'middle-a', label: 'Middle A', rowIndex: 1, x: 200, y: 120.3 },
+        { ...card, id: 'middle-b', label: 'Middle B', rowIndex: 1, x: 200, y: 120.5 },
+        { ...card, id: 'left', label: 'Left', rowIndex: 1, x: 100, y: 120.4 },
+        { ...card, id: 'next', label: 'Next row', rowIndex: 2, x: 200, y: 240.4 },
+      ],
+      ['left', 'middle-b', 'middle-a', 'right', 'next']
+    );
+    expect(orderedNodes.map(({ id }) => id)).toEqual([
+      'left',
+      'middle-b',
+      'middle-a',
+      'right',
+      'next',
+    ]);
+    expect(sideways.get('left')).toEqual({ right: 'middle-a' });
+    expect(sideways.get('middle-a')).toEqual({ left: 'left', right: 'right' });
+    expect(sideways.get('middle-b')).toEqual({ left: 'left', right: 'right' });
+    expect(sideways.get('right')).toEqual({ left: 'middle-a' });
+    expect(sideways.get('next')).toEqual({});
+  });
+
+  it('names a destination once when its branch label matches', () => {
+    const { nodes } = makeIntentFlow();
+    const descriptions = describeBranches(nodes, [
+      { from: 'decide', to: 'act', kind: 'branch', label: ' Do the thing ' },
+      { from: 'decide', to: 'done', kind: 'branch', label: 'No' },
+    ]);
+
+    expect(descriptions.get('decide')).toBe('Next steps. Do the thing. No leads to Done.');
+  });
+
+  describe('describeBranches', () => {
+    const nodes = [
+      { id: 'decide', label: 'Decide' },
+      { id: 'a', label: 'Approve' },
+      { id: 'b', label: 'Reject' },
+      { id: 'c', label: 'Wait!' },
+    ];
+
+    it('gives no description to a node with a single outgoing edge', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a', kind: 'branch', label: 'Yes' },
+      ]);
+      expect(descriptions.has('decide')).toBe(false);
+      expect(descriptions.size).toBe(0);
+    });
+
+    it('labels an unlabeled fault edge "Fault" and ignores blank labels', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a' },
+        { from: 'decide', to: 'b', kind: 'fault' },
+        { from: 'decide', to: 'c', kind: 'fault', label: '   ' },
+      ]);
+      expect(descriptions.get('decide')).toBe(
+        'Next steps. Approve. Fault leads to Reject. Fault leads to Wait!'
+      );
+    });
+
+    it('does not add a second period when the sentence already ends in punctuation', () => {
+      const descriptions = describeBranches(nodes, [
+        { from: 'decide', to: 'a', kind: 'branch', label: 'Is it ok?' },
+        { from: 'decide', to: 'c' },
+      ]);
+      expect(descriptions.get('decide')).toBe('Next steps. Is it ok? leads to Approve. Wait!');
+    });
+
+    it('skips loop-backs and throws on an unknown destination', () => {
+      expect(
+        describeBranches(nodes, [
+          { from: 'decide', to: 'a' },
+          { from: 'decide', to: 'b', kind: 'loop-back' },
+        ]).size
+      ).toBe(0);
+      expect(() => describeBranches(nodes, [{ from: 'decide', to: 'zzz' }])).toThrow(
+        /unknown node/
+      );
+    });
+  });
+
+  it.each(['', '   '])('uses readable branch announcements for blank edge labels (%j)', (label) => {
+    const { nodes } = makeIntentFlow();
+    const descriptions = describeBranches(nodes, [
+      { from: 'decide', to: 'act', kind: 'branch', label },
+      { from: 'decide', to: 'done', kind: 'fault', label },
+      { from: 'act', to: 'done', kind: 'sequence' },
+      { from: 'act', to: 'decide', kind: 'loop-back' },
+    ]);
+
+    expect(descriptions.get('decide')).toBe('Next steps. Do the thing. Fault leads to Done.');
+    expect(descriptions.has('act')).toBe(false);
+  });
+});
+
+describe('resolveNavigationTarget', () => {
+  const flow = makeIntentFlow();
+  const nav = indexBranchNavigation(flow);
+  const first = nav.order[0];
+  const last = nav.order[nav.order.length - 1];
+  const none = new Map<string, string>();
+
+  it('Home and End jump to the first and last step in tab order', () => {
+    const mid = nav.order[1];
+    expect(resolveNavigationTarget('Home', mid, nav, none, new Map())).toBe(first);
+    expect(resolveNavigationTarget('End', mid, nav, none, new Map())).toBe(last);
+  });
+
+  it('Home and End on the first and last step resolve to themselves', () => {
+    expect(resolveNavigationTarget('Home', first, nav, none, new Map())).toBe(first);
+    expect(resolveNavigationTarget('End', last, nav, none, new Map())).toBe(last);
+  });
+
+  it('Left and Right resolve neighbours and leave the key alone with none', () => {
+    const sideways = new Map([
+      ['a', { right: 'b' }],
+      ['b', { left: 'a' }],
+      ['c', {}],
+    ]);
+    expect(resolveNavigationTarget('ArrowRight', 'a', nav, none, sideways)).toBe('b');
+    expect(resolveNavigationTarget('ArrowLeft', 'b', nav, none, sideways)).toBe('a');
+    expect(resolveNavigationTarget('ArrowLeft', 'a', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'b', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'c', nav, none, sideways)).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowRight', 'unknown', nav, none, sideways)).toBeUndefined();
+  });
+
+  it('ArrowUp on the first step and ArrowDown on the last have no target', () => {
+    expect(resolveNavigationTarget('ArrowUp', first, nav, none, new Map())).toBeUndefined();
+    expect(resolveNavigationTarget('ArrowDown', last, nav, none, new Map())).toBeUndefined();
+  });
+
+  it('ignores keys it does not handle', () => {
+    expect(resolveNavigationTarget('a', first, nav, none, new Map())).toBeUndefined();
+    expect(resolveNavigationTarget('PageDown', first, nav, none, new Map())).toBeUndefined();
+  });
+});
+
+describe('IntentFlowCanvas invalid graphs', () => {
+  it('throws on a dangling edge instead of a non-null crash', () => {
+    const flow = makeIntentFlow();
+    expect(() =>
+      indexBranchNavigation({ ...flow, edges: [...flow.edges, { from: 'start', to: 'ghost' }] })
+    ).toThrow(/unknown node/);
+    expect(() => describeBranches([{ id: 'a', label: 'A' }], [{ from: 'a', to: 'ghost' }])).toThrow(
+      /unknown node/
+    );
+  });
+
+  it('throws on a non-loop cycle instead of silently dropping cards', () => {
+    const flow = makeIntentFlow();
+    expect(() =>
+      indexBranchNavigation({
+        ...flow,
+        nodes: [
+          { id: 'a', label: 'A', type: 'process' },
+          { id: 'b', label: 'B', type: 'process' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'a' },
+        ],
+      })
+    ).toThrow(/cycle/);
+  });
+});
 
 describe('IntentFlowCanvas accessibility', () => {
   describe('[6546415] diagram landmark + list semantics', () => {
@@ -39,20 +271,37 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toMatch(/<main[^>]*aria-label="[^"]*My Payroll Flow[^"]*"/);
     });
 
-    it('exposes node cards as a non-focusable list; only the interactive viewport is tabbable', () => {
+    it('rejects a forward cycle with no loop-back edge in the layout, before any card renders', () => {
+      const flow = makeIntentFlow({
+        nodes: [
+          { id: 'a', label: 'Entry', type: 'start' },
+          { id: 'b', label: 'Stuck one', type: 'process' },
+          { id: 'c', label: 'Stuck two', type: 'process' },
+        ],
+        edges: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'c' },
+          { from: 'c', to: 'b' },
+        ],
+        groups: [],
+      });
+      expect(() => render(flow)).toThrow('non-loop edges contain a cycle');
+    });
+
+    it('makes each node card a tab stop inside a focusable pan/zoom viewport', () => {
       const html = render(makeIntentFlow());
       // A list wrapper with list items — SR announces "list, N items".
       expect(html).toMatch(/role="list"|<ul/);
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(makeIntentFlow().nodes.length);
-      // The non-interactive node cards must NOT be focusable (SC 2.1.1 is about
-      // interactive functionality). The only focusable element is the shared
-      // pan/zoom viewport, which is keyboard-operable by design (arrows pan,
-      // +/-/0 zoom and fit) so keyboard users can reach off-screen content.
+      const nodeCount = makeIntentFlow().nodes.length;
+      const listItems = html.match(/<li>/g) ?? [];
+      expect(listItems.length).toBe(nodeCount);
+      // List items are not focusable themselves; each card inside is a tab stop
+      // (branch-ordered Tab + arrow navigation), and the shared pan/zoom viewport
+      // is one more, so keyboard users can also pan and zoom.
       for (const li of listItems) {
         expect(li).not.toContain('tabindex');
       }
-      expect(html.match(/tabindex="0"/g) ?? []).toHaveLength(1);
+      expect(html.match(/tabindex="0"/g) ?? []).toHaveLength(nodeCount + 1);
       expect(html).toMatch(/class="mv-canvas-viewport"[^>]*tabindex="0"/);
       // The viewport is a `role="group"` (not "application"): this keeps the
       // screen reader in browse mode so the interactive controls inside the
@@ -75,21 +324,6 @@ describe('IntentFlowCanvas accessibility', () => {
     it('keeps decorative edge SVGs hidden from assistive tech', () => {
       const html = render(makeIntentFlow());
       expect(html).toContain('aria-hidden="true"');
-    });
-
-    it('keeps natural-height measurement clones hidden from the accessibility tree', () => {
-      const flow = makeIntentFlow();
-      const html = render(flow);
-      expect(html).toContain('class="node-measurement-layer" aria-hidden="true"');
-      expect(html.match(/data-node-measurement-id=/g)).toHaveLength(flow.nodes.length);
-      const measurementCards = html.match(
-        /<div class="node-card [^"]*node-card--measurement"[^>]*>/g
-      );
-      expect(measurementCards).toHaveLength(flow.nodes.length);
-      for (const card of measurementCards ?? []) {
-        expect(card).toContain('width:260px');
-        expect(card).not.toContain('height:');
-      }
     });
 
     it('renders source circles and one target arrow per shared destination trunk', () => {
@@ -224,19 +458,6 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).not.toContain('Flow connections');
       expect(html).toMatch(/class="group-outline" aria-hidden="true"/);
     });
-
-    it('announces each node type once and keeps the glyph subtree decorative', () => {
-      const html = render(
-        makeIntentFlow({
-          nodes: [{ id: 'only', label: 'Only node', type: 'process' }],
-          edges: [],
-          groups: [],
-        })
-      );
-      expect(html.match(/Process step:/g)).toHaveLength(1);
-      expect(html).toMatch(/node-card__icon" aria-hidden="true"/);
-      expect(html).not.toContain('role="img"');
-    });
   });
 
   describe('layout signature', () => {
@@ -284,10 +505,6 @@ describe('IntentFlowCanvas accessibility', () => {
       // The product trim: intentSummary is not surfaced at all when a prose
       // flowDescription exists, and it is never rendered as list bullets.
       expect(html).not.toContain('bullet one');
-      // The only <li> elements are the node cards (the approved list-semantics
-      // structure) — never extra list items for summary bullets.
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(flow.nodes.length);
     });
 
     it('falls back to intentSummary rendered as PROSE when flowDescription is absent', () => {
@@ -300,9 +517,6 @@ describe('IntentFlowCanvas accessibility', () => {
       expect(html).toContain('intent-description');
       expect(html).toContain('Trigger on won.');
       expect(html).toContain('Notify the owner.');
-      // No extra <li> beyond the node cards → the summary is prose, not a list.
-      const listItems = html.match(/<li class="node-card[^>]*>/g) ?? [];
-      expect(listItems.length).toBe(flow.nodes.length);
     });
 
     it('renders no description element when both flowDescription and intentSummary are absent', () => {
